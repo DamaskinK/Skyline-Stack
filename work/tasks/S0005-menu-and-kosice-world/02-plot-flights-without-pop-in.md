@@ -15,7 +15,7 @@ the new one; there is a bug that some buildings do not load in time during the f
 **Blocked by:** None (can start immediately).
 
 **Type:** change
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Flight path tests (start/end poses exact, height bounds, no point below terrain + 30 m).
 - [ ] Flights terasa->juzna->kulturpark->business centre->cathedral recorded as frame sequences; pop-in check finds
