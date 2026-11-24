@@ -47,13 +47,13 @@
       "id": "bck",
       "type": "gltf",
       "url": "assets/levels/kosice/bck.glb",
-      "bytes": 481784
+      "bytes": 482960
     },
     {
       "id": "court",
       "type": "gltf",
       "url": "assets/levels/kosice/court.glb",
-      "bytes": 602832
+      "bytes": 592932
     },
     {
       "id": "arena",
