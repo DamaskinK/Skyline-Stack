@@ -5,7 +5,13 @@
 // scene also sets the global traffic, tram, people and environment state, which cannot live twice.)
 import { renderer, scene, camera } from './world.js';
 import { loadPlotExtract } from './assets.js';
-import { menuPose, frameRight, menuPathKind, menuPathBearing, MENU_ORDER, MENU_PATH_SECONDS } from './core/menu-path.js';
+import { menuPose, frameRight, menuShot, menuShots, MENU_ORDER, MENU_PATH_SECONDS } from './core/menu-path.js';
+import { plotBoxes, lifted } from './core/menu-clear.js';
+import type { Box } from './core/menu-clear.js';
+import { KOSICE_LANDMARKS } from './core/landmark-sites.js';
+import { plotOffset } from './level-scene.js';
+import { cityById } from './levels.js';
+import type { OsmExtract, Plot } from './types.js';
 import type { Pose } from './core/intro-path.js';
 import type { Game } from './game.js';
 
@@ -16,9 +22,18 @@ const frames = (n: number): Promise<void> => new Promise((r) => { const f = (): 
 let game: Game, $veil: HTMLElement;
 let ready = false, failed = false, held = false, wasMenu = false, owns = false;
 let idx = 0, showing = 0, pt = 0, swapping: Promise<void> | null = null;
-const counts = { swaps: 0, lastBuildMs: 0, lastCompileMs: 0 };
+const counts = { swaps: 0, lastBuildMs: 0, lastCompileMs: 0, boot: {} as Record<string, number> };
 
-const kind = () => menuPathKind(idx, showing);
+const shot = () => menuShot(MENU_ORDER[idx], showing);
+let boxes: Box[] = [], forced: { shot: number; u: number } | null = null;
+// obstacles of the plot on show: the extract's footprints, the landmark hulls (city frame minus the plot's offset) and the crane
+async function loadBoxes(plotId: string): Promise<void> {
+  try {
+    const ex = (await loadPlotExtract(CITY, plotId)) as OsmExtract & { buildings: { p: number[]; h?: number; lv?: number }[] };
+    const plot = cityById(CITY)?.district?.plots.find((q) => q.id === plotId) as Plot, off = plotOffset(CITY, plot);
+    boxes = plotBoxes(ex.buildings, Object.values(KOSICE_LANDMARKS).map((r) => r.map((v, i) => v - (i % 2 ? off.z : off.x))));
+  } catch { boxes = []; }
+}
 const veil = (on: boolean): void => { $veil.classList.toggle('slow', true); $veil.classList.toggle('on', on); };
 const prefetch = (i: number): void => { loadPlotExtract(CITY, MENU_ORDER[i % MENU_ORDER.length]).catch(() => {}); };
 
@@ -37,6 +52,7 @@ function swapTo(i: number): Promise<void> {
     idx = i; owns = false;
     await game.loadPlot(CITY, MENU_ORDER[i], undefined, beforeApply);
     counts.lastBuildMs = performance.now() - t0;
+    await loadBoxes(MENU_ORDER[i]);
     await compile();
     pt = 0; owns = true; counts.swaps++;
     await frames(3);                      // drawn under the black, so the first visible frame is already warm
@@ -50,21 +66,25 @@ function swapTo(i: number): Promise<void> {
 function adopt(): void {
   const at = game.levelId === CITY ? MENU_ORDER.indexOf(game.loadedPlotId ?? '') : -1;
   if (at < 0) { void swapTo(0); return; }
-  idx = at; pt = 0; owns = true; prefetch(idx + 1);
+  idx = at; pt = 0; owns = true; prefetch(idx + 1); void loadBoxes(MENU_ORDER[at]);
 }
 
 export const menuWorld = {
   get failed(): boolean { return failed; },
   get ready(): boolean { return ready; },
-  get stats() { return { ...counts, plot: MENU_ORDER[idx], kind: kind(), busy: !!swapping, t: pt }; },
+  get stats() { return { ...counts, boot: counts.boot, plot: MENU_ORDER[idx], shot: shot().name, busy: !!swapping, t: pt }; },
   // Builds the first location behind the boot loader. `setP(0..1)` drives the bar. If it cannot be built the pixel panorama (#menuBg) is the fallback.
   async boot(g: Game, setP: (p: number) => void): Promise<void> {
     game = g; $veil = document.getElementById('veil') as HTMLElement;
     try {
-      idx = 0; setP(0);
-      await game.loadPlot(CITY, MENU_ORDER[0], (p) => setP(p * 0.75));
-      setP(0.8); await compile(); setP(0.95);
-      await frames(3); setP(1);
+      idx = 0; setP(0.03);
+      const t0 = performance.now(); let tApply = 0;
+      await game.loadPlot(CITY, MENU_ORDER[0], (p) => setP(0.03 + p * 0.72), async () => { tApply = performance.now(); counts.boot.fetchMs = tApply - t0; });
+      counts.boot.applyMs = performance.now() - tApply;
+      setP(0.8); await compile(); counts.boot.compileMs = counts.lastCompileMs; setP(0.95);
+      await frames(3); setP(1); counts.boot.totalMs = performance.now() - t0;
+      console.info('menu boot', JSON.stringify(counts.boot));
+      await loadBoxes(MENU_ORDER[0]);
       owns = true; ready = true; wasMenu = true; prefetch(1);
     } catch (e) {
       failed = true; console.warn('menu scene failed, using the picture', e);
@@ -87,9 +107,12 @@ export const menuWorld = {
   },
   // For the browser checks: end the current path now, so the next swap starts.
   skip(): void { pt = MENU_PATH_SECONDS; },
+  // For the shot review: show plot `i`, shot `n`, `u` (0..1) into it, and stop cycling.
+  async preview(i: number, n: number, u: number): Promise<void> { held = true; if (idx !== i || game.loadedPlotId !== MENU_ORDER[i]) await swapTo(i); forced = { shot: n, u }; },
   // Camera pose for this frame, or null when the live menu is not running.
   pose(aspect: number): Pose | null {
     if (!ready || failed) return null;
-    return frameRight(menuPose(kind(), pt, MENU_PATH_SECONDS, menuPathBearing(idx, showing)), aspect);
+    const sh = forced ? menuShots(MENU_ORDER[idx])[forced.shot] : shot(), q = frameRight(menuPose(sh, forced ? forced.u * MENU_PATH_SECONDS : pt, MENU_PATH_SECONDS), aspect);
+    return { p: lifted(q.p, boxes), l: q.l };   // safety net: the shots are tested to stay clear, this keeps a surprise out of the picture
   },
 };

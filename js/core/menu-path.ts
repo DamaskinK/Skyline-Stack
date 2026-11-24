@@ -2,36 +2,34 @@
 // Pure maths (no Three.js), so a path is the same every time and can be tested.
 import type { Pose, V3 } from './intro-path.js';
 
-export type MenuPathKind = 'orbit' | 'glide' | 'high';
-export const MENU_PATH_KINDS: MenuPathKind[] = ['orbit', 'glide', 'high'];
+export type MenuPathKind = 'arc' | 'dolly';
+// A shot is a hand-made camera path in the frame of its plot (origin = the plot site, x east, z south, y up, metres).
+// arc: round `c` at radius r[0]..r[1], bearing a0 turning by `sweep`, height h[0]..h[1], looking at `look`.
+// dolly: the camera moves p[0]..p[1] while the look-at point moves l[0]..l[1].
+export type Shot =
+  | { k: 'arc'; name: string; c: [number, number]; a0: number; sweep: number; r: [number, number]; h: [number, number]; look: V3 }
+  | { k: 'dolly'; name: string; p: [V3, V3]; l: [V3, V3] };
 // The order the plots take turns behind the menu, and how long each one plays before the fade to the next.
 export const MENU_ORDER = ['cathedral', 'kulturpark', 'hlavna-south', 'juzna', 'terasa'];
 export const MENU_PATH_SECONDS = 24;
 
 const smooth = (u: number): number => u * u * (3 - 2 * u);
 const lerp = (a: number, b: number, u: number): number => a + (b - a) * u;
+const lerp3 = (a: V3, b: V3, u: number): V3 => [lerp(a[0], b[0], u), lerp(a[1], b[1], u), lerp(a[2], b[2], u)];
 
-// Which path a location plays on its n-th showing: the three kinds rotate, shifted per plot, so a repeat looks different.
-export const menuPathKind = (plotIndex: number, showing: number): MenuPathKind => MENU_PATH_KINDS[(plotIndex + showing) % MENU_PATH_KINDS.length];
-// Start bearing (radians) of a path, different for every plot and showing.
-export const menuPathBearing = (plotIndex: number, showing: number): number => 0.6 + plotIndex * 1.9 + showing * 1.1;
+import { MENU_SHOTS } from './menu-shots.js';
+export const menuShots = (plotId: string): Shot[] => MENU_SHOTS[plotId] ?? MENU_SHOTS.cathedral;
+/** The shot a plot plays on its n-th showing: the plot's three shots rotate, so a repeat looks different. */
+export const menuShot = (plotId: string, showing: number): Shot => { const l = menuShots(plotId); return l[showing % l.length]; };
 
-// `t` seconds into a path of `dur` seconds; `bearing` turns the whole path round the origin.
-export function menuPose(kind: MenuPathKind, t: number, dur: number, bearing: number): Pose {
+// `t` seconds into a shot of `dur` seconds.
+export function menuPose(shot: Shot, t: number, dur: number): Pose {
   const u = Math.min(1, Math.max(0, t / dur)), s = smooth(u);
-  let p: V3, l: V3;
-  if (kind === 'orbit') {          // slow orbit at roof height, rising a little
-    const a = bearing + lerp(0, 1.5, u), r = lerp(58, 48, s), h = lerp(22, 30, s);
-    p = [Math.cos(a) * r, h, Math.sin(a) * r]; l = [0, 14, 0];
-  } else if (kind === 'glide') {   // a straight glide past the plot above the roofs, looking ahead and slightly in
-    const dx = Math.cos(bearing), dz = Math.sin(bearing), nx = -dz, nz = dx, along = lerp(-95, 70, u), side = 34, h = lerp(17, 21, s);
-    p = [dx * along + nx * side, h, dz * along + nz * side];
-    l = [dx * (along + 55) + nx * 4, 13, dz * (along + 55) + nz * 4];
-  } else {                         // a high pass: the whole district below, the landmarks along the horizon
-    const a = bearing + lerp(0, 0.9, u), r = lerp(135, 95, s), h = lerp(78, 58, s);
-    p = [Math.cos(a) * r, h, Math.sin(a) * r]; l = [0, 8, 0];
+  if (shot.k === 'arc') {
+    const a = shot.a0 + shot.sweep * u, r = lerp(shot.r[0], shot.r[1], s);
+    return { p: [shot.c[0] + Math.cos(a) * r, lerp(shot.h[0], shot.h[1], s), shot.c[1] + Math.sin(a) * r], l: shot.look };
   }
-  return { p, l };
+  return { p: lerp3(shot.p[0], shot.p[1], s), l: lerp3(shot.l[0], shot.l[1], s) };
 }
 
 // On a wide screen the menu panel covers the left third: the subject is moved right of centre by shifting the look-at point (and the camera with it, so perspective stays) to the left.

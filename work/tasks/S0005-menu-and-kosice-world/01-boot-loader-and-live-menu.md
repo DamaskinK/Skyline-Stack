@@ -39,3 +39,16 @@ Numbers (High): 2560x1440 DPR 2, 30 s with a swap: p95 16.8 ms (60 Hz vsync; the
 Check: `node tests/browser/s5-01.mjs` (screens in `tests/browser/out-s5-01b/`). `npm test` 136 pass; `check.mjs all` PASS on high and low.
 Open: the s5-01 console check sees a Google Fonts ERR_TIMED_OUT on this network (external, not the game). `tests/browser/s4-19.mjs` asserts the old
 no-city menu and now fails by design. Kulturpark on a phone shows mostly ground (the glide kind); paths do not follow real streets yet.
+
+### Rework pass (look review)
+- Camera clipping / black top half: the old generic orbit (r 48-58 m, 22-30 m up) ran through the cathedral hull (closest approach 0 m); inside the model
+  the sky is hidden behind its back faces. Now every plot has three hand-picked shots (`js/core/menu-shots.ts`): arcs round the crane at 52-66 m height, bearings
+  chosen on contact sheets (`tests/browser/s5-01-shots.mjs`, sheets in `tests/browser/out-s5-01-shots/`) among those the scan shows clear. `js/core/menu-clear.ts`
+  holds boxes of every extract footprint (roof = max of tag, 3.2 m per level, 10 m, +3 m), the landmark hulls and the crane; `tests/core/menu-path.test.ts` checks every
+  0.1 s of every shot at wide and phone framing: >= 25 m from any box, 25-80 m up, no jump. At run time `lifted()` raises a camera that would still come closer.
+- Frames checked by eye at 3 moments of all 15 shots at 1280 px: skyline and horizon, crane, landmarks (cathedral plot), streets; no ground-only frame.
+- Boot loader: logo static in `index.html` and visible from the first frame, bar starts at 4 %, card appears when the pixel font loaded (or after 2.5 s).
+  The self-hosted font question is open: the loader still relies on Google Fonts for Press Start 2P (no local copy in the repo; downloading one needs a go-ahead).
+- 32 s first load: the render-blocking Google Fonts stylesheet held back the module script when the font host answered slowly (the boot itself is 1.5 s:
+  fetch 0.3, build 0.7, compile 0.5). The stylesheet now loads non-blocking (`media=print` + onload); boot is 2.4 s in three runs on a 2560x1440 DPR 2 page.
+- `tests/browser/s4-19.mjs` updated to the live menu (boot loader, Kosice loaded); passes. s5-01: 48 checks pass; `npm test` 146; `check.mjs all` pass on high and low.
