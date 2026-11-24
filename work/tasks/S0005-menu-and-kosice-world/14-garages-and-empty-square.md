@@ -10,7 +10,7 @@ at the real place in OSM and fill the empty side with what really stands there (
 **Blocked by:** None (can start immediately).
 
 **Type:** fix
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Garage rows on all plots look like garages (screenshot).
 - [ ] The empty side filled with real content (before/after screenshot); audit 0 findings.
