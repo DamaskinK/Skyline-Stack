@@ -6,7 +6,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 
-export type AssetType = 'hdri' | 'gltf' | 'texture' | 'audio' | 'json';
+export type AssetType = 'hdri' | 'gltf' | 'texture' | 'audio' | 'json' | 'binary';
 export interface AssetEntry { id: string; type: AssetType; url: string; bytes?: number; required?: boolean }
 export interface AssetError { id: string; url: string; message: string }
 // A loaded file: a texture, a glTF scene, parsed JSON or audio bytes, depending on the entry's type; callers know which.
@@ -27,6 +27,7 @@ function loadOne(a: Pick<AssetEntry, 'type' | 'url'>, onBytes: (loaded: number) 
     case 'gltf': return gltf.loadAsync(a.url, progress).then((g) => g.scene);
     case 'texture': return tex.loadAsync(a.url, progress).then((t) => { t.colorSpace = THREE.SRGBColorSpace; return t; });
     case 'json': return fetch(a.url).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); });
+    case 'binary': return fetch(a.url).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.arrayBuffer(); });
     case 'audio': return fetch(a.url).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.arrayBuffer(); }).then((b) => { onBytes(b.byteLength); return b; });
     default: return Promise.reject(new Error(`unknown asset type "${a.type}"`));
   }

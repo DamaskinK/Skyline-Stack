@@ -5,7 +5,8 @@ import * as THREE from 'three';
 import { CFG } from './config.js';
 import { scene, renderer, setEnvironment, setNearProcedural, setProcOffset, GROUND_Y } from './world.js';
 import { buildNearRing } from './near-ring.js';
-import { buildMiddleFar } from './far-ring.js';
+import { buildMiddleFar, setDem } from './far-ring.js';
+import type { DemMeta } from './far-ring.js';
 import { initFacades } from './baked-facades.js';
 import { landmarkHide, buildLandmarks, landmarkClear } from './landmarks/index.js';
 import { cityById } from './levels.js';
@@ -76,6 +77,7 @@ export function applyLevelAssets(id: string, assets: LevelAssets, plot: Plot | n
     // the finished towers of the other plots that stand inside this extract keep their site free (js/core/placement.ts)
     const city = cityById(id), towers = plot && plotOsm && city?.district ? towerCircles(city.site, city.district.plots, plot.id, osm.half) : [];
     const near = buildNearRing(osm, assets, landmarkHide(id), towers, landmarkRings(id, off));
+    setDem(assets.dem as ArrayBuffer | undefined, assets.demMeta as DemMeta | undefined);
     group.add(near, buildMiddleFar(plotOsm ? { plot: off, inner: osm.half + 35, clear: landmarkClear(id) } : {}));
     const lm = buildLandmarks(id, assets); if (lm) { lm.position.set(-off.x, 0, -off.z); group.add(lm); lmRoot = lm; }
     setPerchSources(near.userData.roofs || null, lm || null);

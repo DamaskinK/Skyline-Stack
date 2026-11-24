@@ -1,8 +1,8 @@
 // Middle and far ring of a real-city level: Kosice-style buildings from ~330 m to ~1.5 km (merged per facade variant, no shadows),
 // and a stylised horizon: ground texture with fields, woods and the city, rounded wooded hills, the Hornad river.
 // Frame as in near-ring.js: 1 unit = 1 m, x east, z south, north = -z, origin = build site.
-// Real directions from the site: the Slovak Ore Mountains (Cierna hora, Volovske vrchy) close the horizon in the north and north-west,
-// the Hornad valley runs north-south about 1.8 km west of the centre, the Kosice basin opens to gentler hills east and a plain in the south.
+// Relief: the real heightmap of the Kosice basin (assets/levels/kosice/dem.bin, scripts/build-dem.mjs from AWS Terrain Tiles): Cierna hora and the
+// Volovske vrchy rise in the north and west, the Hornad runs about 500 m west of the old town and bends south-east, the basin opens east and south.
 import * as THREE from 'three';
 import { CAM_OFFSETS } from './config.js';
 import { canvas2d } from './textures.js';
@@ -18,7 +18,7 @@ import { ringBox, ringRing, circleRing, boxHit } from './core/geometry2d.js';
 import type { Box4 } from './core/geometry2d.js';
 import type { Pt2 } from './types.js';
 
-const EXT = 4800;                      // terrain radius
+const EXT = 6500, TEX = 7000;                      // terrain radius round the plot (the heightmap covers +-7000 m round the city site)
 const sstep = (a: number, b: number, x: number): number => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 function vn(x: number, z: number): number {
   const xi = Math.floor(x), zi = Math.floor(z), fx = x - xi, fz = z - zi, sx = fx * fx * (3 - 2 * fx), sz = fz * fz * (3 - 2 * fz);
@@ -28,26 +28,36 @@ function vn(x: number, z: number): number {
 function fbm(x: number, z: number, o = 4): number { let s = 0, a = 0.5, f = 1; for (let i = 0; i < o; i++) { s += a * vn(x * f + i * 17.3, z * f - i * 9.1); a *= 0.5; f *= 2; } return s / (1 - 0.5 ** o); }
 const bearing = (x: number, z: number): number => { let b = Math.atan2(x, -z) * 180 / Math.PI; if (b < 0) b += 360; return b; };   // 0 north, 90 east
 const gauss = (b: number, c: number, w: number): number => { let d = Math.abs(b - c); if (d > 180) d = 360 - d; return Math.exp(-((d / w) ** 2)); };
-const riverX = (z: number): number => -2350 + 160 * Math.sin(z / 1100);   // S0004 18: 550 m further west, clear of the Terasa plot that moved west to the tram line (Trieda SNP at x -1750)
+// ── real relief ──
+// dem.bin: N x N Uint16, decimetres above sea level, cell (i, j) = x from the west, z from the north, +-half metres round the city site.
+export interface DemMeta { n: number; half: number; siteElevation: number; riverDz: number; riverZ0: number; riverX: number[] }
+let DEM: Uint16Array | null = null, META: DemMeta | null = null;
+export function setDem(buf: ArrayBuffer | undefined, meta: DemMeta | undefined): void { if (buf && meta) { DEM = new Uint16Array(buf); META = meta; } }
+// elevation above sea level (metres) at (x, z) of the city frame, bilinear, edges clamped; without data a flat 213 m
+function elevation(x: number, z: number): number {
+  if (!DEM || !META) return 213;
+  const n = META.n, c = 2 * META.half / n, u = Math.min(n - 1.001, Math.max(0, (x + META.half) / c - 0.5)), v = Math.min(n - 1.001, Math.max(0, (z + META.half) / c - 0.5));
+  const i = Math.floor(u), j = Math.floor(v), fx = u - i, fz = v - j, a = DEM[j * n + i], b = DEM[j * n + i + 1], d = DEM[(j + 1) * n + i], e = DEM[(j + 1) * n + i + 1];
+  return (a + (b - a) * fx + (d - a) * fz + (a - b - d + e) * fx * fz) / 10;
+}
+// the Hornad centre line x(z), from the valley floor of the heightmap
+const riverX = (z: number): number => {
+  if (!META) return -500;
+  const f = Math.min(META.riverX.length - 1.001, Math.max(0, (z - META.riverZ0) / META.riverDz)), i = Math.floor(f);
+  return META.riverX[i] + (META.riverX[i + 1] - META.riverX[i]) * (f - i);
+};
 const RIVER_CLEAR = 60;                // the river is up to 96 m wide (34 + 14 either side of its centre); houses stay this far from its centre line
 
-// ground height at (x, z): flat city basin, rounded wooded hills rising from ~1.5 km, tallest in the north and north-west
+// ground height at (x, z) in metres, relative to the ground of the plot being played (the near ring sits at y = 0): the real relief minus the plot's own
+// elevation, flattened to a pad round the plot (flat to 330 m, the real slope from 1100 m) so it never pokes through the near ring.
 // Frame of the city: origin = the city's site. A district plot far from it is built with `plot` set: the rings are offset by the plot's position
-// (the group moves, nothing is regenerated) and the terrain is flattened round the plot so it never pokes through the near ring.
+// (the group moves, nothing is regenerated).
 let FLAT: Pt2 | null = null;
 export function terrainY(x: number, z: number): number {
-  const h = rawY(x, z);
-  return FLAT ? h * sstep(330, 1100, Math.hypot(x - FLAT.x, z - FLAT.z)) : h;
-}
-function rawY(x: number, z: number): number {
-  const d = Math.hypot(x, z); if (d < 700) return 0;
-  const b = bearing(x, z);
-  const amp = 70 + 560 * gauss(b, 335, 55) + 380 * gauss(b, 270, 42) + 200 * gauss(b, 95, 60) + 110 * gauss(b, 195, 50);
-  const ridges = 0.3 + 0.7 * fbm(x * 0.00085 + 3, z * 0.00085 - 5, 4);
-  let h = amp * sstep(1300, 4000, d) * ridges + 28 * sstep(800, 1700, d) * fbm(x * 0.004, z * 0.004, 3);
-  const carve = sstep(60, 800, Math.abs(x - riverX(z)));                      // Hornad valley
-  h *= 1 - (1 - carve) * (1 - sstep(2600, 5000, d));
-  return h;
+  const p = FLAT || { x: 0, z: 0 };
+  let h = elevation(x, z) - elevation(p.x, p.z);
+  const dx = Math.abs(x - riverX(z)); h -= 3 * (1 - sstep(35, 110, dx));          // the Hornad bed
+  return h * sstep(330, 1100, Math.hypot(x - p.x, z - p.z));
 }
 // city outline: the edge of the built-up area depends on direction (woods close in on the north-west)
 const cityRadius = (x: number, z: number): number => { const b = bearing(x, z); return 1500 - 380 * gauss(b, 345, 45) - 300 * gauss(b, 285, 40) + 260 * (fbm(x * 0.002, z * 0.002, 3) - 0.5); };
@@ -60,13 +70,14 @@ function groundTexture(): THREE.CanvasTexture {
   const fields = [0xb2bd66, 0xd2c474, 0x8db057, 0xbf9f5c, 0x9dbb66, 0xc8b86a].map(col);
   const wood = [0x3d6b3a, 0x2f5a35, 0x46733c].map(col), urban = col(0x7b776e), garden = col(0x93a171), riparian = col(0x7fa65c), meadow = col(0x86ad62);
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-    const x = -EXT + (i + 0.5) / N * 2 * EXT, z = -EXT + (j + 0.5) / N * 2 * EXT, d = Math.hypot(x, z), h = rawY(x, z);
+    const x = -TEX + (i + 0.5) / N * 2 * TEX, z = -TEX + (j + 0.5) / N * 2 * TEX, d = Math.hypot(x, z), h = elevation(x, z) - (META ? META.siteElevation : 213);
+    const slope = Math.hypot(elevation(x + 40, z) - elevation(x - 40, z), elevation(x, z + 40) - elevation(x, z - 40)) / 80;
     const wx = x + (fbm(x * 0.0015, z * 0.0015, 2) - 0.5) * 500, wz = z + (fbm(x * 0.0015 + 9, z * 0.0015, 2) - 0.5) * 500;
     const cell = hash(Math.floor(wx / 210), Math.floor(wz / 150));
     let rgb = fields[Math.floor(cell * 97) % fields.length];
     const wd = fbm(x * 0.0018 + 4, z * 0.0018 + 2, 3);
-    if (wd > 0.56 + 0.12 * sstep(1200, 2500, -d + 2600) || h > 55 || (h > 25 && wd > 0.46)) rgb = wood[Math.floor(hash(Math.floor(wx / 90), Math.floor(wz / 90)) * 3)];
-    else if (h > 12 && cell > 0.5) rgb = meadow;
+    if (h > 75 || slope > 0.3 || (h > 40 && wd > 0.4) || (d > 2200 && wd > 0.6)) rgb = wood[Math.floor(hash(Math.floor(wx / 90), Math.floor(wz / 90)) * 3)];
+    else if (h > 14 && cell > 0.5) rgb = meadow;
     const R = cityRadius(x, z);
     if (d < R) rgb = hash(Math.floor(x / 64), Math.floor(z / 64)) < 0.07 ? garden : urban;       // streets and yards under the buildings
     else if (d < R + 220) rgb = cell < 0.5 ? garden : rgb;
@@ -84,7 +95,7 @@ function hazeFog<M extends THREE.Material>(m: M): M {
     sh.fragmentShader = sh.fragmentShader.replace('#include <fog_fragment>', `
       #ifdef USE_FOG
         float fogFactor = smoothstep(fogNear, fogFar, vFogDepth);
-        fogFactor = min(fogFactor, 0.38 + 0.37 * clamp((vFogDepth - 1500.0) / 3000.0, 0.0, 1.0));
+        fogFactor = min(fogFactor, 0.30 + 0.36 * clamp((vFogDepth - 1500.0) / 3000.0, 0.0, 1.0));
         gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, fogFactor);
       #endif`);
   };
@@ -92,12 +103,12 @@ function hazeFog<M extends THREE.Material>(m: M): M {
 }
 
 function terrainMesh(): THREE.Mesh {
-  const K = 56, A = 192, pos: number[] = [], uv: number[] = [], idx: number[] = [];
+  const K = 72, A = 256, pos: number[] = [], uv: number[] = [], idx: number[] = [];
   for (let k = 0; k <= K; k++) {
     const r = EXT * (k / K) ** 2.2;
     for (let a = 0; a < A; a++) {
-      const th = a / A * Math.PI * 2, x = Math.sin(th) * r, z = -Math.cos(th) * r;
-      pos.push(x, terrainY(x, z) - 0.1, z); uv.push((x + EXT) / (2 * EXT), 1 - (z + EXT) / (2 * EXT));
+      const th = a / A * Math.PI * 2, x = (FLAT ? FLAT.x : 0) + Math.sin(th) * r, z = (FLAT ? FLAT.z : 0) - Math.cos(th) * r;
+      pos.push(x, terrainY(x, z) - 0.1, z); uv.push((x + TEX) / (2 * TEX), 1 - (z + TEX) / (2 * TEX));
     }
   }
   for (let k = 0; k < K; k++) for (let a = 0; a < A; a++) {
@@ -111,13 +122,17 @@ function terrainMesh(): THREE.Mesh {
   m.frustumCulled = false; m.name = 'terrain'; return m;
 }
 
-function riverMesh(): THREE.Mesh {
-  const pos: number[] = [], idx: number[] = [], N = 110, z0 = -3400, z1 = 3400;
+function riverMesh(nearBox: Box4): THREE.Mesh {
+  const pos: number[] = [], idx: number[] = [], N = 230, z0 = -6900, z1 = 6900;
   for (let i = 0; i <= N; i++) {
-    const z = z0 + (z1 - z0) * i / N, x = riverX(z), w = 34 + 14 * Math.sin(z / 300), y = terrainY(x, z) + 0.8;
+    const z = z0 + (z1 - z0) * i / N, x = riverX(z), w = 34 + 14 * Math.sin(z / 300), y = terrainY(x, z) + 1.6;
     pos.push(x - w, y, z, x + w, y, z);
   }
-  for (let i = 0; i < N; i++) idx.push(2 * i, 2 * i + 2, 2 * i + 1, 2 * i + 1, 2 * i + 2, 2 * i + 3);
+  for (let i = 0; i < N; i++) {                                                    // a stretch inside the square of the near ring (flat ground at y = 0) is left out
+    const za = z0 + (z1 - z0) * i / N, zb = z0 + (z1 - z0) * (i + 1) / N, xa = riverX(za), xb = riverX(zb), wm = 60;
+    if (boxHit([Math.min(xa, xb) - wm, za, Math.max(xa, xb) + wm, zb], nearBox)) continue;
+    idx.push(2 * i, 2 * i + 2, 2 * i + 1, 2 * i + 1, 2 * i + 2, 2 * i + 3);
+  }
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(idx); geo.computeVertexNormals();
   const m = hazeFog(new THREE.MeshStandardMaterial({ color: 0x5d8fb0, roughness: 0.2, metalness: 0.1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
   const r = new THREE.Mesh(geo, m); r.frustumCulled = false; r.name = 'hornad'; return r;
@@ -178,7 +193,7 @@ export function buildMiddleFar(opts: MiddleFarOptions = {}): THREE.Group {
     for (let gx = Math.floor(b[0] / 64); gx <= Math.floor(b[2] / 64); gx++) for (let gz = Math.floor(b[1] / 64); gz <= Math.floor(b[3] / 64); gz++) { const k = `${gx},${gz}`; (grid.get(k) || grid.set(k, []).get(k) as number[]).push(i); }
   };
   group.userData.footprints = footprints; group.userData.rules = { near: nearBox, clear: clearRings, riverX, riverClear: RIVER_CLEAR };
-  group.add(terrainMesh(), riverMesh());
+  group.add(terrainMesh(), riverMesh(nearBox));
 
   const walls = new Map<string, { kind: string; hex: number; v: number; b: Builder }>(), tiles = new Builder(), flats = new Builder();
   const wallB = (kind: string, hex: number, v: number): Builder => { const k = `${kind}${hex}${v}`; let e = walls.get(k); if (!e) { e = { kind, hex, v, b: new Builder() }; walls.set(k, e); } return e.b; };
@@ -217,7 +232,7 @@ export function buildMiddleFar(opts: MiddleFarOptions = {}): THREE.Group {
     const u = iu * C, v = iv * C, x = u * ca - v * sa, z = u * sa + v * ca;
     if (inNear(x, z)) continue;
     const d = Math.hypot(x, z), R = cityRadius(x, z);
-    if (d > R || Math.abs(x - riverX(z)) < 300) continue;
+    if (d > R || Math.abs(x - riverX(z)) < 90) continue;
     const b = bearing(x, z), cell = hash(iu * 3.1, iv * 1.7), ty = terrainY(x, z);
     // zone by distance, nudged by direction and noise: old town and pre-war blocks, 1950s blocks, then prefab panel estates
     const dz = d + (fbm(x * 0.0025, z * 0.0025, 3) - 0.5) * 380 - 260 * gauss(b, 190, 45) - 200 * gauss(b, 235, 35) - 150 * gauss(b, 45, 30);
@@ -254,7 +269,7 @@ export function buildMiddleFar(opts: MiddleFarOptions = {}): THREE.Group {
   // church towers, here and there in the old town
   for (let i = 0; i < 9; i++) {
     const a = hash(i, 3.3) * Math.PI * 2, r = 380 + hash(i, 8.1) * 520, x = Math.sin(a) * r, z = -Math.cos(a) * r, ty = terrainY(x, z);
-    if (inNear(x, z) || Math.abs(x - riverX(z)) < 300) continue;
+    if (inNear(x, z) || Math.abs(x - riverX(z)) < 90) continue;
     if (!place('old', 0xdad3c3, 99, x, z, 9, 9, ALPHA, 8, 'open', null, ty)) continue;
     const rr = rectRing(x, z, 9, 9, ALPHA); pitchedRoof(tiles, rr, ty + 8 * STOREY_H, new THREE.Color(i % 2 ? 0x5e8f7c : 0xa84c36), 13);
     place('old', 0xdad3c3, 99, x + 13 * Math.cos(ALPHA), z + 13 * Math.sin(ALPHA), 12, 26, ALPHA, 4, 'hip', pick(ROOF_COLORS, i / 9), ty);

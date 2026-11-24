@@ -150,6 +150,17 @@
       "type": "texture",
       "url": "assets/levels/kosice/roof_tiles_nrm.webp",
       "bytes": 65382
+    },
+    {
+      "id": "dem",
+      "type": "binary",
+      "url": "assets/levels/kosice/dem.bin",
+      "bytes": 524288
+    },
+    {
+      "id": "demMeta",
+      "type": "json",
+      "url": "assets/levels/kosice/dem.json"
     }
   ]
 }
