@@ -74,6 +74,12 @@
       "bytes": 64516
     },
     {
+      "id": "buses",
+      "type": "gltf",
+      "url": "assets/levels/kosice/buses.glb",
+      "bytes": 590232
+    },
+    {
       "id": "music",
       "type": "audio",
       "url": "assets/audio/music/kosice.mp3",

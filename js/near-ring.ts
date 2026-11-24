@@ -4,7 +4,7 @@
 // Draw calls: ground layers, one wall mesh per facade variant, one roof mesh, a few instanced props.
 import * as THREE from 'three';
 import { calmFacade, STOREY_W, STOREY_H, roofTex, tileRoofTex, sidewalkTex, canvas2d, toTex } from './textures.js';
-import { glowMats, GROUND_Y } from './world.js';
+import { glowMats, GROUND_Y, setBusModel } from './world.js';
 import { buildStreetLife } from './street-life.js';
 import { buildStreetDetail } from './street-detail.js';
 import { surface } from './surfaces.js';
@@ -496,6 +496,7 @@ export function buildNearRing(osm0: OsmExtract, kit: LevelAssets = {}, hide: Set
   carKit(kit.car_sedan, cars.filter((_, i) => i % 2 === 0), 4.4);
   carKit(kit.car_hatchback, cars.filter((_, i) => i % 2 === 1), 4.0);
   group.userData.parked = parked;
+  setBusModel(kit.buses as THREE.Object3D | undefined);       // S0005 08: DPMK buses of the level (assets/levels/kosice/buses.glb) in the traffic
   // tram lines (rails in a track bed, overhead wire and poles, stops, trams): js/trams.js
   group.userData.tram = buildTramLine(osm, { group, plan });
   // street furniture, bike lanes, seats and standing spots for the people (js/street-life.js)

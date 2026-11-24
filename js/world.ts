@@ -7,6 +7,7 @@ import { NEWTOWN } from './levels.js';
 import { addTrees, addHedges, addFlowerBeds } from './vegetation.js';
 import { surface } from './surfaces.js';
 import { updateBirds } from './birds.js';
+import { BusFleet, BUS, busTail } from './buses.js';
 import { NEWTOWN_GRID, newtownFurniture, newtownSite, newtownPlaced, hits, footprint, auditObjects } from './core/placement.js';
 import { boxRing, ringRing } from './core/geometry2d.js';
 import { lightState } from './core/street-detail.js';
@@ -96,7 +97,7 @@ export const backdrop = new THREE.Group(); backdrop.name = 'procedural-backdrop'
 let realRings = false;
 // The procedural city (Newtown) is built once around its plaza. To play another plot the whole city group is moved by minus the
 // plot's site, so the tower (always at the world origin) stands on that plot. Cars follow; people get routes in the same frame (level-scene.js).
-export function setProcOffset(x = 0, z = 0): void { nearProc.position.set(x, 0, z); backdrop.position.set(x, 0, z); carMesh.position.set(x, 0, z); carLights.position.set(x, 0, z); busMesh.position.set(x, 0, z); busLights.position.set(x, 0, z); }
+export function setProcOffset(x = 0, z = 0): void { nearProc.position.set(x, 0, z); backdrop.position.set(x, 0, z); carMesh.position.set(x, 0, z); carLights.position.set(x, 0, z); busMesh.position.set(x, 0, z); busLights.position.set(x, 0, z); fleet?.group.position.set(x, 0, z); }
 export function setNearProcedural(on: boolean): void { nearProc.visible = on; backdrop.visible = on; realRings = !on; traffic.mode = on ? 'grid' : 'osm'; traffic.setCount(traffic.want); }
 
 // ── ground, plaza, roads, sidewalks ──
@@ -378,18 +379,60 @@ carMesh.castShadow = busMesh.castShadow = true; carMesh.frustumCulled = carLight
 const hideM = new THREE.Matrix4().makeScale(0, 0, 0);
 // car i is a car or a bus: the matching mesh gets its matrix, the other one a zero-size matrix (both meshes keep the car's index and colour)
 function putCar(i: number, bus: boolean, m: THREE.Matrix4): void {
+  if (bus && fleet) { for (const x of [carMesh, carLights, busMesh, busLights]) x.setMatrixAt(i, hideM); return; }    // the Blender bus is placed by placeBus
   (bus ? busMesh : carMesh).setMatrixAt(i, m); (bus ? busLights : carLights).setMatrixAt(i, m);
   (bus ? carMesh : busMesh).setMatrixAt(i, hideM); (bus ? carLights : busLights).setMatrixAt(i, hideM);
 }
-const flushCars = () => { for (const m of [carMesh, carLights, busMesh, busLights]) m.instanceMatrix.needsUpdate = true; };
-type Car = { road: number; lane: number; pos: number; sp: number; bus: boolean; parked: boolean; s?: number; d?: number; rl?: number; px?: number; pz?: number };
+const flushCars = () => { for (const m of [carMesh, carLights, busMesh, busLights]) m.instanceMatrix.needsUpdate = true; fleet?.end(); };
+
+// S0005 08: the DPMK buses (js/buses.ts, scripts/blender/bus.py) replace the procedural bus once the level's buses.glb is there.
+// A bus is placed from points on its path: the front axle at the car's position, the next axle a wheelbase behind; the articulated
+// bus samples its rear axle too, so the rear section swings round the joint pivot in a turn and the bellows takes half the angle.
+let fleet: BusFleet | null = null, fleetSrc: THREE.Object3D | null = null;
+export function setBusModel(src: THREE.Object3D | null | undefined): void {
+  if (!src || src === fleetSrc) return;
+  fleet?.dispose(); fleetSrc = src;
+  try { fleet = new BusFleet(src, busSlots, settings.quality === 'low' ? 1 : 0); fleet.group.position.copy(busMesh.position); scene.add(fleet.group); for (let i = 0; i < MAX_CARS; i++) busMesh.setMatrixAt(i, hideM); }
+  catch (e) { console.warn('buses.glb:', e); fleet = null; }
+}
+type At = { x: number; z: number; tx: number; tz: number };
+const atF: At = { x: 0, z: 0, tx: 0, tz: 1 }, atM: At = { x: 0, z: 0, tx: 0, tz: 1 }, atR: At = { x: 0, z: 0, tx: 0, tz: 1 };
+const busF = new THREE.Matrix4(), busR = new THREE.Matrix4(), busB = new THREE.Matrix4();
+const wrapA = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+const poseM = (m: THREE.Matrix4, x: number, z: number, h: number) => m.makeRotationY(h).setPosition(x, 0.04, z);
+// sample(ds, out): the point ds metres behind the front axle on the bus's path, with the path direction there
+function placeBus(i: number, c: Car, sample: (ds: number, out: At) => void, dist: number): void {
+  if (!fleet) return;
+  sample(0, atF); sample(BUS.wheelbase, atM);
+  let hx = atF.x - atM.x, hz = atF.z - atM.z; const hl = Math.hypot(hx, hz) || 1; hx /= hl; hz /= hl;
+  const h = Math.atan2(hx, hz), steer = Math.max(-0.6, Math.min(0.6, wrapA(Math.atan2(atF.tx, atF.tz) - h) * 1.6)), roll = dist / BUS.wheelR;
+  if (!c.art) { poseM(busF, atM.x, atM.z, h); fleet.put(busSlot[i], busF, null, null, roll, steer); busSeen[busSlot[i]] = { x: atM.x, z: atM.z, h, bend: 0, art: false }; return; }
+  const px = atM.x - hx * BUS.pivotBack, pz = atM.z - hz * BUS.pivotBack;
+  sample(BUS.wheelbase + BUS.pivotBack + BUS.rearAxle, atR);
+  const hr = Math.atan2(px - atR.x, pz - atR.z);
+  poseM(busF, px, pz, h); poseM(busR, px, pz, hr); poseM(busB, px, pz, h + wrapA(hr - h) / 2);
+  fleet.put(busSlot[i], busF, busR, busB, roll, steer); busSeen[busSlot[i]] = { x: px, z: pz, h, bend: wrapA(hr - h), art: true };
+}
+// where the buses stood in the last frame (browser checks: tests/browser/s5-08-buses.mjs); x, z in the frame of the traffic (plus the procedural offset)
+const busSeen: { x: number; z: number; h: number; bend: number; art: boolean }[] = [];
+export function busSpots() { const o = fleet?.group.position; return fleet ? busSeen.filter(Boolean).map((b) => ({ ...b, x: b.x + (o?.x ?? 0), z: b.z + (o?.z ?? 0) })) : []; }
+type Car = { road: number; lane: number; pos: number; sp: number; bus: boolean; art: boolean; parked: boolean; s?: number; d?: number; rl?: number; px?: number; pz?: number };
 const cars: Car[] = [];
+const busSlot: number[] = []; let busSlots = 0;     // slot of car i in the bus fleet (buses only)
 for (let i = 0; i < MAX_CARS; i++) {
   const road = i % 4, lane = i % 8 < 4 ? 1 : -1, bus = i % 9 === 0, parked = i % 11 === 5;
-  cars.push({ road, lane, pos: -LEN / 2 + rnd() * LEN, sp: parked ? 0 : (9 + rnd() * 7) * (bus ? 0.7 : 1), bus, parked });
+  cars.push({ road, lane, pos: -LEN / 2 + rnd() * LEN, sp: parked ? 0 : (9 + rnd() * 7) * (bus ? 0.7 : 1), bus, art: i % 18 === 0, parked });
   carMesh.setColorAt(i, new THREE.Color(carCols[i % carCols.length])); busMesh.setColorAt(i, new THREE.Color(0xf5b400));
+  if (bus) busSlot[i] = busSlots++;
 }
 export interface TrafficRoute { p: number[]; cum: number[]; len: number; ow: number; w: number; ln: number }
+// the point at arc length s of route r (past the ends the end segment goes on), `off` metres to the right of the direction d, and that direction
+function routeAt(r: TrafficRoute, s: number, d: number, off: number, out: At): void {
+  let k = 1; while (k < r.cum.length - 1 && r.cum[k] < s) k++;
+  const l = r.cum[k] - r.cum[k - 1] || 1, f = (s - r.cum[k - 1]) / l, x0 = r.p[2 * k - 2], z0 = r.p[2 * k - 1], x1 = r.p[2 * k], z1 = r.p[2 * k + 1];
+  out.tx = (x1 - x0) / l * d; out.tz = (z1 - z0) / l * d;
+  out.x = x0 + (x1 - x0) * f - out.tz * off; out.z = z0 + (z1 - z0) * f + out.tx * off;
+}
 // the traffic lights of the street in view (js/street-detail.ts): cars stop at the stop line of an arm that shows red or amber
 let lightsNow: { lights: Light[]; update(dt: number): void; time(): number } | null = null;
 function brake(x: number, z: number, hx: number, hz: number): number {
@@ -424,6 +467,7 @@ export const traffic: { waiting: number; minGap: number; count: number; want: nu
   updateRoutes(dt) {
     const R = this.routes; if (!R.length) return;
     let waiting = 0, minGap = 1e9;
+    fleet?.begin(); busSeen.length = 0;
     for (let i = 0; i < this.count; i++) {
       const c = cars[i], r = R[i % R.length];
       c.s ??= ((i * 0.618) % 1) * r.len; c.d ??= r.ow || (i % 2 ? 1 : -1);
@@ -432,10 +476,14 @@ export const traffic: { waiting: number; minGap: number; count: number; want: nu
       let hx = 0, hz = 0;
       if (lightsNow) { let q = 1; while (q < r.cum.length - 1 && r.cum[q] < c.s) q++; const ll = r.cum[q] - r.cum[q - 1] || 1; hx = (r.p[2 * q] - r.p[2 * q - 2]) / ll * c.d; hz = (r.p[2 * q + 1] - r.p[2 * q - 1]) / ll * c.d; }
       let ahead = lightsNow ? brake(c.px ?? 1e9, c.pz ?? 1e9, hx, hz) : 1;
-      // car following: the nearest car ahead on the same route and direction (centre to centre; a bus is longer): slow down, stop at 7 m
-      let gap = 1e9; const mine = c.bus ? 12 : 7;
-      for (let j = 0; j < this.count; j++) { if (j === i || j % R.length !== i % R.length) continue; const o = cars[j]; if (o.s === undefined || o.d !== c.d || o.rl !== c.rl) continue; const g = (o.s - c.s) * c.d; if (g > 0 && g < gap) gap = g; }
-      ahead = Math.min(ahead, Math.max(0, Math.min(1, (gap - mine) / 8))); minGap = Math.min(minGap, gap);
+      // car following: the nearest car ahead on the same route and direction: slow down, stop 2.5 m behind its rear
+      // (a car's position is its centre, 2.1 m to either end; a bus's is its front axle, 2.75 m behind the bumper, busTail() ahead of the rear)
+      let gap = 1e9, need = 7;
+      for (let j = 0; j < this.count; j++) {
+        if (j === i || j % R.length !== i % R.length) continue; const o = cars[j]; if (o.s === undefined || o.d !== c.d || o.rl !== c.rl) continue;
+        const g = (o.s - c.s) * c.d; if (g > 0 && g < gap) { gap = g; need = (c.bus ? BUS.front : 2.1) + (o.bus ? busTail(o.art) : 2.1) + 2.5; }
+      }
+      ahead = Math.min(ahead, Math.max(0, Math.min(1, (gap - need) / 8))); minGap = Math.min(minGap, gap);
       if (ahead < 0.05) waiting++;
       c.s += c.d * (c.sp || 6) * 0.7 * dt * ahead;
       // the ends of a route: 4 m kept free, so no car reaches the tower's pad (where the streets are cut) or the edge of the extract
@@ -447,11 +495,13 @@ export const traffic: { waiting: number; minGap: number; count: number; want: nu
       const tx = (x1 - x0) / l * c.d, tz = (z1 - z0) / l * c.d, off = r.ow ? ((c.rl! + 0.5) * r.w / nl - r.w / 2) : Math.min(4, Math.max(1.7, r.w / 4));
       c.px = x0 + (x1 - x0) * f - tz * off; c.pz = z0 + (z1 - z0) * f + tx * off; o3.position.set(c.px, 0.04, c.pz); o3.rotation.set(0, Math.atan2(tx, tz), 0);
       o3.scale.set(1, 1, 1); o3.updateMatrix(); putCar(i, c.bus, o3.matrix);
+      if (c.bus && fleet) { const s0 = c.s, d0 = c.d; placeBus(i, c, (ds, out) => routeAt(r, s0 - d0 * ds, d0, off, out), s0 * d0); }
     }
     this.waiting = waiting; this.minGap = minGap; flushCars();
   },
   update(dt) {
     if (this.mode === 'osm') { lightsNow?.update(dt); return this.updateRoutes(dt); }
+    fleet?.begin();
     for (let i = 0; i < this.count; i++) {
       const c = cars[i];
       c.pos += c.sp * dt * c.lane; if (c.pos > LEN / 2) c.pos -= LEN; if (c.pos < -LEN / 2) c.pos += LEN;
@@ -460,6 +510,10 @@ export const traffic: { waiting: number; minGap: number; count: number; want: nu
       if (c.road < 2) { o3.position.set(c.pos, 0, side * ROAD + off); o3.rotation.set(0, c.lane > 0 ? Math.PI / 2 : -Math.PI / 2, 0); }
       else { o3.position.set(side * ROAD - off, 0, c.pos); o3.rotation.set(0, c.lane > 0 ? 0 : Math.PI, 0); }
       o3.scale.set(1, 1, 1); o3.updateMatrix(); putCar(i, c.bus, o3.matrix);
+      if (c.bus && fleet) {                                  // straight roads: the front axle 3 m ahead of the car's centre
+        const hx = Math.sin(o3.rotation.y), hz = Math.cos(o3.rotation.y), X = o3.position.x + hx * 3, Z = o3.position.z + hz * 3;
+        placeBus(i, c, (ds, out) => { out.x = X - hx * ds; out.z = Z - hz * ds; out.tx = hx; out.tz = hz; }, c.pos * c.lane);
+      }
     }
     flushCars();
   },

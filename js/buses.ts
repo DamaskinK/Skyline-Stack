@@ -1,0 +1,90 @@
+// Kosice city buses (S0005 08): the DPMK articulated 18 m bus and the solo 12 m bus of assets/levels/kosice/buses.glb (scripts/blender/bus.py),
+// drawn as instanced meshes for the bus slots of the traffic in js/world.ts. The articulated bus is three instances (front section, bellows,
+// rear section) placed by the traffic, so it bends at the joint; the wheels are their own instances and roll (front wheels also steer).
+// Frames (game, forward +z): bus12 has its origin on the rear axle, the bus18 parts on the joint pivot. The GLB nodes carry the right-hand wheel
+// positions in `extras.wheels` ([x, y, z, kind]: 1 single, 2 twin); the left wheels mirror x.
+import * as THREE from 'three';
+
+export const BUS = {
+  wheelbase: 5.95,           // front axle to the rear (bus12) or middle (bus18) axle
+  pivotBack: 1.75,           // bus18: middle axle to the joint pivot
+  rearAxle: 4.95,            // bus18: pivot to the rear axle
+  front: 2.75,               // front axle to the front bumper
+  len12: 12.1, len18: 18.75, wheelR: 0.5,
+};
+// distance behind the front axle of the rear end (for car following)
+export const busTail = (art: boolean) => (art ? BUS.len18 : BUS.len12) - BUS.front;
+
+type Part = 'bus12' | 'bus18_front' | 'bus18_bellows' | 'bus18_rear';
+const PARTS: Part[] = ['bus12', 'bus18_front', 'bus18_bellows', 'bus18_rear'];
+type Wheel = [number, number, number, number];
+
+const m4 = new THREE.Matrix4(), w4 = new THREE.Matrix4(), r4 = new THREE.Matrix4(), s4 = new THREE.Matrix4(), flip = new THREE.Matrix4().makeRotationY(Math.PI);
+const hide = new THREE.Matrix4().makeScale(0, 0, 0);
+
+export class BusFleet {
+  readonly group = new THREE.Group();
+  private body = {} as Record<Part, THREE.InstancedMesh>;
+  private wheel: THREE.InstancedMesh[] = [];          // [single, twin]
+  private wheels = {} as Record<Part, Wheel[]>;
+  private used = [0, 0];
+  readonly tris: number;
+
+  /** `src`: the GLB scene; `slots`: how many buses at most; `lod`: 0 near detail, 1 the light version (Low quality). */
+  constructor(src: THREE.Object3D, readonly slots: number, lod = 0) {
+    this.group.name = 'buses';
+    const find = (name: string): THREE.Mesh | null => {
+      let hit: THREE.Mesh | null = null;
+      src.traverse((o) => { if (!hit && (o.name === `${name}_LOD${lod}` || o.name === `${name}_LOD0`) && (o as THREE.Mesh).isMesh) hit = o as THREE.Mesh; });
+      return hit;
+    };
+    let tris = 0;
+    const make = (mesh: THREE.Mesh, n: number) => {
+      const im = new THREE.InstancedMesh(mesh.geometry, mesh.material, n);
+      im.castShadow = true; im.receiveShadow = true; im.frustumCulled = false; im.count = n;
+      for (let i = 0; i < n; i++) im.setMatrixAt(i, hide);
+      this.group.add(im); return im;
+    };
+    for (const p of PARTS) {
+      const mesh = find(p); if (!mesh) throw new Error(`buses.glb has no ${p}`);
+      this.body[p] = make(mesh, slots); this.body[p].name = p;
+      const ex = (mesh.userData.wheels ?? mesh.parent?.userData.wheels) as string | Wheel[] | undefined;
+      this.wheels[p] = typeof ex === 'string' ? JSON.parse(ex) : ex ?? [];
+      tris += (mesh.geometry.index?.count ?? 0) / 3;
+    }
+    ['bus_wheel', 'bus_wheel2'].forEach((n, k) => {
+      const mesh = find(n); if (!mesh) throw new Error(`buses.glb has no ${n}`);
+      this.wheel[k] = make(mesh, slots * (k === 0 ? 2 : 4)); this.wheel[k].castShadow = false;
+    });
+    this.tris = tris;
+  }
+
+  /** Start of a frame: every slot hidden until `put` places it. */
+  begin(): void { for (const p of PARTS) for (let i = 0; i < this.slots; i++) this.body[p].setMatrixAt(i, hide); this.used = [0, 0]; }
+
+  /** One bus in slot `i`. `front`: matrix of bus12 (origin on the rear axle) or of the bus18 front section (origin on the pivot);
+   *  `rear`: bus18 rear section (origin on the pivot), null for the solo bus. `roll`: wheel turn in radians, `steer`: front wheel angle. */
+  put(i: number, front: THREE.Matrix4, rear: THREE.Matrix4 | null, bellows: THREE.Matrix4 | null, roll: number, steer: number): void {
+    const sec: [Part, THREE.Matrix4][] = rear && bellows ? [['bus18_front', front], ['bus18_rear', rear], ['bus18_bellows', bellows]] : [['bus12', front]];
+    for (const [p, M] of sec) {
+      this.body[p].setMatrixAt(i, M);
+      for (const [x, y, z, kind] of this.wheels[p]) {
+        const steered = kind === 1 ? steer : 0;
+        for (const wx of [x, -x]) {
+          // the right wheels (x < 0) have their outer face toward -x: the wheel model (outer face +x) turns half round
+          w4.makeTranslation(wx, y, z); s4.makeRotationY(steered); r4.makeRotationX(wx < 0 ? -roll : roll);
+          m4.copy(M).multiply(w4).multiply(s4); if (wx < 0) m4.multiply(flip); m4.multiply(r4);
+          const k = kind === 1 ? 0 : 1; this.wheel[k].setMatrixAt(this.used[k]++, m4);
+        }
+      }
+    }
+  }
+
+  /** End of a frame: hide the wheels no bus took, upload the matrices. */
+  end(): void {
+    this.wheel.forEach((im, k) => { for (let j = this.used[k]; j < im.count; j++) im.setMatrixAt(j, hide); im.instanceMatrix.needsUpdate = true; });
+    for (const p of PARTS) this.body[p].instanceMatrix.needsUpdate = true;
+  }
+
+  dispose(): void { this.group.removeFromParent(); for (const im of [...Object.values(this.body), ...this.wheel]) im.dispose(); }
+}

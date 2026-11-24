@@ -33,6 +33,7 @@ Every external file used by the game, with its source and licence. Add a row whe
 | Kosice house kit: old-town, panel-block and in-between modules (own work, built by `scripts/blender/housekit.py`; shapes modelled after Wikimedia Commons photos that are not part of the repo, cited in the S0004 02 ticket) | project | n/a | project | `assets/levels/kosice/housekit.glb` |
 | Baked far-facade atlases of the house kit (`housefacade_col/_nrm/_msk.webp` + `housefacade.json`: own work, the near modules of the kit rendered by `scripts/blender/housebake.py`, no outside image) | project | n/a | project | `assets/levels/kosice/housefacade_*.webp`, `housefacade.json` |
 | Cathedral stone, roof-tile and chapel/tower tile textures (procedural, written by `scripts/blender/pipeline.py`, baked into the GLBs) | project | n/a | project | inside `assets/levels/kosice/*.glb` |
+| Kosice DPMK buses, articulated 18 m and solo 12 m, livery, LED displays and wheels (own work, built by `scripts/blender/bus.py`; shapes and livery modelled after the developer's photo and Wikimedia Commons photos that are not part of the repo, cited in the S0005 08 ticket) | project | n/a | project | `assets/levels/kosice/buses.glb` |
 
 ## Credit lines to show on the credits screen (CC-BY 4.0)
 
