@@ -107,7 +107,7 @@ export function installDebug({ renderer, scene, camera, loadPlot = null }: Debug
     }
     return out;
   }
-  const trafficStats = () => ({ waiting: traffic.waiting, minGap: traffic.minGap, cars: traffic.count });   // cars that stand at a red light, the smallest centre distance between two cars on one route and direction
+  const trafficStats = () => ({ ...traffic.stats, cars: traffic.count });   // cars that stand at a red light, the smallest centre distance between two cars on one route and direction
   const houseSpots = () => scene.getObjectByName('near-ring')?.userData.houseSpots ?? {};   // nearest old-town / panel / in-between house (S0004 02 screenshot poses)
   // instanced house modules of the near ring: meshes (draw calls, without the shadow pass), instances and triangles per module type
   function houseStats() {

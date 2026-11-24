@@ -7,10 +7,12 @@ import { NEWTOWN } from './levels.js';
 import { addTrees, addHedges, addFlowerBeds } from './vegetation.js';
 import { surface } from './surfaces.js';
 import { updateBirds } from './birds.js';
-import { BusFleet, BUS, busTail } from './buses.js';
+import { BusFleet, BUS } from './buses.js';
 import { NEWTOWN_GRID, newtownFurniture, newtownSite, newtownPlaced, hits, footprint, auditObjects } from './core/placement.js';
 import { boxRing, ringRing } from './core/geometry2d.js';
 import { lightState } from './core/street-detail.js';
+import { TrafficSim, makeRoute, routeLength, frustumPlanes, viewFromPlanes } from './core/traffic.js';
+import type { Route, Stats, View } from './core/traffic.js';
 import type { Light } from './core/street-detail.js';
 import type { Placed, Kind } from './core/placement.js';
 import type { District, Grade, GridXZ, Landmark, Plot, QualityId, Weather } from './types.js';
@@ -425,14 +427,7 @@ for (let i = 0; i < MAX_CARS; i++) {
   carMesh.setColorAt(i, new THREE.Color(carCols[i % carCols.length])); busMesh.setColorAt(i, new THREE.Color(0xf5b400));
   if (bus) busSlot[i] = busSlots++;
 }
-export interface TrafficRoute { p: number[]; cum: number[]; len: number; ow: number; w: number; ln: number }
-// the point at arc length s of route r (past the ends the end segment goes on), `off` metres to the right of the direction d, and that direction
-function routeAt(r: TrafficRoute, s: number, d: number, off: number, out: At): void {
-  let k = 1; while (k < r.cum.length - 1 && r.cum[k] < s) k++;
-  const l = r.cum[k] - r.cum[k - 1] || 1, f = (s - r.cum[k - 1]) / l, x0 = r.p[2 * k - 2], z0 = r.p[2 * k - 1], x1 = r.p[2 * k], z1 = r.p[2 * k + 1];
-  out.tx = (x1 - x0) / l * d; out.tz = (z1 - z0) / l * d;
-  out.x = x0 + (x1 - x0) * f - out.tz * off; out.z = z0 + (z1 - z0) * f + out.tx * off;
-}
+export type TrafficRoute = Route;
 // the traffic lights of the street in view (js/street-detail.ts): cars stop at the stop line of an arm that shows red or amber
 let lightsNow: { lights: Light[]; update(dt: number): void; time(): number } | null = null;
 function brake(x: number, z: number, hx: number, hz: number): number {
@@ -451,53 +446,41 @@ function brake(x: number, z: number, hx: number, hz: number): number {
   }
   return f;
 }
-export const traffic: { waiting: number; minGap: number; count: number; want: number; mode: 'grid' | 'osm'; routes: TrafficRoute[]; setLights(h: { lights: Light[]; update(dt: number): void; time(): number } | null): void; setCount(n: number): void; setRoutes(list: number[][], info?: { ow: number; w: number; ln: number }[]): void; updateRoutes(dt: number): void; update(dt: number): void } = {
-  count: 34, want: 34, mode: 'grid', routes: [], waiting: 0, minGap: 1e9,
+// Rules of the OSM traffic (gap keeping, junctions, spawn out of sight) live in js/core/traffic.ts; this side places the models.
+const sim = new TrafficSim(Array.from({ length: MAX_CARS }, (_, i) => ({ bus: i % 9 === 0, art: i % 18 === 0 })), 20260524);
+const viewProj = new THREE.Matrix4(), viewFrustum = new THREE.Frustum(), sph = new THREE.Sphere();
+// where the camera sees nothing, for this frame: the frustum in the frame of the traffic (the procedural offset moves the cars)
+function trafficView(): View {
+  camera.updateMatrixWorld(); viewProj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+  return viewFromPlanes(frustumPlanes(viewProj.elements), carMesh.position.x, carMesh.position.z);
+}
+const hideCar = (i: number) => { for (const x of [carMesh, carLights, busMesh, busLights]) x.setMatrixAt(i, hideM); };
+export const traffic: { waiting: number; minGap: number; count: number; want: number; mode: 'grid' | 'osm'; routes: TrafficRoute[]; stats: Stats & { popInView: number }; setLights(h: { lights: Light[]; update(dt: number): void; time(): number } | null): void; setCount(n: number): void; setRoutes(list: number[][], info?: { ow: number; w: number; ln: number }[]): void; updateRoutes(dt: number): void; update(dt: number): void } = {
+  count: 34, want: 34, mode: 'grid', routes: [], waiting: 0, minGap: 1e9, stats: { ...sim.stats, popInView: 0 },
   setLights(h) { lightsNow = h; },
-  setCount(n) { this.want = n; this.count = this.mode === 'osm' && !this.routes.length ? 0 : Math.min(MAX_CARS, n); carMesh.count = carLights.count = busMesh.count = busLights.count = this.count; },
-  // OpenStreetMap levels: cars drive along the real street polylines (flat [x, z, ...] lists), turn round at the ends, keep to the right lane.
+  setCount(n) { this.want = n; this.count = this.mode === 'osm' && !this.routes.length ? 0 : Math.min(MAX_CARS, n); carMesh.count = carLights.count = busMesh.count = busLights.count = this.count; sim.setTarget(this.count); },
+  // OpenStreetMap levels: cars drive along the real street polylines (flat [x, z, ...] lists), corners rounded, keeping to the right lane.
   setRoutes(list, info = []) {
-    this.routes = list.map((p, k) => {
-      const cum = [0]; for (let i = 2; i < p.length; i += 2) cum.push(cum[cum.length - 1] + Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]));
-      return { p, cum, len: cum[cum.length - 1], ow: info[k]?.ow || 0, w: info[k]?.w || 7, ln: info[k]?.ln || 2 };
-    }).filter((r) => r.len > 40);
-    for (const c of cars) { c.s = undefined; c.d = undefined; c.rl = undefined; }
+    this.routes = list.map((p, k) => makeRoute(p, info[k])).filter((r) => routeLength(r.raw) > 40);
+    sim.setRoutes(this.routes); this.stats.popInView = 0;
     this.setCount(this.want);
   },
   updateRoutes(dt) {
-    const R = this.routes; if (!R.length) return;
-    let waiting = 0, minGap = 1e9;
+    if (!this.routes.length) return;
     fleet?.begin(); busSeen.length = 0;
+    sim.step(dt, trafficView(), lightsNow ? (x, z, hx, hz) => brake(x, z, hx, hz) : undefined);
+    const at: At = { x: 0, z: 0, tx: 0, tz: 1 };
+    viewProj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); viewFrustum.setFromProjectionMatrix(viewProj);
     for (let i = 0; i < this.count; i++) {
-      const c = cars[i], r = R[i % R.length];
-      c.s ??= ((i * 0.618) % 1) * r.len; c.d ??= r.ow || (i % 2 ? 1 : -1);
-      // lane: two-way streets have one lane per direction (to the right of travel); a one-way carriageway has `ln` lanes side by side
-      const nl = r.ow ? r.ln : 1; c.rl ??= r.ow ? Math.floor(i / R.length) % nl : 0;
-      let hx = 0, hz = 0;
-      if (lightsNow) { let q = 1; while (q < r.cum.length - 1 && r.cum[q] < c.s) q++; const ll = r.cum[q] - r.cum[q - 1] || 1; hx = (r.p[2 * q] - r.p[2 * q - 2]) / ll * c.d; hz = (r.p[2 * q + 1] - r.p[2 * q - 1]) / ll * c.d; }
-      let ahead = lightsNow ? brake(c.px ?? 1e9, c.pz ?? 1e9, hx, hz) : 1;
-      // car following: the nearest car ahead on the same route and direction: slow down, stop 2.5 m behind its rear
-      // (a car's position is its centre, 2.1 m to either end; a bus's is its front axle, 2.75 m behind the bumper, busTail() ahead of the rear)
-      let gap = 1e9, need = 7;
-      for (let j = 0; j < this.count; j++) {
-        if (j === i || j % R.length !== i % R.length) continue; const o = cars[j]; if (o.s === undefined || o.d !== c.d || o.rl !== c.rl) continue;
-        const g = (o.s - c.s) * c.d; if (g > 0 && g < gap) { gap = g; need = (c.bus ? BUS.front : 2.1) + (o.bus ? busTail(o.art) : 2.1) + 2.5; }
-      }
-      ahead = Math.min(ahead, Math.max(0, Math.min(1, (gap - need) / 8))); minGap = Math.min(minGap, gap);
-      if (ahead < 0.05) waiting++;
-      c.s += c.d * (c.sp || 6) * 0.7 * dt * ahead;
-      // the ends of a route: 4 m kept free, so no car reaches the tower's pad (where the streets are cut) or the edge of the extract
-      const E = 4;
-      if (r.ow) { if (c.s > r.len - E) c.s = E; else if (c.s < E) c.s = r.len - E; }       // a one-way street: leave at the end, come in again at the start
-      else if (c.s > r.len - E) { c.s = r.len - E; c.d = -1; } else if (c.s < E) { c.s = E; c.d = 1; }
-      let k = 1; while (k < r.cum.length - 1 && r.cum[k] < c.s) k++;
-      const l = r.cum[k] - r.cum[k - 1] || 1, f = (c.s - r.cum[k - 1]) / l, x0 = r.p[2 * k - 2], z0 = r.p[2 * k - 1], x1 = r.p[2 * k], z1 = r.p[2 * k + 1];
-      const tx = (x1 - x0) / l * c.d, tz = (z1 - z0) / l * c.d, off = r.ow ? ((c.rl! + 0.5) * r.w / nl - r.w / 2) : Math.min(4, Math.max(1.7, r.w / 4));
-      c.px = x0 + (x1 - x0) * f - tz * off; c.pz = z0 + (z1 - z0) * f + tx * off; o3.position.set(c.px, 0.04, c.pz); o3.rotation.set(0, Math.atan2(tx, tz), 0);
-      o3.scale.set(1, 1, 1); o3.updateMatrix(); putCar(i, c.bus, o3.matrix);
-      if (c.bus && fleet) { const s0 = c.s, d0 = c.d; placeBus(i, c, (ds, out) => routeAt(r, s0 - d0 * ds, d0, off, out), s0 * d0); }
+      const v = sim.veh[i], c = cars[i];
+      if (!v.active) { hideCar(i); continue; }
+      sim.sample(i, 0, at);
+      o3.position.set(at.x, 0.04, at.z); o3.rotation.set(0, Math.atan2(at.tx, at.tz), 0); o3.scale.set(1, 1, 1); o3.updateMatrix(); putCar(i, c.bus, o3.matrix);
+      if (c.bus && fleet) placeBus(i, c, (ds, out) => sim.sample(i, ds, out), v.s * v.d);
+      // audit: a vehicle that appeared in this very step must be out of the camera's view (an independent test with THREE's frustum and the real positions, no margin)
+      if (v.age <= Math.min(dt, 0.1) + 1e-6) { sph.center.set(at.x + carMesh.position.x, 1, at.z + carMesh.position.z); sph.radius = v.half + 0.5; if (viewFrustum.intersectsSphere(sph)) this.stats.popInView++; }
     }
-    this.waiting = waiting; this.minGap = minGap; flushCars();
+    Object.assign(this.stats, sim.stats, { popInView: this.stats.popInView }); this.waiting = sim.stats.waiting; this.minGap = sim.stats.minGap; flushCars();
   },
   update(dt) {
     if (this.mode === 'osm') { lightsNow?.update(dt); return this.updateRoutes(dt); }
