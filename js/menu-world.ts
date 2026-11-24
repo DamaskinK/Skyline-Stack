@@ -3,6 +3,7 @@
 // the scene is built and its shaders compiled while it is black, two frames are drawn, then the screen fades back in.
 // So a half-built frame is never shown and nothing pops in. (Building in slices into a second group was not done: the level
 // scene also sets the global traffic, tram, people and environment state, which cannot live twice.)
+import type * as THREE from 'three';
 import { renderer, scene, camera } from './world.js';
 import { loadPlotExtract } from './assets.js';
 import { menuPose, frameRight, menuShot, menuShots, MENU_ORDER, MENU_PATH_SECONDS } from './core/menu-path.js';
@@ -37,9 +38,17 @@ async function loadBoxes(plotId: string): Promise<void> {
 const veil = (on: boolean): void => { $veil.classList.toggle('slow', true); $veil.classList.toggle('on', on); };
 const prefetch = (i: number): void => { loadPlotExtract(CITY, MENU_ORDER[i % MENU_ORDER.length]).catch(() => {}); };
 
+// Everything a scene needs on the GPU before the camera may fly through it. Three.js uploads a mesh's buffers and textures and links its
+// shader at the first frame the mesh is inside the view, not before: `compileAsync` only links programs. A flight over a city then
+// stalled for 50-80 ms each time a new block of houses, roofs or trees came into view for the first time (96 texture uploads and 7 new
+// programs in one flight), and what was drawn in those frames was stale. So the scene is drawn once with culling off, under the black veil.
 async function compile(): Promise<void> {
   const t0 = performance.now();
   try { await renderer.compileAsync(scene, camera); } catch { /* the first frames compile what is left */ }
+  const culled: THREE.Object3D[] = [];
+  scene.traverse((o) => { if (o.frustumCulled && ((o as THREE.Mesh).isMesh || (o as THREE.Points).isPoints || (o as THREE.Line).isLine)) { culled.push(o); o.frustumCulled = false; } });
+  await frames(3);
+  for (const o of culled) o.frustumCulled = true;
   counts.lastCompileMs = performance.now() - t0;
 }
 
@@ -91,6 +100,8 @@ export const menuWorld = {
       document.body.classList.add('menu-bg');
     }
   },
+  // Compile the shaders of the scene on screen now (a plot that was built for a run, not by the menu).
+  warm: compile,
   // A run starts from the menu: stop cycling. Resolves when a running swap is over, so the scene can be reused or replaced safely.
   async hold(on: boolean): Promise<void> { held = on; if (on && swapping) await swapping; },
   // True when the loaded scene is the one the menu built for this plot and nothing has changed it since.

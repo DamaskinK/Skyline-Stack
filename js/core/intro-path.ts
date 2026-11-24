@@ -29,11 +29,13 @@ function cr(p0: number, p1: number, p2: number, p3: number, t: number): number {
 }
 const smooth = (u: number): number => u * u * (3 - 2 * u);
 
-// u in 0..1 along the whole pass (eased at both ends); the path goes through every key.
-export function introPose(keys: Pose[], u: number): Pose {
-  const n = keys.length - 1, x = Math.min(1, Math.max(0, smooth(Math.min(1, Math.max(0, u))))) * n;
+// s in 0..keys-1 along the keys, no easing; the path goes through every key.
+export function splinePose(keys: Pose[], s: number): Pose {
+  const n = keys.length - 1, x = Math.min(n, Math.max(0, s));
   const i = Math.min(n - 1, Math.floor(x)), t = x - i;
   const k = (j: number): Pose => keys[Math.min(n, Math.max(0, j))];
   const at = (f: (q: Pose) => V3): V3 => [0, 1, 2].map((c) => cr(f(k(i - 1))[c], f(k(i))[c], f(k(i + 1))[c], f(k(i + 2))[c], t)) as V3;
   return { p: at((q) => q.p), l: at((q) => q.l) };
 }
+// u in 0..1 along the whole pass (eased at both ends); the path goes through every key.
+export const introPose = (keys: Pose[], u: number): Pose => splinePose(keys, smooth(Math.min(1, Math.max(0, u))) * (keys.length - 1));

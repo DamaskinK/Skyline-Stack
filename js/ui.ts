@@ -1,10 +1,16 @@
 // Menus, settings, scores and the in-game HUD. Screens are <section class="screen"> elements shown one at a time.
+import * as THREE from 'three';
 import { BUILDING_TYPES, buildingTypeById } from './building-types.js';
 import { CFG, DIFFICULTY, BTYPES, WEATHER, specialFor } from './config.js';
 import { NAME_KEY, settings, setSetting, loadScores, addScore, resetScores, loadProgress, saveLastCity } from './settings.js';
 import { levelById, cityById, DISTRICT_CITIES, LEVELS } from './levels.js';
-import { landmarkSpots } from './level-scene.js';
-import { introKeys, introDuration } from './core/intro-path.js';
+import { landmarkSpots, plotOffset } from './level-scene.js';
+import { flightKeys, flightDuration, flightDistance, toFrame, firstEntryStart } from './core/flight-path.js';
+import type { Pose } from './core/intro-path.js';
+import { plotBoxes } from './core/menu-clear.js';
+import { landmarkRings } from './core/landmark-sites.js';
+import { terrainY } from './far-ring.js';
+import { loadPlotExtract } from './assets.js';
 import { showDistrictTowers, clearDistrictTowers } from './district-towers.js';
 import { loadDistrictProgress } from './settings.js';
 import { cityProgress } from './core/district-progress.js';
@@ -133,16 +139,29 @@ export function createUI(game: Game): GameUi {
   const $veil = $('#veil');
   const veilOn = (): Promise<void> => { $veil.classList.add('on'); return new Promise((r) => setTimeout(r, 300)); };
   const veilOff = (): void => { $veil.classList.remove('on'); };
-  // The camera pass before a plot: place card over a fly-by of the landmarks in view; Space, Enter, Esc or a click skips it.
-  function runIntro(cityId: string, plot: Plot): Promise<void> {
+  // The camera flight before a plot (S0005 02): from where the camera was (over the previous plot, or over the city on a first entry) along a high arc to
+  // the start pose of this plot, then past the landmarks in view. The scene of this plot is built and compiled before it starts (nothing is added during the flight).
+  // Place card over the flight; Space, Enter, Esc or a click skips it.
+  interface Came { plotId: string | null; pose: Pose }
+  const cameraNow = (): Came => {
+    const cam = game.camera as THREE.PerspectiveCamera, d = cam.getWorldDirection(new THREE.Vector3()), p = cam.position;
+    return { plotId: game.loadedPlotId, pose: { p: [p.x, p.y, p.z], l: [p.x + d.x * 100, p.y + d.y * 100, p.z + d.z * 100] } };
+  };
+  async function runIntro(cityId: string, plot: Plot, came: Came): Promise<void> {
     const city = cityById(cityId) as Level, plots = (city.district as District).plots;
     $('#introKicker').textContent = S.introPlot(city.fictional ? S.madeUpCity : city.country, plots.indexOf(plot) + 1, plots.length);
     $('#introCity').textContent = city.city; $('#introPlot').textContent = plot.name;
-    const spots = landmarkSpots(plot.landmarksInView), c = (game.camera as THREE.PerspectiveCamera).position;
-    const keys = introKeys({ p: [c.x, c.y, c.z], l: [0, 15, 0] }, spots, { p: [30, 42, 44], l: [0, 2, 0] });
+    const spots = landmarkSpots(plot.landmarksInView), off = plotOffset(cityId, plot), prev = plots.find((q) => q.id === came.plotId);
+    // the camera pose belongs to the frame of the plot that was on screen; the flight is flown in the frame of this one
+    const start = prev ? toFrame(came.pose, plotOffset(cityId, prev), off) : firstEntryStart(off);
+    start.p[1] = Math.max(start.p[1], 45);
+    const real = !('x' in plot.site), ground = real ? (x: number, z: number): number => terrainY(x + off.x, z + off.z) : undefined;
+    let boxes: ReturnType<typeof plotBoxes> = [];
+    if (real) try { boxes = plotBoxes(((await loadPlotExtract(cityId, plot.id)) as { buildings: { p: number[]; h?: number; lv?: number }[] }).buildings, landmarkRings(cityId, off)); } catch { /* no extract: the keys are not checked against buildings */ }
+    const end: Pose = { p: [30, 42, 44], l: [0, 2, 0] }, keys = flightKeys(start, spots, end, ground, boxes);
     return new Promise((resolve) => {
       const done = (): void => { if (!game.intro) return; game.intro = null; resolve(); };
-      game.intro = { t: 0, dur: introDuration(spots.length), keys, done };
+      game.intro = { t: 0, dur: flightDuration(flightDistance(start, end), spots.length), keys, done };
       $('#sIntro').onclick = done;
       stack = []; show('sIntro', false);
     });
@@ -155,13 +174,18 @@ export function createUI(game: Game): GameUi {
     const pid = plotId || (plots ? plots[plots.length - 1].id : null);
     await menuWorld.hold(true);   // the menu stops cycling; a swap in progress finishes first
     const reuse = !!pid && menuWorld.takeScene(level, pid);   // the menu already built this plot: no second load
+    const came = cameraNow();                                  // where the flight starts (the menu camera, in the frame of the plot on screen)
     await veilOn();
     if (pid && !reuse && (game.levelId !== level || game.loadedPlotId !== pid || mode === 'plot')) await loadPlot(level, pid);
     else if (!pid && game.levelId !== level) await loadLevel(level);
     // the plot being played stands on its own site: the district towers around it are rebuilt without it (the map showed it too)
     if (pid) showDistrictTowers(level, pid, cityProgress(loadDistrictProgress(), level).plots); else clearDistrictTowers();
     clearDemo(); saveLastCity(level);
-    if (mode === 'plot') { hideScreens(); await new Promise((r) => requestAnimationFrame(r)); veilOff(); await runIntro(level, (plots as Plot[]).find((p) => p.id === pid) as Plot); }
+    if (mode === 'plot') {
+      hideScreens();
+      if (!reuse) await menuWorld.warm();   // shaders and textures of the new scene are ready before the flight: nothing is built, compiled or uploaded while it flies
+      await new Promise((r) => requestAnimationFrame(r)); veilOff(); await runIntro(level, (plots as Plot[]).find((p) => p.id === pid) as Plot, came);
+    }
     else veilOff();
     hideScreens();
     if (mode === 'plot') game.startPlot(level, pid as string, diff); else game.start(mode, diff, level);
