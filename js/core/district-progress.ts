@@ -2,7 +2,7 @@
 // { v: 2, cities: { [cityId]: { plots: { [plotId]: { stars, bestHeight, residents, counted } }, opened, goalReached } } }
 import type { CityProgress, DistrictProgress, District, PlotResult, Progress } from '../types.js';
 import { isObject } from './stars.js';
-import { emptyPlot, recordPlot, plotResidents, goalReached, resultCounts } from './district.js';
+import { emptyPlot, recordPlot, plotResidents, goalReached, resultCounts, isPlotOpen } from './district.js';
 
 export const emptyDistrictProgress = (): DistrictProgress => ({ v: 2, cities: {} });
 export const emptyCity = (): CityProgress => ({ plots: {}, opened: false, goalReached: false });
@@ -59,4 +59,20 @@ export function migrateFromLevels(progress: DistrictProgress, oldProgress: Progr
   city.goalReached = goalReached(district, city.plots);
   p.cities[cityId] = city;
   return p;
+}
+
+// The plot the "Next plot" button leads to after `plotId` of `city`: the next plot of the same district when it is open,
+// after the last plot the first plot of `nextCity` when that city is open. null when there is none (or it is still locked).
+export interface PlotRef { cityId: string; plotId: string }
+export function nextPlotOf(progress: DistrictProgress, city: { id: string; district?: District | null }, plotId: string, nextCity: { id: string; district?: District | null } | null = null): PlotRef | null {
+  const d = city.district;
+  if (!d) return null;
+  const i = d.plots.findIndex((p) => p.id === plotId);
+  if (i < 0) return null;
+  if (i + 1 < d.plots.length) {
+    const n = d.plots[i + 1];
+    return isPlotOpen(d, cityProgress(progress, city.id).plots, n.id) ? { cityId: city.id, plotId: n.id } : null;
+  }
+  if (!nextCity || !nextCity.district || !nextCity.district.plots.length || !cityProgress(progress, nextCity.id).opened) return null;
+  return { cityId: nextCity.id, plotId: nextCity.district.plots[0].id };
 }

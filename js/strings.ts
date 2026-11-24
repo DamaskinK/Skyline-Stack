@@ -36,7 +36,7 @@ export const UI: Record<string, string> = {
   'boot.title': 'Building Kosice',
   'intro.skip': 'Space or click to skip',
   'pause.title': 'Paused', 'pause.resume': 'Resume', 'pause.restart': 'Restart', 'pause.quit': 'Quit to menu',
-  'plot.toMap': 'Back to district map', 'plot.retry': 'Retry',
+  'plot.next': 'Next plot', 'plot.toMap': 'Back to district map', 'plot.retry': 'Retry',
   'over.record': 'New record', 'over.name': 'Your name for the high scores', 'over.save': 'Save', 'over.menu': 'Menu',
 
   'hud.score': 'Score', 'hud.residents': 'Residents', 'hud.floor': 'Floor', 'hud.wind': 'Wind', 'hud.stability': 'Stability',

@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { NEWTOWN } from '../../js/levels.js';
 import type { Progress } from '../../js/types.js';
 import { levelOf, need } from './helpers.js';
-import { sanitizeDistrict, emptyDistrictProgress, recordCityPlot, migrateFromLevels, cityProgress } from '../../js/core/district-progress.js';
+import { sanitizeDistrict, emptyDistrictProgress, recordCityPlot, migrateFromLevels, cityProgress, nextPlotOf } from '../../js/core/district-progress.js';
 
 const D = need(levelOf('kosice').district);
 const oldLevels = (levels: Progress['levels']): Progress => ({ v: 1, levels, opened: [], endless: {} });
@@ -55,5 +55,31 @@ describe('district progress store', () => {
   it('a failed S0001 attempt keeps only the best height (not counted)', () => {
     const p = migrateFromLevels(emptyDistrictProgress(), oldLevels({ kosice: { stars: 0, bestHeight: 9 } }), 'kosice', D);
     expect(cityProgress(p, 'kosice').plots.cathedral).toMatchObject({ stars: 0, bestHeight: 9, counted: false, residents: 0 });
+  });
+});
+
+describe('nextPlotOf', () => {
+  const K = levelOf('kosice'), ids = D.plots.map((p) => p.id), next = NEWTOWN;   // any city with a district stands in for the next one
+  it('leads to the next plot of the district once it is open, not while locked', () => {
+    const p0 = emptyDistrictProgress();
+    expect(nextPlotOf(p0, K, ids[0])).toBeNull();                       // first plot not counted: the second is locked
+    const p1 = recordCityPlot(p0, 'kosice', D, ids[0], good(12));
+    expect(nextPlotOf(p1, K, ids[0])).toEqual({ cityId: 'kosice', plotId: ids[1] });
+    const failed = recordCityPlot(p0, 'kosice', D, ids[0], { ...good(2), reached: false });
+    expect(nextPlotOf(failed, K, ids[0])).toBeNull();
+    expect(nextPlotOf(p1, K, 'nope')).toBeNull();
+  });
+  it('a failed run still gets the button when the next plot was open from before', () => {
+    let p = recordCityPlot(emptyDistrictProgress(), 'kosice', D, ids[0], good(12));
+    p = recordCityPlot(p, 'kosice', D, ids[0], { ...good(2), reached: false });
+    expect(nextPlotOf(p, K, ids[0])).toEqual({ cityId: 'kosice', plotId: ids[1] });
+  });
+  it('after the last plot it leads to the first plot of the next city only when that city is open', () => {
+    const last = ids[ids.length - 1];
+    const p = recordCityPlot(emptyDistrictProgress(), 'kosice', D, last, good(30));
+    expect(nextPlotOf(p, K, last, next)).toBeNull();
+    expect(nextPlotOf(p, K, last, null)).toBeNull();
+    const open = { ...p, cities: { ...p.cities, [next.id]: { plots: {}, opened: true, goalReached: false } } };
+    expect(nextPlotOf(open, K, last, next)).toEqual({ cityId: next.id, plotId: need(next.district).plots[0].id });
   });
 });

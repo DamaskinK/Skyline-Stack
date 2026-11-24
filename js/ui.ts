@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { BUILDING_TYPES, buildingTypeById } from './building-types.js';
 import { CFG, DIFFICULTY, BTYPES, WEATHER, specialFor } from './config.js';
 import { NAME_KEY, settings, setSetting, loadScores, addScore, resetScores, loadProgress, saveLastCity } from './settings.js';
-import { levelById, cityById, DISTRICT_CITIES, LEVELS } from './levels.js';
+import { levelById, cityById, nextLevel, DISTRICT_CITIES, LEVELS } from './levels.js';
 import { landmarkSpots, plotOffset } from './level-scene.js';
 import { flightKeys, flightDuration, flightDistance, toFrame, firstEntryStart } from './core/flight-path.js';
 import type { Pose } from './core/intro-path.js';
@@ -13,7 +13,8 @@ import { terrainY } from './far-ring.js';
 import { loadPlotExtract } from './assets.js';
 import { showDistrictTowers, clearDistrictTowers } from './district-towers.js';
 import { loadDistrictProgress } from './settings.js';
-import { cityProgress } from './core/district-progress.js';
+import { cityProgress, nextPlotOf } from './core/district-progress.js';
+import type { PlotRef } from './core/district-progress.js';
 import { requirementText } from './district-map.js';
 import { createDistrictMap } from './district-map.js';
 import { Sfx } from './audio.js';
@@ -278,6 +279,7 @@ export function createUI(game: Game): GameUi {
         const nx = items[(i + d + items.length) % items.length]; if (nx) { nx.focus(); Sfx.ui(); }
         e.preventDefault(); return;
       }
+      if (e.key === 'Enter' && scr.id === 'sPlot' && nextRef && !(document.activeElement instanceof HTMLButtonElement)) { e.preventDefault(); $('#btnPlotNext').click(); return; }
       if (e.key === 'Enter' && scr.id === 'sTitle' && !scr.contains(document.activeElement)) { (scr.querySelector('.mi') as HTMLElement).click(); return; }
       return;
     }
@@ -320,6 +322,9 @@ export function createUI(game: Game): GameUi {
   $('#btnMenu').onclick = () => { Sfx.uiBack(); toMenu(); };
   $('#btnAgain').onclick = restart;
   $('#btnPlotRetry').onclick = restart;
+  // Next plot (S0005 03): the same flight as the map's Play button, from the plot just built to the next open one (or the next city's first).
+  let nextRef: PlotRef | null = null;
+  $('#btnPlotNext').onclick = () => { if (nextRef) { Sfx.uiOk(); startGame('plot', game.diffKey, nextRef.cityId, nextRef.plotId); } };
   $('#btnPlotMap').onclick = () => { Sfx.uiOk(); toMap(game.cityId as string); };
 
   // ── game over ──
@@ -377,7 +382,10 @@ export function createUI(game: Game): GameUi {
         + `<div class="bar res" role="progressbar" aria-label="${S.residentsProgress}" aria-valuemin="0" aria-valuemax="${t.goal}" aria-valuenow="${t.residents}"><i style="width:${pct}%"></i></div>`
         + `<div class="lbl">${S.plotsBuilt(t.counted, t.plots, t.stars, t.maxStars)}</div>`
         + (r.goalReached ? `<div class="verdict ok"><b>${r.goalNew ? S.goalReached : S.goalReachedEarlier}</b> ${r.nextCity ? S.nextCityOpened(esc(r.nextCity.city)) : city.fictional ? S.noNextCity : S.nextCityOpenedPlain}</div>` : '');
+      nextRef = nextPlotOf(loadDistrictProgress(), city, plot.id, nextLevel(city.id));
+      $('#btnPlotNext').hidden = !nextRef;
       stack = []; show('sPlot');
+      setTimeout(() => (nextRef ? $('#btnPlotNext') : $('#btnPlotMap')).focus({ preventScroll: true }), 40);
     },
     gameOver(r, record) {
       $('#hud').hidden = true;
