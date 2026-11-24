@@ -8,7 +8,7 @@ the next plot. On a failed run the button is hidden unless the next plot is alre
 **Blocked by:** None (can start immediately; uses ticket 02's flight when that lands, the current intro until then).
 
 **Type:** feature
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Pure function `nextPlotOf(progress, city, plotId)` with tests (last plot, locked next, next city).
 - [ ] Button on the result screen at 1280 and 390 px; Enter works; browser check passes.
