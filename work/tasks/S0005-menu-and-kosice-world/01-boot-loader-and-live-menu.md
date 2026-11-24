@@ -18,7 +18,7 @@ flights over the city on the main menu, make it beautiful."
 **Blocked by:** None (can start immediately).
 
 **Type:** change
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Boot loader with real progress, hints, fades into the menu; no blank or half-built frame is ever shown.
 - [ ] Menu cycles through the plots with camera paths; swaps only after the next scene is complete (pop-in check:
