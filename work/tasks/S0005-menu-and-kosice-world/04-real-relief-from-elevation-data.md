@@ -13,7 +13,7 @@ real height, so offset the terrain by the plot's own elevation). Mountains behin
 **Blocked by:** None (can start immediately).
 
 **Type:** change
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Heightmap file in `assets/levels/kosice/`, reproducible script, CREDITS row with URL and licence.
 - [ ] From every plot the real hills appear at the real bearings (compare with a topo map; screenshot per plot).
