@@ -7,21 +7,25 @@ import { canvas2d } from './textures.js';
 import { lightState } from './core/street-detail.js';
 import type { Detail, Light } from './core/street-detail.js';
 import type { Plan } from './core/placement.js';
+import { aniso } from './aniso.js';
 
 const MARK = new THREE.Color(0xf2efe6), KERB = new THREE.Color(0xa9a69e), KERB_TOP = new THREE.Color(0xb7b4ab);
 const UP = [0, 1, 0];
 const uv0 = (): [number, number] => [0, 0];
 const furnitureMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, flatShading: true });
 
-// A straight bar without end caps (kerb piece): top and the two long sides.
+// A straight bar (kerb piece): top, the two long sides and closed ends; it reaches 3 cm over both ends so the pieces of a bend overlap instead of leaving a wedge.
 function bar(b: Builder, x0: number, z0: number, x1: number, z1: number, w: number, y0: number, y1: number, top: THREE.Color, side: THREE.Color): void {
   const dx = x1 - x0, dz = z1 - z0, l = Math.hypot(dx, dz); if (l < 1e-3) return;
   const ux = dx / l, uz = dz / l, nx = -uz * w / 2, nz = ux * w / 2;
+  x0 -= ux * 0.03; z0 -= uz * 0.03; x1 += ux * 0.03; z1 += uz * 0.03;
   const P = (x: number, z: number, s: number, y: number): number[] => [x + nx * s, y, z + nz * s];
   const quad = (A: number[], B: number[], C: number[], D: number[], n: number[], c: THREE.Color): void => { b.tri(A, B, C, n, uv0, c); b.tri(A, C, D, n, uv0, c); };
   quad(P(x0, z0, 1, y1), P(x0, z0, -1, y1), P(x1, z1, -1, y1), P(x1, z1, 1, y1), UP, top);
   quad(P(x0, z0, 1, y0), P(x1, z1, 1, y0), P(x1, z1, 1, y1), P(x0, z0, 1, y1), [-uz, 0, ux], side);
   quad(P(x0, z0, -1, y0), P(x0, z0, -1, y1), P(x1, z1, -1, y1), P(x1, z1, -1, y0), [uz, 0, -ux], side);
+  quad(P(x0, z0, -1, y0), P(x0, z0, 1, y0), P(x0, z0, 1, y1), P(x0, z0, -1, y1), [-ux, 0, -uz], side);
+  quad(P(x1, z1, -1, y0), P(x1, z1, -1, y1), P(x1, z1, 1, y1), P(x1, z1, 1, y0), [ux, 0, uz], side);
 }
 // A flat painted rectangle: centre, direction (unit), half length along it, half width across.
 function paint(b: Builder, cx: number, cz: number, tx: number, tz: number, hl: number, hw: number, y: number): void {
@@ -62,7 +66,7 @@ function plateAtlas(names: string[]): { tex: THREE.CanvasTexture; rows: Map<stri
     let size = 30; x.font = `bold ${size}px sans-serif`; while (x.measureText(name).width > ATLAS_W - 26 && size > 12) { size -= 2; x.font = `bold ${size}px sans-serif`; }
     x.fillText(name, ATLAS_W / 2, y + ROW / 2 + 1);
   });
-  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = aniso();
   return { tex, rows, h: c.height };
 }
 

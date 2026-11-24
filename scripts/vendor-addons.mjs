@@ -7,7 +7,7 @@ import { dirname, join, resolve, relative } from 'node:path';
 const ADDONS = [
   'loaders/GLTFLoader.js', 'loaders/RGBELoader.js', 'loaders/DRACOLoader.js',
   'postprocessing/EffectComposer.js', 'postprocessing/RenderPass.js', 'postprocessing/ShaderPass.js',
-  'postprocessing/UnrealBloomPass.js', 'postprocessing/GTAOPass.js', 'postprocessing/OutputPass.js',
+  'postprocessing/UnrealBloomPass.js', 'postprocessing/GTAOPass.js', 'postprocessing/OutputPass.js', 'postprocessing/SMAAPass.js', 'shaders/FXAAShader.js',
 ];
 
 const pkg = process.argv[2];

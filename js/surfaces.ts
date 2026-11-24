@@ -2,13 +2,14 @@
 // Colours stay in the palette textures and vertex colours; these maps only add the small-scale relief and the shine.
 // The textures start loading when asked for and appear on the material as soon as the file arrives (no async plumbing).
 import * as THREE from 'three';
+import { aniso } from './aniso.js';
 
 const loader = new THREE.TextureLoader(), cache = new Map<string, THREE.Texture>();
 function load(file: string, repeat: [number, number]): THREE.Texture {
   const key = `${file}@${repeat.join('x')}`;
   const hit = cache.get(key); if (hit) return hit;
   const t = loader.load(`assets/textures/${file}.jpg`);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(repeat[0], repeat[1]); t.anisotropy = 8;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(repeat[0], repeat[1]); t.anisotropy = aniso();
   t.colorSpace = THREE.NoColorSpace;     // data, not colour
   cache.set(key, t); return t;
 }

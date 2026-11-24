@@ -129,12 +129,57 @@ export function lineOutside(p: Line, rings: { r: Ring; box: Box4 }[], gap = 0, m
 }
 export function lineLength(p: Line): number { let l = 0; for (let i = 2; i < p.length; i += 2) l += Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]); return l; }
 // Polyline moved sideways by off metres (left of the travel direction for off > 0), like the bike lanes and track edges use it.
+/** A polyline moved sideways by `off` metres (left of the travel direction for off > 0): mitred at the bends (the offset edges meet in one point, so the
+ *  distance to the source stays `off` along the whole line, limit 2x), and cleaned of the folds a tight inner bend would make. Same vertex count unless a fold is dropped. */
 export function offsetLine(p: Line, off: number): Line {
-  const out: number[] = [], n = p.length / 2;
-  for (let i = 0; i < n; i++) {
-    const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1);
-    let dx = p[2 * b] - p[2 * a], dz = p[2 * b + 1] - p[2 * a + 1]; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
-    out.push(p[2 * i] - dz * off, p[2 * i + 1] + dx * off);
+  const n = p.length / 2; if (n < 2) return p.slice();
+  const nx: number[] = [], nz: number[] = [];                   // left unit normal of every segment (a zero-length segment takes the previous one)
+  for (let i = 0; i + 1 < n; i++) {
+    const dx = p[2 * i + 2] - p[2 * i], dz = p[2 * i + 3] - p[2 * i + 1], l = Math.hypot(dx, dz);
+    if (l > 1e-6) { nx.push(-dz / l); nz.push(dx / l); } else { nx.push(nx.length ? nx[nx.length - 1] : 0); nz.push(nz.length ? nz[nz.length - 1] : 1); }
   }
+  let out: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const a = Math.max(0, i - 1), b = Math.min(n - 2, i), ax = nx[a], az = nz[a], bx = nx[b], bz = nz[b];
+    let mx = ax + bx, mz = az + bz; const ml = Math.hypot(mx, mz);
+    if (ml < 1e-6) { mx = ax; mz = az; } else { mx /= ml; mz /= ml; }
+    const k = off / Math.max(0.5, mx * ax + mz * az);
+    out.push(p[2 * i] + mx * k, p[2 * i + 1] + mz * k);
+  }
+  // an inner bend tighter than the offset turns an edge round (it runs against its source segment): drop the vertex that starts it
+  const keep: number[] = [out[0], out[1]];
+  for (let i = 1; i < n; i++) {
+    const ox = out[2 * i] - out[2 * i - 2], oz = out[2 * i + 1] - out[2 * i - 1], sx = p[2 * i] - p[2 * i - 2], sz = p[2 * i + 1] - p[2 * i - 1];
+    if (i < n - 1 && ox * sx + oz * sz < 0) continue;
+    keep.push(out[2 * i], out[2 * i + 1]);
+  }
+  out = keep;
   return out;
+}
+
+/** Round the corners of a polyline: at every vertex a quadratic Bezier; its middle lies half the tangent length times sin(turn/2) off the vertex, at most about `maxDev` metres. */
+export function smoothLine(p: Line, maxDev: number): Line {
+  const n = p.length / 2; if (n < 3) return p.slice();
+  const out = [p[0], p[1]];
+  for (let i = 1; i < n - 1; i++) {
+    const vx = p[2 * i], vz = p[2 * i + 1], ax = vx - p[2 * i - 2], az = vz - p[2 * i - 1], bx = p[2 * i + 2] - vx, bz = p[2 * i + 3] - vz;
+    const la = Math.hypot(ax, az), lb = Math.hypot(bx, bz);
+    if (la < 1e-6 || lb < 1e-6) { out.push(vx, vz); continue; }
+    const phi = Math.abs(Math.atan2(ax * bz - az * bx, ax * bx + az * bz));      // turning angle
+    if (phi < 0.04) { out.push(vx, vz); continue; }
+    const t = Math.min(2 * maxDev / Math.max(0.2, Math.sin(phi / 2)), 0.45 * la, 0.45 * lb);
+    const x0 = vx - ax / la * t, z0 = vz - az / la * t, x1 = vx + bx / lb * t, z1 = vz + bz / lb * t, N = Math.max(3, Math.ceil(phi / 0.14));
+    for (let k = 0; k <= N; k++) { const u = k / N, w0 = (1 - u) * (1 - u), w1 = 2 * u * (1 - u), w2 = u * u; out.push(w0 * x0 + w1 * vx + w2 * x1, w0 * z0 + w1 * vz + w2 * z1); }
+  }
+  out.push(p[2 * n - 2], p[2 * n - 1]);
+  return out;
+}
+/** Rounding of a carriageway: the deviation the car routes use (js/core/traffic.ts), so the drawn kerbs, lanes and the driving lines are one curve. */
+export const carriageDev = (w: number): number => Math.min(2.4, Math.max(1.2, w * 0.28));
+const roadLines = new WeakMap<Line, Line>();
+/** The street line of a road for everything that is drawn or placed along it (road surface, kerbs, bike lane, sidewalk, centre line): corners rounded once, memoised per road. */
+export function roadLine(p: Line, w: number, carriage = true): Line {
+  let q = roadLines.get(p);
+  if (!q) { q = smoothLine(p, carriage ? carriageDev(w) : Math.min(1.2, Math.max(0.5, w * 0.28))); roadLines.set(p, q); }
+  return q;
 }

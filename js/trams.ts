@@ -12,6 +12,7 @@ import { pointAt, snapStops, makeSchedule } from './core/tram-route.js';
 import type { Route, Schedule } from './core/tram-route.js';
 import type { OsmExtract } from './types.js';
 import type { Plan } from './core/placement.js';
+import { aniso } from './aniso.js';
 
 const GAUGE = 1.435, RAIL_Y0 = LAYER.bed, RAIL_Y1 = LAYER.bed + 0.09, WIRE_HI = 5.9, SAG = 0.32, SPAN = 36, PAN_Y = 5.75;
 const STEEL = new THREE.Color(0x8a8d92), WIRE = new THREE.Color(0x2b2b2e), PLATFORM = new THREE.Color(0xb4b1a8), TACTILE = new THREE.Color(0xa8483c), SHELTER = new THREE.Color(0x6e8a99), POST = new THREE.Color(0x4a4d52), POLE = 0xc9a424;
@@ -120,7 +121,7 @@ function liveryTextures(): { map: THREE.CanvasTexture; emis: THREE.CanvasTexture
   for (let i = 0; i < 6; i++) { const m0 = 0.35 + i * 1.45, lit = i % 3 === 1 ? '#c9a45a' : '#ffd88a'; win(m0, m0 + 1.3, 1.15, 2.95, '#1c2733', lit); }
   for (const dm of [2.1, 6.1]) { x.fillStyle = '#f1efe8'; x.fillRect(px(dm - 0.05), py(2.95), px(1.5), py(0.45) - py(2.95)); win(dm + 0.05, dm + 1.35, 0.55, 2.9, '#1c2733', '#ffe7a8'); }
   const map = new THREE.CanvasTexture(c), emis = new THREE.CanvasTexture(ce);
-  for (const t of [map, emis]) { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; }
+  for (const t of [map, emis]) { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = aniso(); }
   return { map, emis };
 }
 let kit: { body: THREE.BufferGeometry[]; lampW: THREE.BufferGeometry; lampR: THREE.BufferGeometry; led: THREE.BufferGeometry; pan: THREE.BufferGeometry; skin: THREE.BufferGeometry; skinMat: THREE.MeshStandardMaterial; lampWMat: THREE.MeshStandardMaterial; lampRMat: THREE.MeshStandardMaterial } | null = null;

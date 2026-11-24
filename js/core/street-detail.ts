@@ -3,7 +3,7 @@
 // junctions (with the phases the cars obey). Every piece is a footprint that goes through the placement rules (js/core/placement.ts), so none
 // lies on a house, a bike lane, a tram bed, in water or on the player's pad, and the audit checks them with everything else.
 // Deterministic: position hashes only.
-import { boxRing, circleRing, lineLength, offsetLine } from './geometry2d.js';
+import { boxRing, circleRing, lineLength, offsetLine, roadLine } from './geometry2d.js';
 import type { Line, Ring } from './geometry2d.js';
 import type { OsmExtract, OsmRoad } from '../types.js';
 
@@ -126,7 +126,7 @@ export function planMarkings(osm: OsmExtract, ctx: Ctx, d: Detail): Detail {
     const len = lineLength(r.p); if (len < 4) return;
     // kerbs on both edges, pieces of at most 3 m, only where the site lets a kerb stand
     for (const side of [1, -1]) {
-      const e = offsetLine(r.p, side * (r.w / 2 + 0.09));
+      const e = offsetLine(roadLine(r.p, r.w), side * (r.w / 2 + 0.09));
       for (let i = 0; i + 3 < e.length; i += 2) {
         const sx = e[i], sz = e[i + 1], dx = e[i + 2] - sx, dz = e[i + 3] - sz, l = Math.hypot(dx, dz); if (l < 0.3) continue;
         const n = Math.ceil(l / 3), tx = dx / l, tz = dz / l, rot = Math.atan2(tx, tz);
@@ -143,7 +143,7 @@ export function planMarkings(osm: OsmExtract, ctx: Ctx, d: Detail): Detail {
     const nl = r.ow ? (r.ln || Math.max(1, Math.round(r.w / 3.4))) : 1;
     const offs: number[] = r.ow ? Array.from({ length: nl - 1 }, (_, k) => (k + 1) * r.w / nl - r.w / 2) : [0];
     if (r.w >= 5.5) for (const off of offs) {
-      const lp = off ? offsetLine(r.p, off) : r.p;
+      const lp = off ? offsetLine(roadLine(r.p, r.w), off) : roadLine(r.p, r.w);
       let acc = 2 + hash(r.p[0], r.p[1]) * 3;
       for (let i = 0; i + 3 < lp.length; i += 2) {
         const x0 = lp[i], z0 = lp[i + 1], dx = lp[i + 2] - x0, dz = lp[i + 3] - z0, l = Math.hypot(dx, dz); if (l < 0.5) continue;

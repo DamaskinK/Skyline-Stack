@@ -7,6 +7,7 @@ import { hash, insideRing } from './core/placement.js';
 import { pointLine } from './core/geometry2d.js';
 import { settings } from './settings.js';
 import type { RoofSite } from './near-ring.js';
+import { aniso } from './aniso.js';
 
 type Kit = Record<string, unknown>;
 interface Inst { x: number; y: number; z: number; yaw: number; sx?: number; sy?: number; sz?: number; pitch?: number; shade?: number }
@@ -15,7 +16,7 @@ interface Inst { x: number; y: number; z: number; yaw: number; sx?: number; sy?:
 export function membraneMaterial(kit: Kit): THREE.MeshStandardMaterial | null {
   const col = kit.roof_membrane_col as THREE.Texture | undefined, nrm = kit.roof_membrane_nrm as THREE.Texture | undefined;
   if (!col) return null;
-  for (const t of [col, nrm]) if (t) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; t.needsUpdate = true; }
+  for (const t of [col, nrm]) if (t) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = aniso(); t.needsUpdate = true; }
   if (nrm) nrm.colorSpace = THREE.NoColorSpace;
   return new THREE.MeshStandardMaterial({ map: col, normalMap: nrm ?? null, normalScale: new THREE.Vector2(1, 1), roughness: 0.92, color: 0xe4e2dc });
 }
@@ -25,7 +26,7 @@ export function membraneMaterial(kit: Kit): THREE.MeshStandardMaterial | null {
 export function tileMaterial(kit: Kit): THREE.MeshStandardMaterial | null {
   const col = kit.roof_tiles_col as THREE.Texture | undefined, nrm = kit.roof_tiles_nrm as THREE.Texture | undefined;
   if (!col) return null;
-  for (const t of [col, nrm]) if (t) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; t.needsUpdate = true; }
+  for (const t of [col, nrm]) if (t) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = aniso(); t.needsUpdate = true; }
   if (nrm) nrm.colorSpace = THREE.NoColorSpace;
   const m = new THREE.MeshStandardMaterial({ map: col, normalMap: nrm ?? null, normalScale: new THREE.Vector2(0.9, 0.9), vertexColors: true, roughness: 0.82 });
   m.onBeforeCompile = (sh) => {

@@ -1,6 +1,7 @@
 // Procedural canvas textures, so the game ships without image files.
 import * as THREE from 'three';
 import { CFG } from './config.js';
+import { aniso } from './aniso.js';
 
 export function canvas2d(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
@@ -13,7 +14,7 @@ export function css(hex: number, f = 1) {
 }
 export function toTex(c: HTMLCanvasElement, repeat = false) {
   const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;   // sharper ground and facades at grazing angles, less shimmer
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = aniso();   // sharper ground and facades at grazing angles, less shimmer
   if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
   return t;
 }

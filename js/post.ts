@@ -1,5 +1,5 @@
 // Post-processing: ambient occlusion (High), bloom (Medium and High), tone mapping and a per-level colour grade.
-// Low renders straight to the screen with no passes, to stay fast on phones.
+// Anti-aliasing closes the chain: SMAA on Medium and High (thin paint, kerbs and far facades stop crawling), FXAA on Low (one cheap pass).
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -7,6 +7,8 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
+import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 import { renderer, scene, camera, atm, maxPixelRatio } from './world.js';
 import { settings } from './settings.js';
 import type { Grade, QualityId } from './types.js';
@@ -34,20 +36,24 @@ const GradeShader = {
     }`,
 };
 
-let composer: EffectComposer | null = null, gtao: GTAOPass | null = null, bloom: UnrealBloomPass | null = null, grade: ShaderPass | null = null, mode: QualityId | null = null;
+let aa: ShaderPass | SMAAPass | null = null, composer: EffectComposer | null = null, gtao: GTAOPass | null = null, bloom: UnrealBloomPass | null = null, grade: ShaderPass | null = null, mode: QualityId | null = null;
 const size = new THREE.Vector2();
 
 function build(q: QualityId): void {
   composer?.passes.forEach((p) => p.dispose?.()); composer?.dispose(); gtao?.dispose?.();
   composer?.renderTarget1?.dispose?.();
-  composer = null; gtao = null; bloom = null; grade = null;
-  if (q === 'low') return;
+  composer = null; gtao = null; bloom = null; grade = null; aa = null;
   renderer.getSize(size);
   // MSAA is the costliest part on a big screen: 2 samples on a Retina-class render scale look as clean as 4 at ratio 1
-  const target = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: maxPixelRatio(q) >= 1.25 ? 2 : 4 });
+  const target = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: q === 'low' ? 2 : maxPixelRatio(q) >= 1.25 ? 2 : 4 });
   composer = new EffectComposer(renderer, target);
   composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(size.x, size.y);
   composer.addPass(new RenderPass(scene, camera));
+  if (q === 'low') {                       // no AO, bloom or grade on a phone: tone mapping, then FXAA
+    composer.addPass(new OutputPass());
+    const fxaa = new ShaderPass(FXAAShader); aa = fxaa; composer.addPass(fxaa); fxaaSize();
+    return;
+  }
   if (q === 'high') {
     gtao = new GTAOPass(scene, camera, size.x, size.y);
     gtao.updateGtaoMaterial({ radius: 1.5, distanceExponent: 1.5, thickness: 2, scale: 1.5, samples: 12, distanceFallOff: 1 });   // stronger contact shadows under eaves, trees and benches
@@ -70,6 +76,7 @@ function build(q: QualityId): void {
   composer.addPass(new OutputPass());
   grade = new ShaderPass(GradeShader);
   composer.addPass(grade);
+  aa = new SMAAPass(size.x * renderer.getPixelRatio(), size.y * renderer.getPixelRatio()); composer.addPass(aa);
   setGrade(currentGrade);
 }
 
@@ -83,7 +90,8 @@ export function setGrade(g: Grade): void {
 }
 
 export function applyPostQuality() { if (mode !== settings.quality) { mode = settings.quality; build(mode); slow = 0; fast = 0; lastT = 0; } }
-export function resizePost() { if (!composer) return; renderer.getSize(size); composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(size.x, size.y); }
+function fxaaSize(): void { if (aa && 'uniforms' in aa) { const pr = renderer.getPixelRatio(); aa.uniforms.resolution.value.set(1 / (size.x * pr), 1 / (size.y * pr)); } }
+export function resizePost() { if (!composer) return; renderer.getSize(size); composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(size.x, size.y); fxaaSize(); }
 // renderer.info counts the whole frame (all passes), not only the last full-screen pass
 renderer.info.autoReset = false;
 // Each frame: the level's grade, warmed by the sunset glow, and bloom that takes the lit windows up as night comes.

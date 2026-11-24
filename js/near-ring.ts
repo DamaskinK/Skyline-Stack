@@ -11,6 +11,7 @@ import { surface } from './surfaces.js';
 import { addTrees, addHedges, addFlowerBeds } from './vegetation.js';
 import { settings } from './settings.js';
 import { planNearRing, PLAZA_HALF, PAD_HALF, BASIN_MAX, hash, insideRing, polyArea } from './core/placement.js';
+import { offsetLine, roadLine } from './core/geometry2d.js';
 import type { Circle } from './core/placement.js';
 import { buildTramLine } from './trams.js';
 import { HouseKit, addHouse, addDormers, PANEL_SCHEMES } from './house-kit.js';
@@ -18,6 +19,7 @@ import type { RoofInfo } from './house-kit.js';
 import { FacadeBuilder } from './baked-facades.js';
 import { buildRoofProps, membraneMaterial, tileMaterial } from './roof-props.js';
 import type { LevelAssets, OsmExtract } from './types.js';
+import { aniso } from './aniso.js';
 
 export { PLAZA_HALF, PAD_HALF, hash, insideRing, polyArea };
 /** A roof of the near ring: `tile` (pitched, with its ridge) or flat (`panel`, `old`, `mid`, with the footprint and its winding sign). */
@@ -79,25 +81,16 @@ export function fillPoly(b: Builder, p: number[], y: number, scale: number, n: V
     b.tri(gp(pts[i], c), gp(pts[j], c), gp(pts[k], c), n, uvf);
   }
 }
-// a polyline with a width, as a flat ribbon with round-ish joints; same height and material everywhere, so overlaps are invisible
+// a polyline with a width, as one flat strip: both edges are mitred offsets of the line (js/core/geometry2d.ts), so bends have no gaps, no wedges and no
+// hexagon patches, and the uv stay world-space (the pattern is one continuous surface, overlaps of streets at a junction stay invisible)
 export function ribbon(b: Builder, p: number[], w: number, y: number, scale: number): void {
   const uvf: UvFn = (q) => [q[0] / scale, q[2] / scale], h = w / 2;
-  for (let i = 0; i + 3 < p.length; i += 2) {
-    const x0 = p[i], z0 = p[i + 1], x1 = p[i + 2], z1 = p[i + 3], dx = x1 - x0, dz = z1 - z0, l = Math.hypot(dx, dz);
-    if (l < 1e-3) continue;
-    const nx = -dz / l * h, nz = dx / l * h;
-    const A = [x0 + nx, y, z0 + nz], B = [x0 - nx, y, z0 - nz], C = [x1 - nx, y, z1 - nz], D = [x1 + nx, y, z1 + nz];
+  if (p.length < 4) return;
+  const L = offsetLine(p, h), R = offsetLine(p, -h), n = Math.min(L.length, R.length) / 2;
+  for (let i = 0; i + 1 < n; i++) {
+    const A = [L[2 * i], y, L[2 * i + 1]], B = [R[2 * i], y, R[2 * i + 1]], C = [R[2 * i + 2], y, R[2 * i + 3]], D = [L[2 * i + 2], y, L[2 * i + 3]];
+    if (Math.hypot(C[0] - B[0], C[2] - B[2]) + Math.hypot(D[0] - A[0], D[2] - A[2]) < 2e-3) continue;
     b.tri(A, B, C, UP, uvf); b.tri(A, C, D, UP, uvf);
-  }
-  for (let i = 2; i + 2 < p.length; i += 2) {                   // joint at real bends only: a hexagon hides the wedge gap on the outside
-    const ax = p[i] - p[i - 2], az = p[i + 1] - p[i - 1], bx = p[i + 2] - p[i], bz = p[i + 3] - p[i + 1];
-    const la = Math.hypot(ax, az), lb = Math.hypot(bx, bz);
-    if (la < 1e-3 || lb < 1e-3 || (ax * bx + az * bz) / (la * lb) > 0.985) continue;
-    const c = [p[i], y, p[i + 1]];
-    for (let k = 0; k < 6; k++) {
-      const a0 = k / 6 * Math.PI * 2, a1 = (k + 1) / 6 * Math.PI * 2;
-      b.tri(c, [c[0] + Math.cos(a0) * h, y, c[2] + Math.sin(a0) * h], [c[0] + Math.cos(a1) * h, y, c[2] + Math.sin(a1) * h], UP, uvf);
-    }
   }
 }
 // a straight upright prism along an edge (width w, from y0 to y1), extended by w/2 at both ends so corners close; vertex-coloured
@@ -239,7 +232,7 @@ function metalRoofMaterial(): THREE.MeshStandardMaterial {
       g.fillStyle = '#e4e4e4'; g.fillRect(i * 32 + 2, 0, 3, 8);    // raised seam, lit edge
       g.fillStyle = '#d6d6d6'; g.fillRect(i * 32 + 5 + (i % 3), 0, 7, 8);
     }
-    metalTex = new THREE.CanvasTexture(c); metalTex.wrapS = metalTex.wrapT = THREE.RepeatWrapping; metalTex.colorSpace = THREE.SRGBColorSpace; metalTex.anisotropy = 4;
+    metalTex = new THREE.CanvasTexture(c); metalTex.wrapS = metalTex.wrapT = THREE.RepeatWrapping; metalTex.colorSpace = THREE.SRGBColorSpace; metalTex.anisotropy = aniso();
   }
   return material(metalTex, { vertexColors: true, roughness: 0.5, metalness: 0.45 });
 }
@@ -330,8 +323,8 @@ export function buildNearRing(osm0: OsmExtract, kit: LevelAssets = {}, hide: Set
     }
   });
   for (const r of osm.roads) {
-    if (r.k === 'walk' || r.k === 'path') ribbon(path, r.p, r.w, LAYER.path, 3);
-    else ribbon(road, r.p, r.w, LAYER.road, 9);
+    if (r.k === 'walk' || r.k === 'path') ribbon(path, roadLine(r.p, r.w, false), r.w, LAYER.path, 3);
+    else ribbon(road, roadLine(r.p, r.w), r.w, LAYER.road, 9);
   }
   for (const w of plan.walks) ribbon(path, w.p, w.w, LAYER.path, 3);   // S0004 18: the sidewalk of each main road and street, beyond kerb and bike lane
   // car parks: asphalt a few cm above the streets, so a lot that overlaps a street or a park never shares its plane

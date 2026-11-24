@@ -8,7 +8,7 @@
 import { cutPolyline, joinWays, makeRoute, pointAt, snapStops } from './tram-route.js';
 import type { Route } from './tram-route.js';
 import {
-  boxHit, boxRing, circleRing, lineLength, lineOutside, offsetLine, overlapArea, pointInRing, pointLine, pointSeg, ringArea, ringBox,
+  boxHit, boxRing, circleRing, lineLength, lineOutside, offsetLine, overlapArea, roadLine, pointInRing, pointLine, pointSeg, ringArea, ringBox,
   ringLine, ringRing,
 } from './geometry2d.js';
 import type { Box4, Line, Ring } from './geometry2d.js';
@@ -427,7 +427,7 @@ function planBikes(osm: OsmExtract, plan: Plan, crossings: Ring[] = [], poles: R
         return (osm.rails || []).some((rl) => pointLine(x, z, rl.p) < BED_W / 2 + 2.5);
       };
       const orient = (q: Line): Line => { if (side > 0) return q; const o: number[] = []; for (let k = q.length - 2; k >= 0; k -= 2) o.push(q[k], q[k + 1]); return o; };
-      const lanePath = offsetLine(r.p, side * (r.w / 2 + BIKE_OFF)), walkPath = offsetLine(r.p, side * (r.w / 2 + WALK_OFF));
+      const rl = roadLine(r.p, r.w), lanePath = offsetLine(rl, side * (r.w / 2 + BIKE_OFF)), walkPath = offsetLine(rl, side * (r.w / 2 + WALK_OFF));   // from the rounded street line: lane, sidewalk and kerb bend with the cars
       const obstacles = obstaclesFor(i, true), walkObstacles = obstaclesFor(i, false);
       if (withLane.has(i)) {
         const free = (x: number, z: number): boolean => !inner(x, z) && !cycleways.some((c) => pointLine(x, z, c.p) < c.w / 2 + PROFILE.bike);

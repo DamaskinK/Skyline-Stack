@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { glowMats } from './world.js';
 import { Builder, LAYER, layerMat, mergeParts, mesh, instanceKit } from './near-ring.js';
 import type { Plan } from './core/placement.js';
+import { offsetLine } from './core/geometry2d.js';
 import type { LevelAssets, OsmExtract } from './types.js';
 
 const Y = 0.05;                       // ground height of the footways
@@ -42,15 +43,6 @@ glowMats.push(glassMat);               // world.js lights these windows as night
 export const LIFE_STEPS = { shops: [0, 3, 6, 10, 13, 16], terraces: [0, 0, 2, 4, 6, 8], musicians: [0, 0, 0, 0, 1, 1] };
 const furnitureMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, flatShading: true });
 
-function offsetLine(p: number[], off: number): number[] {         // polyline moved sideways by off metres (left of travel direction for off > 0)
-  const out: number[] = [], n = p.length / 2;
-  for (let i = 0; i < n; i++) {
-    const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1);
-    let dx = p[2 * b] - p[2 * a], dz = p[2 * b + 1] - p[2 * a + 1]; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
-    out.push(p[2 * i] - dz * off, p[2 * i + 1] + dx * off);
-  }
-  return out;
-}
 function dashes(b: Builder, p: number[], y: number, every = 3, len = 1.3, w = 0.12): void {
   let carry = 0;
   for (let i = 0; i + 3 < p.length; i += 2) {
@@ -64,12 +56,12 @@ function dashes(b: Builder, p: number[], y: number, every = 3, len = 1.3, w = 0.
     carry = ((carry - l) % every + every) % every;
   }
 }
-function strip(b: Builder, p: number[], w: number, y: number, color: number): void {   // flat ribbon, vertex-coloured, no joints (lanes are gentle)
-  const h = w / 2;
-  for (let i = 0; i + 3 < p.length; i += 2) {
-    const x0 = p[i], z0 = p[i + 1], x1 = p[i + 2], z1 = p[i + 3], dx = x1 - x0, dz = z1 - z0, l = Math.hypot(dx, dz); if (l < 1e-3) continue;
-    const nx = -dz / l * h, nz = dx / l * h, c = new THREE.Color(color);
-    const A = [x0 + nx, y, z0 + nz], B = [x0 - nx, y, z0 - nz], C = [x1 - nx, y, z1 - nz], D = [x1 + nx, y, z1 + nz];
+function strip(b: Builder, p: number[], w: number, y: number, color: number): void {   // flat ribbon, vertex-coloured: both edges mitred (js/core/geometry2d.ts), so a bend has no gap and no overlap
+  if (p.length < 4) return;
+  const L = offsetLine(p, w / 2), R = offsetLine(p, -w / 2), c = new THREE.Color(color), n = Math.min(L.length, R.length) / 2;
+  for (let i = 0; i + 1 < n; i++) {
+    const A = [L[2 * i], y, L[2 * i + 1]], B = [R[2 * i], y, R[2 * i + 1]], C = [R[2 * i + 2], y, R[2 * i + 3]], D = [L[2 * i + 2], y, L[2 * i + 3]];
+    if (Math.hypot(C[0] - B[0], C[2] - B[2]) + Math.hypot(D[0] - A[0], D[2] - A[2]) < 2e-3) continue;
     b.tri(A, B, C, [0, 1, 0], () => [0, 0], c); b.tri(A, C, D, [0, 1, 0], () => [0, 0], c);
   }
 }

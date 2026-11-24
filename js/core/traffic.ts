@@ -8,33 +8,19 @@
 //    of this very frame. A stuck vehicle that is hidden is taken away; the next one appears at a hidden free spot.
 // Deterministic: same routes, same seed, same dt, same view -> same traffic.
 
+import { carriageDev, smoothLine } from './geometry2d.js';
+
 export interface Route { p: number[]; raw: number[]; cum: number[]; len: number; ow: number; w: number; ln: number; turn: number }
 export interface RouteInfo { ow?: number; w?: number; ln?: number }
 export type At = { x: number; z: number; tx: number; tz: number };
 
 export const ROUTE_END = 4;     // metres kept free at both ends of a route (the tower's pad, the edge of the extract)
 
-/** Round the corners of a polyline: at every vertex a quadratic Bezier; its middle lies half the tangent length times sin(turn/2) off the vertex, at most about `maxDev` metres. */
-export function smoothLine(p: number[], maxDev: number): number[] {
-  const n = p.length / 2; if (n < 3) return p.slice();
-  const out = [p[0], p[1]];
-  for (let i = 1; i < n - 1; i++) {
-    const vx = p[2 * i], vz = p[2 * i + 1], ax = vx - p[2 * i - 2], az = vz - p[2 * i - 1], bx = p[2 * i + 2] - vx, bz = p[2 * i + 3] - vz;
-    const la = Math.hypot(ax, az), lb = Math.hypot(bx, bz);
-    if (la < 1e-6 || lb < 1e-6) { out.push(vx, vz); continue; }
-    const phi = Math.abs(Math.atan2(ax * bz - az * bx, ax * bx + az * bz));      // turning angle
-    if (phi < 0.04) { out.push(vx, vz); continue; }
-    const t = Math.min(2 * maxDev / Math.max(0.2, Math.sin(phi / 2)), 0.45 * la, 0.45 * lb);
-    const x0 = vx - ax / la * t, z0 = vz - az / la * t, x1 = vx + bx / lb * t, z1 = vz + bz / lb * t, N = Math.max(3, Math.ceil(phi / 0.14));
-    for (let k = 0; k <= N; k++) { const u = k / N, w0 = (1 - u) * (1 - u), w1 = 2 * u * (1 - u), w2 = u * u; out.push(w0 * x0 + w1 * vx + w2 * x1, w0 * z0 + w1 * vz + w2 * z1); }
-  }
-  out.push(p[2 * n - 2], p[2 * n - 1]);
-  return out;
-}
+export { smoothLine };
 
 export function makeRoute(raw: number[], info: RouteInfo = {}): Route {
   const w = info.w || 7, ln = info.ln || 2, ow = info.ow || 0;
-  const p = smoothLine(raw, Math.min(2.4, Math.max(1.2, w * 0.28)));
+  const p = smoothLine(raw, carriageDev(w));
   const cum = [0]; for (let i = 2; i < p.length; i += 2) cum.push(cum[cum.length - 1] + Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]));
   return { p, raw, cum, len: cum[cum.length - 1], ow, w, ln, turn: sharpestTurn(p, cum, 18) };
 }
