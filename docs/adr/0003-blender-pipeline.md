@@ -57,3 +57,13 @@ that must change at run time.
   Near-ring houses beyond the kit radius and the whole middle ring use it (one mesh each); bays, order and stretch match `addHouse`, so the switch to the real modules does not shift.
   Without the files the old flat `_far` plates and canvas facades stay.
 - Lesson: `onBeforeCompile` sees `#include <chunk>` unexpanded; to change a line inside a chunk, replace the include by the edited `THREE.ShaderChunk` text.
+
+## Update 2026-11-25 (S0005 13): modern buildings on OSM footprints
+- `scripts/blender/facadekit.py`: no booleans; facades built from the plan polygons with real depth (curtain walls with a recessed glass sheet, mullions and floor transoms;
+  punched / ribbon windows as sill-lintel bands and piers in front of the glass; fin-and-ledge window bands). Walls get arc-length UVs, each run between sharp corners
+  stretched to whole texture bays, so the mullions painted in a tiling glass texture meet the corners on curved facades. Faces carry a detail level (`lod`): LOD1/LOD2
+  drop mullions, fins and roof plant instead of decimating them.
+- Glass is a tiling material with colour, normal (a slight tilt per pane), ORM (metalness 0.85, roughness 0.05-0.12: the env map gives the reflections) and an emission
+  map of lit offices; travertine / granite / standing-seam metal are tiling materials with atlas occlusion through UV1. One atlas for the rest. 2-4 materials per model.
+- `scripts/blender/sturova.py` builds Business Centre Kosice, Krajsky sud, Steel Arena and Business Centre Kosice III; `js/landmarks/sturova.ts` places them and adds
+  their footprints to the landmark hulls, which drop the OSM houses under them.

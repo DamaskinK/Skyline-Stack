@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import type { LevelAssets } from '../types.js';
 import { glowMats } from '../world.js';
 import { fountainJets } from './fountain-jets.js';
+import { buildSturova, clearance as sturovaClear } from './sturova.js';
 import { Parts, landmarkMaterials, lathe, box, cyl, extrude, archShape, roundArch, gableRoof, shedRoof, stretchUV } from './style.js';
 
 // OSM names of the footprints the models replace
@@ -27,7 +28,7 @@ const AT: Record<'cathedral' | 'theatre' | 'chapel' | 'urban' | 'fountain' | 'im
 // Circles (city frame, metres) the procedural middle ring keeps clear when these landmarks lie beyond the near ring (r = footprint radius + a block's reach)
 export const clearance = [
   { x: AT.cathedral.x, z: AT.cathedral.z, r: 85 }, { x: AT.urban.x, z: AT.urban.z, r: 50 }, { x: AT.chapel.x, z: AT.chapel.z, r: 50 }, { x: AT.theatre.x, z: AT.theatre.z, r: 75 },
-  { x: AT.fountain.x, z: AT.fountain.z, r: 32 }, { x: AT.immaculata.x, z: AT.immaculata.z, r: 24 },
+  { x: AT.fountain.x, z: AT.fountain.z, r: 32 }, { x: AT.immaculata.x, z: AT.immaculata.z, r: 24 }, ...sturovaClear,
 ];
 
 // ring of columns / half cylinders helper
@@ -152,7 +153,7 @@ function fountain(parts: Parts) {                                               
 // A model's materials are named <model>_atlas (emission texture: lit windows), <model>_tiles and <model>_stone (no emission map: a flat warm tint as the procedural materials).
 const FLAT_GLOW: Record<string, number> = { tiles: 0x3a2e12, stone: 0x2a2418 };
 const LOD_DIST: Record<string, number[]> = { cathedral: [0, 150, 380], theatre: [0, 160, 400], urban: [0, 130, 320], chapel: [0, 120, 300], immaculata: [0, 90, 220], fountain: [0, 70, 180] };
-function blenderModel(srcNode: THREE.Object3D, id: string) {
+function blenderModel(srcNode: THREE.Object3D, id: string, dist: number[] = LOD_DIST[id]) {
   const lod = new THREE.LOD(); lod.name = id;
   const levels: THREE.Object3D[] = [];
   const re = new RegExp(`^${id}_LOD(\\d)$`);
@@ -169,7 +170,7 @@ function blenderModel(srcNode: THREE.Object3D, id: string) {
       if (mat.emissiveMap) { mat.emissive.set(0xffffff); mat.emissiveIntensity = 0; glowMats.push(mat); }          // lit windows and floodlit stone follow the scenery glow
       else { const k = /_(tiles|stone)/.exec(mat.name)?.[1] ?? 'stone'; mat.emissive = new THREE.Color(FLAT_GLOW[k]); mat.emissiveIntensity = 0; glowMats.push(mat); }
     });
-    lod.addLevel(m, LOD_DIST[id][i] ?? 400);
+    lod.addLevel(m, dist[i] ?? 400);
   });
   lod.userData.tris = levels[0] ? tris(levels[0]) : 0;
   return lod;
@@ -197,6 +198,7 @@ export function build(assets?: LevelAssets) {
   const fo = model('fountain', 'fountain', fountain);
   if (fo.children.some((c) => c instanceof THREE.LOD)) fo.add(fountainJets());     // the GLB has no jets: animated water (the procedural fallback draws its own)
   model('immaculata', 'immaculata', plagueColumn);
+  if (!procedural) root.add(buildSturova(assets, blenderModel));      // S0005 13: the business district round Sturova (js/landmarks/sturova.ts)
   root.userData.stats = { cathedral: cat.userData.tris, theatre: th.userData.tris };
   return root;
 }

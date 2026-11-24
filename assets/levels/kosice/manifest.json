@@ -44,6 +44,30 @@
       "bytes": 77776
     },
     {
+      "id": "bck",
+      "type": "gltf",
+      "url": "assets/levels/kosice/bck.glb",
+      "bytes": 481784
+    },
+    {
+      "id": "court",
+      "type": "gltf",
+      "url": "assets/levels/kosice/court.glb",
+      "bytes": 602832
+    },
+    {
+      "id": "arena",
+      "type": "gltf",
+      "url": "assets/levels/kosice/arena.glb",
+      "bytes": 145476
+    },
+    {
+      "id": "bck3",
+      "type": "gltf",
+      "url": "assets/levels/kosice/bck3.glb",
+      "bytes": 572160
+    },
+    {
       "id": "bench",
       "type": "gltf",
       "url": "assets/kits/kaykit-city/bench.gltf",
