@@ -11,6 +11,15 @@ interface Meta { size: [number, number]; bay: number; storey: number; cells: Rec
 export const BAY = 3, STOREY = 3.4;
 export type FacadeStyle = 'old' | 'panel' | 'mid' | 'barracks' | 'resi' | 'office';
 
+/** Fog of the far rings (S0005 05): in clear weather the haze never reaches 100 %, so distant blocks and hills stay a faint silhouette; in thick fog and rain (fogFar < 500 m) it is the plain fog. */
+export const HAZE_FOG_GLSL = `
+  #ifdef USE_FOG
+    float fogFactor = smoothstep(fogNear, fogFar, vFogDepth);
+    float hazeCap = 0.30 + 0.36 * clamp((vFogDepth - 1500.0) / 3000.0, 0.0, 1.0) + 0.14 * clamp((vFogDepth - 6000.0) / 12000.0, 0.0, 1.0);
+    fogFactor = min(fogFactor, mix(1.0, hazeCap, step(500.0, fogFar)));
+    gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, fogFactor);
+  #endif`;
+
 let meta: Meta | null = null, material: THREE.MeshStandardMaterial | null = null;
 /** The atlas of the level that is being built, or null when its files are missing (the callers then keep the old flat plates / canvas facades). */
 export const facadesReady = (): boolean => !!meta && !!material;
@@ -48,6 +57,7 @@ function makeMaterial(col: THREE.Texture, nrm: THREE.Texture, msk: THREE.Texture
         float facLit = step(fract(sin(dot(facBay + vPer.z, vec2(12.9898, 78.233))) * 43758.5453), 0.42);`)
       .replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replace('texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0', 'facN'))    // the includes are not expanded yet: put the chunk text in
       .replace('#include <aomap_fragment>', THREE.ShaderChunk.aomap_fragment.replace('texture2D( aoMap, vAoMapUv ).r', 'facAo'))
+      .replace('#include <fog_fragment>', HAZE_FOG_GLSL)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= facM.b * facLit;')
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.3, facM.b);');
   };

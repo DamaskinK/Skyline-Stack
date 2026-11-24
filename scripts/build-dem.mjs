@@ -86,3 +86,34 @@ fs.writeFileSync(path.join(out, 'dem.bin'), Buffer.from(data.buffer));
 const siteH = grid[Math.floor(HALF / cell) * N + Math.floor(HALF / cell)];
 fs.writeFileSync(path.join(out, 'dem.json'), JSON.stringify({ n: N, half: HALF, site: SITE, siteElevation: Math.round(siteH * 10) / 10, riverDz: dz, riverZ0: -HALF, riverX: smooth }) + '\n');
 console.log(`dem.bin ${N}x${N} (${cell.toFixed(1)} m cells), site ${siteH.toFixed(1)} m, min ${grid.reduce((a, b) => Math.min(a, b)).toFixed(0)}, max ${grid.reduce((a, b) => Math.max(a, b)).toFixed(0)}, river x ${Math.min(...smooth)}..${Math.max(...smooth)}`);
+
+// ── second, coarser map to +-20 km (S0005 05): Cierna hora, the Volovske vrchy and the hills round the basin close the horizon ──
+// Terrarium zoom 11 (~50 m pixels), 400 x 400 cells of 100 m -> dem2.bin (Uint16 decimetres, same layout as dem.bin) and dem2.json { n, half }.
+const HALF2 = 20000, N2 = 400, Z2 = 11;
+const merc2 = (lat, lon) => { const n = 2 ** Z2 * TILE; return [(lon + 180) / 360 * n, (1 - Math.asinh(Math.tan(lat * Math.PI / 180)) / Math.PI) / 2 * n]; };
+const [qx0, qy0] = merc2(SITE.lat + HALF2 / mLat, SITE.lon - HALF2 / mLon), [qx1, qy1] = merc2(SITE.lat - HALF2 / mLat, SITE.lon + HALF2 / mLon);
+const tiles2 = new Map();
+for (let ty = Math.floor(qy0 / TILE) - 1; ty <= Math.floor(qy1 / TILE) + 1; ty++) for (let tx = Math.floor(qx0 / TILE) - 1; tx <= Math.floor(qx1 / TILE) + 1; tx++) {
+  const file = path.join(cache, `z${Z2}_${tx}_${ty}.png`);
+  if (!fs.existsSync(file)) {
+    const res = await fetch(`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${Z2}/${tx}/${ty}.png`);
+    if (!res.ok) throw new Error(`tile z${Z2} ${tx}/${ty}: HTTP ${res.status}`);
+    fs.writeFileSync(file, Buffer.from(await res.arrayBuffer()));
+  }
+  tiles2.set(`${tx},${ty}`, decodePng(fs.readFileSync(file)));
+}
+const elev2 = (X, Y) => { const t = tiles2.get(`${Math.floor(X / TILE)},${Math.floor(Y / TILE)}`); if (!t) throw new Error('outside the tiles'); const k = ((Y % TILE) * TILE + (X % TILE)) * t.ch; return t.img[k] * 256 + t.img[k + 1] + t.img[k + 2] / 256 - 32768; };
+const bil2 = (X, Y) => { const x = Math.floor(X), y = Math.floor(Y), fx = X - x, fy = Y - y; return (elev2(x, y) * (1 - fx) + elev2(x + 1, y) * fx) * (1 - fy) + (elev2(x, y + 1) * (1 - fx) + elev2(x + 1, y + 1) * fx) * fy; };
+const cell2 = 2 * HALF2 / N2, data2 = new Uint16Array(N2 * N2);
+let max2 = 0;
+for (let j = 0; j < N2; j++) for (let i = 0; i < N2; i++) {
+  let s = 0;
+  for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) {
+    const x = -HALF2 + (i + (a + 0.5) / 2) * cell2, z = -HALF2 + (j + (b + 0.5) / 2) * cell2;
+    const [X, Y] = merc2(SITE.lat - z / mLat, SITE.lon + x / mLon); s += bil2(X, Y);
+  }
+  data2[j * N2 + i] = Math.round(s / 4 * 10); max2 = Math.max(max2, s / 4);
+}
+fs.writeFileSync(path.join(out, 'dem2.bin'), Buffer.from(data2.buffer));
+fs.writeFileSync(path.join(out, 'dem2.json'), JSON.stringify({ n: N2, half: HALF2 }) + '\n');
+console.log(`dem2.bin ${N2}x${N2} (${cell2.toFixed(0)} m cells, +-${HALF2 / 1000} km), max ${max2.toFixed(0)} m`);

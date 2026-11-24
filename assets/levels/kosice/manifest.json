@@ -185,6 +185,27 @@
       "id": "demMeta",
       "type": "json",
       "url": "assets/levels/kosice/dem.json"
+    },
+    {
+      "id": "dem2",
+      "type": "binary",
+      "url": "assets/levels/kosice/dem2.bin",
+      "bytes": 320000
+    },
+    {
+      "id": "dem2Meta",
+      "type": "json",
+      "url": "assets/levels/kosice/dem2.json"
+    },
+    {
+      "id": "far",
+      "type": "binary",
+      "url": "assets/levels/kosice/far.bin"
+    },
+    {
+      "id": "river",
+      "type": "json",
+      "url": "assets/levels/kosice/river.json"
     }
   ]
 }
