@@ -33,6 +33,7 @@ export const UI: Record<string, string> = {
   'help.weatherNote': 'Each city has its own weather by floor and its own events. A warning comes before every hit.',
 
   'load.title': 'Loading',
+  'boot.title': 'Building Kosice',
   'intro.skip': 'Space or click to skip',
   'pause.title': 'Paused', 'pause.resume': 'Resume', 'pause.restart': 'Restart', 'pause.quit': 'Quit to menu',
   'plot.toMap': 'Back to district map', 'plot.retry': 'Retry',
@@ -57,6 +58,14 @@ export const S = {
   meterLbl: { crane: 'Crane', wind: 'Wind', precision: 'Precision', lives: 'Lives' },
 
   // loading
+  bootHints: [
+    'Drop the block when it is over the tower.',
+    'A perfect landing calms the tower and builds a combo.',
+    'Hold Shift for slow-mo. It refills by itself.',
+    'Press A to anchor the tower: no sway for 3 seconds.',
+    'Every plot of Kosice is built from real map data.',
+    'Wind and rain get stronger as you climb.',
+  ],
   fetching: 'Fetching the city...',
   madeUpCity: 'Made-up city',
   menuLoading: (city: string): string => `Loading ${city}...`,

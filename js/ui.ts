@@ -11,6 +11,7 @@ import { cityProgress } from './core/district-progress.js';
 import { requirementText } from './district-map.js';
 import { createDistrictMap } from './district-map.js';
 import { Sfx } from './audio.js';
+import { menuWorld } from './menu-world.js';
 import { S, UI, applyStrings } from './strings.js';
 import { People } from './fx.js';
 import { clearDemo } from './game.js';
@@ -38,7 +39,8 @@ export function createUI(game: Game): GameUi {
   const screens = $$('.screen');
   // The menu screens sit over one fixed pre-rendered picture (#menuBg); the 3D city loads only when a plot starts. Other screens keep what shows.
   const MENU_SCREENS = new Set(['sTitle', 'sNew', 'sMap', 'sScores', 'sSettings', 'sHelp']);
-  const menuBg = (on: boolean): void => { document.body.classList.toggle('menu-bg', on); };
+  // the picture is only the fallback when the live 3D menu could not be built (js/menu-world.ts)
+  const menuBg = (on: boolean): void => { if (menuWorld.failed) document.body.classList.toggle('menu-bg', on); };
   function show(id: string, push = true): void {
     for (const s of screens) s.hidden = s.id !== id;
     if (id !== 'sLoading') menuBg(MENU_SCREENS.has(id));
@@ -61,8 +63,10 @@ export function createUI(game: Game): GameUi {
 
   // ── logo ──
   const tileCols = ['#4f7cff', '#e86f4f', '#3fd07a', '#ffc531', '#ff5fa2'];
-  [...'SKYLINE'].forEach((ch, i) => { const d = document.createElement('div'); d.className = 'lt'; d.textContent = ch; d.style.background = tileCols[i % 5]; d.style.animationDelay = `${i * 0.07}s, ${i * 0.15}s`; $('#logoTop').appendChild(d); });
-  [...'STACK'].forEach((ch, i) => { const d = document.createElement('div'); d.className = 'lt'; d.textContent = ch; d.style.background = tileCols[(i + 2) % 5]; d.style.animationDelay = `${0.5 + i * 0.07}s, ${0.8 + i * 0.15}s`; $('#logoBot').appendChild(d); });
+  for (const [top, bot] of [['#logoTop', '#logoBot']]) {   // title logo
+    [...'SKYLINE'].forEach((ch, i) => { const d = document.createElement('div'); d.className = 'lt'; d.textContent = ch; d.style.background = tileCols[i % 5]; d.style.animationDelay = `${i * 0.07}s, ${i * 0.15}s`; $(top).appendChild(d); });
+    [...'STACK'].forEach((ch, i) => { const d = document.createElement('div'); d.className = 'lt'; d.textContent = ch; d.style.background = tileCols[(i + 2) % 5]; d.style.animationDelay = `${0.5 + i * 0.07}s, ${0.8 + i * 0.15}s`; $(bot).appendChild(d); });
+  }
   function renderTitleBest() {
     const e = loadScores('kosice')[0];
     $('#titleBest').innerHTML = e ? S.bestTower(e.score, e.floors ?? 0) : S.noRecords;
@@ -149,8 +153,10 @@ export function createUI(game: Game): GameUi {
     Sfx.init(); Sfx.uiOk(); stack = [];
     const plots = (DISTRICT_CITIES.find((c) => c.id === level) || {}).district?.plots;
     const pid = plotId || (plots ? plots[plots.length - 1].id : null);
+    await menuWorld.hold(true);   // the menu stops cycling; a swap in progress finishes first
+    const reuse = !!pid && menuWorld.takeScene(level, pid);   // the menu already built this plot: no second load
     await veilOn();
-    if (pid && (game.levelId !== level || game.loadedPlotId !== pid || mode === 'plot')) await loadPlot(level, pid);
+    if (pid && !reuse && (game.levelId !== level || game.loadedPlotId !== pid || mode === 'plot')) await loadPlot(level, pid);
     else if (!pid && game.levelId !== level) await loadLevel(level);
     // the plot being played stands on its own site: the district towers around it are rebuilt without it (the map showed it too)
     if (pid) showDistrictTowers(level, pid, cityProgress(loadDistrictProgress(), level).plots); else clearDistrictTowers();
@@ -159,7 +165,7 @@ export function createUI(game: Game): GameUi {
     else veilOff();
     hideScreens();
     if (mode === 'plot') game.startPlot(level, pid as string, diff); else game.start(mode, diff, level);
-    starting = false;
+    void menuWorld.hold(false); starting = false;
   }
   const restart = () => (game.mode === 'plot' ? startGame('plot', game.diffKey, game.cityId ?? undefined, game.plotId) : startGame(game.mode, game.diffKey, game.cityId ?? undefined));
   // Loading screen with progress. A failed asset is named on screen and the game goes on with what it has.

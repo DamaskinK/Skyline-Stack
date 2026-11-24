@@ -12,15 +12,18 @@ import { Trams } from './trams.js';
 import { settings, onSettings } from './settings.js';
 import { Game } from './game.js';
 import { createUI } from './ui.js';
+import { S } from './strings.js';
 import { installDebug } from './debug.js';
 import { DISTRICT_CITIES } from './levels.js';
+import { menuWorld } from './menu-world.js';
 import { applyPostQuality, resizePost, renderFrame, post } from './post.js';
 
 // Handles the browser checks reach through window.
 declare global {
-  interface Window { __music: unknown; __sfx: unknown; __game: unknown; __CFG: unknown; __scene: unknown; __post: unknown }
+  interface Window { __music: unknown; __sfx: unknown; __game: unknown; __CFG: unknown; __scene: unknown; __post: unknown; __menu: unknown }
 }
 
+const BOOT_HINTS = S.bootHints;
 const game = new Game();
 game.camera = camera;
 game.ui = createUI(game);
@@ -35,6 +38,7 @@ window.addEventListener('resize', () => { resize(); resizePost(); });
 // the car count follows the preset and the finished plots
 onSettings((k) => { if (k === 'quality') { applyQuality(); People.applyTraffic(); applyPostQuality(); } });
 window.__post = post;
+window.__menu = menuWorld;
 
 const $flash = document.getElementById('flash') as HTMLElement, $vig = document.getElementById('vignette') as HTMLElement;   // both live in index.html
 const camOffsets = CAM_OFFSETS.map((o) => new THREE.Vector3(...o));
@@ -45,8 +49,9 @@ const CFG_LOW_LIFT = 5, CFG_LOW_FOV = 4;   // metres the look-at point rises and
 
 function render(rdt: number) {
   clock += rdt;
-  // main menu: a fixed picture is shown instead of the canvas, so nothing is drawn (the menu stays light)
+  // main menu: the live 3D menu (js/menu-world.ts); only if it could not be built the pixel picture stands in and nothing is drawn
   if (document.body.classList.contains('menu-bg')) { Music.update(); game.ui.update(rdt, 0); return; }
+  menuWorld.update(rdt);
   const T = game.tower, bv = game.blockView, b = bv ? game.block : null, playing = game.state === 'play' && T;
   game.syncTower(rdt);
   const n = T ? T.n : 0, ph = game.state === 'menu' ? game.weather : game.run ? game.run.wx : game.weather;
@@ -80,6 +85,10 @@ function render(rdt: number) {
     const q = introPose(it.keys, it.t / it.dur);
     camPos.set(...q.p); camLook.set(...q.l); tmpLook.copy(camLook);
     if (it.t >= it.dur) it.done();
+  } else if (game.state === 'menu' && menuWorld.pose(camera.aspect)) {
+    // live menu: the camera path of the location on show
+    const q = menuWorld.pose(camera.aspect) as NonNullable<ReturnType<typeof menuWorld.pose>>;
+    camPos.set(...q.p); camLook.set(...q.l); tmpLook.copy(camLook);
   } else if (game.state === 'menu') {
     // slow fly-over of the loaded city: a wide orbit that rises and sinks; on wide screens the tower sits right of centre, clear of the menu
     const a = clock * 0.06, k = camera.aspect > 1.1 ? 10 : 0, r = 48 + 6 * Math.sin(clock * 0.05), h = 25 + 4 * Math.sin(clock * 0.11);
@@ -143,3 +152,18 @@ function frame(now: number) {
   render(rdt);
 }
 requestAnimationFrame(frame);
+
+// Boot loader (S0005 01): the page shows #boot until the first menu location is built and compiled, then fades into the menu.
+{
+  const $boot = document.getElementById('boot') as HTMLElement, fill = $boot.querySelector('.bar i') as HTMLElement, hint = document.getElementById('bootHint') as HTMLElement;
+  const bar = $boot.querySelector('.bar') as HTMLElement;
+  let hi = Math.floor(Math.random() * BOOT_HINTS.length); hint.textContent = BOOT_HINTS[hi];
+  const timer = setInterval(() => { hi = (hi + 1) % BOOT_HINTS.length; hint.textContent = BOOT_HINTS[hi]; }, 2600);
+  let shown = 0;
+  const setP = (p: number): void => { shown = Math.max(shown, p); fill.style.width = `${(shown * 100).toFixed(0)}%`; bar.setAttribute('aria-valuenow', String(Math.round(shown * 100))); };
+  menuWorld.boot(game, setP).then(() => {
+    clearInterval(timer);
+    $boot.classList.add('done');
+    setTimeout(() => { $boot.hidden = true; }, 700);
+  });
+}

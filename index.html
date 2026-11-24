@@ -18,6 +18,15 @@
 <div id="flash"></div>
 <div id="veil"></div>
 
+<!-- ── boot loader: stays until the first menu location is built and compiled (js/main.ts) ── -->
+<div id="boot" role="status" aria-live="polite">
+  <div class="boot-card">
+    <h1 class="logo" aria-label="Skyline Stack"><span class="logo-row" aria-hidden="true"><div class="lt" style="background:#4f7cff;animation-delay:0.0s, 0.0s">S</div><div class="lt" style="background:#e86f4f;animation-delay:0.07s, 0.15s">K</div><div class="lt" style="background:#3fd07a;animation-delay:0.14s, 0.3s">Y</div><div class="lt" style="background:#ffc531;animation-delay:0.21000000000000002s, 0.44999999999999996s">L</div><div class="lt" style="background:#ff5fa2;animation-delay:0.28s, 0.6s">I</div><div class="lt" style="background:#4f7cff;animation-delay:0.35000000000000003s, 0.75s">N</div><div class="lt" style="background:#e86f4f;animation-delay:0.42000000000000004s, 0.8999999999999999s">E</div></span><span class="logo-row" aria-hidden="true"><div class="lt" style="background:#3fd07a;animation-delay:0.0s, 0.0s">S</div><div class="lt" style="background:#ffc531;animation-delay:0.07s, 0.15s">T</div><div class="lt" style="background:#ff5fa2;animation-delay:0.14s, 0.3s">A</div><div class="lt" style="background:#4f7cff;animation-delay:0.21000000000000002s, 0.44999999999999996s">C</div><div class="lt" style="background:#e86f4f;animation-delay:0.28s, 0.6s">K</div></span></h1>
+    <div class="bar load" role="progressbar" data-t-aria="boot.title" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
+    <p class="note" id="bootHint">Building the city...</p>
+  </div>
+</div>
+
 <!-- ── in-game HUD ── (all visible text comes from js/strings.ts: data-t = text, data-t-aria = aria-label) -->
 <div id="hud" hidden>
   <div class="hud tl">

@@ -1,0 +1,95 @@
+// The live 3D menu (S0005 01): the Kosice plots take turns behind the menu screens, each with one camera path.
+// A location is swapped like this: its files and extract are already in the cache, the screen fades to black (0.6 s),
+// the scene is built and its shaders compiled while it is black, two frames are drawn, then the screen fades back in.
+// So a half-built frame is never shown and nothing pops in. (Building in slices into a second group was not done: the level
+// scene also sets the global traffic, tram, people and environment state, which cannot live twice.)
+import { renderer, scene, camera } from './world.js';
+import { loadPlotExtract } from './assets.js';
+import { menuPose, frameRight, menuPathKind, menuPathBearing, MENU_ORDER, MENU_PATH_SECONDS } from './core/menu-path.js';
+import type { Pose } from './core/intro-path.js';
+import type { Game } from './game.js';
+
+const CITY = 'kosice', FADE_MS = 600;
+const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+const frames = (n: number): Promise<void> => new Promise((r) => { const f = (): void => { if (--n <= 0) r(); else requestAnimationFrame(f); }; requestAnimationFrame(f); });
+
+let game: Game, $veil: HTMLElement;
+let ready = false, failed = false, held = false, wasMenu = false, owns = false;
+let idx = 0, showing = 0, pt = 0, swapping: Promise<void> | null = null;
+const counts = { swaps: 0, lastBuildMs: 0, lastCompileMs: 0 };
+
+const kind = () => menuPathKind(idx, showing);
+const veil = (on: boolean): void => { $veil.classList.toggle('slow', true); $veil.classList.toggle('on', on); };
+const prefetch = (i: number): void => { loadPlotExtract(CITY, MENU_ORDER[i % MENU_ORDER.length]).catch(() => {}); };
+
+async function compile(): Promise<void> {
+  const t0 = performance.now();
+  try { await renderer.compileAsync(scene, camera); } catch { /* the first frames compile what is left */ }
+  counts.lastCompileMs = performance.now() - t0;
+}
+
+// Fade out, build plot `i`, compile, fade in. Resolves when the new location is on screen.
+function swapTo(i: number): Promise<void> {
+  if (swapping) return swapping;
+  swapping = (async () => {
+    const beforeApply = async (): Promise<void> => { veil(true); await wait(FADE_MS); };
+    const t0 = performance.now();
+    idx = i; owns = false;
+    await game.loadPlot(CITY, MENU_ORDER[i], undefined, beforeApply);
+    counts.lastBuildMs = performance.now() - t0;
+    await compile();
+    pt = 0; owns = true; counts.swaps++;
+    await frames(3);                      // drawn under the black, so the first visible frame is already warm
+    veil(false); await wait(FADE_MS);
+    prefetch(i + 1);
+  })().finally(() => { swapping = null; });
+  return swapping;
+}
+
+// The scene on screen may have been built by someone else (a plot was played, the debug loader): take it over where it stands.
+function adopt(): void {
+  const at = game.levelId === CITY ? MENU_ORDER.indexOf(game.loadedPlotId ?? '') : -1;
+  if (at < 0) { void swapTo(0); return; }
+  idx = at; pt = 0; owns = true; prefetch(idx + 1);
+}
+
+export const menuWorld = {
+  get failed(): boolean { return failed; },
+  get ready(): boolean { return ready; },
+  get stats() { return { ...counts, plot: MENU_ORDER[idx], kind: kind(), busy: !!swapping, t: pt }; },
+  // Builds the first location behind the boot loader. `setP(0..1)` drives the bar. If it cannot be built the pixel panorama (#menuBg) is the fallback.
+  async boot(g: Game, setP: (p: number) => void): Promise<void> {
+    game = g; $veil = document.getElementById('veil') as HTMLElement;
+    try {
+      idx = 0; setP(0);
+      await game.loadPlot(CITY, MENU_ORDER[0], (p) => setP(p * 0.75));
+      setP(0.8); await compile(); setP(0.95);
+      await frames(3); setP(1);
+      owns = true; ready = true; wasMenu = true; prefetch(1);
+    } catch (e) {
+      failed = true; console.warn('menu scene failed, using the picture', e);
+      document.body.classList.add('menu-bg');
+    }
+  },
+  // A run starts from the menu: stop cycling. Resolves when a running swap is over, so the scene can be reused or replaced safely.
+  async hold(on: boolean): Promise<void> { held = on; if (on && swapping) await swapping; },
+  // True when the loaded scene is the one the menu built for this plot and nothing has changed it since.
+  takeScene(city: string, plotId: string): boolean { return ready && owns && !swapping && city === CITY && game.levelId === CITY && game.loadedPlotId === plotId; },
+  update(rdt: number): void {
+    if (!ready || failed) return;
+    const menu = game.state === 'menu' && !held && !game.intro;
+    if (!menu) { if (game.state !== 'menu') { wasMenu = false; owns = false; } return; }
+    if (!wasMenu) { wasMenu = true; adopt(); return; }
+    if (swapping) { pt += rdt; return; }
+    if (game.loadedPlotId !== MENU_ORDER[idx] || game.levelId !== CITY) { adopt(); return; }
+    pt += rdt;
+    if (pt >= MENU_PATH_SECONDS) { const next = (idx + 1) % MENU_ORDER.length; if (next === 0) showing++; void swapTo(next); }
+  },
+  // For the browser checks: end the current path now, so the next swap starts.
+  skip(): void { pt = MENU_PATH_SECONDS; },
+  // Camera pose for this frame, or null when the live menu is not running.
+  pose(aspect: number): Pose | null {
+    if (!ready || failed) return null;
+    return frameRight(menuPose(kind(), pt, MENU_PATH_SECONDS, menuPathBearing(idx, showing)), aspect);
+  },
+};

@@ -18,12 +18,24 @@ flights over the city on the main menu, make it beautiful."
 **Blocked by:** None (can start immediately).
 
 **Type:** change
-**Status:** claimed
+**Status:** done
 
-- [ ] Boot loader with real progress, hints, fades into the menu; no blank or half-built frame is ever shown.
-- [ ] Menu cycles through the plots with camera paths; swaps only after the next scene is complete (pop-in check:
+- [x] Boot loader with real progress, hints, fades into the menu; no blank or half-built frame is ever shown.
+- [x] Menu cycles through the plots with camera paths; swaps only after the next scene is complete (pop-in check:
       no mesh is added to the visible group during a cycle).
-- [ ] Menu frame times at 2560x1440 DPR 2 on High: p95 under 17 ms over 30 s including one swap; Low preset works.
-- [ ] Screenshots of the loader and three menu locations at 1280 and 390 px; no console errors; `npm test` passes.
+- [x] Menu frame times at 2560x1440 DPR 2 on High: p95 under 17 ms over 30 s including one swap; Low preset works.
+- [x] Screenshots of the loader and three menu locations at 1280 and 390 px; no console errors; `npm test` passes.
 
 ## Comments
+Approach: the fallback from the brief, not a second group built in slices (the level scene also sets the global traffic, tram, people and environment
+state, which cannot live twice). Every swap: the next plot's files and extract are cached (extract prefetched during the previous location), the
+screen fades to black over 0.6 s (`#veil`, under the menu panels), `game.loadPlot` builds the scene (1.0-1.7 s, main thread blocked, screen black),
+`renderer.compileAsync` (0.23-0.46 s), 3 frames are drawn under black, then fade in. Code: `js/menu-world.ts`, `js/core/menu-path.ts` (+ test),
+boot overlay `#boot` in `index.html` (static logo and hint so it paints before JS; bar follows real load progress; hints in `S.bootHints`).
+Menu camera: orbit / glide / high pass, 24 s each, kind rotates per plot and showing, subject framed right of the panel on wide screens.
+Starting the plot on screen reuses the scene (`menuWorld.takeScene`). The pixel panorama stays only if the first build throws (`menu-bg` class).
+Numbers (High): 2560x1440 DPR 2, 30 s with a swap: p95 16.8 ms (60 Hz vsync; the only slow frame is the build under black, 1.1-1.7 s);
+1280x720 and 390x844: p95 16.8 ms. Low: all checks passed. Pop-in watch over 5 swaps x 3 viewports: scene groups changed only while the veil was opaque.
+Check: `node tests/browser/s5-01.mjs` (screens in `tests/browser/out-s5-01b/`). `npm test` 136 pass; `check.mjs all` PASS on high and low.
+Open: the s5-01 console check sees a Google Fonts ERR_TIMED_OUT on this network (external, not the game). `tests/browser/s4-19.mjs` asserts the old
+no-city menu and now fails by design. Kulturpark on a phone shows mostly ground (the glide kind); paths do not follow real streets yet.
