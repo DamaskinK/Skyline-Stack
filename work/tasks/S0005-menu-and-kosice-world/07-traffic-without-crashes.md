@@ -10,7 +10,7 @@ never overlap moving ones.
 **Blocked by:** None (can start immediately).
 
 **Type:** fix
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Core tests: no two cars overlap in 10 minutes of simulated traffic on every plot's road graph; no spawn inside
       the view frustum.
