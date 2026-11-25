@@ -45,7 +45,7 @@ const boxes = plotsMode ? plotList.map((pl) => bboxOf(pl.site, PLOT_HALF + 10)) 
 const query = `[out:json][timeout:120];
 (${boxes.map((bb) => `way["highway"](${bb});
  way["building"](${bb});
- way["leisure"~"^(park|garden|pitch|playground)$"](${bb});
+ way["leisure"~"^(park|garden|pitch|playground|dog_park)$"](${bb});
  way["landuse"~"^(grass|recreation_ground|village_green)$"](${bb});
  way["natural"~"^(water|wood)$"](${bb});
  way["railway"="tram"](${bb});
@@ -84,7 +84,7 @@ function parseOsmXml(xml) {
   for (const m of xml.matchAll(/<relation ([^>]*?)>([\s\S]*?)<\/relation>/g)) rels.push({ id: +attr(m[1], 'id'), tags: tagsOf(m[2]), outer: [...m[2].matchAll(/<member type="way" ref="(\d+)" role="outer"/g)].map((x) => +x[1]) });
   return { nodes, ways, rels };
 }
-const wanted = (t) => t.highway || t.building || /^(park|garden|pitch|playground)$/.test(t.leisure || '') || /^(grass|recreation_ground|village_green)$/.test(t.landuse || '') || /^(water|wood)$/.test(t.natural || '') || t.railway === 'tram' || t.amenity === 'parking';
+const wanted = (t) => t.highway || t.building || /^(park|garden|pitch|playground|dog_park)$/.test(t.leisure || '') || /^(grass|recreation_ground|village_green)$/.test(t.landuse || '') || /^(water|wood)$/.test(t.natural || '') || t.railway === 'tram' || t.amenity === 'parking';
 async function fetchOsmApi() {
   const raw = { elements: [] }, seenIds = new Set();
   for (const pl of plotList) {
@@ -192,7 +192,7 @@ function extract(site, keep, outId) {
     } else if (t.railway === 'tram') out.rails.push({ p });
     else if (t.amenity === 'parking' && closed(w.geometry)) { p.length -= 2; out.parking.push({ p }); }
     else if (closed(w.geometry) && (t.natural === 'water')) { p.length -= 2; out.water.push({ p }); }
-    else if (closed(w.geometry) && (t.leisure || t.landuse || t.natural === 'wood')) { p.length -= 2; out.parks.push({ p, k: t.leisure === 'pitch' ? 'pitch' : t.natural === 'wood' ? 'wood' : 'park' }); }
+    else if (closed(w.geometry) && (t.leisure || t.landuse || t.natural === 'wood')) { p.length -= 2; out.parks.push({ p, k: t.leisure === 'pitch' ? 'pitch' : t.natural === 'wood' ? 'wood' : t.leisure === 'dog_park' ? 'dogpark' : 'park' }); }
   }
   // a pool or atrium water polygon inside a building footprint is not open water: drop it (the placement audit flags a house on water)
   const inside = (pt, ring) => { let c = false; for (let i = 0, n = ring.length / 2, j = n - 1; i < n; j = i++) { const xi = ring[2 * i], zi = ring[2 * i + 1], xj = ring[2 * j], zj = ring[2 * j + 1]; if ((zi > pt[1]) !== (zj > pt[1]) && pt[0] < (xj - xi) * (pt[1] - zi) / (zj - zi) + xi) c = !c; } return c; };

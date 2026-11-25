@@ -271,6 +271,79 @@ function gableRoof(tiles: Builder, fill: Builder, p: number[], h: number, color:
   return { cx, cz, ax, hu: hu + 0.4, hv, rh, rl: hu - 0.2, h };
 }
 
+
+// Unmapped ground between the OSM areas (S0005 14): packed earth and gravel with worn patches, a few weeds and stones, 12 m per repeat. Never a flat grey plane.
+const groundTex = (() => {
+  const [c, x] = canvas2d(256, 256); x.fillStyle = '#8c8372'; x.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 26; i++) { x.fillStyle = hash(i, 11) > 0.5 ? 'rgba(120,108,88,.22)' : 'rgba(170,160,140,.20)'; x.beginPath(); x.ellipse(hash(i, 12) * 256, hash(i, 13) * 256, 18 + hash(i, 14) * 34, 12 + hash(i, 15) * 24, hash(i, 16) * 3, 0, 6.3); x.fill(); }
+  for (let i = 0; i < 1400; i++) { const g = hash(i, 21); x.fillStyle = g > 0.7 ? 'rgba(210,200,180,.35)' : g > 0.35 ? 'rgba(70,60,48,.22)' : 'rgba(110,125,70,.30)'; x.fillRect(hash(i, 22) * 256, hash(i, 23) * 256, 1 + hash(i, 24) * 2, 1 + hash(i, 25) * 2); }
+  return toTex(c, true);
+})();
+
+// A garage, shed or kiosk (S0005 14): one storey, flat bitumen roof with a low lip, no windows, no chimney. Garages get metal up-and-over doors in mixed faded
+// colours on the long side that faces open ground; a kiosk (under 15 m2) gets a serving window and an awning. The roof stays inside the footprint, so it never clips a neighbour.
+const GARAGE_WALL = [0xb9b4a6, 0xaaa597, 0xc4bca8, 0xa9937c, 0xb3aea2, 0x9d9a92].map((c) => new THREE.Color(c));
+const GARAGE_DOOR = [0x7d93a0, 0x9a5f4e, 0x6f8c68, 0xb7a26c, 0x9ea3a6, 0x5f7189, 0xa8553f, 0x8f7aa0].map((c) => new THREE.Color(c));
+const KIOSK_COL = [0xd9c9a3, 0x8fb0c4, 0xc8665a, 0xe0d9c6].map((c) => new THREE.Color(c));
+const DARK_LIP = new THREE.Color(0x3a3836), DOOR_RIB = new THREE.Color(0x55524e), GLASS = new THREE.Color(0x26323a);
+interface GarageSinks { walls: Builder; relief: Builder; roof: Builder }
+function addGarage(s: GarageSinks, p: number[], sign: number, area: number, hv: number, rings: number[][], self: number[]): number {
+  const n = p.length / 2, kiosk = area < 15, h = kiosk ? 2.9 : 2.5 + 0.25 * hv;
+  const wallC = (kiosk ? KIOSK_COL[Math.floor(hv * 311) % KIOSK_COL.length] : GARAGE_WALL[Math.floor(hv * 977) % GARAGE_WALL.length]).clone().multiplyScalar(0.94 + 0.1 * hash(hv, 4));
+  const E: { i: number; l: number; t: number[]; nn: number[] }[] = [];
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n, x0 = p[2 * i], z0 = p[2 * i + 1], dx = p[2 * j] - x0, dz = p[2 * j + 1] - z0, l = Math.hypot(dx, dz); if (l < 0.05) continue;
+    const nn = [dz / l * sign, 0, -dx / l * sign], A = [x0, 0, z0], B = [p[2 * j], 0, p[2 * j + 1]], C = [p[2 * j], h, p[2 * j + 1]], D = [x0, h, z0];
+    s.walls.tri(A, B, C, nn, NO_UV, wallC); s.walls.tri(A, C, D, nn, NO_UV, wallC);
+    stripe(s.relief, x0, z0, p[2 * j], p[2 * j + 1], 0.16, h - 0.02, h + 0.16, DARK_LIP);
+    E.push({ i, l, t: [dx / l, dz / l], nn });
+  }
+  fillPoly(s.roof, p, h + 0.01, 8);
+  // front: the longest edge whose outer side (2 m out) is not inside another footprint
+  const free = (e: typeof E[number]) => { const j = (e.i + 1) % n, mx = (p[2 * e.i] + p[2 * j]) / 2 + e.nn[0] * 2, mz = (p[2 * e.i + 1] + p[2 * j + 1]) / 2 + e.nn[2] * 2; return !rings.some((r) => r !== self && insideRing(r, mx, mz)); };
+  const front = E.filter((e) => e.l >= 2.2 && free(e)).sort((a, b) => b.l - a.l)[0];
+  if (front) {
+    const x0 = p[2 * front.i], z0 = p[2 * front.i + 1];
+    if (kiosk) {
+      const hw = Math.min(front.l * 0.6, 1.8) / 2, c = front.l / 2;
+      wallBox(s.relief, x0, z0, front.t, front.nn, c - hw, c + hw, 1.05, 2.0, 0.05, GLASS);
+      wallBox(s.relief, x0, z0, front.t, front.nn, c - hw - 0.15, c + hw + 0.15, 2.05, 2.2, 0.9, GARAGE_DOOR[Math.floor(hv * 733) % GARAGE_DOOR.length]);
+      wallBox(s.relief, x0, z0, front.t, front.nn, c - hw, c + hw, 0.95, 1.05, 0.3, DOOR_RIB);
+    } else {
+      const cnt = Math.max(1, Math.floor(front.l / 3.0)), slot = front.l / cnt, dw = Math.min(2.7, slot - 0.45);
+      for (let k = 0; k < cnt; k++) {
+        const c = (k + 0.5) * slot, col = GARAGE_DOOR[Math.floor(hash(hv * 91 + k, k * 7 + 2) * 977) % GARAGE_DOOR.length].clone().multiplyScalar(0.85 + 0.15 * hash(k, hv));
+        wallBox(s.relief, x0, z0, front.t, front.nn, c - dw / 2, c + dw / 2, 0, 2.12, 0.07, col);
+        for (let r = 1; r <= 4; r++) wallBox(s.relief, x0, z0, front.t, front.nn, c - dw / 2, c + dw / 2, r * 0.42 - 0.02, r * 0.42 + 0.02, 0.1, DOOR_RIB);   // panel joints
+        wallBox(s.relief, x0, z0, front.t, front.nn, c - 0.25, c + 0.25, 0.95, 1.0, 0.11, DOOR_RIB);     // handle
+      }
+    }
+  }
+  return h;
+}
+
+
+function addBays(b: Builder, p: number[]): void {
+  if (Math.abs(polyArea(p)) < 40) return;
+  const n = p.length / 2; let bi = 0, bl = 0;
+  for (let i = 0; i < n; i++) { const j = (i + 1) % n, l = Math.hypot(p[2 * j] - p[2 * i], p[2 * j + 1] - p[2 * i + 1]); if (l > bl) { bl = l; bi = i; } }
+  const j0 = (bi + 1) % n, ax = (p[2 * j0] - p[2 * bi]) / bl, az = (p[2 * j0 + 1] - p[2 * bi + 1]) / bl, bx = -az, bz = ax;
+  let u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9;
+  for (let i = 0; i < n; i++) { const u = p[2 * i] * ax + p[2 * i + 1] * az, v = p[2 * i] * bx + p[2 * i + 1] * bz; u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); }
+  const W = v1 - v0; if (W < 4.5 || u1 - u0 < 6) return;
+  const P = (u: number, v: number): [number, number] => [ax * u + bx * v, az * u + bz * v], inP = (u: number, v: number) => { const [x, z] = P(u, v); return insideRing(p, x, z); };
+  const rows: [number, number][] = W >= 11 ? [[v0, v0 + 5], [v1, v1 - 5]] : [[v0, v1]];
+  for (const [va, vb] of rows) {
+    const m = (v: number) => v + (vb > va ? 0.3 : -0.3);
+    for (let u = u0 + 1.3; u < u1 - 0.8; u += 2.6) {
+      if (!inP(u, m(va)) || !inP(u, vb - (vb > va ? 0.3 : -0.3)) || !inP(u, (va + vb) / 2)) continue;
+      const [x0, z0] = P(u, va), [x1, z1] = P(u, vb);
+      ribbon(b, [x0, z0, x1, z1], 0.11, LAYER.mark, 3);
+    }
+    if (rows.length === 2) { const [x0, z0] = P(u0 + 1.3, vb), [x1, z1] = P(u1 - 0.8, vb); if (inP(u0 + 1.3, vb + (vb > va ? -0.3 : 0.3)) && inP(u1 - 0.8, vb + (vb > va ? -0.3 : 0.3))) ribbon(b, [x0, z0, x1, z1], 0.11, LAYER.mark, 3); }
+  }
+}
+
 // A box that sticks out of a wall: `u0..u1` along the wall from its start (unit vector t), `y0..y1` up, `out` metres along the outward normal n.
 // Five faces (the one against the wall is hidden), vertex-coloured; merged by the caller into one relief mesh.
 const NO_UV: UvFn = () => [0, 0];
@@ -300,7 +373,7 @@ export function buildNearRing(osm0: OsmExtract, kit: LevelAssets = {}, hide: Set
   // ── ground ──
   const urban = new Builder(), park = new Builder(), water = new Builder(), road = new Builder(), path = new Builder();
   const H = osm.half;
-  fillPoly(urban, [-H, -H, H, -H, H, H, -H, H], LAYER.urban, 6);
+  fillPoly(urban, [-H, -H, H, -H, H, H, -H, H], LAYER.urban, 12);
   for (const g of osm.parks) { if (polyArea(g.p) !== 0) fillPoly(park, g.p, LAYER.park, 8, UP, 0.05); }
   const curbs = new Builder(), basinWater = new Builder();
   const inPlaza = (x: number, z: number) => Math.abs(x) < PLAZA_HALF + 0.6 && Math.abs(z) < PLAZA_HALF + 0.6;
@@ -312,6 +385,8 @@ export function buildNearRing(osm0: OsmExtract, kit: LevelAssets = {}, hide: Set
   }
   // parks get a low kerb, except where the edge lies inside another park (overlapping OSM polygons) or under the plaza
   const pbox = osm.parks.map((g) => { let a: number[] = [1e9, 1e9, -1e9, -1e9]; for (let i = 0; i < g.p.length; i += 2) { a = [Math.min(a[0], g.p[i]), Math.min(a[1], g.p[i + 1]), Math.max(a[2], g.p[i]), Math.max(a[3], g.p[i + 1])]; } return a; });
+  const FENCE = new THREE.Color(0x4f5d52);     // dog park (leisure=dog_park): fenced field, 1.2 m wire fence on thin posts
+  for (const g of osm.parks) if (g.k === 'dogpark') for (let i = 0, n = g.p.length / 2; i < n; i++) { const j = (i + 1) % n; stripe(curbs, g.p[2 * i], g.p[2 * i + 1], g.p[2 * j], g.p[2 * j + 1], 0.06, 0, 1.2, FENCE); }
   osm.parks.forEach((g, gi) => {
     if (Math.abs(polyArea(g.p)) < 30) return;
     for (let i = 0, n = g.p.length / 2; i < n; i++) {
@@ -330,7 +405,10 @@ export function buildNearRing(osm0: OsmExtract, kit: LevelAssets = {}, hide: Set
   // car parks: asphalt a few cm above the streets, so a lot that overlaps a street or a park never shares its plane
   const lot = new Builder();
   for (const g of osm.parking || []) if (Math.abs(polyArea(g.p)) > 40) fillPoly(lot, g.p, LAYER.lot, 9, UP, 0.04);
-  mesh(urban, layerMat(null, 'urban', { color: 0x77736b }), group);
+  const bays = new Builder();      // S0005 14: white bay lines on every car park: rows of 2.6 m bays along the long side, 5 m deep from each long edge (one row across a narrow strip)
+  for (const g of osm.parking || []) addBays(bays, g.p);
+  mesh(bays, layerMat(null, 'mark', { color: 0xe6e3d8, roughness: 0.8 }), group);
+  mesh(urban, layerMat(tile(groundTex), 'urban', { color: 0xffffff, roughness: 1 }), group);
   mesh(park, layerMat(tile(parkGrass), 'park', { color: 0x9bb584 }), group);
   mesh(water, layerMat(null, 'water', { color: 0x3b79a8, roughness: 0.15, metalness: 0.1 }), group);
   mesh(road, layerMat(null, 'road', { color: 0x2b2d31, ...surface('asphalt', 3, 0.9) }), group);
@@ -360,6 +438,7 @@ export function buildNearRing(osm0: OsmExtract, kit: LevelAssets = {}, hide: Set
   const far = new FacadeBuilder();                          // houses beyond the kit radius: baked atlas walls (js/baked-facades.ts)
   const fill = new Builder();                                // plain wall for edges too short for a bay, and gable ends
   const shadowWalls = new Builder();                         // walls pushed 0.9 m into the house: the modules do not cast shadows, this does (invisible in the colour pass)
+  const garage: GarageSinks = { walls: new Builder(), relief, roof: new Builder() }, ringList = osm.buildings.map((b) => b.p);
   const wallB = (kind: string, v: number): Builder => { const k = kind + v; let e = walls.get(k); if (!e) { e = { kind, v, b: new Builder() }; walls.set(k, e); } return e.b; };
   for (const site of plan.site.buildings) {                  // the footprints that stand: none near the tower, none on top of another (js/core/placement.ts)
     const bd = osm.buildings[site.i], p = bd.p, n = p.length / 2;
@@ -370,6 +449,7 @@ export function buildNearRing(osm0: OsmExtract, kit: LevelAssets = {}, hide: Set
     const hv = hash(cx, cz), area = Math.abs(polyArea(p));
     if (area < 8 && bd.k !== 'church') continue;             // pillars, plinths and pedestals (an OSM footprint of 3-4 m2 is no house): drawn as nothing, still an obstacle in the plan
     const tiny = bd.k !== 'church' && (area < 15 || (area < 45 && (bd.h ?? 0) < 5.5));    // a kiosk, a transformer hut, a shed, a garage (under 45 m2 and not tagged taller than 5 m): one storey with a roof, never a 7-14 m blank pillar (S0004 18: the untagged garages of Kulturpark got 2-4 storeys)
+    if (tiny) { addGarage(garage, p, polyArea(p) >= 0 ? 1 : -1, area, hv, ringList, p); continue; }     // S0005 14: garages, sheds and kiosks are drawn as what they are
     const modern = !tiny && hk?.modern ? bd.m : undefined;                 // S0004 13: renovated barracks, new flats, offices (OSM class from scripts/build-osm-level.mjs)
     const bh = bd.h ?? 0, panel = !tiny && !modern && ((bd.lv ?? 0) >= 5 || (bd.a && bh >= 12));                // estates: prefab blocks (plot extracts carry the flats tag and the level count)
     const old = tiny || (!modern && bd.k !== 'theatre' && area < 2200 && !(bh > 20) && !panel);
@@ -470,6 +550,8 @@ export function buildNearRing(osm0: OsmExtract, kit: LevelAssets = {}, hide: Set
   }
   mesh(tiles, tileMaterial(kit) ?? material(tile(tileRoofTex), { vertexColors: true, ...surface('roof', 3, 1.1) }), group, true);
   mesh(metal, metalRoofMaterial(), group, true);
+  mesh(garage.walls, material(null, { vertexColors: true, roughness: 0.95 }), group, true);
+  mesh(garage.roof, material(tile(roofTex), { color: 0x57534e, roughness: 0.95 }), group);       // bitumen membrane
   mesh(relief, material(null, { vertexColors: true, roughness: 0.9 }), group, false);   // no shadow casting: the details are too small to show in the shadow map
   mesh(flats, membraneMaterial(kit) ?? material(tile(roofTex), { color: 0xb8b8b8 }), group);
   buildRoofProps(group, roofs, kit);                         // S0004 16: machine rooms, vents, masts, dishes, chimneys, roof windows, gutters (js/roof-props.ts)
