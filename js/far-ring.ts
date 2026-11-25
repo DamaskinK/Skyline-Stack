@@ -11,12 +11,14 @@ import { cityById } from './levels.js';
 import { loadDistrictProgress } from './settings.js';
 import { HAZE_FOG_GLSL } from './baked-facades.js';
 import { buildFarCity, urbanAt } from './far-city.js';
+import { paintLand, buildFarTrees } from './far-land.js';
+import { settings } from './settings.js';
 import { landmarkFootprints } from './landmarks/sturova.js';
 import { circleRing } from './core/geometry2d.js';
 import type { Box4 } from './core/geometry2d.js';
 import type { Pt2 } from './types.js';
 
-const EXT = 6500, TEX = 7000, EXT2 = 20000, TEX2 = 20000;                      // terrain radius round the plot (the detailed heightmap covers +-7000 m round the city site; the outer ring runs to 20 km)
+const EXT = 6500, TEX = 9000, EXT2 = 20000, TEX2 = 20000, EXT_A = 2200, TEX_A = 4000;                      // terrain radius round the plot (the detailed heightmap covers +-7000 m round the city site; the outer ring runs to 20 km)
 const sstep = (a: number, b: number, x: number): number => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 function vn(x: number, z: number): number {
   const xi = Math.floor(x), zi = Math.floor(z), fx = x - xi, fz = z - zi, sx = fx * fx * (3 - 2 * fx), sz = fz * fz * (3 - 2 * fz);
@@ -100,11 +102,12 @@ export function terrainY(x: number, z: number): number {
 // city outline: the edge of the built-up area depends on direction (woods close in on the north-west)
 const cityRadius = (x: number, z: number): number => { const b = bearing(x, z); return 1500 - 380 * gauss(b, 345, 45) - 300 * gauss(b, 285, 40) + 260 * (fbm(x * 0.002, z * 0.002, 3) - 0.5); };
 
-const groundCache: (THREE.CanvasTexture | null)[] = [null, null];
+const groundCache: (THREE.CanvasTexture | null)[] = [null, null, null];
+const TEXN = (): number[] => settings.quality === 'high' ? [3072, 1024, 4096] : settings.quality === 'medium' ? [2048, 1024, 3072] : [1536, 768, 2048];   // final size: mid, outer, detail
 // the ground colour of both textures: fields, woods by height and slope, meadows; urban ground where OpenStreetMap buildings really stand (js/far-city.ts)
-function groundTexture(outer: boolean): THREE.CanvasTexture {
-  const slot = outer ? 1 : 0, cached = groundCache[slot]; if (cached) return cached;
-  const N = outer ? 640 : 768, span = outer ? TEX2 : TEX, [c, g] = canvas2d(N, N), img = g.createImageData(N, N), px = img.data, sl = outer ? 150 : 40;
+function groundTexture(outer: boolean, detail = false): THREE.CanvasTexture {
+  const slot = outer ? 1 : detail ? 2 : 0, cached = groundCache[slot]; if (cached) return cached;
+  const N = outer ? 640 : detail ? 640 : 768, span = outer ? TEX2 : detail ? TEX_A : TEX, [c, g] = canvas2d(N, N), img = g.createImageData(N, N), px = img.data, sl = outer ? 150 : 40;
   const col = (hx: number): number[] => [(hx >> 16) & 255, (hx >> 8) & 255, hx & 255];
   const fields = [0xb2bd66, 0xd2c474, 0x8db057, 0xbf9f5c, 0x9dbb66, 0xc8b86a].map(col);
   const wood = [0x3d6b3a, 0x2f5a35, 0x46733c].map(col), urban = col(0x8e8a7c), garden = col(0x93a171), riparian = col(0x6f9d4e), mud = col(0x7d6f55), meadow = col(0x86ad62), high = col(0x6b7a58);
@@ -128,7 +131,9 @@ function groundTexture(outer: boolean): THREE.CanvasTexture {
     px[k] = Math.min(255, rgb[0] * n); px[k + 1] = Math.min(255, rgb[1] * n); px[k + 2] = Math.min(255, rgb[2] * n); px[k + 3] = 255;
   }
   g.putImageData(img, 0, 0);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return (groundCache[slot] = t);
+  const F = TEXN()[slot], [big, bg] = canvas2d(F, F);                                   // the computed colours, enlarged, then the real land cover of OpenStreetMap over them
+  bg.imageSmoothingQuality = 'high'; bg.drawImage(c, 0, 0, F, F); paintLand(bg, F, span, { streetsMin: outer ? 1.6 : 1.1 });
+  const t = new THREE.CanvasTexture(big); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; return (groundCache[slot] = t);
 }
 
 // fog that never reaches 100 %: the hills stay a faint layered silhouette against the horizon instead of vanishing (not in thick fog and rain: fogFar < 500 m)
@@ -212,8 +217,9 @@ export function buildMiddleFar(opts: MiddleFarOptions = {}): THREE.Group {
   const nearBox: Box4 = [plot.x - inner, plot.z - inner, plot.x + inner, plot.z + inner];
   group.userData.footprints = [];                                                    // the city is real OpenStreetMap data: the audit checks only the rules below
   group.userData.rules = { near: nearBox, clear: clear.map((c) => circleRing(c.x, c.z, c.r, 16)), riverX, riverClear: RIVER_CLEAR };
-  group.add(terrainMesh(0, EXT, 72, 256, 2.2, TEX, groundTexture(false), 0, 'terrain'), terrainMesh(EXT - 150, EXT2, 56, 512, 1.5, TEX2, groundTexture(true), 0.7, 'terrain-outer'), ...(riverMesh(nearBox) ? [riverMesh(nearBox) as THREE.Mesh] : []));
+  group.add(terrainMesh(0, EXT_A, 48, 256, 1.8, TEX_A, groundTexture(false, true), 0, 'terrain'), terrainMesh(EXT_A - 100, EXT, 40, 256, 1.0, TEX, groundTexture(false), 0.4, 'terrain-mid'), terrainMesh(EXT - 150, EXT2, 56, 512, 1.5, TEX2, groundTexture(true), 0.7, 'terrain-outer'), ...(riverMesh(nearBox) ? [riverMesh(nearBox) as THREE.Mesh] : []));
   const res = buildFarCity(group, plainMaterial(), { plot, nearBox, clear, terrainY, riverEdge, exclude: landmarkFootprints().map((f) => f.ring) });
-  group.userData.count = res?.count || 0; group.userData.city = res;
+  const tr = buildFarTrees(group, plainMaterial(), { plot, nearBox, clear, terrainY, riverEdge });
+  group.userData.count = res?.count || 0; group.userData.city = res && { ...res, trees: tr };
   return group;
 }

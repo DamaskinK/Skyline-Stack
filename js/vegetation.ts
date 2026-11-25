@@ -47,6 +47,12 @@ export function treeGeometry(v: number): THREE.BufferGeometry {
   });
   return merge(parts);
 }
+// Cheap trees of the far ring (S0005 15): `mid` = trunk and two crowns (about 50 triangles), `blob` = one crown (20 triangles, no trunk) for the crowd beyond 2 km.
+export function farTreeGeometry(blob: boolean): THREE.BufferGeometry {
+  if (blob) return merge([[new THREE.IcosahedronGeometry(2.6, 0).scale(1, 1.15, 1).translate(0, 4.6, 0), 0x3f8f3a, true]]);
+  return merge([[new THREE.CylinderGeometry(0.22, 0.36, 2.6, 5).translate(0, 1.3, 0), 0x7a5230, false],
+    [new THREE.IcosahedronGeometry(2.1, 0).scale(1, 1.1, 1).translate(0, 4.0, 0), 0x3f8f3a, true], [new THREE.IcosahedronGeometry(1.5, 0).translate(0.7, 5.6, 0.3), 0x4fa548, true]]);
+}
 // Trees are [x, z, scale, variant]; returns the instanced meshes added to `group`.
 export type TreeSpec = [number, number, number, number];
 export function addTrees(group: THREE.Object3D, trees: TreeSpec[], baseY: number): void {

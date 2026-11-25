@@ -212,6 +212,11 @@
       "id": "river",
       "type": "json",
       "url": "assets/levels/kosice/river.json"
+    },
+    {
+      "id": "land",
+      "type": "binary",
+      "url": "assets/levels/kosice/land.bin"
     }
   ]
 }

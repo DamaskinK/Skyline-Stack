@@ -137,7 +137,7 @@ const consider = (e, ring, relation) => {
   else if (HOUSE.test(b)) cls = 0;
   else if (/^(apartments|residential|dormitory|yes)$/.test(b) || !b) {
     const tall = lv >= 5 || hh >= 15;
-    if (tall) cls = year >= 1996 || (name && year >= 1990) ? 3 : 2;
+    if (tall) cls = year >= 1996 || (name && year >= 1990) ? 3 : (!year && aspect < 1.4 && a0 >= 260 && a0 <= 700 && (lv >= 8 || hh >= 24) && b === 'apartments') ? 3 : 2;   // compact tall blocks without a date: the 2000s flats; slabs stay panel
     else if (!lv && !hh && a0 >= 450 && aspect >= 2.2) cls = 2;                                  // an unlabelled long slab on an estate
     else if (lv === 4 && a0 >= 350 && aspect >= 2 && year < 1996) cls = 2;
     else if (year >= 1996 && (lv >= 3 || b === 'apartments')) cls = 3;
