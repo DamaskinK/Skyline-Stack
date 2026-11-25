@@ -11,7 +11,7 @@ Steel Arena, and the curved white-and-dark corner block of the photo. Real tram 
 **Blocked by:** None (can start immediately).
 
 **Type:** change
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Site with reasons in Comments; the four buildings modelled and placed on their footprints.
 - [ ] Balance and audit pass; screenshot from the start pose and from the intro.
