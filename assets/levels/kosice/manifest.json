@@ -152,6 +152,12 @@
       "bytes": 25584
     },
     {
+      "id": "sitekit",
+      "type": "gltf",
+      "url": "assets/levels/kosice/sitekit.glb",
+      "bytes": 1662876
+    },
+    {
       "id": "roof_membrane_col",
       "type": "texture",
       "url": "assets/levels/kosice/roof_membrane_col.webp",

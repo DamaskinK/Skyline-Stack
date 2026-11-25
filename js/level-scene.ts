@@ -16,6 +16,7 @@ import { traffic } from './world.js';
 import { People } from './fx.js';
 import { Trams } from './trams.js';
 import { setPerchSources } from './birds.js';
+import { buildConstructionSite } from './construction-site.js';
 import type { LevelAssets, OsmExtract, Plot, Pt2, Site } from './types.js';
 
 const group = new THREE.Group(); group.name = 'level'; scene.add(group);
@@ -84,6 +85,7 @@ export function applyLevelAssets(id: string, assets: LevelAssets, plot: Plot | n
     group.add(near, buildMiddleFar(plotOsm ? { plot: off, inner: osm.half + 35, clear: landmarkClear(id) } : {}));
     const lm = buildLandmarks(id, assets); if (lm) { lm.position.set(-off.x, 0, -off.z); group.add(lm); lmRoot = lm; }
     setPerchSources(near.userData.roofs || null, lm || null);
+    const site = buildConstructionSite(assets as Record<string, unknown>, near); if (site) group.add(site);   // S0005 11: fence, cabins, machines round the tower
     traffic.setLights(near.userData.streetLights || null); traffic.setRoutes(near.userData.carRoutes, near.userData.carInfo); People.setRoutes(near.userData.walkRoutes);
     Trams.use(near.userData.tram); People.setParked(near.userData.parked);
   }

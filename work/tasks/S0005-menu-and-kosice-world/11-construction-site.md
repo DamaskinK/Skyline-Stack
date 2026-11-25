@@ -16,3 +16,14 @@ cabin). The site fills the free pad round the tower without blocking the camera.
 - [ ] Workers animate; screenshot at floor 0 and at floor 10.
 
 ## Comments
+- 2026-11-25 modeler: site kit `assets/levels/kosice/sitekit.glb` from `scripts/blender/sitekit.py` (37 parts, LOD0/LOD1, Draco, materials `site_atlas`,
+  `site_mesh`, `site_figure`; LOD0 about 33k triangles for the whole kit, 1.6 MB). First layout in `js/construction-site.ts` (hook in `js/level-scene.ts`,
+  `?site=off` for the bare plaza): hoarding ring at |x|, |z| = 15 with the gate toward the nearest street, items dropped where they meet near-ring obstacles
+  (the Singing Fountain on the cathedral plot) or the driveway. Shots: `node tests/browser/s5-11-site.mjs`.
+  Builder step left open: workers (figures + kit nodes `hardhat`, `vest`, already in the figure frame) at `site.userData.spots` (guide, weld, carry, rest,
+  cabinDoor, stairTop, gate); animation through `site.userData.excavator` (upper/boom/stick/bucket, cylinders need re-aiming with lookAt) and `site.userData.drum`
+  (spin rotation.z) needs an update call from the render loop.
+  References (Wikimedia Commons): File:2023-02-21 Veže Brezovec construction site, Dolný Kubín, Slovakia 01.jpg; File:Eurovea 2 - stavenisko.jpg;
+  File:Heras Baustellensicherung.JPG; File:Stacked container buildings.jpg; File:Tatra Betonmischer in Prag, 2010.jpg;
+  File:Mercedes-Benz Axor based cement mixer truck.JPG; File:Liebherr R 926 Litronic - Flickr - Alexandre Prevot.jpg;
+  File:Mitte Chausseestraße für Anspruchsvolle.JPG; File:Toilettenkabine Dixi.JPG (all at https://commons.wikimedia.org/wiki/<File:...>). No brand copied.
