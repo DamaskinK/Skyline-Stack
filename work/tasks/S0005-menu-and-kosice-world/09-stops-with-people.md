@@ -8,7 +8,7 @@ of the OSM extracts (public_transport=platform / highway=bus_stop / railway=tram
 **Blocked by:** 08 for the bus stopping (the stop props can start immediately).
 
 **Type:** feature
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Shelters at every real stop on all plots, nothing on roads or tracks (audit 0 findings).
 - [ ] Boarding seen in a screenshot sequence on Terasa (tram) and the business centre (bus).
