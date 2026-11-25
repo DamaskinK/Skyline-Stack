@@ -207,7 +207,7 @@ export function hits(site: Site, o: Placed): string[] {
 
 // ── footprints of the things we place ──
 const OBB: Record<string, [number, number]> = {          // half length (local x), half depth (local z), metres
-  bench: [1.0, 0.35], bin: [0.3, 0.3], bollard: [0.12, 0.12], rack: [0.8, 0.9], planter: [0.6, 0.6], kiosk: [1.2, 1.0], stop: [1.8, 0.9], sign: [0.15, 0.15],
+  bench: [1.0, 0.35], bin: [0.3, 0.3], bollard: [0.12, 0.12], rack: [0.8, 0.9], planter: [0.6, 0.6], kiosk: [1.2, 1.0], stop: [2.3, 0.9], sign: [0.15, 0.15],
   shop: [1.7, 0.3], terrace: [1.5, 1.0], busker: [0.8, 0.4], carStreet: [0.95, 2.2], carLot: [0.95, 2.2],
 };
 export const footprint = (kind: Kind, x: number, z: number, rot = 0): Ring => {
@@ -232,6 +232,7 @@ export interface Plan {
   items: Record<string, number[][]>; benches: number[][]; shops: { x: number; z: number; rot: number; d: number }[]; terraces: { x: number; z: number; rot: number }[]; musicians: { x: number; z: number; rot: number }[];
   sit: { x: number; z: number; rot: number }[]; stand: { x: number; z: number; rot: number; mate: boolean }[];
   tramLines: Route[]; tramBeds: { p: Line; paved: boolean }[]; poles: [number, number, number][]; platforms: { x: number; z: number; r: number; s: number; line: number }[];
+  busStops: { x: number; z: number; rot: number; name: string }[];      // shelters at the real bus stops of the extract: centre, direction of the front (toward the street) and name
   detail: Detail;                                      // kerbs, crossings, markings, manholes, traffic lights (js/core/street-detail.ts)
   placed: Placed[];                                    // every object above as a footprint, for the audit
   routes: { car: Line[]; carInfo: { ow: number; w: number; ln: number }[]; walk: Line[]; bike: Line[] };   // carInfo[i]: one-way direction (0 = two-way), carriageway width and lanes of car[i]
@@ -245,7 +246,7 @@ export function planNearRing(osm0: OsmExtract, opts: { towers?: Circle[]; landma
   const towers = opts.towers || [], lms = opts.landmarks || [], kept = keptBuildings(osm0, towers, lms), osm = clipNetwork(trimNetwork(osm0, towers), kept, towers, lms), site = makeSite(osm, kept, towers, lms);
   const plan: Plan = {
     osm, site, trees: [], hedges: [], beds: [], bushes: [], lamps: [], cars: [], carKinds: [], bikeLanes: [], walks: [], bikeRoutes: [], items: { bin: [], bollard: [], rack: [], planter: [], kiosk: [], stop: [], sign: [] }, benches: [],
-    shops: [], terraces: [], musicians: [], sit: [], stand: [], tramLines: [], tramBeds: [], poles: [], platforms: [], detail: null as unknown as Detail, placed: [], routes: { car: [], carInfo: [], walk: [], bike: [] }, dropped: {},
+    shops: [], terraces: [], musicians: [], sit: [], stand: [], tramLines: [], tramBeds: [], poles: [], platforms: [], busStops: [], detail: null as unknown as Detail, placed: [], routes: { car: [], carInfo: [], walk: [], bike: [] }, dropped: {},
   };
   const bbIn = (x: number, z: number, m = 0): boolean => Math.abs(x) < osm.half - m && Math.abs(z) < osm.half - m;
   const clearPlaza = (x: number, z: number): boolean => Math.abs(x) < PLAZA_HALF + 2 && Math.abs(z) < PLAZA_HALF + 2;
@@ -527,8 +528,33 @@ function planStreetLife(osm: OsmExtract, plan: Plan, bbIn: (x: number, z: number
       if (!clearPlaza(bx, bz) && bbIn(bx, bz, 10) && items.bollard.length < 80 && free('bollard', bx, bz, 0)) items.bollard.push([bx, Y, bz, 0]);
     }
   }
-  // bus stops and street signs on streets
-  let stops = 0, signs = 0;
+  // bus stops: a shelter at every real stop of the extract (OSM highway=bus_stop / public_transport=platform), on the pavement with its front to the street
+  // (S0005 09). The shelter centre keeps 0.2 m + its half depth from the carriageway edge; where the spot is taken it slides along the street and out.
+  const carriage = osm.roads.filter((r) => r.k === 'main' || r.k === 'street' || r.k === 'lane');
+  for (const b of osm.busStops || []) {
+    const [px, pz] = b.p; let near: { d: number; qx: number; qz: number; w: number; tx: number; tz: number } | null = null;
+    for (const r of carriage) for (let i = 0; i + 3 < r.p.length; i += 2) {
+      const x0 = r.p[i], z0 = r.p[i + 1], dx = r.p[i + 2] - x0, dz = r.p[i + 3] - z0, l2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((px - x0) * dx + (pz - z0) * dz) / l2));
+      const qx = x0 + dx * t, qz = z0 + dz * t, d = Math.hypot(px - qx, pz - qz), l = Math.sqrt(l2);
+      if (!near || d < near.d) near = { d, qx, qz, w: r.w, tx: dx / l, tz: dz / l };
+    }
+    if (!near || near.d > 30 || !bbIn(px, pz, 1)) continue;
+    let ux = near.qx - px, uz = near.qz - pz; const ul = Math.hypot(ux, uz);
+    if (ul < 0.5) { ux = -near.tz; uz = near.tx; } else { ux /= ul; uz /= ul; }          // toward the street (a post on the carriageway: toward its nearer side)
+    const rot = Math.atan2(ux, uz), tx = near.tx, tz = near.tz, base = near.w / 2 + 1.25 + 0.0;
+    let placed = false;
+    for (const out of [0, 0.4, 0.9, 1.6]) {
+      for (const slide of [0, 2, -2, 4, -4, 6, -6]) {
+        const x = near.qx - ux * (base + out) + tx * slide, z = near.qz - uz * (base + out) + tz * slide;
+        if (clearPlaza(x, z) || !bbIn(x, z, 3) || !free('stop', x, z, rot)) continue;
+        items.stop.push([x, Y, z, rot]); plan.busStops.push({ x, z, rot, name: b.n || '' }); placed = true; break;
+      }
+      if (placed) break;
+    }
+    if (!placed) plan.dropped['stop-real'] = (plan.dropped['stop-real'] || 0) + 1;
+  }
+  // bus stops and street signs on streets (no real stops in the extract: three made-up ones, as before)
+  let stops = osm.busStops ? 3 : 0, signs = 0;
   for (const r of osm.roads.filter((q) => q.k === 'street' && q.w >= 6)) {
     const d = dOf(r.p); if (d < 25 || d > 190) continue;
     for (let i = 0; i + 3 < r.p.length; i += 2) {
@@ -610,6 +636,15 @@ function planStreetLife(osm: OsmExtract, plan: Plan, bbIn: (x: number, z: number
 function planRoutes(osm: OsmExtract, plan: Plan): void {
   const cars = osm.roads.filter((r) => (r.k === 'main' || r.k === 'street' || (r.k === 'lane' && r.w >= 4)) && r.w >= 4 && lineLen(r.p) > 40)
     .map((r) => ({ r, d: dOf(r.p) })).filter((q) => q.d < 220).sort((a, b) => a.d - b.d).slice(0, 18);
+  // S0005 09: the streets of the real bus lines and the streets with a bus stop are routes too (the buses drive there), the nearest few
+  const lines = (osm.busLines || []).map((l) => l.p), isBusRoad = (r: OsmRoad): boolean => {
+    if (r.w < 6 || lineLen(r.p) <= 40 || (r.k !== 'main' && r.k !== 'street')) return false;
+    const n = Math.max(2, Math.floor(lineLen(r.p) / 4)); let hit = 0;
+    for (let k = 0; k < n; k++) { const i = Math.min(r.p.length / 2 - 1, Math.floor(k / n * r.p.length / 2)); if (lines.some((l) => pointLine(r.p[2 * i], r.p[2 * i + 1], l) < 3.5)) hit++; }
+    return hit / n >= 0.7 || plan.busStops.some((b) => pointLine(b.x, b.z, r.p) < r.w / 2 + 3);
+  };
+  const have = new Set(cars.map((q) => q.r));
+  for (const q of osm.roads.filter((r) => !have.has(r) && isBusRoad(r)).map((r) => ({ r, d: dOf(r.p) })).filter((q) => q.d < 300).sort((a, b) => a.d - b.d).slice(0, 16)) cars.push(q);
   plan.routes.car = cars.map((q) => q.r.p);
   plan.routes.carInfo = cars.map(({ r }) => ({ ow: r.ow || 0, w: r.w, ln: r.ln || Math.max(1, Math.round(r.w / 3.4)) }));
   plan.routes.walk = osm.roads.filter((r) => r.k === 'walk' || r.k === 'path').map((r) => ({ p: r.p, len: lineLen(r.p), d: dOf(r.p) })).filter((r) => r.len > 30 && r.d > 18 && r.d < 160).sort((a, b) => a.d - b.d).slice(0, 24).map((r) => r.p);

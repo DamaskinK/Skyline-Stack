@@ -13,6 +13,8 @@ import { boxRing, ringRing } from './core/geometry2d.js';
 import { lightState } from './core/street-detail.js';
 import { TrafficSim, makeRoute, routeLength, frustumPlanes, viewFromPlanes } from './core/traffic.js';
 import type { Route, Stats, View } from './core/traffic.js';
+import { BUS_DOOR, markBusLines, snapBusStops } from './core/stops.js';
+import type { StopPost } from './core/stops.js';
 import type { Light } from './core/street-detail.js';
 import type { Placed, Kind } from './core/placement.js';
 import type { District, Grade, GridXZ, Landmark, Plot, QualityId, Weather } from './types.js';
@@ -454,16 +456,31 @@ function trafficView(): View {
   camera.updateMatrixWorld(); viewProj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
   return viewFromPlanes(frustumPlanes(viewProj.elements), carMesh.position.x, carMesh.position.z);
 }
+let stopPosts: StopPost[] = [], stopsFor: number[][] | null = null, busLines: number[][] = [];       // bus stops and bus lines of the extract (S0005 09)
 const hideCar = (i: number) => { for (const x of [carMesh, carLights, busMesh, busLights]) x.setMatrixAt(i, hideM); };
-export const traffic: { waiting: number; minGap: number; count: number; want: number; mode: 'grid' | 'osm'; routes: TrafficRoute[]; stats: Stats & { popInView: number }; setLights(h: { lights: Light[]; update(dt: number): void; time(): number } | null): void; setCount(n: number): void; setRoutes(list: number[][], info?: { ow: number; w: number; ln: number }[]): void; updateRoutes(dt: number): void; update(dt: number): void } = {
-  count: 34, want: 34, mode: 'grid', routes: [], waiting: 0, minGap: 1e9, stats: { ...sim.stats, popInView: 0 },
+/** A bus standing at stop `stop` (index in the list given to setStops) with the doors open: where its door is (right side, 3 m behind the front axle), its heading and the dwell clock. */
+export interface BusAtStop { stop: number; x: number; z: number; hx: number; hz: number; t: number; dur: number; art: boolean }
+export const traffic: { waiting: number; minGap: number; count: number; want: number; mode: 'grid' | 'osm'; routes: TrafficRoute[]; stats: Stats & { popInView: number }; setLights(h: { lights: Light[]; update(dt: number): void; time(): number } | null): void; setCount(n: number): void; setRoutes(list: number[][], info?: { ow: number; w: number; ln: number }[]): void; setStops(posts: StopPost[], forRoutes: number[][], lines: number[][]): void; dwelling(): BusAtStop[]; served: number; updateRoutes(dt: number): void; update(dt: number): void } = {
+  count: 34, want: 34, mode: 'grid', routes: [], served: 0, waiting: 0, minGap: 1e9, stats: { ...sim.stats, popInView: 0 },
   setLights(h) { lightsNow = h; },
   setCount(n) { this.want = n; this.count = this.mode === 'osm' && !this.routes.length ? 0 : Math.min(MAX_CARS, n); carMesh.count = carLights.count = busMesh.count = busLights.count = this.count; sim.setTarget(this.count); },
   // OpenStreetMap levels: cars drive along the real street polylines (flat [x, z, ...] lists), corners rounded, keeping to the right lane.
   setRoutes(list, info = []) {
     this.routes = list.map((p, k) => makeRoute(p, info[k])).filter((r) => routeLength(r.raw) > 40);
+    // S0005 09: real bus lines and stops of this extract (set by the near ring just before): buses keep to the lines and stop at the stops
+    if (list === stopsFor) { markBusLines(this.routes, busLines); this.served = snapBusStops(this.routes, stopPosts); }
+    else { for (const r of this.routes) { r.line = undefined; r.stops = []; } this.served = 0; }
     sim.setRoutes(this.routes); this.stats.popInView = 0;
     this.setCount(this.want);
+  },
+  setStops(posts, forRoutes, lines) { stopPosts = posts; stopsFor = forRoutes; busLines = lines; },
+  dwelling() {
+    const out: BusAtStop[] = [], at: At = { x: 0, z: 0, tx: 0, tz: 1 }, ox = carMesh.position.x, oz = carMesh.position.z;
+    for (const d of sim.dwelling()) {
+      sim.sample(d.i, BUS_DOOR, at);
+      out.push({ stop: d.stop, x: at.x - at.tz * 1.3 + ox, z: at.z + at.tx * 1.3 + oz, hx: at.tx, hz: at.tz, t: d.t, dur: d.dur, art: cars[d.i]?.art ?? false });
+    }
+    return out;
   },
   updateRoutes(dt) {
     if (!this.routes.length) return;

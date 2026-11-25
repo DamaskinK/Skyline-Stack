@@ -21,7 +21,21 @@ const SHAPES: Record<string, () => Part[]> = {
   rack: () => [-0.55, 0, 0.55].map((x) => [new THREE.TorusGeometry(0.3, 0.025, 4, 10, Math.PI).translate(x, 0.02, 0), 0x6b7078]),
   planter: () => [[box(1.1, 0.55, 1.1, 0, 0.275, 0), 0xb4ac9a], [box(1.0, 0.04, 1.0, 0, 0.56, 0), 0x5a4330], [new THREE.IcosahedronGeometry(0.46, 0).scale(1, 0.8, 1).translate(0, 0.88, 0), 0x4f9a48], [new THREE.IcosahedronGeometry(0.28, 0).translate(0.22, 1.1, 0.1), 0xe86a8a]],
   kiosk: () => [[box(2.2, 2.2, 2.2, 0, 1.1, 0), 0xdfd8c6], [box(2.5, 0.16, 2.5, 0, 2.3, 0), 0x3a5f7a], [box(1.4, 0.7, 0.04, 0, 1.3, 1.12), 0x1d2a33], [box(2.2, 0.12, 0.7, 0, 1.75, 1.4), 0xc6483c], [box(1.4, 0.08, 0.5, 0, 0.95, 1.35), 0x8a7a62]],
-  stop: () => [[box(0.1, 2.9, 0.1, -1.4, 1.45, 0), 0x55606b], [box(0.1, 2.9, 0.1, 1.4, 1.45, 0), 0x55606b], [box(3.2, 0.14, 1.3, 0, 2.95, 0), 0x3c4a58], [box(2.9, 1.7, 0.05, 0, 1.6, -0.55), 0x9ec9d8], [box(1.8, 0.05, 0.45, 0, 0.5, -0.3), 0x7a5a3a], [box(0.7, 0.9, 0.06, 1.8, 2.3, 0.2), 0xf0c02a], [box(0.08, 2.4, 0.08, 1.8, 1.2, 0.2), 0x55606b]],
+  // A Kosice (DPMK) bus shelter (S0005 09): dark metal frame, glass back and left side, a bench, a lit timetable case, a flat roof; beside it the blue-white stop
+  // sign on a pole (right) and a timetable post (left). Local +z faces the street.
+  stop: () => {
+    const FR = 0x2b3036, GL = 0xa9cdda, GL2 = 0x8fb8c8, W = 0xeeeeea, BL = 0x1f5fae;
+    const out: Part[] = [[box(3.5, 0.1, 1.5, 0, 2.55, 0.0), FR], [box(3.5, 0.04, 1.5, 0, 2.62, 0.0), 0x4b535c], [box(3.5, 0.18, 0.04, 0, 2.44, 0.73), FR]];
+    for (const x of [-1.72, 1.72]) for (const z of [-0.62, 0.62]) out.push([box(0.07, 2.5, 0.07, x, 1.25, z), FR]);
+    out.push([box(3.5, 0.07, 0.07, 0, 0.12, -0.62), FR], [box(3.5, 0.06, 0.06, 0, 2.38, -0.62), FR]);
+    for (const [k, x] of [-1.15, 0, 1.15].entries()) out.push([box(1.12, 2.1, 0.03, x, 1.25, -0.62), k % 2 ? GL2 : GL], [box(0.05, 2.2, 0.06, x + 0.575, 1.25, -0.62), FR]);
+    out.push([box(0.03, 2.1, 1.12, -1.72, 1.25, 0.0), GL], [box(0.06, 0.07, 1.3, -1.72, 0.12, 0.0), FR]);          // left side glass
+    out.push([box(0.5, 0.8, 0.045, 1.15, 1.35, -0.58), W], [box(0.5, 0.1, 0.05, 1.15, 1.82, -0.58), BL]);          // the timetable case on the back glass
+    out.push([box(2.2, 0.06, 0.42, -0.2, 0.46, -0.36), 0x7a5a3a], [box(0.06, 0.44, 0.34, -1.2, 0.22, -0.36), FR], [box(0.06, 0.44, 0.34, 0.8, 0.22, -0.36), FR]);   // bench
+    out.push([box(0.09, 3.3, 0.09, 2.15, 1.65, 0.15), 0x55606b], [box(0.52, 0.62, 0.05, 2.15, 3.1, 0.15), BL], [box(0.4, 0.2, 0.065, 2.15, 3.12, 0.15), W], [box(0.3, 0.07, 0.07, 2.15, 3.16, 0.15), BL], [box(0.07, 0.07, 0.07, 2.04, 3.0, 0.15), BL], [box(0.07, 0.07, 0.07, 2.26, 3.0, 0.15), BL], [box(0.4, 0.05, 0.065, 2.15, 2.88, 0.15), W]);   // DPMK stop sign: blue plate, white band, white pictogram
+    out.push([box(0.07, 2.3, 0.07, -2.1, 1.15, 0.15), 0x55606b], [box(0.44, 0.62, 0.04, -2.1, 1.7, 0.15), W], [box(0.44, 0.1, 0.05, -2.1, 2.05, 0.15), BL]);    // timetable post
+    return out;
+  },
   sign: () => [[box(0.07, 2.6, 0.07, 0, 1.3, 0), 0x4a4d52]]   // the name plate is drawn by js/street-detail.ts,
 };
 // ── life that grows with the district (S0002 06): shopfronts, cafe terraces, a street musician ──

@@ -4,6 +4,8 @@ import { aimSun, auditProcedural, updateWorld, traffic, busSpots } from './world
 import { PHASES } from './config.js';
 import { windClock } from './vegetation.js';
 import { auditScene, auditMiddle } from './placement-audit.js';
+import { StopLife } from './stop-life.js';
+import { Trams } from './trams.js';
 
 type V3 = [number, number, number];
 export interface DebugHost { renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.PerspectiveCamera; loadPlot?: ((n: number, city?: string) => unknown) | null }
@@ -125,5 +127,11 @@ export function installDebug({ renderer, scene, camera, loadPlot = null }: Debug
   const detailSpots = () => { const n = scene.getObjectByName('near-ring'); const d = n?.userData.plan?.detail; return d ? { lights: d.lights.map((l: { x: number; z: number; arms: unknown[] }) => ({ x: l.x, z: l.z, n: l.arms.length })), zebras: d.zebras.slice(0, 40), signs: n?.userData.plan.items.sign.slice(0, 4), racks: n?.userData.plan.items.rack.slice(0, 4), counts: n?.userData.detailCounts } : null; };
   const setHour = (hour: number) => { for (let i = 0; i < 60; i++) updateWorld(0.5, PHASES[0], { x: 0, z: 0 }, focus, 0, { hour, grade: null }); };
   const farCity = () => { const m = scene.getObjectByName('middle-far-ring'); const c = m?.userData.city; return c ? { ...c, objects: m.children.map((o) => `${o.name}:${((o as THREE.Mesh).geometry as THREE.BufferGeometry | undefined)?.attributes?.position?.count ?? 0}`) } : null; };   // S0005 05: counts of the real far city
-  window.__debug = { farCity, detailSpots, setHour, snap, flicker, info, loadPlot, placementAudit, landmarkHulls, trafficStats, houseSpots, houseStats, hideModules, busSpots };   // loadPlot(n): build the scene of Kosice plot n (0-4) around the tower
+  // S0005 09: the stops of the scene: kind, place, how many people wait / walk, the buses standing at stops, and the bus routes with stops (browser checks)
+function stopInfo() {
+  const sc = StopLife.scene;
+  return { stops: (sc?.sites ?? []).map((s) => ({ kind: s.kind, id: s.id, x: s.x, z: s.z, rot: s.rot, waiting: s.people.filter((p) => p.mode === 'idle').length, moving: s.people.filter((p) => p.mode !== 'idle').length, sitting: s.people.filter((p) => p.mode === 'idle' && p.pose === 'sit').length })),
+    dwelling: traffic.dwelling(), tramStopped: Trams.line?.stopped() ?? [], served: traffic.served, routesWithStops: traffic.routes.filter((r) => r.stops.length).length, busRoutes: traffic.routes.filter((r) => r.w >= 6).length, onLine: traffic.routes.filter((r) => r.line).length };
+}
+window.__debug = { farCity, detailSpots, setHour, snap, flicker, info, loadPlot, placementAudit, landmarkHulls, trafficStats, houseSpots, houseStats, hideModules, busSpots, stopInfo };   // loadPlot(n): build the scene of Kosice plot n (0-4) around the tower
 }

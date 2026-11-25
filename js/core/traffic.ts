@@ -10,10 +10,13 @@
 
 import { carriageDev, smoothLine } from './geometry2d.js';
 
-export interface Route { p: number[]; raw: number[]; cum: number[]; len: number; ow: number; w: number; ln: number; turn: number }
+/** A bus stop on a route (S0005 09): the front axle of a bus going in direction d stops at arc length s; `id` is the stop's index in the list the stops came from. */
+export interface StopMark { s: number; d: number; id: number }
+export interface Route { p: number[]; raw: number[]; cum: number[]; len: number; ow: number; w: number; ln: number; turn: number; stops: StopMark[]; line?: boolean }   // line: lies on a real bus line (undefined: no bus line data)
 export interface RouteInfo { ow?: number; w?: number; ln?: number }
 export type At = { x: number; z: number; tx: number; tz: number };
 
+export const DWELL_MIN = 8, DWELL_MAX = 15;      // seconds a bus stands at a stop
 export const ROUTE_END = 4;     // metres kept free at both ends of a route (the tower's pad, the edge of the extract)
 
 export { smoothLine };
@@ -22,7 +25,7 @@ export function makeRoute(raw: number[], info: RouteInfo = {}): Route {
   const w = info.w || 7, ln = info.ln || 2, ow = info.ow || 0;
   const p = smoothLine(raw, carriageDev(w));
   const cum = [0]; for (let i = 2; i < p.length; i += 2) cum.push(cum[cum.length - 1] + Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]));
-  return { p, raw, cum, len: cum[cum.length - 1], ow, w, ln, turn: sharpestTurn(p, cum, 18) };
+  return { p, raw, cum, len: cum[cum.length - 1], ow, w, ln, turn: sharpestTurn(p, cum, 18), stops: [] };
 }
 /** The biggest change of heading (radians) between two points of the path less than `win` metres apart: what a bus as long as `win` has to get round. */
 function sharpestTurn(p: number[], cum: number[], win: number): number {
@@ -31,6 +34,8 @@ function sharpestTurn(p: number[], cum: number[], win: number): number {
   return worst;
 }
 export const BUS_MAX_TURN = 0.8;      // 46 degrees within a bus length: sharper corners are for cars (an 18 m bus cannot take them inside the carriageway)
+/** Can a bus drive this route: a carriageway of 6 m or more without a corner a bus cannot take, on a real bus line where the extract has them. */
+export const busOk = (r: Route): boolean => r.w >= 6 && r.turn <= BUS_MAX_TURN && r.line !== false;
 export function routeLength(raw: number[]): number { let l = 0; for (let i = 2; i < raw.length; i += 2) l += Math.hypot(raw[i] - raw[i - 2], raw[i + 1] - raw[i - 1]); return l; }
 /** The lane of a vehicle: metres to the right of its direction of travel. */
 export function laneOffset(r: Route, rl: number): number {
@@ -76,6 +81,7 @@ export function dims(s: Spec): { fwd: number; back: number; half: number } {
 const MAX_DISCS = 12, LOOK = 14, STOP = 2.2, BRAKE = 5, ACCEL = 2.6, HARD = 9;
 class Veh {
   active = false; r = 0; s = 0; d = 1; rl = 0; off = 2; v = 0; cruise = 8; stuck = 0; age = 0;
+  dwell = 0; dur = 0; at = -1; served = -1;                  // bus at a stop: seconds left and total, the stop it stands at (id), the stop it served last (-1: none)
   readonly fwd: number; readonly back: number; readonly half: number; readonly n: number;
   hx = 0; hz = 1; mx = 0; mz = 0; rad = 0;                 // heading of the front, centre and bounding radius of the discs
   dx = new Float64Array(MAX_DISCS); dz = new Float64Array(MAX_DISCS);
@@ -152,11 +158,13 @@ export class TrafficSim {
   }
   private trySpawn(v: Veh, view: View): boolean {
     const R = this.routes; if (!R.length) return false;
-    let tot = 0; for (const r of R) tot += r.len;
+    const bus = v.spec.bus, weight = (r: Route): number => bus ? (busOk(r) ? r.len * (r.stops.length ? 4 : 1) : 0) : r.len;      // a bus fits neither a narrow lane nor a tight corner; streets with stops are where buses are seen
+    let tot = 0; for (const r of R) tot += weight(r);
+    if (tot <= 0) return false;
     for (let attempt = 0; attempt < 8; attempt++) {
-      let x = this.rnd() * tot, k = 0; while (k < R.length - 1 && x > R[k].len) { x -= R[k].len; k++; }
-      const r = R[k]; if (v.spec.bus && (r.w < 6 || r.turn > BUS_MAX_TURN)) continue;      // a bus fits neither a narrow lane nor a tight corner
-      const nl = r.ow ? r.ln : 1, d = r.ow || (this.rnd() < 0.5 ? 1 : -1), rl = r.ow ? Math.min(nl - 1, Math.floor(this.rnd() * nl)) : 0, off = laneOffset(r, rl);
+      let x = this.rnd() * tot, k = 0; while (k < R.length - 1 && x > weight(R[k])) { x -= weight(R[k]); k++; }
+      const r = R[k]; if (!weight(r)) continue;
+      const nl = r.ow ? r.ln : 1, d = r.ow || (this.rnd() < 0.5 ? 1 : -1), rl = r.ow ? (bus ? nl - 1 : Math.min(nl - 1, Math.floor(this.rnd() * nl))) : 0, off = laneOffset(r, rl);      // a bus keeps to the right-hand lane (the stops are there)
       // the whole body inside the route: the tail of a bus (16 m) must not hang out over the end of the street
       const lo = ROUTE_END + 2 + (d > 0 ? v.back : 0), hi = r.len - ROUTE_END - 2 - (d < 0 ? v.back : 0); if (hi <= lo) continue;
       const s = lo + this.rnd() * (hi - lo);
@@ -164,7 +172,7 @@ export class TrafficSim {
       if (!this.hiddenVeh(v, this.tx, this.tz, view)) continue;
       const mx = (this.tx[0] + this.tx[v.n - 1]) / 2, mz = (this.tz[0] + this.tz[v.n - 1]) / 2, rad = Math.hypot(this.tx[0] - mx, this.tz[0] - mz) + v.half;
       if (this.overlaps(v, this.tx, this.tz, 6, mx, mz, rad)) continue;
-      Object.assign(v, { r: k, s, d, rl, off, stuck: 0, age: 0, active: true });
+      Object.assign(v, { r: k, s, d, rl, off, stuck: 0, age: 0, active: true, dwell: 0, dur: 0, at: -1, served: -1 });
       v.cruise = (9 + this.rnd() * 7) * (v.spec.bus ? 0.7 : 1) * 0.7; v.v = 0;
       this.commit(v);
       if (this.freeAhead(v) < LOOK) { v.active = false; continue; }
@@ -173,6 +181,27 @@ export class TrafficSim {
       return true;
     }
     return false;
+  }
+
+  /** A bus and its stops: the speed that stops it at the next stop on its side (0 while it stands there with its doors open), and the dwell clock. */
+  private stopSpeed(v: Veh, r: Route, dt: number): number {
+    if (v.at >= 0) {
+      v.dwell -= dt;
+      if (v.dwell > 0) return 0;
+      v.served = v.at; v.at = -1;
+    }
+    let best: StopMark | null = null, ahead = 1e9;
+    for (const m of r.stops) { if (m.d !== v.d || m.id === v.served) continue; const a = (m.s - v.s) * v.d; if (a > -0.8 && a < ahead) { ahead = a; best = m; } }
+    if (v.served >= 0 && !r.stops.some((m) => m.id === v.served && m.d === v.d && (m.s - v.s) * v.d > -12)) v.served = -1;       // well past the last stop: the next one counts again
+    if (!best) return 1e9;
+    if (ahead < 0.9 && v.v < 0.6) { v.at = best.id; v.dur = v.dwell = DWELL_MIN + this.rnd() * (DWELL_MAX - DWELL_MIN); return 0; }
+    return Math.sqrt(2 * BRAKE * Math.max(0, ahead - 0.35)) + (ahead < 3 ? 0.35 : 0);       // a crawl of 0.35 m/s at the end, so it reaches the mark
+  }
+  /** Buses standing at a stop with the doors open: vehicle index, stop id, seconds since it stopped and the total dwell. */
+  dwelling(): { i: number; stop: number; t: number; dur: number }[] {
+    const out: { i: number; stop: number; t: number; dur: number }[] = [];
+    for (const v of this.veh) if (v.active && v.at >= 0 && v.v < 0.6 && v.dwell > 0) out.push({ i: v.id, stop: v.at, t: v.dur - v.dwell, dur: v.dur });
+    return out;
   }
 
   /** One step. `limit(x, z, hx, hz)` is a speed factor 0..1 for signals (the traffic lights), 1 when free. */
@@ -192,6 +221,7 @@ export class TrafficSim {
       routeAt(r, v.s + v.d * (v.fwd - v.half), v.d, v.off, at);
       let vt = v.cruise * (limit ? limit(at.x, at.z, at.tx, at.tz) : 1);
       vt = Math.min(vt, Math.sqrt(2 * BRAKE * Math.max(0, L - STOP)));
+      if (v.spec.bus && r.stops.length) vt = Math.min(vt, this.stopSpeed(v, r, dt));
       v.v = vt > v.v ? Math.min(vt, v.v + ACCEL * dt) : Math.max(vt, v.v - HARD * dt);
       // the ends of a route: turn round (two-way) when the end is where nobody looks or the way is free; a one-way street ends the trip there
       let ns = v.s + v.d * v.v * dt, nd = v.d, noff = v.off;

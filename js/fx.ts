@@ -168,7 +168,7 @@ const handleGeo = new THREE.CylinderGeometry(0.03, 0.03, 0.9, 4).translate(0.22,
 const umbrellaMats = umbrellaTexs.map((t) => new THREE.MeshStandardMaterial({ map: t, side: THREE.DoubleSide, roughness: 0.7 }));
 const handleMat = new THREE.MeshStandardMaterial({ color: 0x333333 });
 
-function makePerson(withUmbrella: boolean, extra: PersonExtra | null = null) {
+export function makePerson(withUmbrella: boolean, extra: PersonExtra | null = null) {
   const g = new THREE.Group();
   const { geo, scale } = dress(extra), mat = makeFigureMaterial();
   const body = new THREE.Mesh(geo, mat); body.castShadow = true; body.scale.setScalar(scale); g.add(body);
@@ -179,7 +179,7 @@ function makePerson(withUmbrella: boolean, extra: PersonExtra | null = null) {
   g.userData.extra = extra; g.userData.umbrella = um; g.userData.body = body; g.userData.u = mat.userData.u; g.userData.baseAmp = geo.userData.amp;
   g.scale.setScalar(1.25); scene.add(g); return g;
 }
-function removePerson(p: THREE.Group) { scene.remove(p); p.userData.body.geometry.dispose(); p.userData.body.material.dispose(); }
+export function removePerson(p: THREE.Group) { scene.remove(p); p.userData.body.geometry.dispose(); p.userData.body.material.dispose(); }
 // New outfits for the people already standing around (a new city or a change in the cold).
 function redress(p: THREE.Group) {
   const old = p.userData.body, { geo, scale } = dress(p.userData.extra);
@@ -189,7 +189,7 @@ function redress(p: THREE.Group) {
 
 
 // ── city life: people sitting and standing, dog walkers, cyclists (spots come from js/street-life.js through setRoutes) ──
-const SEAT = 0.5, SIT_DROP = SEAT - 0.475 * 1.25;            // seat height of the benches, and how far a sitting figure sinks so its thighs rest on it
+export const SEAT = 0.5, SIT_DROP = SEAT - 0.475 * 1.25;            // seat height of the benches, and how far a sitting figure sinks so its thighs rest on it
 const rnd = <T>(a: T[]): T => a[Math.floor(Math.random() * a.length)];
 type V3 = [number, number, number];
 type ColGeo = [THREE.BufferGeometry, number];     // a geometry and its vertex colour

@@ -138,6 +138,7 @@ export interface OsmPark extends OsmPoly { k?: 'pitch' | 'park' | 'wood' | 'dogp
 export interface OsmExtract {
   id?: string; source?: string; site?: Site; half: number; frame?: string;
   roads: OsmRoad[]; rails?: OsmPoly[]; stops?: [number, number][]; parking?: OsmPoly[];
+  busStops?: { p: [number, number]; n?: string; sp?: [number, number] }[]; busLines?: { p: number[]; ref?: string }[];      // S0005 09: bus stop platforms and the ways of route=bus relations
   buildings: OsmBuilding[]; parks: OsmPark[]; water: OsmPoly[];
   names?: { name: string; at: [number, number] }[]; landmarks?: unknown;
 }
