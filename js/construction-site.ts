@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { glowMats, GROUND_Y } from './world.js';
 import { settings } from './settings.js';
+import { SiteLife } from './site-life.js';
 
 type Kit = Record<string, unknown>;
 interface Road { k: string; p: number[] }
@@ -148,17 +149,17 @@ export function buildConstructionSite(kit: Kit, near: THREE.Object3D | null): TH
       chain.push(o); parent = o;
     }
     g.updateMatrixWorld(true);
-    const pin = (o: THREE.Object3D | undefined, k: string): THREE.Vector3 | null => { const q = o ? rigOf(o).pins?.[k] : undefined; return q && o ? o.localToWorld(new THREE.Vector3().fromArray(q)) : null; };
+    const pin = (o: THREE.Object3D | undefined, k: string): { o: THREE.Object3D; q: THREE.Vector3 } | null => { const q = o ? rigOf(o).pins?.[k] : undefined; return q && o ? { o, q: new THREE.Vector3().fromArray(q) } : null; };
     const [up, boom, stick, bucket] = chain;
-    const cyls: [THREE.Vector3 | null, THREE.Vector3 | null, number][] = [[pin(up, 'boomCyl'), pin(boom, 'boomCyl'), 1], [pin(boom, 'stickCyl'), pin(stick, 'stickCyl'), 1], [pin(stick, 'bucketCyl'), pin(bucket, 'bucketCyl'), 0.8]];
+    const cyls: [ReturnType<typeof pin>, ReturnType<typeof pin>, number][] = [[pin(up, 'boomCyl'), pin(boom, 'boomCyl'), 1], [pin(boom, 'stickCyl'), pin(stick, 'stickCyl'), 1], [pin(stick, 'bucketCyl'), pin(bucket, 'bucketCyl'), 0.8]];
+    const links: { bar: THREE.Object3D; rod: THREE.Object3D; a: NonNullable<ReturnType<typeof pin>>; b: NonNullable<ReturnType<typeof pin>> }[] = [];
     for (const [a, b, sc] of cyls) {
       if (!a || !b) continue;
       const bar = put('exc_cyl', 0, 0, 0, 0, g), rod = put('exc_rod', 0, 0, 0, 0, g); if (!bar || !rod) continue;
-      bar.rotation.set(0, 0, 0); rod.rotation.set(0, 0, 0);
-      bar.position.copy(g.worldToLocal(a.clone())); rod.position.copy(g.worldToLocal(b.clone()));
-      g.updateMatrixWorld(true); bar.lookAt(b); rod.lookAt(a); bar.scale.setScalar(sc); rod.scale.setScalar(sc);
+      bar.scale.setScalar(sc); rod.scale.setScalar(sc); links.push({ bar, rod, a, b });
     }
-    g.userData.excavator = { base: exc, upper: up, boom, stick, bucket };
+    g.userData.excavator = { base: exc, upper: up, boom, stick, bucket, links };
+    SiteLife.aimCylinders(g, links);                                             // the first pose: the same code that moves them later
   }
 
   for (const [name, list] of inst) {
@@ -179,5 +180,7 @@ export function buildConstructionSite(kit: Kit, near: THREE.Object3D | null): TH
     gate: [gateWorld[0], W, gateWorld[1]],
   };
   g.userData.gate = [gx, gz];
+  g.userData.gear = { hardhat: src.getObjectByName('hardhat') ?? null, vest: src.getObjectByName('vest') ?? null };
+  SiteLife.use(g);                                                                // S0005 11: workers, excavator, drum (js/site-life.ts)
   return g;
 }

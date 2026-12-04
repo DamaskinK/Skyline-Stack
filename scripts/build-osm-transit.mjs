@@ -25,7 +25,7 @@ async function load(pl) {
   if (process.env.OSM_XML_DIR) return fs.readFileSync(path.join(process.env.OSM_XML_DIR, `${pl}.xml`), 'utf8');
   return null;
 }
-const files = fs.readdirSync(dir).filter((f) => f.endsWith('.json'));
+const files = fs.readdirSync(dir).filter((f) => f.endsWith('.json') && (!process.env.ONLY_PLOT || process.env.ONLY_PLOT.split(',').includes(f.replace('.json', ''))));   // ONLY_PLOT=a,b: just those plots
 for (const f of files) {
   const j = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')), site = j.site, id = f.replace('.json', '');
   const mLon = mLat * Math.cos(site.lat * Math.PI / 180), toXZ = (p) => [(p.lon - site.lon) * mLon, -(p.lat - site.lat) * mLat];

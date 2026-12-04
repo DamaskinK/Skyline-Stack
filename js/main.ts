@@ -10,6 +10,7 @@ import { Sfx } from './audio.js';
 import { Music } from './music.js';
 import { Trams } from './trams.js';
 import { StopLife } from './stop-life.js';
+import { SiteLife } from './site-life.js';
 import { settings, onSettings } from './settings.js';
 import { Game } from './game.js';
 import { createUI } from './ui.js';
@@ -134,6 +135,7 @@ function render(rdt: number) {
   People.update(game.paused ? 0 : rdt, game.wind, !!ph.rain);
   Trams.update(game.paused ? 0 : rdt);
   StopLife.update(game.paused ? 0 : rdt, !!ph.rain);
+  SiteLife.update(game.paused ? 0 : rdt, game.state === 'play' && !!game.hook, game.hook ? [game.hook.x, game.hook.z] : null);
   Sfx.ambience(game.wind, ph, game.state === 'play' && !game.paused);
   Music.update();
   renderFrame();
