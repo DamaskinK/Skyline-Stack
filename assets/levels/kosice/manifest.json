@@ -113,13 +113,13 @@
       "id": "housekit",
       "type": "gltf",
       "url": "assets/levels/kosice/housekit.glb",
-      "bytes": 98092
+      "bytes": 89440
     },
     {
       "id": "modernkit",
       "type": "gltf",
       "url": "assets/levels/kosice/modernkit.glb",
-      "bytes": 83872
+      "bytes": 75236
     },
     {
       "id": "housefacade_col",

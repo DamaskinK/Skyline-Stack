@@ -406,7 +406,7 @@ def main():
     log('triangles', {o.name: sum(len(p.vertices) - 2 for p in o.data.polygons) for o in objs})
     props = bpy.ops.export_scene.gltf.get_rna_type().properties
     log('colour options', [k for k in props.keys() if 'color' in k or 'colour' in k])
-    export_glb(objs, out)
+    export_glb(objs, out, colors='Col')
     if '--previews' in argv: previews(objs, argv[argv.index('--previews') + 1])
 
 if __name__ == "__main__": main()

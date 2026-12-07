@@ -280,7 +280,7 @@ def main():
         if name not in CLOSED and not name.endswith('_far'): close_inside(m)
     reset(); mats = hk.make_mats(); objs = [m.to_object(mats) for m in MODS.values()]
     log('triangles', {o.name: sum(len(p.vertices) - 2 for p in o.data.polygons) for o in objs})
-    export_glb(objs, out)
+    export_glb(objs, out, colors='Col')
     if '--previews' in argv: previews(objs, argv[argv.index('--previews') + 1])
 
 if __name__ == "__main__": main()
