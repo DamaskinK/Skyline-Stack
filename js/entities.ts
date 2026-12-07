@@ -6,7 +6,51 @@ import { scene, blockMats, glowMats } from './world.js';
 import { BUILDING_TYPES } from './building-types.js';
 import type { BuildingType, Vec3 } from './types.js';
 import { setCraneHint } from './birds.js';
-import { facade, roofTex, lobbyTexture, latticeTex } from './textures.js';
+import { facade, roofTex, lobbyTexture, latticeTex, canvas2d, toTex } from './textures.js';
+import { roomGlass } from './house-kit.js';
+import { settings } from './settings.js';
+
+// Blender model of the panel-block tower (scripts/blender/tower.py): floors in three lit-window variants plus a flat LOD, the crown and the lobby.
+// Without it (another city, or before the level assets load) the textured boxes below stand in.
+interface Part { geo: THREE.BufferGeometry; glass: boolean }
+let towerKit: Map<string, Part[]> | null = null;
+let towerBody: THREE.MeshStandardMaterial | null = null, towerGlass: THREE.MeshStandardMaterial | null = null;
+export function setTowerKit(root: THREE.Object3D | null | undefined): void {
+  if (!root) { towerKit = null; return; }
+  const kit = new Map<string, Part[]>();
+  root.updateMatrixWorld(true);
+  for (const node of root.children) {
+    const list: Part[] = [];
+    node.traverse((o) => {
+      const mesh = o as THREE.Mesh; if (!mesh.isMesh) return;
+      const name = (Array.isArray(mesh.material) ? mesh.material[0] : mesh.material).name;
+      list.push({ geo: mesh.geometry.clone().applyMatrix4(mesh.matrixWorld), glass: name.includes('glass') });
+    });
+    kit.set(node.name, list);
+  }
+  towerBody ??= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
+  towerGlass ??= roomGlass();
+  towerKit = kit;
+}
+function towerParts(g: THREE.Object3D, name: string): boolean {
+  const parts = towerKit?.get(name); if (!parts) return false;
+  for (const p of parts) {
+    const m = new THREE.Mesh(p.geo, p.glass ? towerGlass as THREE.Material : towerBody as THREE.Material);
+    m.castShadow = !p.glass; m.receiveShadow = true; g.add(m);
+  }
+  return true;
+}
+const signMats = new Map<string, THREE.MeshStandardMaterial>();
+function signMaterial(text: string): THREE.MeshStandardMaterial {
+  const hit = signMats.get(text); if (hit) return hit;
+  const [c, x] = canvas2d(512, 48), [ce, xe] = canvas2d(512, 48);
+  x.fillStyle = '#2f6f5e'; x.fillRect(0, 0, 512, 48); xe.fillStyle = '#000'; xe.fillRect(0, 0, 512, 48);
+  for (const [g, col] of [[x, '#f4f1e8'], [xe, '#ffe9b0']] as [CanvasRenderingContext2D, string][]) {
+    g.fillStyle = col; g.font = 'bold 30px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 256, 26, 480);
+  }
+  const m = new THREE.MeshStandardMaterial({ map: toTex(c), emissiveMap: toTex(ce), emissive: 0xffffff, emissiveIntensity: 0, roughness: 0.6 });
+  glowMats.push(m); signMats.set(text, m); return m;
+}
 
 const boxGeo = new THREE.BoxGeometry(CFG.W * 0.985, CFG.H * 0.985, CFG.D * 0.985);
 const warnGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(CFG.W * 1.04, CFG.H * 1.02, CFG.D * 1.04));
@@ -50,8 +94,12 @@ function panelRelief() {
   const merged = mergeGeometries(parts);   // never null: every part has the same attributes
   panelReliefGeo = merged; return merged;
 }
-export function makeBlockMesh(hex: number, golden: boolean | undefined, variant = 0, style = '') {
+export function makeBlockMesh(hex: number, golden: boolean | undefined, variant = 0, style = '', lod = settings.quality === 'low' ? 1 : 0) {
   const g = new THREE.Group();
+  if (style === 'panel' && !golden && towerParts(g, `tw_floor_${variant % 3}${lod ? '_lod1' : ''}`)) {
+    const warn = new THREE.LineSegments(warnGeo, warnMat); warn.visible = false; g.add(warn);
+    g.userData.warn = warn; scene.add(g); return g;
+  }
   const body = new THREE.Mesh(boxGeo, blockMaterial(hex, variant, !!golden, style)); body.castShadow = true; body.receiveShadow = true; g.add(body);
   if (style === 'panel' && !golden) { const rel = new THREE.Mesh(panelRelief(), reliefMat); rel.castShadow = true; rel.receiveShadow = true; g.add(rel); }
   const warn = new THREE.LineSegments(warnGeo, warnMat); warn.visible = false; g.add(warn);
@@ -72,6 +120,11 @@ const canopyMat = new THREE.MeshStandardMaterial({ color: 0x2f6f5e, roughness: 0
 export function makeFoundation(bx: number, bz: number, typeId: string = 'panel', city = '') {
   const bt = (BUILDING_TYPES as Record<string, BuildingType>)[typeId] || BUILDING_TYPES.panel;
   const g = new THREE.Group();
+  if (bt.facade === 'panel' && towerParts(g, 'tw_lobby')) {
+    const sign = towerKit?.get('tw_sign')?.[0];
+    if (sign) { const m = new THREE.Mesh(sign.geo, signMaterial(bt.sign || (city || 'CITY').toUpperCase())); m.receiveShadow = true; g.add(m); }
+    g.position.set(bx, 0, bz); scene.add(g); return g;
+  }
   const side = lobbyMaterial(bt.facade, bt.sign || (city || 'CITY').toUpperCase());
   const m = new THREE.Mesh(new THREE.BoxGeometry(CFG.W * 1.3, CFG.FOUND_H, CFG.D * 1.3), [side, side, topMat, topMat, side, side]);
   m.castShadow = true; m.receiveShadow = true; m.position.y = CFG.FOUND_H / 2; g.add(m);
@@ -96,6 +149,7 @@ const box = (w: number, h: number, d: number, m: THREE.Material, x: number, y: n
 const CROWNS: Record<string, (g: THREE.Group) => void> = {
   // flat roof with a parapet and a small lift house
   panel(g) {
+    if (towerParts(g, 'tw_crown')) return;
     const W = CFG.W, D = CFG.D, p = 0.14, h = 0.45, c = crownMats.concrete;
     g.add(box(W * 1.04, 0.12, D * 1.04, crownMats.dark, 0, 0, 0));
     g.add(box(W * 1.04, h, p, c, 0, 0.12, D * 0.51), box(W * 1.04, h, p, c, 0, 0.12, -D * 0.51), box(p, h, D * 1.04, c, W * 0.51, 0.12, 0), box(p, h, D * 1.04, c, -W * 0.51, 0.12, 0));

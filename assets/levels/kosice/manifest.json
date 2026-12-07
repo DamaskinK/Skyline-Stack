@@ -164,6 +164,12 @@
       "bytes": 75840
     },
     {
+      "id": "tower",
+      "type": "gltf",
+      "url": "assets/levels/kosice/tower.glb",
+      "bytes": 44300
+    },
+    {
       "id": "roof_membrane_col",
       "type": "texture",
       "url": "assets/levels/kosice/roof_membrane_col.webp",
