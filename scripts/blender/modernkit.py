@@ -53,7 +53,8 @@ def arch_window(m, cx, w, y0, ys, rise, depth, bar=0.07, frame='dkframe', mull=T
     """Glass and frame of a segmental-arch opening cut by arch_wall: casements, a transom at the springing, the arched head."""
     zg = -depth + 0.02; zf = zg + 0.05; ox0, ox1 = cx - w / 2, cx + w / 2
     pts, (ccx, ccy) = arch_pts(cx, w / 2, ys, rise)
-    m.face([(ox0, y0, zg), (ox1, y0, zg)] + [(x, y, zg) for x, y in reversed(pts)], 'glass', n=(0, 0, 1))
+    poly = [(ox0, y0), (ox1, y0)] + list(reversed(pts)); top = ys + rise
+    m.face([(x, y, zg) for x, y in poly], 'glass', n=(0, 0, 1), uv=[((x - ox0) / w, 10 + (y - y0) / (top - y0)) for x, y in poly])
     def bar_(a0, a1, b0, b1): m.face([(a0, b0, zf), (a1, b0, zf), (a1, b1, zf), (a0, b1, zf)], frame)
     bar_(ox0, ox1, y0, y0 + bar); bar_(ox0, ox0 + bar, y0 + bar, ys); bar_(ox1 - bar, ox1, y0 + bar, ys)
     bar_(ox0 + bar, ox1 - bar, ys - bar / 2, ys + bar / 2)
@@ -182,7 +183,7 @@ m = module('of_panel'); curtain(m, panel=True)
 m = module('of_band')                                                          # ribbon glazing between solid spandrels (the older office blocks, Tatra banka grid)
 m.sbox(0, W, 0, 1.0, -0.22, 0, 'plaster', skip='blru', ao={'t': 0.6}); m.sbox(0, W, 3.1, H, -0.22, 0, 'plaster', skip='blrt', ao={'u': 0.5})
 m.sbox(0, 0.06, 1.0, 3.1, -0.22, 0.0, 'plaster', skip='blub', ao={'r': 0.6}); m.sbox(W - 0.06, W, 1.0, 3.1, -0.22, 0.0, 'plaster', skip='brub', ao={'l': 0.6})
-window(m, 1.5, 1.0, W - 0.12, 2.1, 0.22, mull=2, trans=0, bar=0.05, frame='alu')
+window(m, 1.5, 1.0, W - 0.12, 2.1, 0.22, mull=2, trans=0, bar=0.05, frame='alu', room=False)
 
 m = module('of_lobby')                                                         # tall recessed glazing behind a pier, fascia band
 DL = 0.7

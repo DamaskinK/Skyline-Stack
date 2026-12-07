@@ -31,9 +31,26 @@ export class HouseKit {
   private constructor(root: THREE.Object3D) {
     this.load(root);                                 // every module is a direct child of the scene (a Mesh, or a Group of one Mesh per material class)
     const plaster = (accent: boolean) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: accent ? 0.88 : 0.93, ...surface('plaster', [0.4, 0.4], 0.5) });
-    const glass = new THREE.MeshStandardMaterial({ vertexColors: true, color: 0x56708a, roughness: 0.32, metalness: 0.0, envMapIntensity: 0.7, emissive: 0xffc477, emissiveIntensity: 0 });
-    // the instance colour of a pane is its lit state (1 = light on, 0.8 = dark); the glow of the night only reaches the lit ones
-    glass.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance *= smoothstep(0.88, 0.97, vColor.r);'); };
+    const glass = new THREE.MeshStandardMaterial({ vertexColors: true, color: 0x56708a, roughness: 0.3, metalness: 0.0, envMapIntensity: 1.0, emissive: 0xffc477, emissiveIntensity: 0 });
+    // panes with v in [-10, -9] (Blender's [10, 11] after the glTF flip) show the same room, curtain and sky streak that housebake.py paints into the far facades, so the near/far switch does not jump
+    glass.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vPane;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvPane = uv;');
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying vec2 vPane;')
+        .replace('#include <color_fragment>', `#include <color_fragment>
+          if (vPane.y < -8.5) {
+            float t = clamp(-9.0 - vPane.y, 0.0, 1.0), s = clamp(vPane.x, 0.0, 1.0);
+            vec3 room = mix(vec3(0.030, 0.034, 0.042), vec3(0.20, 0.205, 0.21), pow(t, 1.6));
+            float back = clamp(1.0 - abs(t - 0.55) * 2.2, 0.0, 1.0); room = room * (1.0 - back * 0.5) + vec3(0.19, 0.15, 0.11) * back * 0.5;
+            float curtain = step(s, 0.3) * step(0.15, t) * step(t, 0.97);
+            room = mix(room, vec3(0.30, 0.26, 0.22) * (0.8 + 0.2 * sin(s * 63.0)), curtain);
+            float d = s * 0.75 + (1.0 - t) * 0.55, streak = clamp(1.0 - abs(d - 0.62) / 0.16, 0.0, 1.0) * 0.85 + clamp(1.0 - abs(d - 0.86) / 0.07, 0.0, 1.0) * 0.4;
+            float refl = clamp(streak * 0.5 + clamp((1.0 - t) * 1.5 - 0.5, 0.0, 1.0) * 0.55, 0.0, 0.9);
+            diffuseColor.rgb = mix(room, vec3(0.30, 0.42, 0.58), refl);
+          }`)
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance *= smoothstep(0.88, 0.97, vColor.r);');
+    };
+    glass.customProgramCacheKey = () => 'kit-glass';
     this.mats = { plaster: plaster(false), accent: plaster(true), detail: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), glass };
     glowMats.push(glass);
   }

@@ -113,31 +113,31 @@
       "id": "housekit",
       "type": "gltf",
       "url": "assets/levels/kosice/housekit.glb",
-      "bytes": 85484
+      "bytes": 98092
     },
     {
       "id": "modernkit",
       "type": "gltf",
       "url": "assets/levels/kosice/modernkit.glb",
-      "bytes": 82804
+      "bytes": 83872
     },
     {
       "id": "housefacade_col",
       "type": "texture",
       "url": "assets/levels/kosice/housefacade_col.webp",
-      "bytes": 52652
+      "bytes": 53826
     },
     {
       "id": "housefacade_nrm",
       "type": "texture",
       "url": "assets/levels/kosice/housefacade_nrm.webp",
-      "bytes": 601076
+      "bytes": 610174
     },
     {
       "id": "housefacade_msk",
       "type": "texture",
       "url": "assets/levels/kosice/housefacade_msk.webp",
-      "bytes": 53210
+      "bytes": 53554
     },
     {
       "id": "housefacade",

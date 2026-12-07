@@ -55,7 +55,7 @@ function makeMaterial(col: THREE.Texture, nrm: THREE.Texture, msk: THREE.Texture
         diffuseColor.rgb *= facC * (vec3(1.0) + facM.r * (vPl - 1.0) + facM.g * (vAc - 1.0));
         vec2 facBay = floor(vec2(vLoc.x / 3.0, vLoc.y / 3.4) + 0.001);
         float facLit = step(fract(sin(dot(facBay + vPer.z, vec2(12.9898, 78.233))) * 43758.5453), 0.42);`)
-      .replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replace('texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0', 'facN'))    // the includes are not expanded yet: put the chunk text in
+      .replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replaceAll('texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0', 'facN'))    // the includes are not expanded yet: put the chunk text in
       .replace('#include <aomap_fragment>', THREE.ShaderChunk.aomap_fragment.replace('texture2D( aoMap, vAoMapUv ).r', 'facAo'))
       .replace('#include <fog_fragment>', HAZE_FOG_GLSL)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= facM.b * facLit;')
