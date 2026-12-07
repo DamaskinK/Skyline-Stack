@@ -158,6 +158,12 @@
       "bytes": 1662876
     },
     {
+      "id": "tram",
+      "type": "gltf",
+      "url": "assets/levels/kosice/tram.glb",
+      "bytes": 75840
+    },
+    {
       "id": "roof_membrane_col",
       "type": "texture",
       "url": "assets/levels/kosice/roof_membrane_col.webp",

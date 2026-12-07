@@ -574,7 +574,7 @@ export function buildNearRing(osm0: OsmExtract, kit: LevelAssets = {}, hide: Set
   group.userData.parked = parked;
   setBusModel(kit.buses as THREE.Object3D | undefined);       // S0005 08: DPMK buses of the level (assets/levels/kosice/buses.glb) in the traffic
   // tram lines (rails in a track bed, overhead wire and poles, stops, trams): js/trams.js
-  group.userData.tram = buildTramLine(osm, { group, plan });
+  group.userData.tram = buildTramLine(osm, { group, plan, model: kit.tram as THREE.Object3D | undefined });
   // bus stops (S0005 09): the bus lines and stops of the extract go to the traffic; people wait at the shelters and the tram platforms
   traffic.setStops(plan.busStops, plan.routes.car, (osm.busLines || []).map((l) => l.p));
   StopLife.use(group, plan.busStops, group.userData.tram);
