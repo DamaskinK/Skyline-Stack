@@ -19,25 +19,25 @@ Written 2026-12-08 by the main session (Opus) for the next main session.
 | # | Ticket | State |
 |---|---|---|
 | 01 | Traffic signals, real bus lines, more cars | **done** (36b4033): `js/core/signals.ts`, 24 s cycle, up to 96 cars, jam guard, DPMK buses on lines with stops; checked on all plots. Audit still reports `tower-road` on plots 1 and 3, and 6 old Vitest failures remain (ticket 11). |
-| 02 | Planned construction site, only builders inside | **built** (b98d72d, builder's report): `js/core/site-outline.ts` `fitSiteOutline`, hoarding on the outline, builders with job loops (`js/site-life.ts`), walkers kept out (`__debug.siteInfo()`, `__debug.siteSoak(s)`); `npm test` 205 pass / 6 old fails. **Not yet checked by the main session**: look at `/private/tmp/claude-501/s/956536711998/scratchpad/s6-02/high-pN-*.png` (scratchpad may be gone: rerun `tests/browser/s6-02-site.mjs`). Builder's open points: plot 1 crane mast just outside the hoarding; soak did not step traffic. |
+| 02 | Planned construction site, only builders inside | **done** (b98d72d), checked by the main session (screenshots, tests). Small visual notes moved to ticket 03 Comments (bay lines inside the juzna site, a path near the terasa gate, crane mast outside the hoarding on plot 1). |
 | 03 | Geometry sweep (kerbs, roads, buildings/paths) | ready, blocked by 02 |
 | 04 | Living ground (grass, earth) | ready |
 | 05 | Cinematic flights | ready |
 | 06 | Foreman model "Majster Fero" | **done** (44947bf): `assets/models/foreman.glb` (33 bones, LOD0/LOD1, clips idle/talk/point/wave/cheer/facepalm), `assets/ui/foreman.png`. Note: `js/assets.ts` `loadOne` returns only `g.scene` and drops `gltf.animations`. Ticket 07 must keep them (AnimationMixer); skinned meshes need `frustumCulled = false`. |
 | 07 | Tutorial with the foreman | ready, needs 06 (done) |
 | 08 | Story between plots and finale | ready, needs 05 and 07 |
-| 09 | Galeria | **model done** (a710bf5: `galeria.glb`, `galerialot.glb`). Placement code open (`js/landmarks/galeria.ts`). Real mall is ~564 m SSE of the Terasa tower (middle ring), not the car park in front; told the developer. Placement data in ticket Comments. |
+| 09 | Galeria | **done** (model a710bf5, placement 6dd8e86 with ticket 18): `js/landmarks/galeria.ts` places galeria, galerialot, tradecenter, police, magistrat; hulls in `js/core/landmark-sites.ts`. Open box: people at the Galeria entrances. The cars on the Galeria car park are baked into `galeria.glb` (old style): optional `galeria.py` flag to drop them and use the ticket 17 fleet. |
 | 10 | Kulturpark | **model done** (0b3943b: `kulturpark.glb`). Placement code open; origin, hulls and LOD distances in ticket Comments. Model already has OSM benches and trees; the game must not add its own there. |
-| 11 | Business centre move | ready. **`npm test` has 6 failing tests at HEAD** from the interrupted S0005 13 move (100b140): district order, hlavna-south menu shots, placement on juzna and hlavna-south. This ticket must turn them green. |
+| 11 | Business centre move | **done** (0afd045), checked: hlavna-south at 48.71611, 21.25159; `npm test` green; how-to for moving a plot in the ticket Comments. |
 | 12 | Vercel deploy | last. `vercel` CLI is not installed; the Vercel MCP needs the developer to authorise it via `/mcp`. |
 | 13 | Varied weather | ready. Developer rule: floors 0-9 always clear, then it gets worse at random; harder plot = more bad weather. |
 | 14 | Christmas Kosice | ready, **only at the very end if time is left** |
 | 15 | Own soundtrack per plot | ready (CC0 first, credit everything) |
 | 16 | Fallen blocks and settling after collapse | **done** (4448940) |
-| 17 | One car fleet after Slovak cars | **model part running/finished by a skyline-modeler** (`scripts/blender/cars.py` -> `assets/levels/kosice/cars.glb`; check `git log` and the ticket Comments; if `cars.py` is uncommitted and no commit exists, the modeler was cut off: rerun it). Code part (replace the box cars of `js/world.ts` and the KayKit parked cars of `js/near-ring.ts`) goes to a builder after the model. Developer: old box cars out, one style, cars like Skoda/VW/Audi/Kia/Hyundai, need not be 1:1. |
-| 18 | **Terasa by the Magistrat: Trade Center (SIEMENS), police, Magistrat, Galeria car parks, real roads and tram tracks** | ready. Developer's new wish, read the ticket: it has the OSM ways, local coordinates and the reference photos in `ref/`. The Terasa tower moves to the Magistrat's side (to its left) so all of it is seen, or the cameras change. Do with or right after 11 (same plot-move machinery). Models can start now (modeler). |
+| 17 | One car fleet after Slovak cars | **done** (models 1a22d34, code 572a00d, snap LOD fix 80b85ef), checked: 7 bodies (`js/cars.ts`, `js/core/car-mix.ts`), box car and KayKit cars gone. Open: brake lights always lit; Low draws all 7 bodies as LOD1. |
+| 18 | Terasa by the Magistrat (Trade Center SIEMENS, police, Magistrat, Galeria) | **done** (models 0fea522 `scripts/blender/civic.py`, code 6dd8e86), checked by the main session: Terasa at 48.71489, 21.23433 (lawn north of the Magistrat, its left); no lot sees all four landmarks in one camera, so the plot turns its cameras (`camYaw: -50`): camera 0 east to Trade Center/police/Galeria, camera 1 to the Magistrat. Extract rebuilt (Trieda SNP, tram rails, car parks, bus lines). Open: at floor 0 a panel block hides most of Trade Center from camera 0; the police roof shows the word POLICIA twice (small + big box), remove the small one; flights (05) should pass the civic landmarks. |
 
-Suggested order: verify 02 → 17 code part (after model) → 11 together with 18 (plot moves; models for 18 in parallel by a modeler) → 03 and 04 → 09, 10, 11 placement → 05 → 07 → 08 → 13 → 15 → 14 (if time) → 12 deploy.
+Suggested order (state 2026-12-08 late, HEAD 6dd8e86, `npm test` 220/220, `check.mjs all` PASS high and low): 03 geometry sweep and 04 living ground → 10 Kulturpark placement → 05 flights → 07 tutorial → 08 story → 13 weather → 15 soundtrack → 14 Christmas (if time) → 12 deploy (ask the developer first). Small fixes from the 18 check (POLICIA twice, Trade Center hidden at floor 0) can ride with 03.
 Modeler-only work (no code) can run in parallel with a builder.
 
 ## Developer's wishes (2026-12-08, Russian, summarised)
