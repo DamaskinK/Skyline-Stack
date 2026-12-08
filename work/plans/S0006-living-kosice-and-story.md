@@ -54,8 +54,9 @@ The developer played the build and found:
    All text in `js/strings.ts`.
 9. **Carried over from S0005:** Galeria on Terasa (S0005 10), Kulturpark as it is (S0005 12), Business centre among
    the court, BCK and Steel Arena (S0005 13), bus lines and stops (S0005 08 open box). Their S0005 tickets point here.
-10. **Varied weather** (ticket 13): random by weights, snow, fog, storm, sunset; deterministic per seed.
-11. **Christmas Kosice** (ticket 14, last, only if time is left): seasonal theme with the market on Hlavna.
+10. **Varied weather** (ticket 13): always clear up to floor 10, then worsens at random; harder plots have more bad weather; deterministic per seed.
+11. **Own soundtrack per plot** (ticket 15), crossfade on flights.
+11b. **Christmas Kosice** (ticket 14, last, only if time is left): seasonal theme with the market on Hlavna.
 12. **Vercel deploy.** Static deploy of `dist/` with cache headers for hashed assets and the large `.bin` / `.glb` files.
 
 ## Decisions made without asking (developer can veto)
