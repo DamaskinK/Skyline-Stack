@@ -1,4 +1,4 @@
-"""OC Galeria Kosice (Toryska 5, Terasa) and its surface car park (S0005 10), each a Draco GLB with three LODs:
+"""OC Galeria Kosice (Toryska 5, Terasa) and its surface car park (S0005 10, finished in S0006 09), each a Draco GLB with three LODs:
 
     Blender -b --factory-startup -P scripts/blender/galeria.py -- <out_dir> --which mall|lot [--stage geom] [--previews <dir>] [--lods]
 
@@ -41,22 +41,25 @@ GF = 6.4                 # retail ground floor
 WW_TOP = 8.8             # west wing: two storeys of shops and offices
 PH_DECK, PH_ROOF = GF, 9.8   # parking house: covered deck over the hypermarket, cars on the roof
 GH_TOP = 12.6            # hall between the parking house and the plaza
-MB_TOP = 16.4            # main block (parapet top); the top storey rises to TOP
-TOP = 24.0
-EAVE_IN = 8.0            # the sloping roof plane of the top storey rises over 8 m from the west wall
+MB_TOP = 18.0            # main block (parapet top); the top storey rises to TOP (panoramio photo: shops 4.5 m, parapet ~18 m, ridge ~27 m)
+TOP = 27.0
+EAVE_IN = 8.5            # the sloping roof plane of the top storey rises over 8.5 m from the west wall
 def prow_w(y): return 73.5 + 0.2 * max(0.0, y - 5.0)      # the south wall leans out 0.2 m per metre above 5 m
-def east_u(w): return 85.4 - (w - 6.5) * 4.2 / 67.0         # the east wall runs a little off the grid (OSM)
+def east_u(w): return 85.1 - (w - 6.5) * 4.2 / 67.0         # the east wall runs a little off the grid (OSM)
 
 # ------------------------------------------------------------------ roles
 ROLES = {
     'grey': dict(col=0x8e9398, col2=0x858a8f, noise=3.0, rough=0.7, density=0.35),
     'dark': dict(col=0x30353b, rough=0.45, metal=0.5, density=0.35),
     'white': dict(col=0xeceeed, rough=0.5, metal=0.1, density=0.45),
-    'roof': dict(col=0x7e807d, col2=0x8b8d89, noise=4.0, rough=0.92, density=0.12),
+    'roof': dict(col=0x7e807d, col2=0x8b8d89, noise=4.0, rough=0.92, density=0.08),
+    'plinth': dict(col=0x8a8b86, rough=0.9, density=0.03),                 # the apron below the plaza level (sinks into the terrain)
+    'frame': dict(col=0x4d4744, col2=0x463f3c, noise=2.0, rough=0.5, metal=0.3, density=0.35),
     'conc': dict(col=0xa7a69f, col2=0x9b9a93, noise=3.0, rough=0.88, density=0.2),
     'louvre': dict(col=0xbfc5ca, rough=0.35, metal=0.6, density=0.35),
-    'wedge': dict(col=0xc9d4df, col2=0xbfcbd8, noise=6.0, rough=0.4, metal=0.35, emit=(0x3c6fe0, 0.55), density=0.25),
-    'red': dict(col=0xd0261f, rough=0.4, emit=(0xff3226, 1.6), density=0.9),
+    'wedge': dict(col=0xdde3ea, col2=0xd3dae2, noise=6.0, rough=0.4, metal=0.3, emit=(0x3c6fe0, 0.55), density=0.25),
+    'rib': dict(col=0xaebdd0, col2=0xa4b3c7, noise=5.0, rough=0.4, metal=0.4, emit=(0x3c6fe0, 0.3), density=0.25),
+    'red': dict(col=0xd0261f, rough=0.4, emit=(0xff3226, 1.6), density=0.5),
     'b1': dict(col=0x2a63b8, rough=0.35, emit=(0x4f8cff, 0.9), density=0.6),
     'b2': dict(col=0xe6bf1e, rough=0.35, emit=(0xffd84a, 0.9), density=0.6),
     'b3': dict(col=0x2f8a4c, rough=0.35, emit=(0x57d07c, 0.9), density=0.6),
@@ -64,29 +67,53 @@ ROLES = {
     'b5': dict(col=0xc23a32, rough=0.35, emit=(0xff6050, 0.9), density=0.6),
     'b6': dict(col=0x6b3f98, rough=0.35, emit=(0xa070ff, 0.9), density=0.6),
     'screen': dict(col=0x20242a, rough=0.2, emit=(0x9fd0ff, 1.0), density=0.6),
-    'pave': dict(col=0xb3ada2, col2=0xa49e93, noise=1.5, rough=0.85, density=0.12),
+    'pave': dict(col=0xb3ada2, col2=0xa49e93, noise=1.5, rough=0.85, density=0.08),
     'asph': dict(col=0x505255, col2=0x4a4c4f, noise=2.0, rough=0.9, density=0.12),
-    'grass': dict(col=0x6a8c45, col2=0x5e7f3d, noise=2.0, rough=0.95, density=0.1),
+    'grass': dict(col=0x6a8c45, col2=0x5e7f3d, noise=2.0, rough=0.95, density=0.06),
     'water': dict(col=0x3f6f86, rough=0.08, metal=0.3, density=0.2),
     'tree': dict(col=0x3f6b34, col2=0x4f7d3c, noise=1.0, rough=0.9, density=0.3),
     'trunk': dict(col=0x5a4636, rough=0.9, density=0.3),
     'metal': dict(col=0xaeb3b6, col2=0xa2a7aa, noise=2.0, rough=0.5, metal=0.5, density=0.3),
     'shutter': dict(col=0x9aa1a7, rough=0.5, metal=0.4, density=0.4),
-    'rubber': dict(col=0x1d1e20, rough=0.8, density=0.3),
+    'rubber': dict(col=0x1d1e20, rough=0.8, density=0.1),
     'lamp': dict(col=0xf2f0e6, rough=0.3, emit=(0xfff0c8, 2.0), density=0.6),
-    'carglass': dict(col=0x1c2329, rough=0.1, metal=0.4, density=0.5),
-    'c1': dict(col=0xdedfdc, rough=0.3, metal=0.4, density=0.5), 'c2': dict(col=0x2a2c30, rough=0.3, metal=0.4, density=0.5),
-    'c3': dict(col=0x9ea4aa, rough=0.3, metal=0.5, density=0.5), 'c4': dict(col=0x8c2a26, rough=0.3, metal=0.4, density=0.5),
-    'c5': dict(col=0x2d4e7e, rough=0.3, metal=0.4, density=0.5), 'c6': dict(col=0x5f6b5e, rough=0.3, metal=0.4, density=0.5),
+    'carglass': dict(col=0x1c2329, rough=0.1, metal=0.4, density=0.06),
+    'c1': dict(col=0xdedfdc, rough=0.3, metal=0.4, density=0.06), 'c2': dict(col=0x2a2c30, rough=0.3, metal=0.4, density=0.06),
+    'c3': dict(col=0x9ea4aa, rough=0.3, metal=0.5, density=0.06), 'c4': dict(col=0x8c2a26, rough=0.3, metal=0.4, density=0.06),
+    'c5': dict(col=0x2d4e7e, rough=0.3, metal=0.4, density=0.06), 'c6': dict(col=0x5f6b5e, rough=0.3, metal=0.4, density=0.06),
     'mesh': dict(col=0xa3a9ae, col2=0x969ca1, noise=1.0, rough=0.55, metal=0.6, density=0.35),
     'glass': dict(col=0x5b7584, rough=0.08, metal=0.7, tile=dict(pu=8 * 1.6, bay=1.6, storeys=2, storey=3.2)),
-    'panel': dict(col=0xdce1e6, rough=0.45, metal=0.2, tile=dict(pu=6.0, pv=6.0)),
+    'panel': dict(col=0xa6acb2, rough=0.45, metal=0.2, tile=dict(pu=6.0, pv=6.0)),
     'lot': dict(col=0x505255, rough=0.9, tile=dict(pu=16.0, pv=15.0)),
 }
 BOARDS = ['b1', 'b2', 'b3', 'b4', 'b5', 'b6']
 CARS = ['c1', 'c1', 'c2', 'c2', 'c3', 'c3', 'c4', 'c5', 'c6']
 fk.define_roles(ROLES)
 fb = FB(WHICH)
+
+# ------------------------------------------------------------------ fit to the OSM outline (2026-12 trace of way 51949720)
+# The mall below was drawn on design lines that sit about 1.7 m east of the current OSM outline. FIT_U / FIT_W map each design line (old) to the
+# OSM line (new) in the (u, w) frame, piecewise linear in between (scale within 2 %), applied to every vertex placed straight in the (u, w) frame.
+# Parts already traced on the current data (fountain, plaza fittings) are built with `exact()` and skip the fit.
+FIT_U = [(-62.0, -63.8), (-48.6, -50.4), (-29.1, -30.9), (5.9, 4.2), (54.9, 53.1), (61.4, 59.7), (89.6, 88.3)]
+FIT_W = [(-92.8, -92.4), (-88.1, -87.9), (-82.9, -82.6), (-17.0, -16.6), (-16.6, -16.2), (-2.4, -2.0), (6.5, 6.9), (9.9, 10.2), (73.5, 74.0)]
+def _fit(T, v):
+    if v <= T[0][0]: return v + T[0][1] - T[0][0]
+    for (a0, a1), (b0, b1) in zip(T, T[1:]):
+        if v <= b0: return a1 + (v - a0) * (b1 - a1) / (b0 - a0)
+    return v + T[-1][1] - T[-1][0]
+_FIT = [WHICH == 'mall']
+def exact():
+    old = [True]
+    def e(): old[0] = _FIT[0]; _FIT[0] = False
+    def x(): _FIT[0] = old[0]
+    return FB._Ctx(e, x)
+_g_plain = fb._g
+def _g_fit(x, y, z):
+    px, py, pz, ry = fb.stack[-1]
+    if _FIT[0] and px == 0 and pz == 0 and abs(ry - TH) < 1e-9: x, z = _fit(FIT_U, x), _fit(FIT_W, z)
+    return _g_plain(x, y, z)
+fb._g = _g_fit
 rng = np.random.default_rng(10)
 
 # ------------------------------------------------------------------ small helpers in the (u, w) frame (inside fb.at(..., TH))
@@ -110,23 +137,20 @@ def slab(P, y, role, skirt=0.0, uvf=None):
     else: fb.cap(P, y, role)
     if skirt:
         for i in range(len(P)):
-            a, b = P[i], P[(i + 1) % len(P)]; fb.wall(a, b, y - skirt, y, 'grey' if role != 'grass' else 'grass')
+            a, b = P[i], P[(i + 1) % len(P)]; fb.wall(a, b, y - skirt, y, 'plinth')
 
-def shopband(a, b, y0, y1, n, d=0.35, bay=3.2, kerb=0.25, mull=True):
-    """Shop glazing between a and b on a facade line with outward normal n: glass set d back, jambs, soffit, a kerb, mullions (LOD0)."""
+def shopband(a, b, y0, y1, n, d=0.35, bay=3.2, mull=True):
+    """Shop glazing between a and b on a facade line with outward normal n: glass set d back, jambs, soffit, mullions and a door transom (LOD1+ drops them)."""
     a, b = side(a, b, n); t = unit(a, b); L = length(a, b)
     ai, bi = add(a, n, -d), add(b, n, -d)
     fb.walls([ai, bi], y0, y1, 'glass', closed=False, ybase=y0, storey=3.2)
     fb.wall(a, ai, y0, y1, 'dark', nrm=t); fb.wall(bi, b, y0, y1, 'dark', nrm=(-t[0], -t[1]))
     fb.face([(a[0], y1, a[1]), (b[0], y1, b[1]), (bi[0], y1, bi[1]), (ai[0], y1, ai[1])], [(0, 0)] * 4, 'dark', (0, -1, 0))
-    if kerb:
-        fb.wall(ai, bi, y0, y0 + kerb, 'dark', nrm=n) if False else None
     if mull:
         nb = max(1, round(L / bay)); step = L / nb
         with fb.detail(1):
             for k in range(1, nb):
                 p = add(a, t, k * step); q0 = add(p, t, -0.06); q1 = add(p, t, 0.06)
-                fb.wall(add(q0, n, -d), add(q1, n, -d), y0, y1, 'dark', nrm=n) if False else None
                 fb.wall(q0, q1, y0, y1, 'dark', nrm=n)
                 fb.wall(add(q0, n, -d), q0, y0, y1, 'dark', nrm=(-t[0], -t[1])); fb.wall(q1, add(q1, n, -d), y0, y1, 'dark', nrm=t)
             fb.band([add(a, n, -d), add(b, n, -d)], [a, b], y0 + 2.9, y0 + 3.05, 'dark', closed=False)   # transom over the doors
@@ -178,8 +202,11 @@ def text_mesh(s):
 
 def letters(s, anchor, t, up, n, cap, role='red', gap=0.12):
     """Text `s` with cap height `cap` (metres), centred on anchor (u, y, w) along t, letters standing on `up`, their backs `gap` in front of the
-    surface along n (all unit 3-vectors in (u, y, w))."""
+    surface along n (all unit 3-vectors in (u, y, w)). The text reads left to right for a viewer facing -n: t is flipped if t x up points
+    into the wall (a mirrored text would otherwise come out)."""
     k = cap / 0.73
+    cr = (t[1] * up[2] - t[2] * up[1], t[2] * up[0] - t[0] * up[2], t[0] * up[1] - t[1] * up[0])
+    if sum(cr[i] * n[i] for i in range(3)) < 0: t = tuple(-x for x in t)
     def P(x, y, z):
         zz = (z + 0.08) * k * 0.7 + gap
         return tuple(anchor[i] + t[i] * x * k + up[i] * y * k + n[i] * zz for i in range(3))
@@ -263,14 +290,13 @@ def build_mall():
     # ---- ground below everything: a plinth wall round the whole outline (the terrain may fall away from the placed height)
     OUTLINE = [(-62.0, -82.9), (-29.1, -82.9), (-29.1, -92.8), (54.9, -92.8), (54.9, -88.1), (89.9, -88.1), (89.4, -16.6), (61.4, -16.6), (61.4, 6.5),
                (east_u(6.5), 6.5), (east_u(73.5), 73.5), (5.9, 73.5), (5.9, 9.9), (-48.6, 9.9), (-48.6, -2.4), (-62.0, -2.4)]
-    fb.walls(ccw(OUTLINE), -6.0, 0.0, 'grey')
+    fb.walls(ccw(OUTLINE), -6.0, 0.0, 'plinth')
 
     # ---- west wing: shops on the ground floor facing the service road, a storey of offices with a ribbon window
     a, b = (-62.0, -2.4), (-62.0, -82.9)
     shopband(a, b, 0, 4.2, (-1, 0))
     wall(a, b, 4.2, WW_TOP, 'panel', (-1, 0))
     with fb.detail(2): fb.band([(-61.8, -3.0), (-61.8, -82.3)], [(-62.3, -3.0), (-62.3, -82.3)], 4.2, 4.5, 'dark', closed=False)      # fascia over the shops
-    fb.punched([(-62.0, -2.4), (-62.0, -82.9)][::-1], 4.6, 1, 4.0, 'panel', 'glass', bay=4.0, win=3.4, sill=1.0, head=3.0, depth=0.3, closed=False, top_band=0.2) if False else None
     for (p, q, n) in (((-62.0, -2.4), (-48.6, -2.4), (0, 1)), ((-62.0, -82.9), (-48.6, -82.9), (0, -1))):
         shopband(p, q, 0, 4.2, n) if n[1] > 0 else wall(p, q, 0, 4.2, 'grey', n)
         wall(p, q, 4.2, WW_TOP, 'panel', n)
@@ -321,7 +347,6 @@ def build_mall():
         wall(p, q, 0, GF, 'grey', n)
     NEin = offset(NE, -0.4)
     slab(NEin, GF, 'lot', uvf=stall_uv(56.0, -86.0))
-    fb.walls(ccw([(54.9, -88.1), (89.9, -88.1), (89.4, -16.6), (61.4, -16.6)]), GF, GF + 1.1, 'conc') if False else None
     parapet(ccw([(54.9, -88.1), (89.9, -88.1), (89.4, -16.6), (54.9, -16.6)]), GF, GF + 1.1, 'conc', inner=0.35)
     cars = parking(56.0, 2, -86.0, 27, GF, 0.6, seed=5)
     place_cars([c for c in cars if c[0] < 88.0], GF)
@@ -348,7 +373,6 @@ def build_mall():
     for i in range(4):
         p, q = r0[i], r0[(i + 1) % 4]; mu, mw = (p[0] + q[0]) / 2 + 38.7, (p[1] + q[1]) / 2 - 3.35
         fb.face([(p[0], p[2], p[1]), (q[0], q[2], q[1]), (q[0], q[2] + 0.35, q[1]), (p[0], p[2] + 0.35, p[1])], [(0, 0)] * 4, 'dark', (mu, 0, mw))
-    fb.walls(ccw(PAV), GH_TOP, 13.0, 'dark') if False else None
     for (u, w) in ((-50.6, 11.9),):                                                   # one slim column under the overhanging corner
         fb.cyl(u, w, 0.18, 0.0, 15.2, 'white', 8, top=False)
     letters('GALERIA', (-37.3, 10.6, 10.0), (1, 0, 0), (0, 1, 0), (0, 0, 1), 1.3)       # the name on the pavilion glass, as on the real hall
@@ -359,7 +383,6 @@ def build_mall():
     wall((-48.6, -17.0), (5.9, -17.0), PH_ROOF, GH_TOP + 0.6, 'panel', (0, -1))
     wall((-48.6, -17.0), (-48.6, -6.0), WW_TOP, GH_TOP, 'panel', (-1, 0))
     wall((-48.6, -6.0), (-48.6, -2.4), WW_TOP, GH_TOP, 'panel', (-1, 0))
-    wall((-48.6, -6.0), (-26.0, -6.0), 13.0, 13.0, 'roof', (0, -1)) if False else None
     # entrance canopy west of the pavilion over the walk from the car park (OSM building=roof 1390953126)
     with fb.detail(2):
         fb.box(-58.6, -48.6, 4.4, 4.75, -1.2, 9.0, 'white')
@@ -372,7 +395,8 @@ def build_mall():
     shopband((5.9, wN), (5.9, wE0), 0, yshop, (-1, 0)); shopband((5.9, wE1), (5.9, 73.5), 0, yshop, (-1, 0))
     fb.face([(5.9, yshop, wN), (5.9, yshop, 73.5), (5.9, MB_TOP, prow_w(MB_TOP)), (5.9, MB_TOP, wN)], [(wN / 6, yshop / 6), (73.5 / 6, yshop / 6), (prow_w(MB_TOP) / 6, MB_TOP / 6), (wN / 6, MB_TOP / 6)], 'panel', (-1, 0, 0))
     fb.face([(5.9, 0, wE0), (5.9, 0, wE1), (5.9, yshop, wE1), (5.9, yshop, wE0)], [(0, 0)] * 4, 'glass', (-1, 0, 0))
-    boardrow((5.9, wN), (5.9, 73.5), 12.0, 1.7, (-1, 0), [(1.0, 6.0, 'b5'), (7.0, 12.0, 'b4'), (13.0, 18.5, 'b1'), (19.5, 25.0, 'b2'), (26.0, 31.5, 'b3'), (40.5, 46.0, 'b4'), (47.0, 52.5, 'b4'), (53.5, 58.5, 'b1')])
+    boardrow((5.9, wN), (5.9, 73.5), 14.9, 1.7, (-1, 0), [(1.0, 6.0, 'b5'), (7.0, 12.0, 'b4'), (13.0, 18.5, 'b1'), (19.5, 25.0, 'b2'), (26.0, 31.5, 'b3'),
+                                                          (32.5, 38.0, 'b6'), (39.0, 44.5, 'b4'), (45.5, 51.0, 'b1'), (52.0, 55.0, 'b2')])
     with fb.detail(2):                                       # wall vents and spot lights (r1: small grilles in rows)
         for w in np.arange(13.0, 70.0, 7.2):
             if wE0 - 2 < w < wE1 + 2: continue
@@ -380,9 +404,9 @@ def build_mall():
     # the tall entrance frame with stacked boards over glass doors
     with fb.at(0, 0, 0):
         F0, F1, d = wE0 - 0.9, wE1 + 0.9, 1.3
-        fb.prism(rect(5.9 - d, 5.9, F0, F0 + 0.9), 0, 14.6, 'white', top='white')
-        fb.prism(rect(5.9 - d, 5.9, F1 - 0.9, F1), 0, 14.6, 'white', top='white')
-        fb.prism(rect(5.9 - d, 5.9, F0, F1), 13.7, 14.6, 'white', top='white', bottom='white')
+        fb.prism(rect(5.9 - d, 5.9, F0, F0 + 0.9), 0, 14.6, 'frame', top='frame')
+        fb.prism(rect(5.9 - d, 5.9, F1 - 0.9, F1), 0, 14.6, 'frame', top='frame')
+        fb.prism(rect(5.9 - d, 5.9, F0, F1), 13.7, 14.6, 'frame', top='frame', bottom='frame')
         fb.prism(rect(5.9 - d, 5.9, F0, F1), 4.3, 4.6, 'dark', top='dark', bottom='dark')          # canopy over the doors
         specs = []
         for r, y in enumerate((5.0, 6.6, 8.2, 9.8, 11.4)):
@@ -390,7 +414,7 @@ def build_mall():
                 specs.append((y, 1.0 + c * 2.4, 3.2 + c * 2.4, BOARDS[(r * 3 + c * 2) % 6]))
         for (y, s0, s1, role) in specs:
             boardrow((5.9, wE0), (5.9, wE1), y, 1.35, (-1, 0), [(s0, s1, role)], proud=0.15)
-        letters('GALERIA', (5.9 - d - 0.02, 12.35, (F0 + F1) / 2), (0, 0, -1), (0, 1, 0), (-1, 0, 0), 0.9)
+        letters('GALERIA', (5.9 - d, 13.82, (F0 + F1) / 2), (0, 0, 1), (0, 1, 0), (-1, 0, 0), 0.62, gap=0.03)      # on the lintel
     # north part: flat roof at MB_TOP; its north wall rises over the parking house and the roof deck
     MBn = ccw([(5.9, -17.0), (61.4, -17.0), (61.4, 6.5), (east_u(6.5), 6.5), (east_u(25.0), 25.0), (5.9, 25.0)])
     wall((5.9, -17.0), (54.9, -17.0), PH_ROOF, MB_TOP, 'panel', (0, -1))
@@ -448,11 +472,23 @@ def build_mall():
         rim = ccw([(ur, 25.0), (east_u(25.0), 25.0), (east_u(prow_w(TOP)), prow_w(TOP)), (ur, prow_w(TOP))])
         fb.band(offset(rim, -0.35), rim, TOP, TOP + 0.55, 'white', inner=True, bottom=False)
     # prow: the leaning south wall from 5 m to the top, ribbed panels; shops under it with a fascia and awnings
-    pr = [(5.9, 5.0, 73.5), (east_u(73.5), 5.0, 73.5), (east_u(prow_w(TOP)), TOP, prow_w(TOP)), (5.9, TOP, prow_w(TOP))]
-    Lp = math.hypot(TOP - 5.0, prow_w(TOP) - 73.5)
-    fb.face(pr, [(0, 0), ((east_u(73.5) - 5.9) / 6, 0), ((east_u(prow_w(TOP)) - 5.9) / 6, Lp / 6), (0, Lp / 6)], 'panel', (0, 0.2, 1))
-    westcap = [(5.9, MB_TOP, prow_w(MB_TOP)), (5.9, TOP, prow_w(TOP)), (ur, TOP, prow_w(TOP))]                       # the end of the sloping plane at the prow
-    fb.face(westcap, [(0, 0)] * 3, 'panel', (0, 0, 1)) if False else None
+    # the prow: ribbed light blue cladding from 5 m to the parapet, the smooth upper face of the top storey above it (cut by the sloping plane);
+    # a white block over the shops at the south-west corner, vertical ribs on the lower part (LOD0)
+    Lp = math.hypot(MB_TOP - 5.0, prow_w(MB_TOP) - 73.5)
+    pr = [(5.9, 5.0, 73.5), (east_u(73.5), 5.0, 73.5), (east_u(prow_w(MB_TOP)), MB_TOP, prow_w(MB_TOP)), (5.9, MB_TOP, prow_w(MB_TOP))]
+    fb.face(pr, [(p[0] / 4, p[1] / 4) for p in pr], 'rib', (0, 0.2, 1))
+    pr2 = [(5.9, MB_TOP, prow_w(MB_TOP)), (east_u(prow_w(MB_TOP)), MB_TOP, prow_w(MB_TOP)), (east_u(prow_w(TOP)), TOP, prow_w(TOP)), (ur, TOP, prow_w(TOP))]
+    fb.face(pr2, [(p[0] / 4, p[1] / 4) for p in pr2], 'wedge', (0, 0.2, 1))
+    with fb.detail(1):
+        y0, y1, d = 5.0, MB_TOP - 0.1, 0.14                 # fins 0.12 wide, 0.14 proud, every 1.2 m, leaning with the wall
+        for u in np.arange(14.0, east_u(73.5) - 1.0, 1.2):
+            u0, u1 = u - 0.06, u + 0.06; w0, w1 = prow_w(y0), prow_w(y1)
+            fb.face([(u0, y0, w0 + d), (u1, y0, w0 + d), (u1, y1, w1 + d), (u0, y1, w1 + d)], [(0, 0)] * 4, 'rib', (0, 0.2, 1))
+            fb.face([(u0, y0, w0), (u0, y0, w0 + d), (u0, y1, w1 + d), (u0, y1, w1)], [(0, 0)] * 4, 'rib', (-1, 0, 0))
+            fb.face([(u1, y0, w0 + d), (u1, y0, w0), (u1, y1, w1), (u1, y1, w1 + d)], [(0, 0)] * 4, 'rib', (1, 0, 0))
+    fb.box(5.5, 12.5, 4.4, MB_TOP + 0.3, 66.0, prow_w(MB_TOP + 0.3) + 0.3, 'white', bottom=True)
+    with fb.detail(1):                                       # the glazed strip on the west face next to the white block
+        fb.box(5.6, 5.9, 4.8, MB_TOP - 1.2, 61.0, 65.6, 'glass')
     shopband((5.9, 73.5), (east_u(73.5), 73.5), 0, 4.4, (0, 1))
     with fb.detail(2):                                       # coloured awnings in front of the shops
         for k in range(10):
@@ -464,17 +500,16 @@ def build_mall():
     # the white blade at the south-east corner, leaning with the prow
     bu = east_u(73.5) + 0.2
     blade = [(bu, 2.0, 72.6), (bu + 1.4, 2.0, 72.6), (bu + 1.4, TOP + 1.4, prow_w(TOP + 1.4) + 0.9), (bu, TOP + 1.4, prow_w(TOP + 1.4) + 0.9)]
-    for dw in (0.0,):
-        b0 = [(p[0], p[1], p[2] - 2.2) for p in blade]
-        fb.face(blade, [(0, 0)] * 4, 'white', (0, 0.2, 1)); fb.face(b0[::-1], [(0, 0)] * 4, 'white', (0, -0.2, -1))
-        fb.face([blade[0], blade[3], b0[3], b0[0]], [(0, 0)] * 4, 'white', (-1, 0, 0)); fb.face([blade[1], b0[1], b0[2], blade[2]], [(0, 0)] * 4, 'white', (1, 0, 0))
-        fb.face([blade[3], blade[2], b0[2], b0[3]], [(0, 0)] * 4, 'white', (0, 1, 0)); fb.face([blade[0], b0[0], b0[1], blade[1]], [(0, 0)] * 4, 'white', (0, -1, 0))
+    b0 = [(p[0], p[1], p[2] - 2.2) for p in blade]
+    fb.face(blade, [(0, 0)] * 4, 'white', (0, 0.2, 1)); fb.face(b0[::-1], [(0, 0)] * 4, 'white', (0, -0.2, -1))
+    fb.face([blade[0], blade[3], b0[3], b0[0]], [(0, 0)] * 4, 'white', (-1, 0, 0)); fb.face([blade[1], b0[1], b0[2], blade[2]], [(0, 0)] * 4, 'white', (1, 0, 0))
+    fb.face([blade[3], blade[2], b0[2], b0[3]], [(0, 0)] * 4, 'white', (0, 1, 0)); fb.face([blade[0], b0[0], b0[1], blade[1]], [(0, 0)] * 4, 'white', (0, -1, 0))
     # the big signs: on the prow (as on Toryska), on the sloping roof plane (seen from the plaza and the car park) and on the north end of the top storey
-    pt = (1, 0, 0); pu_ = (0, (TOP - 5.0) / Lp, (prow_w(TOP) - 73.5) / Lp); pn = (0, -(prow_w(TOP) - 73.5) / Lp, (TOP - 5.0) / Lp)
-    yc = 9.0; letters('GALERIA', (44.0, yc, prow_w(yc)), pt, pu_, pn, 4.6)
+    pt = (1, 0, 0); pu_ = (0, (MB_TOP - 5.0) / Lp, (prow_w(MB_TOP) - 73.5) / Lp); pn = (0, -(prow_w(MB_TOP) - 73.5) / Lp, (MB_TOP - 5.0) / Lp)
+    yc = 9.0; letters('GALERIA', (44.0, yc, prow_w(yc)), pt, pu_, pn, 4.6, gap=0.3)
     sl = math.hypot(EAVE_IN, TOP - MB_TOP); st = (0, 0, -1); su = (EAVE_IN / sl, (TOP - MB_TOP) / sl, 0); sn = (-(TOP - MB_TOP) / sl, EAVE_IN / sl, 0)
     letters('GALERIA', (5.9 + EAVE_IN * 0.22, MB_TOP + (TOP - MB_TOP) * 0.22, 47.0), st, su, sn, 4.4)
-    letters('GALERIA', (47.0, 18.0, 25.0), (-1, 0, 0), (0, 1, 0), (0, 0, -1), 4.2)
+    letters('GALERIA', (47.0, MB_TOP + 2.2, 25.0), (-1, 0, 0), (0, 1, 0), (0, 0, -1), 4.2)
     with fb.detail(2):                                       # an LED screen at the plaza corner (r3) and plant on the top roof
         fb.box(5.3, 5.9, 7.5, 11.0, 66.0, 70.8, 'screen')
         fb.box(30, 42, TOP, TOP + 2.8, 40, 48, 'metal'); fb.box(50, 56, TOP, TOP + 2.2, 52, 60, 'metal'); fb.box(62, 74, TOP, TOP + 1.6, 34, 38, 'grey')
@@ -490,11 +525,12 @@ def build_mall():
     for (u, w, s) in ((-40, 55, 1), (-28, 64, 2), (-16, 52, 3), (-36, 68, 4), (-20, 70, 5)):
         with fb.detail(2): tree(u, w, 0.04, 8.0, 2.6, s)
     # fountain basin (OSM 576434098): a rim 0.45 m high, the water 0.15 below it
-    FB_ = rect(-38.8, -4.9, 16.4, 33.8)
-    fb.prism(FB_, 0.06, 0.5, 'grey', top=None)
-    fb.walls(offset(FB_, -0.4)[::-1], 0.25, 0.5, 'grey')
-    fb.band(offset(FB_, -0.4), FB_, 0.5, 0.5001, 'grey', front=False, bottom=False)
-    fb.cap(offset(FB_, -0.4), 0.33, 'water')
+    with exact():
+        FB_ = rect(-38.8, -4.9, 16.4, 33.8)
+        fb.prism(FB_, 0.06, 0.5, 'grey', top=None)
+        fb.walls(offset(FB_, -0.4)[::-1], 0.25, 0.5, 'grey')
+        fb.band(offset(FB_, -0.4), FB_, 0.5, 0.5001, 'grey', front=False, bottom=False)
+        fb.cap(offset(FB_, -0.4), 0.33, 'water')
     with fb.detail(2):
         for (u, w) in ((2.8, 15.0), (2.8, 23.0), (2.8, 31.0), (2.8, 39.0), (-2.0, 58.0), (-2.0, 66.0)):
             fb.box(u - 0.6, u + 0.6, 0.06, 0.95, w - 0.6, w + 0.6, 'rubber')
@@ -544,11 +580,11 @@ def build_lot():
                     c = C(hh + 1.0); ca, cb = c[k], c[(k + 1) % 4]; f = 0.62
                     pa = (mx + (ca[0] - mx) * f, mz + (ca[1] - mz) * f); pb = (mx + (cb[0] - mx) * f, mz + (cb[1] - mz) * f)
                     fb.face([(pa[0] + mx / nl * 0.2, hh, pa[1] + mz / nl * 0.2), (pb[0] + mx / nl * 0.2, hh, pb[1] + mz / nl * 0.2), (pb[0] + mx / nl * 0.2, hh + 1.8, pb[1] + mz / nl * 0.2), (pa[0] + mx / nl * 0.2, hh + 1.8, pa[1] + mz / nl * 0.2)], [(0, 0)] * 4, role, (mx, 0, mz))
-        # sign band at the top: four white panels with the name, a dark cap
+        # sign band at the top: the mesh skin carries on to the cap, red letters in front of it (as on the real pylon), a dark cap
         for k in range(4):
             a, b = C(H1)[k], C(H1)[(k + 1) % 4]; a0, b0 = C(H1 - 3.6)[k], C(H1 - 3.6)[(k + 1) % 4]
             mx, mz = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2; nl = math.hypot(mx, mz); n3 = (mx / nl, 0, mz / nl)
-            fb.face([(a0[0], H1 - 3.6, a0[1]), (b0[0], H1 - 3.6, b0[1]), (b[0], H1, b[1]), (a[0], H1, a[1])], [(0, 0)] * 4, 'b4', (mx, 0.1, mz))
+            fb.face([(a0[0], H1 - 3.6, a0[1]), (b0[0], H1 - 3.6, b0[1]), (b[0], H1, b[1]), (a[0], H1, a[1])], [(0, 0), (1, 0), (1, 1), (0, 1)], 'mesh', (mx, 0.1, mz))
             t3 = ((b[0] - a[0]) / math.hypot(b[0] - a[0], b[1] - a[1]), 0, (b[1] - a[1]) / math.hypot(b[0] - a[0], b[1] - a[1]))
             hm = H1 - 2.6; rm = r0 + (r1 - r0) * (hm - H0) / (H1 - H0)
             letters('GALERIA', (n3[0] * rm, hm, n3[2] * rm), t3, (0, 1, 0), n3, 1.25, gap=0.05)
@@ -582,7 +618,7 @@ if FULL:
     if WHICH == 'mall':
         tiles['glass'] = dict(paths=fk.curtain_texture(WORK, 'glass', 1024, 8, 2, 1.6, 3.2, 0x667f8c, 0x738d99, 0x2f343a, mid=2.4, seed=4, lit=0.75, var=0.05,
                                                        dark_p=0.03, light_p=0.04, rough=(0.06, 0.12), metal=0.6, mull_m=0.06))
-        tiles['panel'] = dict(paths=fk.panel_texture(WORK, 'panel', 512, 6.0, 1.5, 0.75, 0xdde2e7, 0xd2d8de, joint=0xa7aeb5, joint_m=0.012, seed=9, rough=0.45, metal=0.2, var=0.02), ao=True)
+        tiles['panel'] = dict(paths=fk.panel_texture(WORK, 'panel', 512, 6.0, 1.5, 0.75, 0xa9afb5, 0xa0a6ad, joint=0x7c838a, joint_m=0.012, seed=9, rough=0.45, metal=0.2, var=0.02), ao=True)
     tiles['lot'] = dict(paths=lot_texture(WORK, 'lot', 1024), ao=True, density=0.12)
 
 c, s = math.cos(TH), math.sin(TH)
@@ -594,13 +630,13 @@ if WHICH == 'mall':
         'plaza': (G(-40, 2, 60), G(10, 9, 20), 24),
         'north': (G(-60, 40, -230), G(20, 8, -20), 30),             # the side the Terasa plot sees
         'aerial': (G(-170, 160, 170), G(10, 0, -10), 36),
-        'game': (G(-250, 18, -450), G(0, 10, 0), 50),               # from the Terasa tower start pose, ~520 m north-west
+        'game': ((-266.0, 16, -497.0), G(10, 10, 0), 50),          # from the Terasa tower start pose: city (-1696, 193) minus ORIGIN, 564 m NNW
     }
 else:
     VIEWS = {
         'pylon': (G(-210, 6, 120), G(-150, 12, 60), 26),
         'aerial': (G(-210, 90, 120), G(-126, 0, 44), 34),
-        'game': (G(-250, 18, -450), G(-126, 6, 44), 50),
+        'game': ((-266.0, 16, -497.0), G(-126, 6, 44), 50),
     }
 fk.assemble('galeria' if WHICH == 'mall' else 'galerialot', fb, os.path.join(OUT, 'galeria.glb' if WHICH == 'mall' else 'galerialot.glb'), argv,
             size=2048 if WHICH == 'mall' else 1024, tiles=tiles, views=VIEWS)
