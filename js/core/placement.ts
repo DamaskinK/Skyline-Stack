@@ -56,7 +56,9 @@ export function trimNetwork(osm: OsmExtract, towers: Circle[] = []): OsmExtract 
   const roads: OsmRoad[] = [];
   for (const r of osm.roads) {
     const g = PAD_HALF + r.w / 2, pad: Box4 = [-g, -g, g, g];
-    for (const p of cutPolyline(r.p, [pad], (x, z) => !(Math.abs(x) < g && Math.abs(z) < g))) roads.push({ ...r, p });
+    // a finished tower of another plot (a circle of TOWER_R) takes the street under it too, so no lane or aisle runs through its foundation (S0006 11)
+    const gaps: Box4[] = [pad, ...towers.map((t): Box4 => { const h = t.r + r.w / 2 + 0.6; return [t.x - h, t.z - h, t.x + h, t.z + h]; })];
+    for (const p of cutPolyline(r.p, gaps, (x, z) => !gaps.some((b) => x > b[0] && x < b[2] && z > b[1] && z < b[3]))) roads.push({ ...r, p });
   }
   const g = PAD_HALF + BED_W / 2, pad: Box4 = [-g, -g, g, g], rails: OsmPoly[] = [];
   for (const r of osm.rails || []) for (const p of cutPolyline(r.p, [pad, edge], (x, z) => !(Math.abs(x) < g && Math.abs(z) < g) && Math.abs(x) < osm.half && Math.abs(z) < osm.half)) rails.push({ p });

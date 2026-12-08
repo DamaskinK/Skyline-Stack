@@ -7,7 +7,7 @@ const arc = (name: string, a0: number, sweep: number, r0: number, r1: number, h0
 export const MENU_SHOTS: Record<string, Shot[]> = {
   cathedral: [arc('cathedral, theatre and cathedral from the west', 2.4, 1.2, 100, 92, 52, 58), arc('the square from the east', 5.0, 1.2, 100, 92, 52, 58), arc('high pass from the north-west', 3.8, 1.2, 120, 105, 60, 66)],
   kulturpark: [arc('the park from the north', 4.8, 1.2, 100, 92, 52, 58), arc('the park from the east', 0.4, 1.2, 100, 92, 52, 58), arc('the park from the south', 2.4, 1.2, 120, 105, 60, 66)],
-  'hlavna-south': [arc('the crossing from the north-west', 3.8, 1.2, 100, 92, 52, 58), arc('the crossing, back', 5.2, -1.2, 100, 92, 52, 58), arc('high pass over the offices', 4.2, 1.2, 120, 105, 60, 66)],
+  'hlavna-south': [arc('the business centre from the north-east', 5.2, 1.2, 100, 92, 52, 58), arc('the business centre from the east', 0.2, 1.2, 100, 92, 52, 58), arc('high pass from the south-east', 1.9, -1.2, 120, 105, 60, 66)],   // S0006 11: the site moved among the court, BCK and Steel Arena (north-west to south-west of it), so the camera stays on the east side
   juzna: [arc('the estate from the north-east', 5.4, 1.2, 100, 92, 52, 58), arc('the estate from the south-east', 1.0, 1.2, 120, 105, 60, 66), arc('the estate, back', 0.2, -1.2, 100, 92, 52, 58)],
   terasa: [arc('the estate from the south-west', 2.4, 1.2, 100, 92, 52, 58), arc('the estate from the north-east', 5.2, 1.2, 100, 92, 52, 58), arc('high pass from the north', 4.0, 1.2, 120, 105, 60, 66)],
 };
