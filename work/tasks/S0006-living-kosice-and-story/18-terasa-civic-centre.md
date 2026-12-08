@@ -130,3 +130,7 @@ Magistrat to Galeria is about 350 m, so with a 250 m half extract the new site m
   `near/` SIEMENS, police, the Galeria lot with a car on Trieda SNP, `g1/` civic centre aerial views).
 - Open: the Galeria multi-storey car park cars are baked into `galeria.glb` (no ticket 17 fleet on it); the bus lines 71/72 run in the extract but the plot has no bus on Trieda SNP's tram corridor beyond the stop; flights (ticket 05)
   should add the civic landmarks to the camera pass (they are in `landmarksInView`); people at the Galeria entrances not built (see 09).
+- 2026-12-08 (skyline-modeler, police roof fix): the roof showed "POLICIA" twice: besides the big lettering on the east face of the white sign box at the
+  south-east corner (as in the photo), a second small "POLICIA" (cap 0.42 m) sat on the box's 1.2 m south end, wider than the face, so it hung in the air
+  beside the box and read as a second, smaller sign. Removed in `civic.py` (all LODs); the big one is unchanged. Police now 1544/1544/1478 triangles
+  (was 1908/1908/1842), 148 KB (was 161 KB), 2 materials, nodes `police_LOD0..2`, origin and no rotation unchanged. Seen in the game on the Terasa plot.

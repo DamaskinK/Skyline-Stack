@@ -235,7 +235,8 @@ def build_police():
             y0, y1 = bands[k][1], bands[k + 1][0]
             fb.wall(a, b, y0, y1, 'orange', nrm=n); fb.wall(ai, a, y0, y1, 'orange', nrm=(-t[0], -t[1])); fb.wall(b, bi, y0, y1, 'orange', nrm=t)
     roof_top(P, TOP, 'white', drop=0.9)
-    # roof: the grey plant room right of the middle (seen over the east front), two masts, the sign box with POLICIA at the south-east corner
+    # roof: the grey plant room right of the middle (seen over the east front), two masts, the sign box at the south-east corner with
+    # POLICIA once, on its east face (as in the photo; the 1.2 m south end stays blank)
     fb.box(0.0, 8.0, TOP - 0.9, TOP + 2.6, -9.0, -1.5, 'grey')
     with fb.detail(2):
         for (u, w, h) in ((-4.0, -3.0, 5.5), (-2.5, 3.0, 4.0)):
@@ -243,7 +244,6 @@ def build_police():
         fb.box(-9.0, -5.0, TOP - 0.9, TOP + 1.0, -10.0, -7.0, 'metal')
     fb.box(11.0, 12.2, TOP, TOP + 2.2, 3.4, 10.6, 'white')
     letters('POLICIA', (12.2, TOP + 0.75, 7.0), (0, 0, -1), (0, 1, 0), (1, 0, 0), 0.75, 'pblue', gap=0.02, depth=0.3)
-    letters('POLICIA', (11.6, TOP + 0.75, 10.6), (1, 0, 0), (0, 1, 0), (0, 0, 1), 0.42, 'pblue', gap=0.02, depth=0.3)
 
 # ================================================================== Magistrat mesta Kosice (way 52280645)
 OUTLINE_M = [(-51.1, -31.3), (-48.1, -31.3), (-48.2, -37.2), (-30.5, -37.2), (-30.4, -41.5), (-20.4, -41.5), (-20.4, -36.8), (4.1, -36.6),
