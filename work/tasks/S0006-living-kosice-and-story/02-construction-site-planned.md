@@ -10,7 +10,7 @@ excavator digs, mixer drum turns. Mark S0005 11 done when this is done.
 **Blocked by:** None (can start immediately).
 
 **Type:** change
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Core test: fitted outline never intersects road/track/path/parking polygons on all five plots.
 - [ ] No non-builder inside the outline over a 2 min run (debug counter).
