@@ -8,6 +8,7 @@ import { glowMats, GROUND_Y } from './world.js';
 import { settings } from './settings.js';
 import { SiteLife } from './site-life.js';
 import { fitSiteOutline, type SiteOutline } from './core/site-outline.js';
+import { boxRing, ringRing } from './core/geometry2d.js';
 import type { Plan } from './core/placement.js';
 
 type Kit = Record<string, unknown>;
@@ -60,10 +61,13 @@ export function buildConstructionSite(kit: Kit, near: THREE.Object3D | null): TH
   const o: SiteOutline = plan ? fitSiteOutline(plan) : { x0: -F, z0: -F, x1: F, z1: F, gate: { nx: 0, nz: 1, s: 0, at: [0, F] }, area: 4 * F * F };
   g.userData.outline = o;
   // obstacles of the near ring inside the outline (buildings, basins, river, landmark footprints such as the Singing Fountain's rim): boxes [x0, z0, x1, z1]
-  const obst: number[][] = [];
-  for (const k of ['buildings', 'basins', 'river', 'landmarks']) for (const q of ((plan?.site as unknown as Record<string, { box?: number[] }[]> | undefined)?.[k] || [])) if (q.box) obst.push(q.box);
+  const obst: number[][] = [], rings: { r: number[]; box: number[] }[] = [];
+  // rings, not boxes (S0006 03): the box of an L-shaped landmark (the Magistrat) reaches into the plot's corner and took the hoarding panels away over 10 m of the west side
+  for (const k of ['buildings', 'basins', 'river', 'landmarks']) for (const q of ((plan?.site as unknown as Record<string, { box?: number[]; r?: number[] }[]> | undefined)?.[k] || [])) { if (q.r && q.box) rings.push({ r: q.r, box: q.box }); else if (q.box) obst.push(q.box); }
   obst.push([-15.6, -4.6, -12.4, -1.4]);                                   // the crane mast at (-14, -3) and its base
-  const blocked = (x0: number, z0: number, x1: number, z1: number, gap = 0.3): boolean => obst.some((b) => x1 > b[0] - gap && x0 < b[2] + gap && z1 > b[1] - gap && z0 < b[3] + gap);
+  const MAST_FENCE = [-14.8, -3.8, -13.2, -2.2];                          // the mast itself (1.4 m square): the hoarding leaves a gap only as wide as that, not as wide as its footing
+  const blocked = (x0: number, z0: number, x1: number, z1: number, gap = 0.3, fence = false): boolean => (fence ? obst.filter((b) => b[0] !== -15.6).concat([MAST_FENCE]) : obst).some((b) => x1 > b[0] - gap && x0 < b[2] + gap && z1 > b[1] - gap && z0 < b[3] + gap)
+    || rings.some((o) => x1 > o.box[0] - gap && x0 < o.box[2] + gap && z1 > o.box[1] - gap && z0 < o.box[3] + gap && ringRing(boxRing((x0 + x1) / 2, (z0 + z1) / 2, (x1 - x0) / 2, (z1 - z0) / 2, 0), o.r) < gap);
   let gateWorld: [number, number] = [0, 0];
   const gate = o.gate, gx = gate.nx, gz = gate.nz, y0 = 0.0, W = GROUND_Y.walk;
   // side frame: local +x runs along the side, local +z faces outward (the print toward the street); s = metres along the side from its start corner
@@ -75,7 +79,7 @@ export function buildConstructionSite(kit: Kit, near: THREE.Object3D | null): TH
   const gateS = gx > 0 ? o.z1 - gate.s : gx < 0 ? gate.s - o.z0 : gz > 0 ? gate.s - o.x0 : o.x1 - gate.s;     // gate centre, metres from the start corner of its side
   const many = (name: string, x: number, y: number, z: number, ry: number, sx = 1): void => {
     const L = (LEN[name] ?? 2) * sx, ex = x + Math.cos(ry) * L, ez = z - Math.sin(ry) * L;
-    if (blocked(Math.min(x, ex) - 0.35, Math.min(z, ez) - 0.35, Math.max(x, ex) + 0.35, Math.max(z, ez) + 0.35, 0.1)) return;
+    if (blocked(Math.min(x, ex) - 0.35, Math.min(z, ez) - 0.35, Math.max(x, ex) + 0.35, Math.max(z, ez) + 0.35, 0.1, name.startsWith('hoard'))) return;
     const list = inst.get(name) ?? []; inst.set(name, list);
     list.push(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), ry), new THREE.Vector3(sx, 1, 1)));
   };

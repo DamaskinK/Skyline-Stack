@@ -34,11 +34,11 @@ describe('plot camera yaw', () => {
   it('leaves the cameras alone without a yaw and turns them about the tower with one', () => {
     for (let m = 0; m < 3; m++) {
       expect(camOffset(m).map((v, i) => v - CAM_OFFSETS[m][i]).every((d) => Math.abs(d) < 1e-9)).toBe(true);
-      const [x, y, z] = camOffset(m, -50);
+      const [x, y, z] = camOffset(m, -70);
       expect(Math.hypot(x, z)).toBeCloseTo(Math.hypot(CAM_OFFSETS[m][0], CAM_OFFSETS[m][2]), 9); expect(y).toBe(CAM_OFFSETS[m][1]);
     }
     const [x, , z] = camOffset(2, 90);                         // camera 2 sits 10 m south of the tower (+z); 90 degrees clockwise from above puts it 10 m west
     expect(x).toBeCloseTo(-10, 9); expect(z).toBeCloseTo(0, 9);
   });
-  it('is only set on Terasa', () => { expect(terasa.camYaw).toBe(-50); expect(plots.filter((p) => p.camYaw !== undefined).map((p) => p.id)).toEqual(['terasa']); });
+  it('is only set on Terasa', () => { expect(terasa.camYaw).toBe(-70); expect(plots.filter((p) => p.camYaw !== undefined).map((p) => p.id)).toEqual(['terasa']); });
 });
