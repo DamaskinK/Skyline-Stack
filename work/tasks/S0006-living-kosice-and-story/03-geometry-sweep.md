@@ -15,3 +15,7 @@ track or path polygons, paths through buildings, objects floating or sunk > 5 cm
 - [ ] Before/after screenshots of five fixed spots.
 
 ## Comments
+- 2026-12-08 (main session, from the ticket 02 check): on plot 1 (juzna) the site took over the car park the tower stands on, but the white bay
+  lines of that car park still show inside the hoarding (`js/near-ring.ts` bays): clip bay lines by the site outline. On plot 0 (terasa) a
+  footpath on the west side seems to run up to / under the hoarding near the gate: check the path vs the outline. Plot 1: the crane mast
+  stands just outside the hoarding (builder's note).
