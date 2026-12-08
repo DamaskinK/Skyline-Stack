@@ -18,7 +18,7 @@ Written 2026-12-08 by the main session (Opus) for the next main session.
 
 | # | Ticket | State |
 |---|---|---|
-| 01 | Traffic signals, real bus lines, more cars | **claimed, builder was mid-work.** Its changes are UNCOMMITTED in the worktree: `js/core/signals.ts` (new), `tests/core/signals.test.ts` (new), `tests/browser/s6-01-signals.mjs` (new), and edits in `js/core/{stops,street-detail,traffic,tram-route}.ts`, `js/{debug,fx,level-scene,near-ring,street-detail,trams,world}.ts`. Check `git status`/`git diff`, then finish the ticket from that state (do not throw it away). |
+| 01 | Traffic signals, real bus lines, more cars | **done** (36b4033): `js/core/signals.ts`, 24 s cycle, up to 96 cars, jam guard, DPMK buses on lines with stops; checked on all plots. Audit still reports `tower-road` on plots 1 and 3, and 6 old Vitest failures remain (ticket 11). |
 | 02 | Planned construction site, only builders inside | ready. Next after 01. |
 | 03 | Geometry sweep (kerbs, roads, buildings/paths) | ready, blocked by 02 |
 | 04 | Living ground (grass, earth) | ready |
@@ -35,7 +35,7 @@ Written 2026-12-08 by the main session (Opus) for the next main session.
 | 15 | Own soundtrack per plot | ready (CC0 first, credit everything) |
 | 16 | Fallen blocks and settling after collapse | **done** (4448940) |
 
-Suggested order: finish 01 → 02 → 03 and 04 → 09, 10, 11 placement → 05 → 07 → 08 → 13 → 15 → 14 (if time) → 12 deploy.
+Suggested order: 02 → 03 and 04 → 09, 10, 11 placement → 05 → 07 → 08 → 13 → 15 → 14 (if time) → 12 deploy.
 Modeler-only work (no code) can run in parallel with a builder.
 
 ## Developer's wishes (2026-12-08, Russian, summarised)
