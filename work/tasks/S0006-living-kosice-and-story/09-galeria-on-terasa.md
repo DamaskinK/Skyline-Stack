@@ -6,7 +6,7 @@ Finish model, place on the real footprint, people going in and out.
 **Blocked by:** 02.
 
 **Type:** feature
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Acceptance boxes of S0005 10.
 

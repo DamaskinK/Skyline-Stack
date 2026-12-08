@@ -46,7 +46,7 @@ Magistrat to Galeria is about 350 m, so with a 250 m half extract the new site m
 **Blocked by:** 11 (plot move logic and the six failing tests; do 11 first or together), 09 placement code (Galeria). Models can start now.
 
 **Type:** change
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Terasa site moved by the Magistrat; extract rebuilt (`scripts/build-osm-level.mjs`, `scripts/build-osm-transit.mjs`): Trieda SNP roads, tram tracks, stops, car parks as in OSM.
 - [x] Models: Trade Center (SIEMENS), police building, Magistrat, Galeria multi-storey car park; previews compared with the photos.
