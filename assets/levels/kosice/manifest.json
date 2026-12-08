@@ -98,6 +98,12 @@
       "bytes": 1038876
     },
     {
+      "id": "kulturpark",
+      "type": "gltf",
+      "url": "assets/levels/kosice/kulturpark.glb",
+      "bytes": 2505940
+    },
+    {
       "id": "bench",
       "type": "gltf",
       "url": "assets/kits/kaykit-city/bench.gltf",

@@ -7,6 +7,7 @@ import { glowMats } from '../world.js';
 import { fountainJets } from './fountain-jets.js';
 import { buildSturova, clearance as sturovaClear } from './sturova.js';
 import { buildGaleria, clearance as galeriaClear } from './galeria.js';
+import { buildKulturpark, clearance as kulturparkClear } from './kulturpark.js';
 import { Parts, landmarkMaterials, lathe, box, cyl, extrude, archShape, roundArch, gableRoof, shedRoof, stretchUV } from './style.js';
 
 // OSM names of the footprints the models replace
@@ -29,7 +30,7 @@ const AT: Record<'cathedral' | 'theatre' | 'chapel' | 'urban' | 'fountain' | 'im
 // Circles (city frame, metres) the procedural middle ring keeps clear when these landmarks lie beyond the near ring (r = footprint radius + a block's reach)
 export const clearance = [
   { x: AT.cathedral.x, z: AT.cathedral.z, r: 85 }, { x: AT.urban.x, z: AT.urban.z, r: 50 }, { x: AT.chapel.x, z: AT.chapel.z, r: 50 }, { x: AT.theatre.x, z: AT.theatre.z, r: 75 },
-  { x: AT.fountain.x, z: AT.fountain.z, r: 32 }, { x: AT.immaculata.x, z: AT.immaculata.z, r: 24 }, ...sturovaClear, ...galeriaClear,
+  { x: AT.fountain.x, z: AT.fountain.z, r: 32 }, { x: AT.immaculata.x, z: AT.immaculata.z, r: 24 }, ...sturovaClear, ...galeriaClear, ...kulturparkClear,
 ];
 
 // ring of columns / half cylinders helper
@@ -201,6 +202,7 @@ export function build(assets?: LevelAssets) {
   model('immaculata', 'immaculata', plagueColumn);
   if (!procedural) root.add(buildSturova(assets, blenderModel));      // S0005 13: the business district round Sturova (js/landmarks/sturova.ts)
   if (!procedural) for (const c of [...buildGaleria(assets, blenderModel).children]) root.add(c);   // S0006 09 / 18: Galeria, Trade Center, police and the Magistrat (js/landmarks/galeria.ts), one group each so the camera pass finds them by name
+  if (!procedural) { const kp = buildKulturpark(assets, blenderModel); if (kp) root.add(kp); }     // S0006 10: Kulturpark, the barracks, halls, court and park furniture (js/landmarks/kulturpark.ts)
   root.userData.stats = { cathedral: cat.userData.tris, theatre: th.userData.tris };
   return root;
 }

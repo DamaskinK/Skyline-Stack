@@ -5,9 +5,9 @@
 **Blocked by:** 02, 04.
 
 **Type:** change
-**Status:** claimed
+**Status:** done
 
-- [ ] Acceptance boxes of S0005 12.
+- [ ] Acceptance boxes of S0005 12. Placement done and checked, but not ticked: the "side by side with the three photos" screenshots were not made, and the flicker check fails by 0.04 % on plot 2 (see the comment below).
 
 ## Comments
 
@@ -41,3 +41,13 @@ Not modelled: Yenkee (bench area, kept to the OSM benches), the fountain, the mi
   https://commons.wikimedia.org/wiki/File:KulturparkKo%C5%A1ice.JPG ,
   https://commons.wikimedia.org/wiki/File:Podve%C4%8Der_v_Kulturparku_Kas%C3%A1rne_-_panoramio.jpg
 - OpenStreetMap (ODbL): way 52314204 (park) and the building, pitch, theatre-stage, bench, tree and fence elements listed in the script header.
+
+### 2026-12-08, skyline-builder: placement built
+- `js/landmarks/kulturpark.ts` places the GLB (origin city (-100, 760), LOD0 < 120 m, LOD1 < 350 m, LOD2 beyond) like ticket 18; manifest entry `kulturpark` (2.5 MB); middle-ring clearance circle r 90; far-ring footprints (`landmarkFootprints`).
+- Hulls as plain data in `js/core/landmark-sites.ts`: `kulturpark-charlie`, `-delta`, `-november`, `-uniform`, `-court` (so the generic houses, grass, cars and streets keep off them) and `KULTURPARK_OUTLINE` (OSM way 52314204, 130 points).
+  `modelParkRings` feeds a new `Site.modelParks` (`buildNearRing` 6th argument, `planNearRing` option): kinds in `MODEL_OWNED` (tree, hedge, bed, bush, bench, sitter, bin, bollard, rack, planter, kiosk, shop, terrace, busker) are not planned inside it, because the model carries its own benches and young trees. Walkers, lamps and the lawn stay.
+- `LM_HEIGHTS` of `js/core/menu-clear.ts` got the five new hulls (23, 8, 8, 5, 2 m); menu arcs unchanged (menu-path test green).
+- Test `tests/core/kulturpark.test.ts` (7 tests); `npm test` 255/255.
+- Checks on 8005: `check.mjs all` PASS high and low (audit 0 findings on all 5 plots); `perf --plot 2` high 716 -> 732 draw calls, 5.008 M -> 5.026 M triangles; low 185 -> 185, 1.2203 M -> 1.2202 M; p50 16.7 ms both.
+- Open: `flicker --plot 2` depth, low pose: 1.04 % against the 1.0 % limit (1.00 % before the model); suspect a coplanar surface between the 28 m plaza slab and the Uniform pavilion, which stands 9 m east of the tower and so overlaps the slab (x 9 to 14 m). The pavilion is the model's; moving it or trimming the plaza is a decision for the developer.
+- Open: the OSM water at the old Yenkee spot (a small basin with a stone rim, 9 x 10 m) is still drawn by the near ring; the model does not carry the fountain.

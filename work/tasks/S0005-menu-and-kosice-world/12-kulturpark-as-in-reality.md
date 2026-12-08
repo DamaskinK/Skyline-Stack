@@ -18,3 +18,4 @@ wall with large letters (own text), and young trees.
 
 ## Comments
 - 2026-12-08: open work moved to S0006 (`work/tasks/S0006-living-kosice-and-story/`).
+- 2026-12-08: finished in S0006 10 (model, placement, hulls, no procedural furniture inside the park); the two acceptance boxes stay open there (photo shots, flicker 1.04 % on plot 2).
