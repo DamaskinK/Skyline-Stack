@@ -1,5 +1,5 @@
 // Hooks for the browser check scripts (tests/browser). Nothing here runs unless a script calls it.
-import { ParkedCars } from './cars.js';
+import { ParkedCars, setLodViewer } from './cars.js';
 import * as THREE from 'three';
 import { aimSun, auditProcedural, updateWorld, traffic, busSpots, carFleetInfo } from './world.js';
 import { PHASES } from './config.js';
@@ -27,13 +27,17 @@ export function installDebug({ renderer, scene, camera, loadPlot = null }: Debug
   // Render the scene from one camera pose into an offscreen target and return its RGBA bytes.
   // The sun is aimed at `sunFocus` the same way the game aims it at the camera's look point.
   const focus = new THREE.Vector3();
+  let lastLod1 = { moving: 1e9, parked: 1e9 };
   function snap(pos: V3, look: V3, w = 320, h = 180, sunFocus: V3 = look) {
     cam.fov = camera.fov; cam.near = camera.near; cam.far = camera.far; cam.aspect = w / h; cam.updateProjectionMatrix();
     cam.position.set(...pos); cam.lookAt(...look); cam.updateMatrixWorld();
     aimSun(focus.set(...sunFocus));
+    setLodViewer(cam.position); ParkedCars.latest?.refresh(cam.position, true); traffic.update(0);       // the cars choose their LOD for this pose, not for the game camera
     const rt = target(w, h), px = new Uint8Array(w * h * 4);
     renderer.setRenderTarget(rt); renderer.render(scene, cam); renderer.setRenderTarget(null);
     renderer.readRenderTargetPixels(rt, 0, 0, w, h, px);
+    lastLod1 = { moving: carFleetInfo()?.nearestLod1 ?? 1e9, parked: Math.sqrt(ParkedCars.latest?.fleet.nearestLod1 ?? 1e18) };
+    setLodViewer(null); ParkedCars.latest?.refresh(camera.position, true);
     return px;
   }
 
@@ -155,5 +159,5 @@ function stopInfo() {
   // `siteSoak(seconds)` steps the people and the builders by 1/30 s (the traffic is not needed) and returns the tally; the ticket's 2 min run is siteSoak(120).
   const siteInfo = () => { const s = SiteLife.scene; return { outline: s?.site.userData.outline ?? null, gate: s?.site.userData.gate ?? null, props: Object.fromEntries(Object.entries(s?.site.userData.props ?? {}).map(([k, v]) => [k, (v as unknown[]).length])), jobs: s?.jobs() ?? [], skipped: s?.skipped ?? [], stats: { ...People.siteStats }, walkers: People.walkers.length, folk: People.folk.length, cyclists: People.cyclists.length }; };
   const siteSoak = (seconds = 120) => { People.setSite(People.site); for (let t = 0; t < seconds; t += 1 / 30) { People.update(1 / 30, { x: 0, z: 0, speed: 0 }, false); SiteLife.update(1 / 30, t % 20 < 10, [3, 3]); } return siteInfo(); };
-window.__debug = { siteInfo, siteSoak, farCity, detailSpots, setHour, snap, flicker, info, loadPlot, placementAudit, landmarkHulls, trafficStats, signalInfo, vehicleSpots: () => traffic.spots(), houseSpots, houseStats, hideModules, busSpots, stopInfo, carInfo: () => ({ fleet: carFleetInfo(), parked: ParkedCars.latest?.spots() ?? [] }) };   // loadPlot(n): build the scene of Kosice plot n (0-4) around the tower
+window.__debug = { siteInfo, siteSoak, farCity, detailSpots, setHour, snap, flicker, info, loadPlot, placementAudit, landmarkHulls, trafficStats, signalInfo, vehicleSpots: () => traffic.spots(), houseSpots, houseStats, hideModules, busSpots, stopInfo, carInfo: () => ({ lastLod1, fleet: carFleetInfo(), parked: ParkedCars.latest?.spots() ?? [] }) };   // loadPlot(n): build the scene of Kosice plot n (0-4) around the tower
 }

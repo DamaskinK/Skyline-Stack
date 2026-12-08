@@ -8,7 +8,7 @@ import { addTrees, addHedges, addFlowerBeds } from './vegetation.js';
 import { surface } from './surfaces.js';
 import { updateBirds } from './birds.js';
 import { BusFleet, BUS } from './buses.js';
-import { CarFleet, LOD0_RANGE, lodAt } from './cars.js';
+import { CarFleet, LOD0_RANGE, lodAt, lodViewer, lodViewerOn } from './cars.js';
 import { BODIES, SIZE, TRAFFIC_SEED, carLook } from './core/car-mix.js';
 import { NEWTOWN_GRID, newtownFurniture, newtownSite, newtownPlaced, hits, footprint, auditObjects } from './core/placement.js';
 import { boxRing, ringRing } from './core/geometry2d.js';
@@ -379,7 +379,7 @@ export function setCarModel(src: THREE.Object3D | null | undefined): void {
   try { carFleet = new CarFleet(src, MAX_CARS); carRoot.add(carFleet.group); }
   catch (e) { console.warn('cars.glb:', e); carFleet = null; }
 }
-export const carFleetInfo = () => carFleet ? { drawn: carFleet.drawn(), tris: carFleet.tris, capacity: carFleet.capacity } : null;
+export const carFleetInfo = () => carFleet ? { drawn: carFleet.drawn(), tris: carFleet.tris, capacity: carFleet.capacity, nearestLod1: Math.sqrt(carFleet.nearestLod1) } : null;
 const lookCol = Array.from({ length: MAX_CARS }, (_, i) => new THREE.Color(carLook(TRAFFIC_SEED, i).colour));
 const lookBody = Array.from({ length: MAX_CARS }, (_, i) => carLook(TRAFFIC_SEED, i).body);
 const busMesh = new THREE.InstancedMesh(busGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.2 }), MAX_CARS);
@@ -393,13 +393,13 @@ function putCar(i: number, bus: boolean, m: THREE.Matrix4): void {
     busMesh.setMatrixAt(i, hideM); busLights.setMatrixAt(i, hideM);
     if (!carFleet) return;
     const e = m.elements, dx = e[12] - camLocal.x, dy = e[13] - camLocal.y, dz = e[14] - camLocal.z;
-    carFleet.put(lookBody[i], lodAt(dx * dx + dy * dy + dz * dz, LOD0_RANGE[settings.quality]), m, lookCol[i]);
+    carFleet.put(lookBody[i], lodAt(dx * dx + dy * dy + dz * dz, LOD0_RANGE[settings.quality]), m, lookCol[i], dx * dx + dy * dy + dz * dz);
     return;
   }
   if (fleet) { busMesh.setMatrixAt(i, hideM); busLights.setMatrixAt(i, hideM); return; }    // the Blender bus is placed by placeBus
   busMesh.setMatrixAt(i, m); busLights.setMatrixAt(i, m);
 }
-const startCars = () => { camLocal.copy(camera.position).sub(carRoot.position); carFleet?.begin(); };
+const startCars = () => { camLocal.copy(lodViewerOn ? lodViewer : camera.position).sub(carRoot.position); carFleet?.begin(); };
 const flushCars = () => { for (const m of [busMesh, busLights]) m.instanceMatrix.needsUpdate = true; fleet?.end(); carFleet?.end(); };
 
 // S0005 08: the DPMK buses (js/buses.ts, scripts/blender/bus.py) replace the procedural bus once the level's buses.glb is there.

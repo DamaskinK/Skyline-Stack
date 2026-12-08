@@ -6,6 +6,9 @@ import * as THREE from 'three';
 import { BODIES, carLook, PARKED_SEED } from './core/car-mix.js';
 
 /** Metres from the camera up to which a car is drawn in LOD0 (the far LOD is a 300 triangle shell: past this it reads the same). */
+/** Browser checks: a viewer position that replaces the game camera for the LOD choice (debug snap renders from its own camera). */
+export const lodViewer = new THREE.Vector3(); export let lodViewerOn = false;
+export const setLodViewer = (p: THREE.Vector3 | null): void => { lodViewerOn = !!p; if (p) lodViewer.copy(p); };
 export const LOD0_RANGE = { low: 0, medium: 55, high: 80 };
 
 interface Cell { rest: THREE.InstancedMesh; paint: THREE.InstancedMesh; lights: THREE.InstancedMesh; n: number }
@@ -41,10 +44,13 @@ export class CarFleet {
   }
 
   /** Start of a frame: nothing is drawn until `put` places it. */
-  begin(): void { for (const c of this.cells) c.n = 0; }
+  begin(): void { for (const c of this.cells) c.n = 0; this.nearestLod1 = 1e9; }
+  /** Squared distance of the nearest car drawn in LOD1 since `begin` (browser checks: none may be nearer than the LOD0 range). */
+  nearestLod1 = 1e9;
 
   /** One car: body index (BODIES), LOD 0 or 1, its matrix, paint colour. Cars beyond the capacity are dropped. */
-  put(body: number, lod: 0 | 1, m: THREE.Matrix4, colour: THREE.Color): void {
+  put(body: number, lod: 0 | 1, m: THREE.Matrix4, colour: THREE.Color, d2 = 0): void {
+    if (lod === 1 && d2 < this.nearestLod1) this.nearestLod1 = d2;
     const c = this.cells[body * 2 + lod]; if (c.n >= this.capacity) return;
     c.rest.setMatrixAt(c.n, m); c.paint.setMatrixAt(c.n, m); c.lights.setMatrixAt(c.n, m); c.paint.setColorAt(c.n, colour); c.n++;
   }
@@ -79,15 +85,15 @@ export class ParkedCars {
     this.looks = list.map((_, i) => { const l = carLook(PARKED_SEED, i); return { body: l.body, colour: new THREE.Color(l.colour) }; });
   }
   /** The parked cars as the camera sees them now (browser checks): world x, z, heading, body, LOD (-1: not shown). */
-  spots(): { x: number; z: number; r: number; body: number; shown: boolean }[] {
-    const v = new THREE.Vector3(); return this.list.map(([x, y, z, r], i) => { this.fleet.group.localToWorld(v.set(x, y, z)); return { x: v.x, z: v.z, r, body: this.looks[i].body, shown: i < this.shown }; });
+  spots(): { x: number; z: number; r: number; body: number; shown: boolean; lod: number }[] {
+    const v = new THREE.Vector3(); return this.list.map(([x, y, z, r], i) => { this.fleet.group.localToWorld(v.set(x, y, z)); return { x: v.x, z: v.z, r, body: this.looks[i].body, shown: i < this.shown, lod: this.lods[i] ?? -1 }; });
   }
   get count(): number { return this.n; }
   setCount(k: number): void { this.shown = Math.max(0, Math.min(this.n, Math.round(k))); }
   /** Re-bins the cars when the camera moved more than 3 m, the count or the range changed. `world`: the camera position in the world. */
-  refresh(world: THREE.Vector3): void {
+  refresh(world: THREE.Vector3, force = false): void {
     const range = this.rangeOf();
-    if (this.shown === this.lastShown && range === this.lastRange && world.distanceToSquared(this.lastCam) < 9) return;
+    if (!force && this.shown === this.lastShown && range === this.lastRange && world.distanceToSquared(this.lastCam) < 9) return;
     this.lastShown = this.shown; this.lastRange = range; this.lastCam.copy(world);
     this.cam.copy(world); this.fleet.group.worldToLocal(this.cam);
     this.fleet.begin();
@@ -95,9 +101,10 @@ export class ParkedCars {
       const [x, y, z, r] = this.list[i];
       this.q.setFromAxisAngle(this.up, r); this.m.compose(this.p.set(x, y, z), this.q, this.one);
       const dx = x - this.cam.x, dy = y - this.cam.y, dz = z - this.cam.z;
-      this.fleet.put(this.looks[i].body, lodAt(dx * dx + dy * dy + dz * dz, range), this.m, this.looks[i].colour);
+      const d2 = dx * dx + dy * dy + dz * dz, lod = lodAt(d2, range); this.lods[i] = lod;
+      this.fleet.put(this.looks[i].body, lod, this.m, this.looks[i].colour, d2);
     }
     this.fleet.end();
   }
-  private up = new THREE.Vector3(0, 1, 0);
+  private up = new THREE.Vector3(0, 1, 0); private lods: number[] = [];
 }

@@ -20,7 +20,11 @@ const shoot = async (name, p) => {
     g.putImageData(im, 0, 0); return c.toDataURL('image/png');
   }, { p, w: W, h: H });
   writeFileSync(join(out, `${quality}-${name}.png`), Buffer.from(url.split(',')[1], 'base64'));
+  // no car nearer than 40 m to the camera may be drawn in the far LOD (High and Medium; Low draws LOD1 only)
+  const l = await page.evaluate(() => window.__debug.carInfo().lastLod1);
+  if (quality !== 'low' && (l.moving < 40 || l.parked < 40)) { bad++; console.log(`FAIL ${name}: LOD1 car at ${Math.round(Math.min(l.moving, l.parked))} m`); }
 };
+let bad = 0;
 for (const n of plots) {
   await page.evaluate((n) => window.__debug.loadPlot(n, 'kosice'), n); await page.waitForTimeout(9000);
   const { v, c } = await page.evaluate(() => ({ v: window.__debug.vehicleSpots().filter((s) => !s.bus), c: window.__debug.carInfo() }));
@@ -37,6 +41,11 @@ for (const n of plots) {
     await shoot(`p${n}-parked-near`, { pos: [best.x + 9, 4.5, best.z + 9], look: [best.x, 0.8, best.z] });
     await shoot(`p${n}-parked-far`, { pos: [best.x + 60, 40, best.z + 60], look: [best.x, 0, best.z] });
   }
+  if (opt('rears', '')) for (let b = 0; b < 7; b++) {       // the rear of every body, 6 m behind, a little above
+    const q = shown.find((p) => p.body === b); if (!q) continue;
+    await shoot(`p${n}-rear-body${b}`, { pos: [q.x - Math.sin(q.r) * 6 + Math.cos(q.r) * 1.5, 1.8, q.z - Math.cos(q.r) * 6 - Math.sin(q.r) * 1.5], look: [q.x, 0.7, q.z] });
+  }
 }
+console.log(bad ? 'LOD CHECK FAIL' : 'LOD check: PASS');
 if (errs.length) console.log('console errors', errs.slice(0, 4)); else console.log('console errors: none');
 await browser.close();
