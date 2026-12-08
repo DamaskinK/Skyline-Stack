@@ -39,12 +39,25 @@ const veil = (on: boolean): void => { $veil.classList.toggle('slow', true); $vei
 const prefetch = (i: number): void => { loadPlotExtract(CITY, MENU_ORDER[i % MENU_ORDER.length]).catch(() => {}); };
 
 // Everything a scene needs on the GPU before the camera may fly through it. Three.js uploads a mesh's buffers and textures and links its
-// shader at the first frame the mesh is inside the view, not before: `compileAsync` only links programs. A flight over a city then
+// shader at the first frame the mesh is inside the view, not before: `compile` only links programs. A flight over a city then
 // stalled for 50-80 ms each time a new block of houses, roofs or trees came into view for the first time (96 texture uploads and 7 new
 // programs in one flight), and what was drawn in those frames was stale. So the scene is drawn once with culling off, under the black veil.
+// Three's own `compileAsync` polls the programs from a timer and throws there when a material lost its program meanwhile (a disposed material of the scene
+// that was just replaced): the throw is outside its promise, so the promise never settles and a plot start hung behind the black veil forever (S0006 19).
+// So the programs are polled here: a material without a program counts as done, and the wait is capped.
+const PROGRAM_WAIT_MS = 8000;
+interface Linked { isReady(): boolean }
+async function linkPrograms(): Promise<void> {
+  const mats = (renderer as unknown as { compile(s: THREE.Scene, c: THREE.Camera): Set<THREE.Material> }).compile(scene, camera);
+  const props = (renderer as unknown as { properties: { get(o: unknown): { currentProgram?: Linked } } }).properties, t0 = performance.now();
+  while (mats.size && performance.now() - t0 < PROGRAM_WAIT_MS) {
+    for (const m of mats) { const prog = props.get(m).currentProgram; if (!prog || prog.isReady()) mats.delete(m); }
+    if (mats.size) await wait(10);
+  }
+}
 async function compile(): Promise<void> {
   const t0 = performance.now();
-  try { await renderer.compileAsync(scene, camera); } catch { /* the first frames compile what is left */ }
+  try { await linkPrograms(); } catch { /* the first frames compile what is left */ }
   const culled: THREE.Object3D[] = [];
   scene.traverse((o) => { if (o.frustumCulled && ((o as THREE.Mesh).isMesh || (o as THREE.Points).isPoints || (o as THREE.Line).isLine)) { culled.push(o); o.frustumCulled = false; } });
   await frames(3);
