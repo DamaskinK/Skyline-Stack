@@ -11,3 +11,4 @@
 - [ ] Acceptance boxes of S0005 13.
 
 ## Comments
+- 2026-12-08 (main): at S0006 HEAD 4448940 `npm test` has 6 failures left by the interrupted S0005 13 move (100b140): district order, hlavna-south menu shots, placement on juzna and hlavna-south. Finishing this ticket must bring them back to green.
