@@ -25,20 +25,20 @@ const boxesOf = (id: string) => {
   return plotBoxes(ex.buildings, Object.values(KOSICE_LANDMARKS).map((r) => r.map((v, i) => v - (i % 2 ? o.z : o.x))));
 };
 const same = (a: number[], b: number[]) => a.forEach((v, i) => expect(v).toBeCloseTo(b[i], 6));
-const hills = (x: number, z: number): number => 40 * Math.max(0, Math.sin(x / 300) * Math.cos(z / 260)) * Math.min(1, Math.max(0, (Math.hypot(x, z) - 330) / 400));   // made-up terrain, flat round the plot like the real one
+const hills = (x: number, z: number, cx = 0, cz = 0): number => 40 * Math.max(0, Math.sin(x / 300) * Math.cos(z / 260)) * Math.min(1, Math.max(0, (Math.hypot(x, z) - 330) / 400)) * Math.min(1, Math.max(0, (Math.hypot(x - cx, z - cz) - 330) / 400));   // made-up terrain, flat round the plot like the real one
 // camera of the menu of plot `a` at the moment of leaving (end of its first shot), in the frame of plot `b`
 const leaving = (a: string, b: string): Pose => { const q = menuPose(menuShots(a)[0], MENU_PATH_SECONDS * 0.9, MENU_PATH_SECONDS); return toFrame({ p: q.p, l: q.l }, off(a), off(b)); };
 
 describe('flight path', () => {
   const hops: [string, string][] = [['terasa', 'juzna'], ['juzna', 'kulturpark'], ['kulturpark', 'hlavna-south'], ['hlavna-south', 'cathedral'], ['cathedral', 'terasa']];
   for (const [a, b] of hops) {
-    const start = leaving(a, b), boxes = boxesOf(b), keys = flightKeys(start, spotsOf(b), END, hills, boxes);
+    const start = leaving(a, b), boxes = boxesOf(b), ground = (x: number, z: number) => hills(x, z, start.p[0], start.p[2]), keys = flightKeys(start, spotsOf(b), END, ground, boxes);   // flat round the start too: the camera leaves from over the other plot
     it(`${a} -> ${b}: exact ends, cruise ${CRUISE(start)} m, 30 m over the terrain, clear of buildings, no jumps`, () => {
       same(flightPose(keys, 0).p, start.p); same(flightPose(keys, 1).p, END.p);
       same(flightPose(keys, 0).l, start.l); same(flightPose(keys, 1).l, END.l);
       const d = flightDistance(start, END), top = Math.max(...keys.map((k) => k.p[1]));
       expect(top).toBeGreaterThanOrEqual(60); expect(top).toBeLessThanOrEqual(170);
-      expect(lowestOver(keys, hills)).toBeGreaterThanOrEqual(30);
+      expect(lowestOver(keys, ground)).toBeGreaterThanOrEqual(30);
       let prev = flightPose(keys, 0);
       for (let i = 1; i <= 800; i++) {
         const u = i / 800, q = flightPose(keys, u);

@@ -24,7 +24,7 @@ const shoot = async (name, p) => {
   writeFileSync(join(out, `${tag}-${quality}-${name}.png`), Buffer.from(url.split(',')[1], 'base64'));
 };
 // plot sites in the city frame (js/levels.ts, plotOffset), the mall's centre in the city frame
-const OFF = [[-1674, 212], [-619, 735], [-59, 719], [609, 288], [0, 0]], MALL = [-1430, 690];
+const OFF = [[-1781, 540], [-619, 735], [-59, 719], [609, 288], [0, 0]], MALL = [-1430, 690];
 const camY = 2.4 + 4.5;                                  // floor 0: tower top (foundation 2.4 m) + 4.5 m, gameplay camera 0 at (-22, 8, -19) from it (js/main.ts, CAM_OFFSETS)
 for (const n of plots) {
   await page.evaluate((n) => window.__debug.loadPlot(n, 'kosice'), n); await page.waitForTimeout(4000);

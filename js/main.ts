@@ -1,6 +1,6 @@
 // Entry point: wires the game to the interface and runs the frame loop (fixed 120 Hz simulation, free-running render).
 import * as THREE from 'three';
-import { CFG, CAM_OFFSETS } from './config.js';
+import { CFG, camOffset } from './config.js';
 import { renderer, scene, camera, applyQuality, resize, updateWorld } from './world.js';
 import { dayAt } from './core/dayarc.js';
 import { introPose } from './core/intro-path.js';
@@ -43,7 +43,6 @@ window.__post = post;
 window.__menu = menuWorld;
 
 const $flash = document.getElementById('flash') as HTMLElement, $vig = document.getElementById('vignette') as HTMLElement;   // both live in index.html
-const camOffsets = CAM_OFFSETS.map((o) => new THREE.Vector3(...o));
 const camPos = new THREE.Vector3(30, 20, 40), camLook = new THREE.Vector3(0, 10, 0);
 const tmpOff = new THREE.Vector3(), tmpLook = new THREE.Vector3(), tmpTarget = new THREE.Vector3();
 let clock = 0, camY = 8, fovGoal = 50;
@@ -99,7 +98,7 @@ function render(rdt: number) {
   } else {
     const targetY = T ? T.topY() + 4.5 : 8;
     camY += (targetY - camY) * Math.min(1, rdt * 2.5);
-    const off = !T ? tmpOff.set(30, 34, 44) : camOffsets[game.camMode];
+    const off = !T ? tmpOff.set(30, 34, 44) : tmpOff.set(...camOffset(game.camMode, game.plotDef?.camYaw ?? 0));
     camPos.lerp(tmpTarget.set(cx, camY, cz).add(off), Math.min(1, rdt * 3));
     // low tower: look a little higher and open the field of view, so the skyline and the cathedral spire are not cut off at floor 0
     const low = T && game.camMode < 2 ? Math.max(0, 1 - T.n / 10) : 0;

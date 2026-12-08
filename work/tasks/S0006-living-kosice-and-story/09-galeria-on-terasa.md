@@ -6,9 +6,10 @@ Finish model, place on the real footprint, people going in and out.
 **Blocked by:** 02.
 
 **Type:** feature
-**Status:** claimed
+**Status:** done
 
-- [ ] Acceptance boxes of S0005 10.
+- [x] Acceptance boxes of S0005 10: model and placement on the real footprint, screenshots from the Terasa game cameras and the near shots (ticket 18 Comments); audit 0 findings on Terasa (`check.mjs audit`, all plots).
+- [ ] People going in and out of the entrances: not built (the generic walkers use the footways round the mall; no door routes). Open for a later ticket.
 
 ## Comments
 - 2026-12-08 (skyline-modeler, model part): `scripts/blender/galeria.py` (from 100b140) reviewed and finished; it writes `assets/levels/kosice/galeria.glb`
@@ -36,3 +37,7 @@ Finish model, place on the real footprint, people going in and out.
   https://commons.wikimedia.org/wiki/File:Pred_OC_Gal%C3%A9ria_-_panoramio.jpg (car park and pylon). OSM: ways 51949720, 1528161997, 834301986, 1390953126, 576434098, node 8097821638.
 - Still open (builder): `js/landmarks/galeria.ts` placement, manifest entries, hull + middle-ring clearance, people at the entrances; then the in-game
   check (`tests/browser/s5-10-galeria.mjs` expects that module), perf and `check.mjs audit --plot all`. The model was not checked in the game yet.
+- 2026-12-08 (skyline-builder, placement part): done together with ticket 18, see its Comments. `js/landmarks/galeria.ts` places `galeria.glb` and `galerialot.glb` at ORIGIN (-1430, 690) in the city frame (LOD [0, 250, 600]),
+  hulls `galeria`, `galeria-plaza`, `galeria-lot`, `galeria-pylon` in `js/core/landmark-sites.ts` (no generic building, tree, bench, car, walker or street on them), manifest entries, middle-ring circles (mall r 122, lot r 62).
+  The Terasa plot moved, so the mall now stands 250 m east of the tower (the original 564 m of the note above is gone); `tests/browser/s5-10-galeria.mjs` runs on the new offsets. High: the mall with its car parks and Trade Center
+  in the aerial view; low: same models (LOD 2 beyond 600 m). Perf and checks in ticket 18.

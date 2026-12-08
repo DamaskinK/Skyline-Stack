@@ -6,7 +6,7 @@ import { BUILDING_TYPES } from '../../js/building-types.js';
 import { WEATHER } from '../../js/config.js';
 import {
   isPlotOpen, nextPlot, resultCounts, plotStars, towerResidents, towerBonuses, recordPlot, districtTotals, goalReached,
-  plotDistance, VIEW_BONUS, SKYLINE_BONUS,
+  plotDistance, plotBonuses, VIEW_BONUS, SKYLINE_BONUS,
 } from '../../js/core/district.js';
 
 const D = need(levelOf('kosice').district);
@@ -97,8 +97,9 @@ describe('residents and bonuses', () => {
     expect(towerResidents(D.plots[4], 22, { view: true, skyline: true })).toBe(Math.round(base * (1 + VIEW_BONUS + SKYLINE_BONUS)));
   });
   it('gives the view only to a tall tower on a plot with a landmark in sight', () => {
+    expect(plotBonuses({ landmarksInView: [] }).view).toBe(false);   // a plot with no landmark in sight earns no view bonus
     let p = build({}, ids[0], good(12));
-    expect(towerBonuses(D, p, ids[0]).view).toBe(false);           // no landmark from the estate
+    expect(towerBonuses(D, p, ids[0]).view).toBe(true);            // Terasa (S0006 18): the Magistrat, Trade Center, police and Galeria are in sight
     for (let i = 1; i < 5; i++) p = build(p, ids[i], good(D.plots[i].target));
     expect(towerBonuses(D, p, ids[4]).view).toBe(true);
     expect(towerBonuses(D, p, ids[2]).view).toBe(true);            // 18 floors >= 10, cathedral in sight

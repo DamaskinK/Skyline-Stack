@@ -125,7 +125,7 @@ export const S = {
     lives: (n: number): string => `lose at most ${n} ${n === 1 ? 'life' : 'lives'}`,
     perfect: (pct: number): string => `at least ${pct} % perfect landings`,
   },
-  landmarks: { 'st-elisabeth': 'St Elisabeth Cathedral', 'state-theatre': 'State Theatre', hlavna: 'Hlavna street', 'clock-tower': 'the Meridian Clock Tower', 'lantern-bridge': 'the Lantern Bridge' } as Record<string, string>,
+  landmarks: { 'st-elisabeth': 'St Elisabeth Cathedral', 'state-theatre': 'State Theatre', hlavna: 'Hlavna street', magistrat: 'the Magistrat', 'trade-center': 'Trade Center Kosice', police: 'the police building', galeria: 'OC Galeria', 'clock-tower': 'the Meridian Clock Tower', 'lantern-bridge': 'the Lantern Bridge' } as Record<string, string>,
 
   // HUD
   hudTarget: (n: number, t: number): string => `Target ${n} / ${t}`,

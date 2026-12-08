@@ -68,6 +68,36 @@
       "bytes": 572160
     },
     {
+      "id": "galeria",
+      "type": "gltf",
+      "url": "assets/levels/kosice/galeria.glb",
+      "bytes": 1681276
+    },
+    {
+      "id": "galerialot",
+      "type": "gltf",
+      "url": "assets/levels/kosice/galerialot.glb",
+      "bytes": 843384
+    },
+    {
+      "id": "tradecenter",
+      "type": "gltf",
+      "url": "assets/levels/kosice/tradecenter.glb",
+      "bytes": 244760
+    },
+    {
+      "id": "police",
+      "type": "gltf",
+      "url": "assets/levels/kosice/police.glb",
+      "bytes": 165360
+    },
+    {
+      "id": "magistrat",
+      "type": "gltf",
+      "url": "assets/levels/kosice/magistrat.glb",
+      "bytes": 1038876
+    },
+    {
       "id": "bench",
       "type": "gltf",
       "url": "assets/kits/kaykit-city/bench.gltf",

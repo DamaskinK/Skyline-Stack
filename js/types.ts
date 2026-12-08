@@ -48,6 +48,7 @@ export interface PlotRequire { maxLivesLost?: number; minPerfectShare?: number }
 export interface Plot {
   id: string; name: string; site: Site; buildingType: BuildingTypeId; target: number; require: PlotRequire;
   windScale: number; weather: WeatherSegment[]; landmarksInView: string[];
+  camYaw?: number;                      // degrees: turns the three gameplay cameras about the tower (clockwise from above), so a plot's landmarks fall in view (S0006 18)
 }
 export interface District { goal: number; plots: Plot[] }
 export interface Landmark { id: string; name: string; x: number; z: number; r: number }

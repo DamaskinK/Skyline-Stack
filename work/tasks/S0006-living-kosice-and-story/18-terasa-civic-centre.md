@@ -46,13 +46,13 @@ Magistrat to Galeria is about 350 m, so with a 250 m half extract the new site m
 **Blocked by:** 11 (plot move logic and the six failing tests; do 11 first or together), 09 placement code (Galeria). Models can start now.
 
 **Type:** change
-**Status:** claimed
+**Status:** done
 
-- [ ] Terasa site moved by the Magistrat; extract rebuilt (`scripts/build-osm-level.mjs`, `scripts/build-osm-transit.mjs`): Trieda SNP roads, tram tracks, stops, car parks as in OSM.
+- [x] Terasa site moved by the Magistrat; extract rebuilt (`scripts/build-osm-level.mjs`, `scripts/build-osm-transit.mjs`): Trieda SNP roads, tram tracks, stops, car parks as in OSM.
 - [x] Models: Trade Center (SIEMENS), police building, Magistrat, Galeria multi-storey car park; previews compared with the photos.
-- [ ] All four landmarks placed with hulls (no audit findings), visible from the game cameras at floor 0 and 10 and in the menu shot.
-- [ ] Menu shots, district order, flights and placement tests updated; `npm test` and `check.mjs all` green.
-- [ ] Screenshots from the game camera showing the tower with the Magistrat, Trade Center and Galeria.
+- [x] All four landmarks placed with hulls (no audit findings), visible from the game cameras at floor 0 and 10 and in the menu shot.
+- [x] Menu shots, district order, flights (the existing flight test only; the flights themselves are ticket 05) and placement tests updated; `npm test` and `check.mjs all` green.
+- [x] Screenshots from the game camera showing the tower with the Magistrat, Trade Center and Galeria.
 
 ## Comments
 - 2026-12-08 (skyline-modeler, model part): `scripts/blender/civic.py` writes `assets/levels/kosice/tradecenter.glb`, `police.glb` and
@@ -101,3 +101,32 @@ Magistrat to Galeria is about 350 m, so with a 250 m half extract the new site m
   https://commons.wikimedia.org/wiki/File:Magistr%C3%A1t_mesta_Ko%C5%A1ice_-_panoramio_(1).jpg, https://commons.wikimedia.org/wiki/File:Magistr%C3%A1t_mesta_Ko%C5%A1ice_-_panoramio.jpg,
   https://commons.wikimedia.org/wiki/File:Magistr%C3%A1t_m%C4%9Bsta_Ko%C5%A1ice.jpg; Esri World Imagery tiles (z19) around 48.7145 N, 21.234 E for the roof plan;
   OSM ways 51949703, 51949704, 52902279, 52280645, 1528161997, 51949720, relation 8334375.
+- 2026-12-08 (skyline-builder, code part): **Terasa now stands at lat 48.71489, lon 21.23433** (city frame (-1705, 680), 1,720 m west of the cathedral site; id `terasa`, first plot, story place and
+  `buildingType` kept, name "Terasa"). It is the lawn between Trieda SNP (its west carriageway 20 m east) and the Magistrat's north wing (51 m south-west of the pad, the square 9 m beyond the hoarding):
+  "to the left of the Magistrat" seen from its front (the Magistrat faces east to the square and Trieda SNP, so north is its left). Free by the `site-outline.ts` rules (nearest house 40 m, nearest street
+  20 m, no car park or track in the pad); tram line, Trieda SNP, the bus stop "Magistrat mesta Kosice" and the Galeria lot are in the 250 m extract. Trade Center is 140 m east, the police building 130 m
+  south-east, the Magistrat 51-150 m south-west, the Galeria plaza and car park 175-210 m east-south-east, the mall's west wing 250 m east (its east half lies in the middle ring).
+  Why this lot and not the first one tried (48.71615, 21.23331, 220 m north of the Magistrat): there the camera at floor 0 looked past a 10-storey panel block and the Magistrat fell outside the cone of camera 0.
+  A scan of every free lot in 300 m (houses >= 28 m, streets >= 16 m, hulls >= 26 m) with a line-of-sight test against the OSM heights found no lot from which one camera pose sees the Magistrat (south-west) and the
+  three eastern landmarks (east) together; so the plot turns the cameras instead (allowed by this ticket): **`Plot.camYaw` (js/types.ts, `camOffset` in js/config.ts, used by js/main.ts), Terasa -50 degrees**:
+  camera 0 looks east (Trade Center with SIEMENS, police, the mall behind), camera 1 west-south-west (the Magistrat with the coat of arms and the terrace), camera 2 north-north-west (top view of the site).
+  Camera 0 at floor 0 still has an OSM panel block in front of Trade Center (its blue top shows); the lower floors of the mall are hidden behind Trade Center, from floor 10 up it shows (GALERIA sign above Trade Center).
+- Extract: `ONLY_PLOT=terasa node scripts/build-osm-level.mjs kosice plots` then `ONLY_PLOT=terasa node scripts/build-osm-transit.mjs` (other plots untouched). New terasa.json: Trieda SNP (street, two tram rails, 2 stops),
+  39 car parks incl. the Galeria lot and the multi-storey car park polygons, 4 bus stops and 20 bus-line ways (lines 71, 72, 802431). The Magistrat tram/bus stop area is not a building.
+- Placement: footprints are plain data in `js/core/landmark-sites.ts` (so unit tests see them like the run time does): `magistrat`, `magistrat-square`, `trade-center`, `police`, `galeria`, `galeria-plaza`, `galeria-lot`,
+  `galeria-pylon`; the four building outlines inset 0.6 m (a footway or neighbour that touches the wall stays; sturova.ts does the same). `js/landmarks/galeria.ts` builds the five models (origins and LOD distances from the
+  modeler's contract) as flat groups `galeria`, `galeria-lot`, `trade-center`, `police`, `magistrat` in the landmark root (the camera pass finds them by name; `landmarksInView` of Terasa lists them; district map names added to
+  `js/strings.ts`), manifest entries for the five GLBs, middle-ring clearance circles (Magistrat 100 m, Trade Center 42, police 38, mall 122, lot 62), the far ring drops its OSM buildings on these outlines
+  (`landmarkFootprints` of galeria.ts next to sturova's). A real planner gap fixed on the way: the bike lanes and sidewalks along streets were not kept off landmark hulls (`baseObs` in js/core/placement.ts now holds
+  `site.landmarks`); a sidewalk ran into the mall's corner. The hulls match `__debug.landmarkHulls()` of the loaded models within 1 m (the Galeria lot model also holds its pylon, now its own ring).
+- Menu shots of terasa re-picked (js/core/menu-shots.ts): the civic centre from the west (Trade Center, Galeria behind the tower), the Magistrat from the north-east, Trieda SNP and the Magistrat from the east; all keep 25 m
+  (the Magistrat's box is large: arcs at r 120 / h 60-66 on the west and north-east, r 100 on the east); `LM_HEIGHTS` of js/core/menu-clear.ts extended for the new rings.
+- Tests: `district.test.ts` (Terasa now has landmarks in sight, so the view bonus test uses a plot without), `flight-path.test.ts` (the made-up terrain is flat round the start of a flight too, as the real one: the
+  cathedral start pose sat on a made-up hill after the move), new `tests/core/civic-centre.test.ts` (site within 150 m of the Magistrat and clear of the footprints, all landmarks in the near ring, `camOffset`). The flights
+  themselves are untouched (ticket 05). `tests/browser/s5-10-galeria.mjs` offsets and `s6-02-site.mjs` cameras (now turned by `camYaw`) follow the new site.
+- Results: `npm test` 220/220 (was 215; +5), typecheck clean; `check.mjs all` RESULT PASS high and low (5 plots, 0 audit findings, p50/p90 16.7 ms); Terasa perf (`check.mjs perf --plot 0`): high 716 draw calls /
+  4.84 M triangles, low 181 calls / 1.21 M triangles (the aerial view of the whole civic centre: 871 calls / 7.3 M high, 248 / 1.38 M low); s6-01 plot 0 PASS (12 lights, 0 overlaps, 0 stuck, 6 queued at a red);
+  s6-02 plot 0 OK (0 intruders in 2 min soak and 15 s live), high and low. Screenshots (not in git): `/private/tmp/claude-501/s/956536711998/scratchpad/s6-18-game/` (`site/` game cameras at floor 0 and 10, `menu/terasa.png`,
+  `near/` SIEMENS, police, the Galeria lot with a car on Trieda SNP, `g1/` civic centre aerial views).
+- Open: the Galeria multi-storey car park cars are baked into `galeria.glb` (no ticket 17 fleet on it); the bus lines 71/72 run in the extract but the plot has no bus on Trieda SNP's tram corridor beyond the stop; flights (ticket 05)
+  should add the civic landmarks to the camera pass (they are in `landmarksInView`); people at the Galeria entrances not built (see 09).

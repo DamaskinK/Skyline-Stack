@@ -42,9 +42,11 @@ for (const n of plots) {
   if (live.frames_with > 0) bad++;
   if (opt('shots', '1') === '1') {
     await page.evaluate(() => { const l = window.__scene.getObjectByName('construction-site').userData.life; l.clock = 0; for (let i = 0; i < 4 * 20; i++) l.update(0.05, i % 2 === 0, [2, 2]); });
+    const yaw = await page.evaluate(async (k) => (await import('/js/levels.js')).LEVELS[0].district.plots[k].camYaw ?? 0, n) * Math.PI / 180;   // the plot turns the three cameras about the tower (camYaw in js/levels.ts)
+    const turn = (c) => [c[0] * Math.cos(yaw) - c[2] * Math.sin(yaw), c[1], c[0] * Math.sin(yaw) + c[2] * Math.cos(yaw)];
     for (const f of [0, 10]) {
       const camY = 2.4 + 4.5 + f * 2.8;
-      for (let i = 0; i < 3; i++) { const c = CAMS[i]; await shoot(`p${n}-f${f}-cam${i}`, { pos: [c[0], camY + c[1], c[2]], look: [0, camY - 0.5 + (i < 2 ? 5 : 0), 0] }); }
+      for (let i = 0; i < 3; i++) { const c = turn(CAMS[i]); await shoot(`p${n}-f${f}-cam${i}`, { pos: [c[0], camY + c[1], c[2]], look: [0, camY - 0.5 + (i < 2 ? 5 : 0), 0] }); }
     }
     await shoot(`p${n}-above`, { pos: [0, 46, 14], look: [0, 0, 0] });
     if (opt('close', '1') === '1') {

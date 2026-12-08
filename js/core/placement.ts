@@ -399,7 +399,7 @@ function planBikes(osm: OsmExtract, plan: Plan, crossings: Ring[] = [], poles: R
   const { site } = plan, lenOf = lineLen;
   const carriage = osm.roads.map((r, i) => ({ r, i })).filter(({ r }) => r.k === 'main' || r.k === 'street' || r.k === 'lane');
   const rings = new Map<number, Ring>(carriage.map(({ r, i }) => [i, ribbonRing(r.p, r.w)]));
-  const baseObs = [...site.buildings.map((b) => ({ r: b.r, box: b.box })), ...site.basins, ...site.river, ...crossings.map((r) => ({ r, box: ringBox(r) }))];
+  const baseObs = [...site.buildings.map((b) => ({ r: b.r, box: b.box })), ...site.landmarks.map((b) => ({ r: b.r, box: b.box })), ...site.basins, ...site.river, ...crossings.map((r) => ({ r, box: ringBox(r) }))];
   const bedObs = (osm.rails || []).map((rl) => { const r = ribbonRing(rl.p, BED_W + 0.6); return { r, box: ringBox(r) }; });
   const cycleways = osm.roads.filter((r) => r.bike === 2 && (r.k === 'path' || r.k === 'walk'));
   const footways = osm.roads.filter((r) => (r.k === 'path' || r.k === 'walk') && r.bike !== 2);

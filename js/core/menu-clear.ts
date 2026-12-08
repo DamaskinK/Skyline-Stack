@@ -5,7 +5,7 @@ import type { V3 } from './intro-path.js';
 export interface Box { x0: number; x1: number; z0: number; z1: number; h: number }
 export const MIN_CLEAR = 25;   // metres, 3D distance from the camera to any box (the box top is the roof or the spire)
 interface Bd { p: number[]; h?: number; lv?: number }
-const LM_HEIGHTS = [62, 30, 30, 30, 6, 14];   // st-elisabeth, st-urban, st-michael-chapel, state-theatre, fountain, immaculata (order of KOSICE_LANDMARKS)
+const LM_HEIGHTS = [62, 30, 30, 30, 6, 14, 28, 6, 33, 21, 27, 4, 4, 26];   // st-elisabeth, st-urban, st-michael-chapel, state-theatre, fountain, immaculata, magistrat (+ its square), trade-center, police, galeria (+ plaza, lot, pylon) (order of KOSICE_LANDMARKS)
 
 const ringBox = (p: number[], h: number): Box => {
   let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
