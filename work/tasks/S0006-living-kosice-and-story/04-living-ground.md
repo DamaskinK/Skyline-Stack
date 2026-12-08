@@ -8,7 +8,7 @@ and drops most clumps.
 **Blocked by:** None (can start immediately).
 
 **Type:** improve
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Screenshots before/after from the start pose of each plot.
 - [ ] Perf: Low 60 fps on the phone-size check; draw calls +<= 10 on High.
