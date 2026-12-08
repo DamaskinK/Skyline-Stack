@@ -19,7 +19,7 @@ Written 2026-12-08 by the main session (Opus) for the next main session.
 | # | Ticket | State |
 |---|---|---|
 | 01 | Traffic signals, real bus lines, more cars | **done** (36b4033): `js/core/signals.ts`, 24 s cycle, up to 96 cars, jam guard, DPMK buses on lines with stops; checked on all plots. Audit still reports `tower-road` on plots 1 and 3, and 6 old Vitest failures remain (ticket 11). |
-| 02 | Planned construction site, only builders inside | ready. Next after 01. |
+| 02 | Planned construction site, only builders inside | **built** (b98d72d, builder's report): `js/core/site-outline.ts` `fitSiteOutline`, hoarding on the outline, builders with job loops (`js/site-life.ts`), walkers kept out (`__debug.siteInfo()`, `__debug.siteSoak(s)`); `npm test` 205 pass / 6 old fails. **Not yet checked by the main session**: look at `/private/tmp/claude-501/s/956536711998/scratchpad/s6-02/high-pN-*.png` (scratchpad may be gone: rerun `tests/browser/s6-02-site.mjs`). Builder's open points: plot 1 crane mast just outside the hoarding; soak did not step traffic. |
 | 03 | Geometry sweep (kerbs, roads, buildings/paths) | ready, blocked by 02 |
 | 04 | Living ground (grass, earth) | ready |
 | 05 | Cinematic flights | ready |
@@ -34,11 +34,21 @@ Written 2026-12-08 by the main session (Opus) for the next main session.
 | 14 | Christmas Kosice | ready, **only at the very end if time is left** |
 | 15 | Own soundtrack per plot | ready (CC0 first, credit everything) |
 | 16 | Fallen blocks and settling after collapse | **done** (4448940) |
+| 17 | One car fleet after Slovak cars | **model part running/finished by a skyline-modeler** (`scripts/blender/cars.py` -> `assets/levels/kosice/cars.glb`; check `git log` and the ticket Comments; if `cars.py` is uncommitted and no commit exists, the modeler was cut off: rerun it). Code part (replace the box cars of `js/world.ts` and the KayKit parked cars of `js/near-ring.ts`) goes to a builder after the model. Developer: old box cars out, one style, cars like Skoda/VW/Audi/Kia/Hyundai, need not be 1:1. |
+| 18 | **Terasa by the Magistrat: Trade Center (SIEMENS), police, Magistrat, Galeria car parks, real roads and tram tracks** | ready. Developer's new wish, read the ticket: it has the OSM ways, local coordinates and the reference photos in `ref/`. The Terasa tower moves to the Magistrat's side (to its left) so all of it is seen, or the cameras change. Do with or right after 11 (same plot-move machinery). Models can start now (modeler). |
 
-Suggested order: 02 → 03 and 04 → 09, 10, 11 placement → 05 → 07 → 08 → 13 → 15 → 14 (if time) → 12 deploy.
+Suggested order: verify 02 → 17 code part (after model) → 11 together with 18 (plot moves; models for 18 in parallel by a modeler) → 03 and 04 → 09, 10, 11 placement → 05 → 07 → 08 → 13 → 15 → 14 (if time) → 12 deploy.
 Modeler-only work (no code) can run in parallel with a builder.
 
 ## Developer's wishes (2026-12-08, Russian, summarised)
+
+- **Newest (2026-12-08 evening):** (a) remove the old box cars, one car style everywhere, cars after the most popular in Slovakia
+  (Skoda Octavia/Fabia, Kia Ceed/Sportage, Hyundai i30/Tucson, VW, Audi, Toyota), not 1:1 but recognisable from afar: ticket 17.
+  (b) Terasa: next to Galeria build the Siemens office (Trade Center Kosice) and the police building, plus the Magistrat of Kosice; put the
+  tower on the Magistrat's side, to its left, so everything is visible (or change the camera); the car park by the mall as in reality and the
+  same roads and tram tracks as in reality: ticket 18 (all OSM data and photos are there).
+- The developer asked the main session to stop at about 85 % of the 5-hour plan limit and leave this handoff plus a start prompt
+  (`work/PROMPT-next-main-session.md`).
 
 - Transport must work as on S0005: DPMK bus visible, modern cars, enough traffic, no jams; traffic lights obeyed by cars, trams, buses.
 - Construction site: only builders inside, each doing work; never on roads, tram tracks or paths; logical placement.
