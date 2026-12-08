@@ -1,6 +1,6 @@
-// S0005 02: flights between plots. Usage: node tests/browser/s5-02.mjs [--app URL] [--out dir] [--quality high|low]
+// S0005 02 / S0006 05: cinematic flights between plots. Usage: node tests/browser/s5-02.mjs [--app URL] [--out dir] [--quality high|low]
 // Plays terasa -> juzna -> kulturpark -> hlavna-south -> cathedral from the district map; for every flight: the camera starts where it was
-// (over the previous plot, in the frame of the new one), the flight lasts 6-12 s, nothing is added to or removed from the scene while it flies,
+// (over the previous plot, in the frame of the new one), the flight lasts 9-24 s (FLIGHT in js/config.ts), nothing is added to or removed from the scene while it flies,
 // frame p95 stays under 20 ms, screenshots at five moments go to the out dir.
 import { chromium } from 'playwright';
 import { mkdirSync, existsSync } from 'node:fs';
@@ -30,7 +30,8 @@ await page.goto(app, { waitUntil: 'commit' }); await page.waitForFunction(() => 
 await page.evaluate(() => {
   const sc = window.__scene, g = window.__game, cam = sc.getObjectByName ? null : null;
   window.__rec = { on: false, frames: [], ids0: null, added: [], removed: [] };
-  const ids = () => { const s = new Set(); sc.traverse((o) => { s.add(o.uuid); window.__desc[o.uuid] = `${o.type}:${o.name || '-'}:${o.parent?.name || o.parent?.type}`; }); return s; };
+  const ids = () => { const s = new Set(), walk = (o) => { if (o.userData?.umbrella) return; s.add(o.uuid);   // bus-stop passengers (people with umbrellas) come and go with the buses: not scene pop-in
+     window.__desc[o.uuid] = `${o.type}:${o.name || '-'}:${o.parent?.name || o.parent?.type}:${o.parent?.parent?.name || ''}:kids ${o.children.length}:${o.geometry?.type ?? ''}:${Object.keys(o.userData || {}).join('+')}`; o.children.forEach(walk); }; walk(sc); return s; };
   window.__desc = {};
   let last = performance.now();
   const f = (n) => {
@@ -45,7 +46,7 @@ await page.evaluate(() => {
   requestAnimationFrame(f);
 });
 await page.evaluate(() => { window.__cam = () => { const c = window.__game.camera.position; return [c.x, c.y, c.z]; }; });
-const plotsOrder = ['terasa', 'juzna', 'kulturpark', 'hlavna-south', 'cathedral'];
+const plotsOrder = opt('plots', 'terasa,juzna,kulturpark,hlavna-south,cathedral').split(',');   // --plots a,b plays only these, in this order
 const names = { terasa: 'Terasa', juzna: 'Juzna', kulturpark: 'Kulturpark', 'hlavna-south': 'Business centre', cathedral: 'Cathedral' };
 for (let n = 0; n < plotsOrder.length; n++) {
   const id = plotsOrder[n];
@@ -58,7 +59,7 @@ for (let n = 0; n < plotsOrder.length; n++) {
   const prevPlot = await page.evaluate(() => window.__game.loadedPlotId), camBefore = await page.evaluate(() => window.__cam());
   await page.evaluate((p) => document.querySelector(`[data-play="${p}"]`).click(), id);
   await page.waitForFunction(() => window.__game.intro, null, { timeout: 60000 });
-  const shots = [0.02, 0.25, 0.5, 0.75, 0.93]; let si = 0;
+  const shots = [0.03, 0.12, 0.22, 0.32, 0.42, 0.52, 0.62, 0.72, 0.82, 0.93]; let si = 0;   // ten frames per flight (contact sheets: tests/browser/_montage.mjs)
   while (await page.evaluate(() => !!window.__game.intro)) {
     const u = await page.evaluate(() => window.__game.intro ? window.__game.intro.t / window.__game.intro.dur : 1);
     if (si < shots.length && u >= shots[si]) { await page.screenshot({ path: join(out, `${quality}-${n}-${id}-${si}.png`) }); si++; }
@@ -69,7 +70,7 @@ for (let n = 0; n < plotsOrder.length; n++) {
   if (rec.added.length || rec.removed.length) console.log('  added', JSON.stringify(desc[0]), 'removed', JSON.stringify(desc[1]));
   const fr = rec.frames, dts = fr.slice(1).map((r) => r.dt).sort((a, b) => a - b), p95 = dts[Math.floor(dts.length * 0.95)];
   const dur = fr[0]?.dur, first = fr[0]?.p;
-  ok(dur >= 6 && dur <= 12, `${prevPlot} -> ${id}: flight ${dur?.toFixed(1)} s (6-12 s)`);
+  ok(dur >= 9 && dur <= 24.01, `${prevPlot} -> ${id}: flight ${dur?.toFixed(1)} s (9-24 s)`);
   const keep = (a) => a.filter((d) => !d.startsWith('Sprite')); rec.added = keep(desc[0]); rec.removed = keep(desc[1]);
   ok(rec.added.length === 0 && rec.removed.length === 0, `${prevPlot} -> ${id}: nothing added (${rec.added.length}) or removed (${rec.removed.length}) in the scene during ${fr.length} flight frames`);
   ok(p95 < 20, `${prevPlot} -> ${id}: frame p95 ${p95?.toFixed(1)} ms, worst ${dts[dts.length - 1]?.toFixed(0)} ms (budget 20)`);
