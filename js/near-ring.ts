@@ -16,7 +16,7 @@ import { addLivingGround, earthMaterial, lawnGeometry, lawnMaterial } from './gr
 import { GROUND } from './config.js';
 import { settings } from './settings.js';
 import { planNearRing, PLAZA_HALF, PAD_HALF, BASIN_MAX, hash, insideRing, polyArea } from './core/placement.js';
-import { offsetLine, pointLine, ringBox, roadLine } from './core/geometry2d.js';
+import { offsetLine, pointLine, ringBox, ringRing, roadLine } from './core/geometry2d.js';
 import { fitSiteOutline, inSite } from './core/site-outline.js';
 import type { Circle } from './core/placement.js';
 import { buildTramLine } from './trams.js';
@@ -429,7 +429,39 @@ export function buildNearRing(osm0: OsmExtract, kit: LevelAssets = {}, hide: Set
 
   // the plaza slab at the origin: a 6 cm step with a curb, same as the procedural city had
   {
-    const g = new THREE.BoxGeometry(PLAZA_HALF * 2, LAYER.plaza, PLAZA_HALF * 2).translate(0, LAYER.plaza / 2, 0);
+    // trimmed by the hulls of the hand-built landmark models that reach into it (the pavilion of Kulturpark stands 9 m from the tower): 0.5 m cells, merged into runs per row
+    const hulls = plan.site.landmarks.filter((o) => o.box[0] < PLAZA_HALF && o.box[2] > -PLAZA_HALF && o.box[1] < PLAZA_HALF && o.box[3] > -PLAZA_HALF);
+    let g: THREE.BufferGeometry;
+    if (!hulls.length) g = new THREE.BoxGeometry(PLAZA_HALF * 2, LAYER.plaza, PLAZA_HALF * 2).translate(0, LAYER.plaza / 2, 0);
+    else {
+      const C = 0.5, n = Math.round(PLAZA_HALF * 2 / C), Y = LAYER.plaza, free: boolean[][] = [];
+      for (let j = 0; j < n; j++) {
+        free.push([]);
+        for (let i = 0; i < n; i++) { const x0 = -PLAZA_HALF + i * C, z0 = -PLAZA_HALF + j * C; free[j].push(!hulls.some((h) => h.box[0] < x0 + C && h.box[2] > x0 && h.box[1] < z0 + C && h.box[3] > z0 && ringRing([x0, z0, x0 + C, z0, x0 + C, z0 + C, x0, z0 + C], h.r) === 0)); }
+      }
+      const pos: number[] = [], nor: number[] = [], idx: number[] = [];
+      const quad = (a: number[], b: number[], c: number[], d: number[], nx: number, ny: number, nz: number): void => {      // counter-clockwise seen from the normal side
+        const k = pos.length / 3; for (const v of [a, b, c, d]) { pos.push(v[0], v[1], v[2]); nor.push(nx, ny, nz); } idx.push(k, k + 1, k + 2, k, k + 2, k + 3);
+      };
+      for (let j = 0; j < n; j++) {
+        const z0 = -PLAZA_HALF + j * C; let i0 = -1;
+        for (let i = 0; i <= n; i++) {                                                                                  // tops: one quad per run of free cells in a row
+          const ok = i < n && free[j][i];
+          if (ok && i0 < 0) i0 = i;
+          if (!ok && i0 >= 0) { const xa = -PLAZA_HALF + i0 * C, xb = -PLAZA_HALF + i * C; quad([xa, Y, z0], [xa, Y, z0 + C], [xb, Y, z0 + C], [xb, Y, z0], 0, 1, 0); i0 = -1; }
+        }
+        for (let i = 0; i < n; i++) {                                                                                   // sides where the next cell is taken or outside
+          if (!free[j][i]) continue;
+          const x0 = -PLAZA_HALF + i * C, x1 = x0 + C, z1 = z0 + C;
+          if (i === 0 || !free[j][i - 1]) quad([x0, 0, z1], [x0, Y, z1], [x0, Y, z0], [x0, 0, z0], -1, 0, 0);
+          if (i === n - 1 || !free[j][i + 1]) quad([x1, 0, z0], [x1, Y, z0], [x1, Y, z1], [x1, 0, z1], 1, 0, 0);
+          if (j === 0 || !free[j - 1][i]) quad([x0, 0, z0], [x0, Y, z0], [x1, Y, z0], [x1, 0, z0], 0, 0, -1);
+          if (j === n - 1 || !free[j + 1][i]) quad([x1, 0, z1], [x1, Y, z1], [x0, Y, z1], [x0, 0, z1], 0, 0, 1);
+        }
+      }
+      g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Array(pos.length / 3 * 2).fill(0), 2)); g.setIndex(idx);
+    }
     const uv = g.attributes.uv, p = g.attributes.position;
     for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / 3, p.getZ(i) / 3);       // same stone and scale as the paths around it
     const m = new THREE.Mesh(g, layerMat(tile(sidewalkTex), 'plaza', { color: 0x9b968c, ...surface('cobble', 1.5, 1.1) })); m.receiveShadow = true; group.add(m);
