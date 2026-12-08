@@ -18,8 +18,10 @@ export function swayMaterial<M extends THREE.Material>(mat: M, amp = 0.02): M {
   return mat;
 }
 export const windClock: { frozen: number | null } = { frozen: null };   // the flicker check freezes the sway so two renders of one pose differ only by the camera move
+export const windUniform = windTime;
 const tick = () => { windTime.value = windClock.frozen ?? performance.now() / 1000; };
 
+export const tickWind = tick;
 type Part = [THREE.BufferGeometry, number, boolean];   // geometry, colour, tint (top lighter)
 function merge(parts: Part[]): THREE.BufferGeometry {
   const pos: number[] = [], nor: number[] = [], col: number[] = [];
@@ -82,7 +84,7 @@ export function addHedges(group: THREE.Object3D, list: [number, number, number, 
   im.castShadow = true; im.receiveShadow = true; im.userData.placed = 'hedge'; group.add(im);
 }
 // Flower beds [x, z, rotation, length, width]: a soil bed with a scatter of coloured blooms, one instanced mesh each for soil and blooms.
-export function addFlowerBeds(group: THREE.Object3D, beds: [number, number, number, number, number][], baseY: number): void {
+export function addFlowerBeds(group: THREE.Object3D, beds: [number, number, number, number, number][], baseY: number, planned = true): void {   // planned: the beds of the placement plan (audited); the ground plan's own beds by entrances are not (S0006 04)
   if (!beds.length) return;
   const soil = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.22, 1).translate(0, 0.11, 0), new THREE.MeshStandardMaterial({ color: 0x5a3f2a, roughness: 1 }), beds.length);
   const PER = 26, bloom = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.1, 0), new THREE.MeshStandardMaterial({ roughness: 0.8, flatShading: true }), beds.length * PER);
@@ -97,5 +99,5 @@ export function addFlowerBeds(group: THREE.Object3D, beds: [number, number, numb
       bloom.setMatrixAt(i * PER + k, o.matrix); bloom.setColorAt(i * PER + k, c.setHex(rnd(k * 3, i) > 0.35 ? main : alt));
     }
   });
-  soil.userData.placed = 'bed'; bloom.name = 'flower-blooms'; soil.receiveShadow = true; bloom.castShadow = false; bloom.receiveShadow = true; group.add(soil, bloom);
+  if (planned) soil.userData.placed = 'bed'; else { soil.name = 'gl-bed'; soil.userData.gl = bloom.userData.gl = true; } bloom.name = 'flower-blooms'; soil.receiveShadow = true; bloom.castShadow = false; bloom.receiveShadow = true; group.add(soil, bloom);
 }

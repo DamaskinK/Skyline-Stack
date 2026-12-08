@@ -98,3 +98,27 @@ export function specialFor(floorNo: number): BlockKind {
   if (floorNo >= 15 && floorNo % 7 === 0) return 'light';
   return 'normal';
 }
+
+// Living ground (S0006 04): lawn relief, tall-grass clumps, wildflowers, shrubs, entrance beds, worn dirt and leaf litter on the lawns of the near ring.
+// Everything is instanced and placed from a seeded plan (js/core/ground-plan.ts); the distances are metres from the camera (the vertex shader shrinks
+// an instance to nothing at its limit, so far lawns cost no fragments and no CPU). Low keeps the textures and most of the relief, drops most clumps.
+export interface GroundCfg {
+  cell: number;            // m: raster of the lawn field (clearance from paths, roads, houses, objects, the lawn edge)
+  edge: number;            // m: longest edge of a lawn triangle (the lawn is split to this so the relief has vertices to move)
+  relief: number;          // m: height of the highest mound (0 = flat lawn); mounds fade out over reliefStart..reliefFull metres of clearance
+  reliefStart: number; reliefFull: number;
+  clump: number;           // tall-grass clumps per 100 m2 of free lawn (before the edge boost and the mowing factor), maxClump = cap per plot
+  maxClump: number; clumpFar: number;
+  flower: number;          // wildflower clusters per 100 m2, maxFlower = cap of single flowers per plot
+  maxFlower: number; flowerFar: number;
+  shrub: number;           // shrub lumps per 10 m of wall / fence, maxShrub = cap
+  maxShrub: number; shrubFar: number;
+  beds: number;            // flower beds by entrances, per plot
+  maxLeaf: number; leafFar: number;      // leaf-litter decals under trees
+  maxDirt: number; dirtFar: number;      // worn earth where footpaths meet lawns
+}
+export const GROUND: Record<'low' | 'medium' | 'high', GroundCfg> = {
+  high: { cell: 0.75, edge: 3.5, relief: 0.45, reliefStart: 1.5, reliefFull: 5.5, clump: 16, maxClump: 11000, clumpFar: 85, flower: 6, maxFlower: 6000, flowerFar: 55, shrub: 3.2, maxShrub: 260, shrubFar: 140, beds: 14, maxLeaf: 220, leafFar: 90, maxDirt: 90, dirtFar: 110 },
+  medium: { cell: 1, edge: 5, relief: 0.38, reliefStart: 1.5, reliefFull: 5.5, clump: 9, maxClump: 5000, clumpFar: 65, flower: 3.2, maxFlower: 3000, flowerFar: 42, shrub: 2.4, maxShrub: 150, shrubFar: 110, beds: 10, maxLeaf: 140, leafFar: 70, maxDirt: 60, dirtFar: 90 },
+  low: { cell: 1.5, edge: 8, relief: 0.3, reliefStart: 1.5, reliefFull: 5.5, clump: 2.8, maxClump: 900, clumpFar: 40, flower: 1, maxFlower: 500, flowerFar: 28, shrub: 1.2, maxShrub: 50, shrubFar: 70, beds: 5, maxLeaf: 40, leafFar: 45, maxDirt: 24, dirtFar: 60 },
+};

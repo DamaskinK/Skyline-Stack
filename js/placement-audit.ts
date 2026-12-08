@@ -97,10 +97,10 @@ export function auditGround(scene: THREE.Object3D, near: THREE.Object3D): Ground
     const m = o as THREE.Mesh; if (!m.isMesh || (m as THREE.InstancedMesh).isInstancedMesh) return;
     const g = m.geometry; if (!g.boundingBox) g.computeBoundingBox();
     bb.copy(g.boundingBox as THREE.Box3).applyMatrix4(m.matrixWorld);
-    const size = bb.max.y - bb.min.y, area = (bb.max.x - bb.min.x) * (bb.max.z - bb.min.z);
-    if (size > 0.002 || bb.min.y > 0.2 || bb.min.y < 0 || area < 4) return;     // a flat ground layer: no relief, within 20 cm of the ground, bigger than a prop
+    const size = bb.max.y - bb.min.y, area = (bb.max.x - bb.min.x) * (bb.max.z - bb.min.z), lawnLayer = m.userData.groundLayer as number | undefined;      // the lawn has relief: it counts as the flat layer it rides on (S0006 04)
+    if (lawnLayer === undefined && (size > 0.002 || bb.min.y > 0.2 || bb.min.y < 0 || area < 4)) return;     // a flat ground layer: no relief, within 20 cm of the ground, bigger than a prop
     const mat = (Array.isArray(m.material) ? m.material[0] : m.material) as THREE.Material & { color?: THREE.Color };
-    flats.push({ name: `${mat.type}#${flats.length}@${mat.color ? mat.color.getHexString() : 'map'}`, y: bb.min.y, bias: -(mat.polygonOffsetFactor || 0), cells: null, mesh: m });
+    flats.push({ name: `${mat.type}#${flats.length}@${mat.color ? mat.color.getHexString() : 'map'}`, y: lawnLayer ?? bb.min.y, bias: -(mat.polygonOffsetFactor || 0), cells: null, mesh: m });
   });
   const cellsOf = (f: Flat): Set<number> => { if (!f.cells) { f.cells = new Set(); rasterise(f.mesh, f.cells); } return f.cells; };
   // 1. layers of the near ring that share a plane
@@ -153,6 +153,6 @@ export function auditGround(scene: THREE.Object3D, near: THREE.Object3D): Ground
 const HEIGHT_TOL = 0.05;
 const HEIGHT_FREE: Record<string, number> = { manholes: 0.08, drains: 0.08 };      // the slabs of js/street-detail.ts stand on 0 and are 0.03-0.08 tall, so their origin lies under a sidewalk or lane that crosses them
 //      // per kind: how far the origin of an instance (its foot) may be from the layer under it; HEIGHT_TOL otherwise
-const HEIGHT_SKIP = /:|^(roofprop|tram|tl-lens|flower-blooms|hedge)/;     // house kit modules (name `module:material`, on walls), on roofs, moving along rails, parts of a traffic light head, balls of a bed or a hedge (their centre is up the ball, the ball is embedded in the grass)
+const HEIGHT_SKIP = /:|^(roofprop|tram|tl-lens|flower-blooms|hedge|gl-)/;     // house kit modules (name `module:material`, on walls), on roofs, moving along rails, parts of a traffic light head, balls of a bed or a hedge (their centre is up the ball, the ball is embedded in the grass)
 export { auditLayers, geometryAudit, countGeo };
 export type { GeoFinding, Layer };

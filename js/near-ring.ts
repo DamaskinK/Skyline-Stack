@@ -11,6 +11,9 @@ import { buildStreetLife } from './street-life.js';
 import { buildStreetDetail } from './street-detail.js';
 import { surface } from './surfaces.js';
 import { addTrees, addHedges, addFlowerBeds } from './vegetation.js';
+import { planGround } from './core/ground-plan.js';
+import { addLivingGround, earthMaterial, lawnGeometry, lawnMaterial } from './ground-life.js';
+import { GROUND } from './config.js';
 import { settings } from './settings.js';
 import { planNearRing, PLAZA_HALF, PAD_HALF, BASIN_MAX, hash, insideRing, polyArea } from './core/placement.js';
 import { offsetLine, pointLine, ringBox, roadLine } from './core/geometry2d.js';
@@ -40,12 +43,6 @@ export const ROOF_COLORS = [0xb4573c, 0xa84c36, 0x9a5a44, 0x8a4a3a, 0xc0623f, 0x
 // ground heights: every layer a real step above the one below, plus a depth bias for the far distance
 export const LAYER = { urban: 0.005, park: 0.015, water: 0.02, road: 0.03, lot: 0.034, bed: 0.038, path: 0.045, bike: 0.055, mark: 0.065, plaza: GROUND_Y.walk };   // bike lanes and their paint sit above roads and footways, never in the same plane
 export const BIAS = { urban: 1, park: 2, water: 3, road: 4, lot: 4.5, bed: 5, path: 5.2, plaza: 7, basin: 9, bike: 6, mark: 8 };   // the plaza top always wins over the flat layers around it
-// park grass: soft green with random specks (the shared grass texture has specks on a lattice that read as dashed lines)
-const parkGrass = (() => {
-  const [c, x] = canvas2d(128, 128); x.fillStyle = '#76a35e'; x.fillRect(0, 0, 128, 128);
-  for (let i = 0; i < 700; i++) { x.fillStyle = hash(i, 3) > 0.5 ? 'rgba(40,90,30,.16)' : 'rgba(190,225,140,.16)'; x.fillRect(hash(i, 1) * 128, hash(i, 2) * 128, 2, 3); }
-  return toTex(c, true);
-})();
 const CURB_COLOR = new THREE.Color(0xb9b4a8), RIM_COLOR = new THREE.Color(0xa8a498);
 
 // ── tiny geometry builder (non-indexed, world-space uv) ──
@@ -375,10 +372,9 @@ export function buildNearRing(osm0: OsmExtract, kit: LevelAssets = {}, hide: Set
   const group = new THREE.Group(); group.name = 'near-ring'; group.userData.plan = plan;
 
   // ── ground ──
-  const urban = new Builder(), park = new Builder(), water = new Builder(), road = new Builder(), path = new Builder();
+  const urban = new Builder(), water = new Builder(), road = new Builder(), path = new Builder();
   const H = osm.half;
   fillPoly(urban, [-H, -H, H, -H, H, H, -H, H], LAYER.urban, 12);
-  for (const g of osm.parks) { if (polyArea(g.p) !== 0) fillPoly(park, g.p, LAYER.park, 8, UP, 0.05); }
   const curbs = new Builder(), basinWater = new Builder();
   const inPlaza = (x: number, z: number) => Math.abs(x) < PLAZA_HALF + 0.6 && Math.abs(z) < PLAZA_HALF + 0.6;
   // water: river and big lakes stay a flat surface; small water (fountains, pools) is a basin: stone rim, water a little below its top
@@ -419,8 +415,11 @@ export function buildNearRing(osm0: OsmExtract, kit: LevelAssets = {}, hide: Set
   };
   for (const g of osm.parking || []) addBays(bays, g.p, skipBay);
   mesh(bays, layerMat(null, 'mark', { color: 0xe6e3d8, roughness: 0.8 }), group);
-  mesh(urban, layerMat(tile(groundTex), 'urban', { color: 0xffffff, roughness: 1 }), group);
-  mesh(park, layerMat(tile(parkGrass), 'park', { color: 0x9bb584 }), group);
+  mesh(urban, earthMaterial(layerMat(tile(groundTex), 'urban', { color: 0xffffff, roughness: 1 })), group);
+  // S0006 04: the lawn (grass texture, relief, mowed strips) and what grows on it, from the seeded ground plan (js/core/ground-plan.ts)
+  const ground = planGround(plan, GROUND[settings.quality]);
+  group.userData.ground = ground;
+  const lawn = new THREE.Mesh(lawnGeometry(ground, LAYER.park, GROUND[settings.quality].edge), lawnMaterial(BIAS.park)); lawn.name = 'lawn'; lawn.receiveShadow = true; lawn.userData.groundLayer = LAYER.park; group.add(lawn);
   mesh(water, layerMat(null, 'water', { color: 0x3b79a8, roughness: 0.15, metalness: 0.1 }), group);
   mesh(road, layerMat(null, 'road', { color: 0x2b2d31, ...surface('asphalt', 3, 0.9) }), group);
   mesh(lot, layerMat(null, 'lot', { color: 0x3d3f44, ...surface('asphalt', 3, 0.9) }), group);
@@ -573,6 +572,8 @@ export function buildNearRing(osm0: OsmExtract, kit: LevelAssets = {}, hide: Set
   addTrees(group, trees, LAYER.park);
   addHedges(group, hedges, LAYER.park);
   addFlowerBeds(group, beds, LAYER.park);
+  addFlowerBeds(group, ground.beds as [number, number, number, number, number][], LAYER.park, false);       // S0006 04: beds by the entrances of houses on a lawn
+  addLivingGround(group, ground, LAYER.park, BIAS.park + 1.5);
   instanceKit(kit.bush, bushes.map(([x, z]) => [x, LAYER.park, z, hash(x, z) * 6]), 1.1, group, { shadow: false });
   instanceKit(kit.streetlight, lamps, 6, group);
   // the nearest first (the plan sorted them): the preset and the finished plots decide how many are shown (People.applyTraffic)
