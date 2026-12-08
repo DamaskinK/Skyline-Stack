@@ -15,3 +15,4 @@ is not where the developer saw the car park, write in Comments where it is and w
 - [ ] Audit 0 findings on Terasa.
 
 ## Comments
+- 2026-12-08: open work moved to S0006 (`work/tasks/S0006-living-kosice-and-story/`).

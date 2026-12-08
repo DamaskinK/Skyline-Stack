@@ -17,3 +17,4 @@ wall with large letters (own text), and young trees.
 - [ ] Audit 0 findings, flicker passes.
 
 ## Comments
+- 2026-12-08: open work moved to S0006 (`work/tasks/S0006-living-kosice-and-story/`).

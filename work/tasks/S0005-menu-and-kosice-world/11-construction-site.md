@@ -27,3 +27,4 @@ cabin). The site fills the free pad round the tower without blocking the camera.
   File:Heras Baustellensicherung.JPG; File:Stacked container buildings.jpg; File:Tatra Betonmischer in Prag, 2010.jpg;
   File:Mercedes-Benz Axor based cement mixer truck.JPG; File:Liebherr R 926 Litronic - Flickr - Alexandre Prevot.jpg;
   File:Mitte Chausseestraße für Anspruchsvolle.JPG; File:Toilettenkabine Dixi.JPG (all at https://commons.wikimedia.org/wiki/<File:...>). No brand copied.
+- 2026-12-08: open work moved to S0006 (`work/tasks/S0006-living-kosice-and-story/`).

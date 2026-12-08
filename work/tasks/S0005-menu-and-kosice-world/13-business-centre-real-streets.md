@@ -32,3 +32,4 @@ Steel Arena, and the curved white-and-dark corner block of the photo. Real tram 
   https://commons.wikimedia.org/wiki/File:U.S._Steel_arena_-_panoramio.jpg , https://commons.wikimedia.org/wiki/File:Business_Centre_Ko%C5%A1ice_III_-_v%C3%BDstavba.jpg ,
   https://commons.wikimedia.org/wiki/File:Cassovar.jpg (ruled out for the corner block), OSM https://www.openstreetmap.org/way/698024848 .
   For the far ring (ticket 05): call `landmarkFootprints()` from `js/landmarks/sturova.ts` and drop the far-city buildings that touch those rings.
+- 2026-12-08: open work moved to S0006 (`work/tasks/S0006-living-kosice-and-story/`).

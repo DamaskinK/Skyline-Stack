@@ -31,3 +31,4 @@ https://commons.wikimedia.org/wiki/File:SOR_NB_12_City_Ko%C5%A1ice.jpg, https://
 https://commons.wikimedia.org/wiki/File:Amfite%C3%A1ter,_Solaris_Urbino_18.jpg, https://commons.wikimedia.org/wiki/File:Solaris_Urbino_18,_N%C3%A1mestie_osvobodite%C4%BEov.jpg,
 https://commons.wikimedia.org/wiki/File:Solaris_Urbino_12_IV_Ko%C5%A1ice.jpg (older yellow / green liveries: proportions, axles, doors). Render vs. photo side by side: `bus.py --compare <photo>` writes `bus-compare.png` into the previews folder.
 Open for a builder: buses follow the car routes (any street), not real bus lines (OSM `route=bus` relations) and do not stop at stops (ticket 09); on tight OSM corners the path cuts the kerb (route geometry, ticket 07).
+- 2026-12-08: open work moved to S0006 (`work/tasks/S0006-living-kosice-and-story/`).
