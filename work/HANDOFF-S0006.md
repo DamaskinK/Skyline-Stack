@@ -1,6 +1,6 @@
 # Handoff: S0006 (living Kosice, flights, foreman, story, deploy)
 
-Written 2026-12-08 by the main session (Opus) for the next main session.
+Written 2026-12-08 by the main session (Opus) for the next main session; updated the same evening after tickets 03, 04 and 10.
 
 ## Where things are
 
@@ -20,14 +20,14 @@ Written 2026-12-08 by the main session (Opus) for the next main session.
 |---|---|---|
 | 01 | Traffic signals, real bus lines, more cars | **done** (36b4033): `js/core/signals.ts`, 24 s cycle, up to 96 cars, jam guard, DPMK buses on lines with stops; checked on all plots. Audit still reports `tower-road` on plots 1 and 3, and 6 old Vitest failures remain (ticket 11). |
 | 02 | Planned construction site, only builders inside | **done** (b98d72d), checked by the main session (screenshots, tests). Small visual notes moved to ticket 03 Comments (bay lines inside the juzna site, a path near the terasa gate, crane mast outside the hoarding on plot 1). |
-| 03 | Geometry sweep (kerbs, roads, buildings/paths) | ready, blocked by 02 |
-| 04 | Living ground (grass, earth) | ready |
+| 03 | Geometry sweep (kerbs, roads, buildings/paths) | **done** (9658a8c, 8d0aa7d), checked: audit extended (kerb zig-zag/gap, footprints over road/track/path, paths through buildings, z-fight, floating/sunk > 5 cm), 0 findings on all plots; Terasa `camYaw` -70 so camera 0 sees Trade Center over the panel block at floor 0. Things the audit misses are in the ticket Comments (repeated zebras at overlapping junctions, bike lanes over asphalt, sliver at (-99,18) on Terasa, hard road ends at the ring edge). |
+| 04 | Living ground (grass, earth) | **done** (45f53d1), checked: ambientCG Grass004 (CC0, in CREDITS), noise colour, mown strips, micro relief, instanced tufts/flowers/shrubs/beds/worn dirt/leaves, `GROUND` in js/config.ts; +5..7 draw calls per plot, Low 60 fps phone size. Tufts are low-poly and spiky (developer may want softer). |
 | 05 | Cinematic flights | ready |
 | 06 | Foreman model "Majster Fero" | **done** (44947bf): `assets/models/foreman.glb` (33 bones, LOD0/LOD1, clips idle/talk/point/wave/cheer/facepalm), `assets/ui/foreman.png`. Note: `js/assets.ts` `loadOne` returns only `g.scene` and drops `gltf.animations`. Ticket 07 must keep them (AnimationMixer); skinned meshes need `frustumCulled = false`. |
 | 07 | Tutorial with the foreman | ready, needs 06 (done) |
 | 08 | Story between plots and finale | ready, needs 05 and 07 |
 | 09 | Galeria | **done** (model a710bf5, placement 6dd8e86 with ticket 18): `js/landmarks/galeria.ts` places galeria, galerialot, tradecenter, police, magistrat; hulls in `js/core/landmark-sites.ts`. Open box: people at the Galeria entrances. The cars on the Galeria car park are baked into `galeria.glb` (old style): optional `galeria.py` flag to drop them and use the ticket 17 fleet. |
-| 10 | Kulturpark | **model done** (0b3943b: `kulturpark.glb`). Placement code open; origin, hulls and LOD distances in ticket Comments. Model already has OSM benches and trees; the game must not add its own there. |
+| 10 | Kulturpark | **done** (model 0b3943b, placement 98cb919, plaza trim a0a9fff), checked: `js/landmarks/kulturpark.ts`, hulls in `js/core/landmark-sites.ts`, `Site.modelParks` keeps procedural trees/benches/props out of the park; the near-ring plaza slab is now cut by landmark hulls (general rule). Open: `check.mjs flicker --plot 2` 1.04 % high / 1.13-1.17 % low vs 1.0 % limit: a pose that a procedural tree used to hide now gets measured; only sub-pixel edge shimmer (fence rails, crane, far facades), accepted by the main session; S0005 12 box left unticked for that and for the skipped photo side-by-side. The old Yenkee spot shows the OSM basin (model has no fountain). |
 | 11 | Business centre move | **done** (0afd045), checked: hlavna-south at 48.71611, 21.25159; `npm test` green; how-to for moving a plot in the ticket Comments. |
 | 12 | Vercel deploy | last. `vercel` CLI is not installed; the Vercel MCP needs the developer to authorise it via `/mcp`. |
 | 13 | Varied weather | ready. Developer rule: floors 0-9 always clear, then it gets worse at random; harder plot = more bad weather. |
@@ -35,9 +35,9 @@ Written 2026-12-08 by the main session (Opus) for the next main session.
 | 15 | Own soundtrack per plot | ready (CC0 first, credit everything) |
 | 16 | Fallen blocks and settling after collapse | **done** (4448940) |
 | 17 | One car fleet after Slovak cars | **done** (models 1a22d34, code 572a00d, snap LOD fix 80b85ef), checked: 7 bodies (`js/cars.ts`, `js/core/car-mix.ts`), box car and KayKit cars gone. Open: brake lights always lit; Low draws all 7 bodies as LOD1. |
-| 18 | Terasa by the Magistrat (Trade Center SIEMENS, police, Magistrat, Galeria) | **done** (models 0fea522 `scripts/blender/civic.py`, code 6dd8e86), checked by the main session: Terasa at 48.71489, 21.23433 (lawn north of the Magistrat, its left); no lot sees all four landmarks in one camera, so the plot turns its cameras (`camYaw: -50`): camera 0 east to Trade Center/police/Galeria, camera 1 to the Magistrat. Extract rebuilt (Trieda SNP, tram rails, car parks, bus lines). Open: at floor 0 a panel block hides most of Trade Center from camera 0; the police roof shows the word POLICIA twice (small + big box), remove the small one; flights (05) should pass the civic landmarks. |
+| 18 | Terasa by the Magistrat (Trade Center SIEMENS, police, Magistrat, Galeria) | **done** (models 0fea522 `scripts/blender/civic.py`, code 6dd8e86), checked by the main session: Terasa at 48.71489, 21.23433 (lawn north of the Magistrat, its left); no lot sees all four landmarks in one camera, so the plot turns its cameras (`camYaw: -50`): camera 0 east to Trade Center/police/Galeria, camera 1 to the Magistrat. Extract rebuilt (Trieda SNP, tram rails, car parks, bus lines). Fixed later: POLICIA twice (cea32ea, police.glb), Trade Center hidden at floor 0 (camYaw -70 in 03). Open: flights (05) should pass the civic landmarks. |
 
-Suggested order (state 2026-12-08 late, HEAD 6dd8e86, `npm test` 220/220, `check.mjs all` PASS high and low): 03 geometry sweep and 04 living ground → 10 Kulturpark placement → 05 flights → 07 tutorial → 08 story → 13 weather → 15 soundtrack → 14 Christmas (if time) → 12 deploy (ask the developer first). Small fixes from the 18 check (POLICIA twice, Trade Center hidden at floor 0) can ride with 03.
+Suggested order (state 2026-12-08 evening, HEAD a0a9fff, `npm test` 255/255, `check.mjs all` PASS high and low, audit 0 on all plots): 05 flights → 07 tutorial → 08 story → 13 weather → 15 soundtrack → 14 Christmas (if time) → 12 deploy (ask the developer first).
 Modeler-only work (no code) can run in parallel with a builder.
 
 ## Developer's wishes (2026-12-08, Russian, summarised)
