@@ -14,6 +14,17 @@ Written 2026-12-08 by the main session (Opus) for the next main session; updated
   The S0005 plan (`work/plans/S0005-menu-and-kosice-world.md`) must be finished too. Its open tickets (08 bus lines,
   10 Galeria, 11 site, 12 Kulturpark, 13 business centre) were moved into S0006 tickets 01, 09, 02, 10 and 11.
 
+## FIRST: bug and wish from the developer's play test (2026-12-08 late)
+
+- **Bug (blocker): "Next plot" hangs.** After finishing a plot, the result screen's "Next plot" button (`#btnPlotNext`, js/ui.ts:335 ->
+  `startGame('plot', game.diffKey, nextRef.cityId, nextRef.plotId)`) leaves a dark blue empty screen while the music keeps playing (seen in
+  Chrome on http://localhost:8005, HEAD 46617fb). Not reproduced or diagnosed yet. Suspect ticket 05 (e5134ce changed js/main.ts, js/game.ts,
+  js/ui.ts, js/core/flight-path.ts): `tests/browser/s5-02.mjs` only starts plots from the district map (`[data-play]`), never through the result
+  screen, so this path is untested. Reproduce (finish Terasa, press Next plot), read the console, fix, and add the result-screen path to a browser check.
+- **Wish: a nicer loader between plots** ("make the loader between plots prettier so it is fun"), plus the flight note in ticket 05 Comments:
+  the flight must show the locations themselves (departure and arrival plot), not only streets. Make this a ticket (or fold it into 05 rework)
+  after the bug fix; ask the developer how long flights should be (now 18-24 s).
+
 ## Ticket status
 
 | # | Ticket | State |
