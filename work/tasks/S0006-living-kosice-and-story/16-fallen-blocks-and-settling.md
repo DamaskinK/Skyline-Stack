@@ -17,7 +17,7 @@ Found in the code (main session, 2026-12-08):
 **Blocked by:** None (can start immediately). Do before the other S0006 tickets after 01.
 
 **Type:** bugfix
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Core test: after a collapse the remaining tower's sway amplitude is below a small limit within 1 s and no second collapse follows from the old sway.
 - [ ] Browser: force a collapse (debug) at floor 8; within 3 s no debris within the tower footprint + 2 m or in the camera's view of the base; screenshot strip.
