@@ -11,3 +11,6 @@
 - [ ] Frame strips of two flights and screenshots of the loader.
 
 ## Comments
+- 2026-12-08 (main session, from the ticket 19 builder): after a result screen the flight still uses the old run's day arc and weather (`game.state` is 'over',
+  not 'menu'), so flights look dusky, and the camera starts inside or next to the finished tower's glowing crown. The first second after "Next plot" is a plain dark screen
+  before the flight. Fix both here (clear sky/time for the flight, start the departure look outside the tower, the new loader covers the gap).
