@@ -9,7 +9,7 @@ One smooth spline, look-ahead target, eased speed, no roll; letterbox bars and t
 **Blocked by:** None (can start immediately).
 
 **Type:** change
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Core test: max yaw/pitch angular velocity and acceleration under limits for all 4 consecutive flights and menu flights; camera never below
   ground or inside buildings (sample check against the extract).
