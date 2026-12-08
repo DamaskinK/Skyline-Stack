@@ -10,10 +10,10 @@ cabin). The site fills the free pad round the tower without blocking the camera.
 **Blocked by:** None (can start immediately).
 
 **Type:** feature
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Fence and props on every plot's site, audit 0 findings, nothing on roads.
-- [ ] Workers animate; screenshot at floor 0 and at floor 10.
+- [x] Fence and props on every plot's site, audit 0 findings, nothing on roads.
+- [x] Workers animate; screenshot at floor 0 and at floor 10.
 
 ## Comments
 - 2026-11-25 modeler: site kit `assets/levels/kosice/sitekit.glb` from `scripts/blender/sitekit.py` (37 parts, LOD0/LOD1, Draco, materials `site_atlas`,
@@ -28,3 +28,4 @@ cabin). The site fills the free pad round the tower without blocking the camera.
   File:Mercedes-Benz Axor based cement mixer truck.JPG; File:Liebherr R 926 Litronic - Flickr - Alexandre Prevot.jpg;
   File:Mitte Chausseestraße für Anspruchsvolle.JPG; File:Toilettenkabine Dixi.JPG (all at https://commons.wikimedia.org/wiki/<File:...>). No brand copied.
 - 2026-12-08: open work moved to S0006 (`work/tasks/S0006-living-kosice-and-story/`).
+- 2026-12-08: finished in S0006 02 (fitted outline, builders' job loops, nobody else inside).

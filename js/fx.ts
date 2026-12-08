@@ -7,6 +7,7 @@ import { walkerHold } from './core/signals.js';
 import type { Light } from './core/street-detail.js';
 import { puffTex, starTex, canvas2d, toTex } from './textures.js';
 import { settings } from './settings.js';
+import { inSite, type SiteOutline } from './core/site-outline.js';
 import { styleFor, skinFor, dressForCold } from './people/styles.js';
 import { buildFigure, makeFigureMaterial } from './people/figure.js';
 import type { Outfit } from './people/styles.js';
@@ -314,11 +315,23 @@ type WalkList = { p: number[]; off: number }[] & { life?: Life | null };
 type ParkedKit = { ims: THREE.InstancedMesh[]; n: number };
 export const People = {
   flyers: [] as Flyer[], walkers: [] as Walker[], parked: [] as ParkedKit[], side: 1, routes: [] as WalkRoute[], life: null as Life | null, folk: [] as { p: THREE.Group }[],
+  site: null as SiteOutline | null, siteStats: { frames: 0, frames_with: 0, worst: 0, now: 0 },     // S0006 02: the outline of the construction site (builders only inside) and the count of everybody else seen inside it
   cyclists: [] as Cyclist[], blockers: [] as Blocker[], signals: null as { lights: Light[]; time(): number } | null, waiting: 0, progress: 2, musicians: [] as Musician[], notes: 0,
   // OpenStreetMap levels: street walkers follow the real streets and footpaths (items { p: flat [x, z, ...], off: metres from the centre line }) instead of the procedural grid.
+  setSite(o: SiteOutline | null) { this.site = o; this.siteStats = { frames: 0, frames_with: 0, worst: 0, now: 0 }; },
+  /** Everybody on foot or on a bike (not the builders of js/site-life.ts, not the residents who arrive by umbrella and step into the new floor) inside the site outline right now. */
+  siteScan(): number {
+    const o = this.site; if (!o) return 0;
+    let n = 0; const inn = (q: THREE.Vector3) => { if (inSite(o, q.x, q.z)) n++; };
+    for (const w of this.walkers) { inn(w.p.position); if (w.dog?.visible) inn(w.dog.position); }
+    for (const f of this.folk) inn(f.p.position);
+    for (const c of this.cyclists) inn(c.g.position);
+    return n;
+  },
   setRoutes(list: WalkList) {
     this.life = list.life || null;          // seats, standing spots, bike routes and basins from the near ring (street-life.js)
     this.blockers = (this.life?.basins || []).map((p): Blocker => { let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (let i = 0; i < p.length; i += 2) { x0 = Math.min(x0, p[i]); x1 = Math.max(x1, p[i]); z0 = Math.min(z0, p[i + 1]); z1 = Math.max(z1, p[i + 1]); } return { p, x0: x0 - 1.3, x1: x1 + 1.3, z0: z0 - 1.3, z1: z1 + 1.3 }; });
+    if (this.site) { const o = this.site, m = 0.3; this.blockers.push({ p: [o.x0 - m, o.z0 - m, o.x1 + m, o.z0 - m, o.x1 + m, o.z1 + m, o.x0 - m, o.z1 + m], x0: o.x0 - 1.6, x1: o.x1 + 1.6, z0: o.z0 - 1.6, z1: o.z1 + 1.6 }); }   // nobody walks into the site: the rim rule of the basins, 1.2 m round the hoarding
     this.buildLife();
     this.routes = list.map(({ p, off }): WalkRoute => {
       const cum = [0]; for (let i = 2; i < p.length; i += 2) cum.push(cum[cum.length - 1] + Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]));
@@ -412,7 +425,7 @@ export const People = {
     const n = lifeCount('walkers', this.progress);
     for (let i = 0; i < n; i++) {
       const p = makePerson(false);
-      const kind = i % 3 === 0 ? 'street' : 'plaza';
+      const kind = i % 3 === 0 || (this.site && this.routes.length) ? 'street' : 'plaza';       // with a site the walkers of the square stay on the streets and footways: the square is the builders' ground
       const dogW = kind === 'street' && this.routes.length && dogs < lifeCount('dogs', this.progress) ? (dogs++, dog()) : null;
       this.walkers.push({ p, dog: dogW, kind, a: Math.random() * Math.PI * 2, r: radius + Math.random() * 4, sp: (0.15 + Math.random() * 0.2) * (i % 2 ? 1 : -1), ph: Math.random() * 6,
         rt: i, road: i % 4, pos: (Math.random() - 0.5) * 200, off: (i % 2 ? 1 : -1) * 6, v: (1.2 + Math.random()) * (i % 2 ? 1 : -1) });
@@ -420,6 +433,7 @@ export const People = {
   },
   update(dt: number, wind: Wind, raining: boolean) {
     this.waiting = 0;
+    if (this.site && dt > 0) { const n = this.siteScan(), st = this.siteStats; st.frames++; st.now = n; if (n) st.frames_with++; if (n > st.worst) st.worst = n; }
     if (snowNow !== cold) { cold = snowNow; for (const w of this.walkers) redress(w.p); }
     this.flyers = this.flyers.filter((f) => {
       if (!f.target.parent) { removePerson(f.p); return false; }
