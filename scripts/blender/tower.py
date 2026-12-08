@@ -60,51 +60,42 @@ def tin_sill(m, x0, x1, y):
 WIN = (1.2, 0.86, 1.46)                     # width, sill, height of a room window
 
 def floor_side(m, k, lit, lod):
-    """One side of the floor block. Sides 0 and 2 carry a window and a loggia (mirrored), sides 1 and 3 two windows."""
+    """One side of the floor block: a window and a loggia, mirrored on alternate sides so the four loggias run round the block like a pinwheel
+    (the game cameras look at the +x/+z and the -x/-z corners: every side the player sees carries a loggia stack and its coloured parapet)."""
     m.side(k, FW, FW / 2)
     ww, sill, wh = WIN
-    if k in (0, 2):
-        lo = (1.98, 3.72) if k == 0 else (0.22, 1.96)
-        wx = 0.95 if k == 0 else 2.99
-        stack = (lo[0] - 0.2, lo[1] + 0.22)
-        joints = [(stack[0] - 0.015, stack[0] + 0.015), (stack[1] - 0.015, stack[1] + 0.015)] if k == 0 else [(stack[0] - 0.015, stack[0] + 0.015)]
-        joints = [(a, b) for a, b in joints if 0.02 < a and b < FW - 0.02]
-        role_at = lambda x: 'joint' if any(a <= x <= b for a, b in joints) else 'tw_stack' if stack[0] <= x <= stack[1] else 'tw_wall'
-        ly0, ly1, D = 0.14, FH - 0.3, 0.95
-        win = (wx - ww / 2, wx + ww / 2, sill, sill + wh)
-        if lod:
-            wall(m, [], 0, FW, 0, FH, lambda x: 'tw_wall')
-            m.face([(stack[0], 0, 0.004), (stack[1], 0, 0.004), (stack[1], FH, 0.004), (stack[0], FH, 0.004)], 'tw_stack', n=(0, 0, 1))
-            m.face([(lo[0], ly0, 0.008), (lo[1], ly0, 0.008), (lo[1], ly1, 0.008), (lo[0], ly1, 0.008)], 'dark', 0.5, n=(0, 0, 1))
-            m.face([(lo[0], ly0, 0.012), (lo[1], ly0, 0.012), (lo[1], 1.12, 0.012), (lo[0], 1.12, 0.012)], 'tw_par', n=(0, 0, 1))
-            hk.pane(m, *win[:2], *win[2:], 0.006, 'glass', 1.0 if lit[0] else 0.8, room=True)
-            return
-        wall(m, [win, (lo[0], lo[1], ly0, ly1)], 0, FW, 0, FH, role_at, cuts=[v for j in joints for v in j])
-        reveals(m, *win, 0.14, ao=0.7, floor='tw_in')
-        glazing(m, wx, sill, ww, wh, 0.14, lit[0])
-        tin_sill(m, win[0], win[1], sill)
-        # loggia: side walls, soffit and floor slab, the back wall with a balcony door and a window, the coloured parapet in front
-        reveals(m, lo[0], lo[1], ly0, ly1, D, 'tw_in', ao=0.66, floor='slab')
-        dx0, dx1, bx0, bx1 = (lo[0] + 0.16, lo[0] + 0.9, lo[0] + 1.02, lo[1] - 0.16) if k == 0 else (lo[1] - 0.9, lo[1] - 0.16, lo[0] + 0.16, lo[1] - 1.02)
-        m.T, T0 = (lambda f: (lambda x, y, z: f(x, y, z - D)))(m.T), m.T
-        door, bwin = (dx0, dx1, ly0, ly0 + 2.06), (bx0, bx1, 0.95, ly0 + 2.06)
-        wall(m, [door, bwin], lo[0], lo[1], ly0, ly1, lambda x: 'tw_in', 0.62)
-        for h in (door, bwin): reveals(m, *h, 0.1, 'frame', ao=0.75)
-        glazing(m, (dx0 + dx1) / 2, ly0, dx1 - dx0, 2.06, 0.1, lit[1], mull=0, trans=1)
-        glazing(m, (bx0 + bx1) / 2, 0.95, bx1 - bx0, ly0 + 2.06 - 0.95, 0.1, lit[1], mull=0)
-        m.T = T0
-        m.sbox(lo[0], lo[1], ly0, 1.12, -0.13, -0.025, 'tw_par', skip='lru', ao={'b': 0.7, 't': 0.95})
-        m.sbox(lo[0], lo[1], 1.12, 1.16, -0.14, -0.015, 'metal', skip='lr', ao={'u': 0.5})
-    else:
-        wins = [(1.0, lit[0]), (FW - 1.0, lit[1])]
-        holes = [(x - 0.55, x + 0.55, sill, sill + wh) for x, _ in wins]
-        if lod:
-            wall(m, [], 0, FW, 0, FH, lambda x: 'tw_wall')
-            for (x, l), h in zip(wins, holes): hk.pane(m, h[0], h[1], h[2], h[3], 0.006, 'glass', 1.0 if l else 0.8, room=True)
-            return
-        wall(m, holes, 0, FW, 0, FH, lambda x: 'joint' if abs(x - FW / 2) < 0.015 else 'tw_wall', cuts=(FW / 2 - 0.015, FW / 2 + 0.015))
-        for (x, l), h in zip(wins, holes):
-            reveals(m, *h, 0.14, ao=0.7, floor='tw_in'); glazing(m, x, sill, 1.1, wh, 0.14, l); tin_sill(m, h[0], h[1], sill)
+    first = k in (0, 1)
+    lo = (1.98, 3.72) if first else (0.22, 1.96)
+    wx = 0.95 if first else 2.99
+    stack = (lo[0] - 0.2, lo[1] + 0.22)
+    joints = [(stack[0] - 0.015, stack[0] + 0.015), (stack[1] - 0.015, stack[1] + 0.015)] if first else [(stack[0] - 0.015, stack[0] + 0.015)]
+    joints = [(a, b) for a, b in joints if 0.02 < a and b < FW - 0.02]
+    role_at = lambda x: 'joint' if any(a <= x <= b for a, b in joints) else 'tw_stack' if stack[0] <= x <= stack[1] else 'tw_wall'
+    ly0, ly1, D = 0.14, FH - 0.3, 0.95
+    win = (wx - ww / 2, wx + ww / 2, sill, sill + wh)
+    if lod:
+        wall(m, [], 0, FW, 0, FH, lambda x: 'tw_wall')
+        m.face([(stack[0], 0, 0.004), (stack[1], 0, 0.004), (stack[1], FH, 0.004), (stack[0], FH, 0.004)], 'tw_stack', n=(0, 0, 1))
+        m.face([(lo[0], ly0, 0.008), (lo[1], ly0, 0.008), (lo[1], ly1, 0.008), (lo[0], ly1, 0.008)], 'dark', 0.5, n=(0, 0, 1))
+        m.face([(lo[0], ly0, 0.012), (lo[1], ly0, 0.012), (lo[1], 1.12, 0.012), (lo[0], 1.12, 0.012)], 'tw_par', n=(0, 0, 1))
+        hk.pane(m, *win[:2], *win[2:], 0.006, 'glass', 1.0 if lit[0] else 0.8, room=True)
+        return
+    wall(m, [win, (lo[0], lo[1], ly0, ly1)], 0, FW, 0, FH, role_at, cuts=[v for j in joints for v in j])
+    reveals(m, *win, 0.14, ao=0.7, floor='tw_in')
+    glazing(m, wx, sill, ww, wh, 0.14, lit[0])
+    tin_sill(m, win[0], win[1], sill)
+    # loggia: side walls, soffit and floor slab, the back wall with a balcony door and a window, the coloured parapet in front
+    reveals(m, lo[0], lo[1], ly0, ly1, D, 'tw_in', ao=0.66, floor='slab')
+    dx0, dx1, bx0, bx1 = (lo[0] + 0.16, lo[0] + 0.9, lo[0] + 1.02, lo[1] - 0.16) if first else (lo[1] - 0.9, lo[1] - 0.16, lo[0] + 0.16, lo[1] - 1.02)
+    m.T, T0 = (lambda f: (lambda x, y, z: f(x, y, z - D)))(m.T), m.T
+    door, bwin = (dx0, dx1, ly0, ly0 + 2.06), (bx0, bx1, 0.95, ly0 + 2.06)
+    wall(m, [door, bwin], lo[0], lo[1], ly0, ly1, lambda x: 'tw_in', 0.62)
+    for h in (door, bwin): reveals(m, *h, 0.1, 'frame', ao=0.75)
+    glazing(m, (dx0 + dx1) / 2, ly0, dx1 - dx0, 2.06, 0.1, lit[1], mull=0, trans=1)
+    glazing(m, (bx0 + bx1) / 2, 0.95, bx1 - bx0, ly0 + 2.06 - 0.95, 0.1, lit[1], mull=0)
+    m.T = T0
+    m.sbox(lo[0], lo[1], ly0, 1.12, -0.13, -0.025, 'tw_par', skip='lru', ao={'b': 0.7, 't': 0.95})
+    m.sbox(lo[0], lo[1], 1.12, 1.16, -0.14, -0.015, 'metal', skip='lr', ao={'u': 0.5})
 
 def floor(name, seed, lod=0):
     m = TMod(name); rnd = random.Random(seed)

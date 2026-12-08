@@ -44,6 +44,8 @@ for (const n of plots) {
   const t = tw.top;
   await snap(`p${n}-game.png`, { pos: [23, 12, 0], look: [0, 8, 0] });
   await snap(`p${n}-game2.png`, { pos: [-16, 14, 16], look: [0, 6, 0] });
+  // the three camera offsets of the game (CAM_OFFSETS in js/config.ts) on the top storeys of the tower
+  for (const [k, [dx, dy, dz]] of [[-22, 8, -19], [24, 5, 10], [0, 21, 10]].entries()) await snap(`p${n}-gamecam${k}.png`, { pos: [dx, t + dy - 6, dz], look: [0, t - 5, 0] });
   await snap(`p${n}-tower-crown.png`, { pos: [9, t + 4, 9], look: [0, t, 0] });
   await snap(`p${n}-tower-floors.png`, { pos: [10, t * 0.55, 8], look: [0, t * 0.5, 0] });
   await snap(`p${n}-tower-lobby.png`, { pos: [8, 2.6, 9], look: [0, 2, 0] });
