@@ -50,11 +50,35 @@ export interface Site {
 
 // The street network without the pad square around the tower (S0002 10: no road, footway, rail or bike lane under the foundation);
 // rails are also cut where the extract ends, so a line never floats over the middle ring. Small water touching the pad is dropped.
+/** A street that ends in a stub shorter than 3 m that turns more than 30 degrees (a surveying hook at the end of an OpenStreetMap way) loses the stub: it would draw a kerb that doubles back. */
+export function trimHooks(p: Line): Line {
+  let q = p;
+  const turn = (a: number, b: number, c: number): { l: number; deg: number } => {
+    const ax = q[2 * b] - q[2 * a], az = q[2 * b + 1] - q[2 * a + 1], bx = q[2 * c] - q[2 * b], bz = q[2 * c + 1] - q[2 * b + 1], la = Math.hypot(ax, az) || 1, lb = Math.hypot(bx, bz) || 1;
+    return { l: lb, deg: Math.acos(Math.max(-1, Math.min(1, (ax * bx + az * bz) / (la * lb)))) * 180 / Math.PI };
+  };
+  for (let guard = 0; guard < 3 && q.length >= 6; guard++) {
+    const n = q.length / 2, e = turn(n - 3, n - 2, n - 1);
+    if (e.l < 3 && e.deg > 30) q = q.slice(0, q.length - 2); else break;
+  }
+  // a jog: a segment under 2.5 m between two sharp bends (a Z in the middle of a way) is collapsed to its middle, so no kerb or ribbon folds over it
+  for (let i = 1; i + 2 < q.length / 2; i++) {
+    const a = turn(i - 1, i, i + 1), b = turn(i, i + 1, i + 2);
+    if (a.l < 2.5 && a.deg > 60 && b.deg > 60) { q = [...q.slice(0, 2 * i), (q[2 * i] + q[2 * i + 2]) / 2, (q[2 * i + 1] + q[2 * i + 3]) / 2, ...q.slice(2 * i + 4)]; i = Math.max(0, i - 2); }
+  }
+  for (let guard = 0; guard < 3 && q.length >= 6; guard++) {
+    const b = turn(2, 1, 0);          // from the third vertex back over the second to the first: the first stub
+    if (b.l < 3 && b.deg > 30) q = q.slice(2); else break;
+  }
+  return q;
+}
+
 export function trimNetwork(osm: OsmExtract, towers: Circle[] = []): OsmExtract {
   const edge: Box4 = [-osm.half, -osm.half, osm.half, osm.half];
   // the pad grows by half the width of what is cut, so a ribbon never reaches into the plaza with its corners
   const roads: OsmRoad[] = [];
-  for (const r of osm.roads) {
+  for (const r0 of osm.roads) {
+    const r = { ...r0, p: trimHooks(r0.p) };
     const g = PAD_HALF + r.w / 2, pad: Box4 = [-g, -g, g, g];
     // a finished tower of another plot (a circle of TOWER_R) takes the street under it too, so no lane or aisle runs through its foundation (S0006 11)
     const gaps: Box4[] = [pad, ...towers.map((t): Box4 => { const h = t.r + r.w / 2 + 0.6; return [t.x - h, t.z - h, t.x + h, t.z + h]; })];
@@ -91,16 +115,17 @@ export function keptBuildings(osm: OsmExtract, towers: Circle[] = [], landmarks:
 }
 
 // A street, lane or footway is cut wherever it runs through a house (the house wins): carriageways keep 80 % of their half width
-// clear of a wall (a car in the right lane is 1.75 m off the centre and 2 m wide), footways 0.6 m (a walker is 0.5 m off the centre).
+// clear of a wall (a car in the right lane is 1.75 m off the centre and 2 m wide), footways their whole drawn half width plus 0.15 m, so the paved
+// ribbon never runs under a wall (S0006 03; a walker is 0.5 m off the centre).
 // Cars, people, bike lanes and furniture all follow the cut lines.
 export function clipNetwork(osm: OsmExtract, kept: number[], towers: Circle[] = [], landmarks: Ring[] = []): OsmExtract {
   const houses = [...kept.map((i) => obs(osm.buildings[i].p)), ...landmarks.map(obs)], roads: OsmRoad[] = [], posts = towers.map((t) => obs(circleRing(t.x, t.z, t.r, 12)));
   for (const r of osm.roads) {
-    const gap = r.k === 'walk' || r.k === 'path' ? 0.6 : r.w / 2 * 0.8;
+    const gap = r.k === 'walk' || r.k === 'path' ? Math.max(0.6, r.w / 2 + 0.15) : r.w / 2 * 0.8;
     let parts = lineOutside(r.p, houses, gap, 2);
     if (posts.length) parts = parts.flatMap((p) => lineOutside(p, posts, r.w / 2 + 0.5, 2));     // a finished tower of another plot: no street under it
     if (parts.length === 1 && parts[0].length === r.p.length && parts[0].every((v, k) => v === r.p[k])) roads.push(r);
-    else for (const p of parts) roads.push({ ...r, p });
+    else for (const p of parts) { const q = trimHooks(p); if (lineLength(q) >= 2) roads.push({ ...r, p: q }); }     // a cut can leave a stub that turns away (the lane bends into the house)
   }
   return { ...osm, roads };
 }
@@ -168,7 +193,7 @@ export const RULES: Record<Kind, Rule> = {
   bikeLane: { b: 0.1, basin: 0.5, river: 0.5, tram: 0.1, pad: true, tower: true },
   tramBed: { b: 0.1, basin: 0.3, river: 0.3, pad: true, tower: true },
   // street detail (S0004 03): kerbs stand on the edge of their own carriageway and are cut where another street, a lane, a bed or water is
-  kerb: { b: 0, road: 0, bike: 0, tram: 0, basin: 0.3, river: 0.3, pad: true, tower: true },
+  kerb: { b: 0, road: 0, bike: -0.04, tram: 0, basin: 0.3, river: 0.3, pad: true, tower: true },     // bike: the kerb is 18 cm wide and the lane starts 15 cm from the carriageway edge, so a kerb always stands between road and lane (S0006 03: it used to be cut along every lane)
   zebra: { b: 0.2, road: 0, bike: 0.1, tram: 0.1, basin: 0.3, river: 0.3, pad: true, tower: true, solid: true },     // paint on its own street: nothing else stands on it
   dash: { b: 0.1, road: 0, bike: 0.1, tram: 0.1, basin: 0.3, river: 0.3, pad: true, tower: true },
   manhole: { b: 0.2, road: 0, bike: 0.1, tram: 0.1, basin: 0.3, river: 0.3, pad: true, tower: true },

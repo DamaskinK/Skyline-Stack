@@ -4,7 +4,9 @@ import * as THREE from 'three';
 import { aimSun, auditProcedural, updateWorld, traffic, busSpots, carFleetInfo } from './world.js';
 import { PHASES } from './config.js';
 import { windClock } from './vegetation.js';
-import { auditScene, auditMiddle } from './placement-audit.js';
+import { auditScene, auditMiddle, auditGround, geometryAudit, countGeo } from './placement-audit.js';
+import { LAYER, BIAS } from './near-ring.js';
+import type { Plan } from './core/placement.js';
 import { StopLife } from './stop-life.js';
 import { Trams } from './trams.js';
 import { People } from './fx.js';
@@ -94,7 +96,11 @@ export function installDebug({ renderer, scene, camera, loadPlot = null }: Debug
     if (!near) { const p = auditProcedural(); return { procedural: true, middle: {}, counts: p.counts, byCategory: p.byCategory, planByCategory: {}, mismatches: [], sample: [] }; }
     const a = auditScene(near);
     const mid = scene.getObjectByName('middle-far-ring'), middle = mid ? auditMiddle(mid) : {};
-    return { middle, counts: a.counts, byCategory: a.byCategory, planByCategory: a.planFindings, mismatches: a.mismatches, sample: a.findings.slice(0, 8) };
+    // the geometry sweep (S0006 03): the plan's kerbs, road overlaps, footprints over the drawn ground, and the built scene's layers, base heights and landmark ground faces
+    const plan = near.userData.plan as Plan, layers: Record<string, { y: number; bias: number }> = {};
+    for (const k of Object.keys(LAYER) as (keyof typeof LAYER)[]) if (k in BIAS) layers[k] = { y: LAYER[k], bias: BIAS[k as keyof typeof BIAS] };
+    const geo = geometryAudit(plan, plan.site.landmarks.map((l) => l.r), layers), ground = auditGround(scene, near), all = [...geo, ...ground.findings];
+    return { middle, counts: a.counts, byCategory: a.byCategory, planByCategory: a.planFindings, mismatches: a.mismatches, sample: a.findings.slice(0, 8), geometry: countGeo(all), geometrySample: all.slice(0, 12), heights: ground.heights, layers: ground.layers };
   }
 
   // footprint of every landmark model of the scene (convex hull of its first LOD in the frame of the scene, x east, z south), to freeze them as data in js/core/landmark-sites.ts

@@ -13,7 +13,8 @@ import { surface } from './surfaces.js';
 import { addTrees, addHedges, addFlowerBeds } from './vegetation.js';
 import { settings } from './settings.js';
 import { planNearRing, PLAZA_HALF, PAD_HALF, BASIN_MAX, hash, insideRing, polyArea } from './core/placement.js';
-import { offsetLine, roadLine } from './core/geometry2d.js';
+import { offsetLine, pointLine, ringBox, roadLine } from './core/geometry2d.js';
+import { fitSiteOutline, inSite } from './core/site-outline.js';
 import type { Circle } from './core/placement.js';
 import { buildTramLine } from './trams.js';
 import { HouseKit, addHouse, addDormers, PANEL_SCHEMES } from './house-kit.js';
@@ -38,7 +39,7 @@ export const ROOF_COLORS = [0xb4573c, 0xa84c36, 0x9a5a44, 0x8a4a3a, 0xc0623f, 0x
 
 // ground heights: every layer a real step above the one below, plus a depth bias for the far distance
 export const LAYER = { urban: 0.005, park: 0.015, water: 0.02, road: 0.03, lot: 0.034, bed: 0.038, path: 0.045, bike: 0.055, mark: 0.065, plaza: GROUND_Y.walk };   // bike lanes and their paint sit above roads and footways, never in the same plane
-const BIAS = { urban: 1, park: 2, water: 3, road: 4, lot: 4.5, bed: 5, path: 5.2, plaza: 7, basin: 9, bike: 6, mark: 8 };   // the plaza top always wins over the flat layers around it
+export const BIAS = { urban: 1, park: 2, water: 3, road: 4, lot: 4.5, bed: 5, path: 5.2, plaza: 7, basin: 9, bike: 6, mark: 8 };   // the plaza top always wins over the flat layers around it
 // park grass: soft green with random specks (the shared grass texture has specks on a lattice that read as dashed lines)
 const parkGrass = (() => {
   const [c, x] = canvas2d(128, 128); x.fillStyle = '#76a35e'; x.fillRect(0, 0, 128, 128);
@@ -325,7 +326,7 @@ function addGarage(s: GarageSinks, p: number[], sign: number, area: number, hv: 
 }
 
 
-function addBays(b: Builder, p: number[]): void {
+function addBays(b: Builder, p: number[], skip: (x: number, z: number) => boolean = () => false): void {
   if (Math.abs(polyArea(p)) < 40) return;
   const n = p.length / 2; let bi = 0, bl = 0;
   for (let i = 0; i < n; i++) { const j = (i + 1) % n, l = Math.hypot(p[2 * j] - p[2 * i], p[2 * j + 1] - p[2 * i + 1]); if (l > bl) { bl = l; bi = i; } }
@@ -340,9 +341,10 @@ function addBays(b: Builder, p: number[]): void {
     for (let u = u0 + 1.3; u < u1 - 0.8; u += 2.6) {
       if (!inP(u, m(va)) || !inP(u, vb - (vb > va ? 0.3 : -0.3)) || !inP(u, (va + vb) / 2)) continue;
       const [x0, z0] = P(u, va), [x1, z1] = P(u, vb);
+      if (skip(x0, z0) || skip(x1, z1) || skip((x0 + x1) / 2, (z0 + z1) / 2)) continue;       // S0006 03: not inside the hoarding, not on a street
       ribbon(b, [x0, z0, x1, z1], 0.11, LAYER.mark, 3);
     }
-    if (rows.length === 2) { const [x0, z0] = P(u0 + 1.3, vb), [x1, z1] = P(u1 - 0.8, vb); if (inP(u0 + 1.3, vb + (vb > va ? -0.3 : 0.3)) && inP(u1 - 0.8, vb + (vb > va ? -0.3 : 0.3))) ribbon(b, [x0, z0, x1, z1], 0.11, LAYER.mark, 3); }
+    if (rows.length === 2) { const [x0, z0] = P(u0 + 1.3, vb), [x1, z1] = P(u1 - 0.8, vb); if (!skip(x0, z0) && !skip(x1, z1) && !skip((x0 + x1) / 2, (z0 + z1) / 2) && inP(u0 + 1.3, vb + (vb > va ? -0.3 : 0.3)) && inP(u1 - 0.8, vb + (vb > va ? -0.3 : 0.3))) ribbon(b, [x0, z0, x1, z1], 0.11, LAYER.mark, 3); }
   }
 }
 
@@ -408,7 +410,14 @@ export function buildNearRing(osm0: OsmExtract, kit: LevelAssets = {}, hide: Set
   const lot = new Builder();
   for (const g of osm.parking || []) if (Math.abs(polyArea(g.p)) > 40) fillPoly(lot, g.p, LAYER.lot, 9, UP, 0.04);
   const bays = new Builder();      // S0005 14: white bay lines on every car park: rows of 2.6 m bays along the long side, 5 m deep from each long edge (one row across a narrow strip)
-  for (const g of osm.parking || []) addBays(bays, g.p);
+  // a bay line is left out where the hoarding of the construction site stands (the site took the lot over) and where a street, a sidewalk or a bike lane is drawn over the lot (S0006 03)
+  const outline = fitSiteOutline(plan), paved = [...plan.site.carriage, ...plan.site.foot, ...plan.site.bikes, ...plan.walks.map((w, i) => ({ p: w.p, w: w.w, box: ringBox(w.p), id: i }))];
+  const skipBay = (x: number, z: number): boolean => {
+    if (inSite(outline, x, z, 1)) return true;
+    for (const s of paved) if (x > s.box[0] - s.w && x < s.box[2] + s.w && z > s.box[1] - s.w && z < s.box[3] + s.w && pointLine(x, z, s.p) < s.w / 2 + 0.3) return true;
+    return false;
+  };
+  for (const g of osm.parking || []) addBays(bays, g.p, skipBay);
   mesh(bays, layerMat(null, 'mark', { color: 0xe6e3d8, roughness: 0.8 }), group);
   mesh(urban, layerMat(tile(groundTex), 'urban', { color: 0xffffff, roughness: 1 }), group);
   mesh(park, layerMat(tile(parkGrass), 'park', { color: 0x9bb584 }), group);

@@ -74,10 +74,12 @@ if (cmd === 'all' || cmd === 'audit') {
     if (!r) { fails.push(`audit plot ${n}`); log(`audit plot ${n}: no near ring in the scene FAIL`); continue; }
     const { count: midCount = 0, ...midFind } = r.middle, midTotal = Object.values(midFind).reduce((a, b) => a + b, 0);
     const total = Object.values(r.byCategory).reduce((a, b) => a + b, 0) + midTotal, planTotal = Object.values(r.planByCategory).reduce((a, b) => a + b, 0);
-    const ok = total === 0 && planTotal === 0 && r.mismatches.length === 0;
+    const geoTotal = Object.values(r.geometry || {}).reduce((a, b) => a + b, 0);     // S0006 03: kerbs, road overlaps, footprints over the drawn ground, layers, floating / sunk objects, landmark ground faces
+    const ok = total === 0 && planTotal === 0 && r.mismatches.length === 0 && geoTotal === 0;
     if (!ok) fails.push(`audit plot ${n}`);
-    log(`audit plot ${n}: ${Object.values(r.counts).reduce((a, b) => a + b, 0)} scene objects, ${total} findings (middle ring ${midCount} footprints, ${midTotal}), plan ${planTotal} findings, ${r.mismatches.length} count mismatches ${ok ? 'PASS' : 'FAIL'}`);
-    if (!ok) log(`  ${JSON.stringify(r.byCategory)} ${JSON.stringify(midFind)} ${JSON.stringify(r.planByCategory)} ${JSON.stringify(r.mismatches)} ${JSON.stringify(r.sample)}`);
+    log(`audit plot ${n}: ${Object.values(r.counts).reduce((a, b) => a + b, 0)} scene objects, ${total} findings (middle ring ${midCount} footprints, ${midTotal}), plan ${planTotal} findings, ${r.mismatches.length} count mismatches, geometry ${geoTotal} findings ${ok ? 'PASS' : 'FAIL'}`);
+    if (!ok) log(`  ${JSON.stringify(r.byCategory)} ${JSON.stringify(midFind)} ${JSON.stringify(r.planByCategory)} ${JSON.stringify(r.mismatches)} ${JSON.stringify(r.sample)} geometry ${JSON.stringify(r.geometry)} ${JSON.stringify(r.geometrySample)}`);
+    if (args.includes('--heights')) log(`  base heights over the ground (m, min..max): ${JSON.stringify(Object.fromEntries(Object.entries(r.heights || {}).map(([k, h]) => [k, `${h.n}: ${h.min.toFixed(3)}..${h.max.toFixed(3)}`])))}`);
   }
 }
 

@@ -153,7 +153,54 @@ export function offsetLine(p: Line, off: number): Line {
     if (i < n - 1 && ox * sx + oz * sz < 0) continue;
     keep.push(out[2 * i], out[2 * i + 1]);
   }
-  out = keep;
+  return dropReversed(thinPoints(cutLoops(thinPoints(keep))), p);
+}
+
+/** Vertices closer than 0.3 m to the one before (the mitre of a corner squeezed into a short segment) are merged: they only make spikes. The first and last stay. */
+function thinPoints(p: Line): Line {
+  const out: number[] = [p[0], p[1]], n = p.length / 2;
+  for (let i = 1; i < n; i++) {
+    if (i < n - 1 && Math.hypot(p[2 * i] - out[out.length - 2], p[2 * i + 1] - out[out.length - 1]) < 0.3) continue;
+    out.push(p[2 * i], p[2 * i + 1]);
+  }
+  return out;
+}
+
+/** A segment of an offset line that runs against the nearest segment of its source (a spike at a tight inner corner) loses the vertex it starts at. */
+function dropReversed(q: Line, src: Line): Line {
+  const n = src.length / 2; if (q.length < 6 || n < 2) return q;
+  const out = q.slice();
+  for (let i = 1; i + 2 < out.length / 2; i++) {
+    const mx = (out[2 * i] + out[2 * i + 2]) / 2, mz = (out[2 * i + 1] + out[2 * i + 3]) / 2, dx = out[2 * i + 2] - out[2 * i], dz = out[2 * i + 3] - out[2 * i + 1];
+    let best = Infinity, sx = 0, sz = 0;
+    for (let k = 0; k + 1 < n; k++) { const d = pointSeg(mx, mz, src[2 * k], src[2 * k + 1], src[2 * k + 2], src[2 * k + 3]); if (d < best) { best = d; sx = src[2 * k + 2] - src[2 * k]; sz = src[2 * k + 3] - src[2 * k + 1]; } }
+    if (dx * sx + dz * sz < 0) { out.splice(2 * i, 2); i--; }
+  }
+  // a spike: the line turns back by more than 150 degrees and one of the two segments is under 1.2 m
+  for (let i = 1; i + 1 < out.length / 2; i++) {
+    const ax = out[2 * i] - out[2 * i - 2], az = out[2 * i + 1] - out[2 * i - 1], bx = out[2 * i + 2] - out[2 * i], bz = out[2 * i + 3] - out[2 * i + 1], la = Math.hypot(ax, az), lb = Math.hypot(bx, bz);
+    if (la < 1e-6 || lb < 1e-6 || Math.min(la, lb) > 1.2) continue;
+    if ((ax * bx + az * bz) / (la * lb) < -0.87) { out.splice(2 * i, 2); i--; }
+  }
+  return out;
+}
+
+/** An offset line of a bend tighter than the offset (a hairpin, the end of a street that turns back) loops: it crosses itself. The loop is cut at the crossing (S0006 03),
+ *  so the kerb, bike lane and ribbon along it never zig-zag back over themselves. Lines of more than 400 points are left alone. */
+export function cutLoops(p: Line): Line {
+  const n = p.length / 2; if (n < 4 || n > 400) return p;
+  let out = p, again = true, guard = 0;
+  while (again && guard++ < 8) {
+    again = false;
+    const m = out.length / 2;
+    for (let i = 0; i + 1 < m && !again; i++) for (let j = i + 2; j + 1 < m; j++) {
+      const ax = out[2 * i], az = out[2 * i + 1], bx = out[2 * i + 2], bz = out[2 * i + 3], cx = out[2 * j], cz = out[2 * j + 1], dx = out[2 * j + 2], dz = out[2 * j + 3];
+      if (!segsCross(ax, az, bx, bz, cx, cz, dx, dz)) continue;
+      const r = (bx - ax) * (dz - cz) - (bz - az) * (dx - cx), t = ((cx - ax) * (dz - cz) - (cz - az) * (dx - cx)) / r;
+      out = [...out.slice(0, 2 * i + 2), ax + (bx - ax) * t, az + (bz - az) * t, ...out.slice(2 * j + 2)];
+      again = true; break;
+    }
+  }
   return out;
 }
 

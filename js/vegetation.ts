@@ -97,5 +97,5 @@ export function addFlowerBeds(group: THREE.Object3D, beds: [number, number, numb
       bloom.setMatrixAt(i * PER + k, o.matrix); bloom.setColorAt(i * PER + k, c.setHex(rnd(k * 3, i) > 0.35 ? main : alt));
     }
   });
-  soil.userData.placed = 'bed'; soil.receiveShadow = true; bloom.castShadow = false; bloom.receiveShadow = true; group.add(soil, bloom);
+  soil.userData.placed = 'bed'; bloom.name = 'flower-blooms'; soil.receiveShadow = true; bloom.castShadow = false; bloom.receiveShadow = true; group.add(soil, bloom);
 }

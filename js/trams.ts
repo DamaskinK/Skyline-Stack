@@ -131,7 +131,7 @@ export function buildTramLine(osm: OsmExtract, { group, plan, model }: TramHost)
   if (!lines.length) return null;
   // track bed in runs of the same kind (paved beside a road, grass elsewhere); rails and the wire ribbon along the whole line
   const paved = new Builder(), grass = new Builder(), steel = new Builder(), furniture = new Builder();
-  for (const bed of plan.tramBeds) ribbon(bed.paved ? paved : grass, bed.p, BED_W, LAYER.bed, 3);
+  for (const bed of plan.tramBeds) ribbon(bed.paved ? paved : grass, bed.p, BED_W, bed.paved ? LAYER.bed + 0.004 : LAYER.bed, 3);   // S0006 03: where a paved and a grass bed overlap (two lines meeting) the paving lies 4 mm higher, so the two never share a plane
   for (const r of lines) {
     for (const side of [-1, 1]) {
       const q = offsetLine(r.p, side * GAUGE / 2);

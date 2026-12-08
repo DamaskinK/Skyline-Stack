@@ -164,6 +164,27 @@ export function planTramSignals(osm: OsmExtract, ctx: Ctx, d: Detail): void {
   }
 }
 
+/** The edge line of a carriageway on one side (`side` 1 left, -1 right of the travel direction): the street line moved out by half the width and the kerb's own half width. */
+export const kerbEdge = (r: OsmRoad, side: 1 | -1): Line => offsetLine(roadLine(r.p, r.w), side * (r.w / 2 + 0.09));
+export interface KerbPiece { side: 1 | -1; seg: number; x0: number; z0: number; x1: number; z1: number; mx: number; mz: number; rot: number; len: number }
+/** Every kerb piece the carriageway `r` would have before the site cuts any (pieces of at most 3 m along both edges, in order). The planner places them, the geometry audit replays them. */
+export function kerbPieces(r: OsmRoad): KerbPiece[] {
+  const out: KerbPiece[] = [];
+  if (lineLength(r.p) < 4) return out;
+  for (const side of [1, -1] as const) {
+    const e = kerbEdge(r, side);
+    for (let i = 0; i + 3 < e.length; i += 2) {
+      const sx = e[i], sz = e[i + 1], dx = e[i + 2] - sx, dz = e[i + 3] - sz, l = Math.hypot(dx, dz); if (l < 0.3) continue;
+      const n = Math.ceil(l / 3), tx = dx / l, tz = dz / l, rot = Math.atan2(tx, tz);
+      for (let k = 0; k < n; k++) {
+        const a = l * k / n, b = l * (k + 1) / n, x0 = sx + tx * a, z0 = sz + tz * a, x1 = sx + tx * b, z1 = sz + tz * b;
+        out.push({ side, seg: i / 2, x0, z0, x1, z1, mx: (x0 + x1) / 2, mz: (z0 + z1) / 2, rot, len: b - a });
+      }
+    }
+  }
+  return out;
+}
+
 // Phase 2 (after the bike lanes): kerbs, centre lines, manholes, drains along every carriageway.
 export function planMarkings(osm: OsmExtract, ctx: Ctx, d: Detail): Detail {
   const roads = osm.roads, car = (r: OsmRoad): boolean => ctx.isCarriage(r);
@@ -171,17 +192,9 @@ export function planMarkings(osm: OsmExtract, ctx: Ctx, d: Detail): Detail {
     if (!car(r)) return;
     const len = lineLength(r.p); if (len < 4) return;
     // kerbs on both edges, pieces of at most 3 m, only where the site lets a kerb stand
-    for (const side of [1, -1]) {
-      const e = offsetLine(roadLine(r.p, r.w), side * (r.w / 2 + 0.09));
-      for (let i = 0; i + 3 < e.length; i += 2) {
-        const sx = e[i], sz = e[i + 1], dx = e[i + 2] - sx, dz = e[i + 3] - sz, l = Math.hypot(dx, dz); if (l < 0.3) continue;
-        const n = Math.ceil(l / 3), tx = dx / l, tz = dz / l, rot = Math.atan2(tx, tz);
-        for (let k = 0; k < n; k++) {
-          const a = l * k / n, b = l * (k + 1) / n, x0 = sx + tx * a, z0 = sz + tz * a, x1 = sx + tx * b, z1 = sz + tz * b, mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
-          if (!ctx.bbIn(mx, mz, 4) || ctx.clearPlaza(mx, mz)) continue;
-          if (ctx.place('kerb', mx, mz, rot, ri, boxRing(mx, mz, 0.09, (b - a) / 2, rot), false)) d.kerbs.push([x0, z0, x1, z1]);
-        }
-      }
+    for (const k of kerbPieces(r)) {
+      if (!ctx.bbIn(k.mx, k.mz, 4) || ctx.clearPlaza(k.mx, k.mz)) continue;
+      if (ctx.place('kerb', k.mx, k.mz, k.rot, ri, boxRing(k.mx, k.mz, 0.09, k.len / 2, k.rot), false)) d.kerbs.push([k.x0, k.z0, k.x1, k.z1]);
     }
     if (r.k === 'lane' && r.w < 4) return;
     // dashed centre line of the wider streets: 3 m dash, 6 m gap, kept off junctions, crossings, bike lanes, tram beds
