@@ -36,9 +36,14 @@ LOD by distance; Low uses LOD1 or fewer bodies), body mix by the share above, se
 **Type:** feature
 **Status:** ready-for-agent
 
-- [ ] `cars.glb` with six bodies, LOD0 and LOD1, paint region and light parts; preview PNG looked at.
+- [x] `cars.glb` with six bodies, LOD0 and LOD1, paint region and light parts; preview PNG looked at.
 - [ ] No box car or kit car left in the scene (moving or parked); one style everywhere.
 - [ ] Mix seeded and deterministic; `check.mjs all` perf on High within budget, Low still phone-safe.
 - [ ] Screenshots: a street with traffic and a car park on two plots, near and far.
 
 ## Comments
+
+- 2026-12-08 skyline-modeler (model part): `scripts/blender/cars.py` -> `assets/levels/kosice/cars.glb` (431 KB, Draco + WEBP, 1024 atlas, materials `car_atlas` and `car_lights`). Seven bodies: liftback, estate, small, hatch, suv, saloon, van.
+  - Node contract (B = body, L = 0/1): `car_B_LOD{L}` keeps its own colours (glass, trim, grille, tyres, rims, blank plates) plus static wheels; `car_B_paint_LOD{L}` is white x AO, the only node to tint with `setColorAt`; `car_B_lights_LOD{L}` has COLOR_0 (head grey, DRL white, tail red), draw with `MeshBasicMaterial({vertexColors})`. LOD0 lenses close holes cut in the body, so always draw the lights node with LOD0. Origin at mid length/width on the ground, front +Z, real sizes. Extras on every node: body, lod, part, length, width, height, wheelbase, axles [front z, rear z], wheelR, track.
+  - Triangles LOD0 / LOD1: liftback 2944/254, estate 3054/278, small 2798/254, hatch 2856/254, suv 3743/278 (black cladding, over the 3k aim), saloon 2888/254, van 2776/290.
+  - References (Wikimedia Commons): https://commons.wikimedia.org/wiki/File:Skoda_Octavia_IV_liftback.jpg, https://commons.wikimedia.org/wiki/File:Skoda_Octavia_IV_liftback_2.jpg, https://commons.wikimedia.org/wiki/File:2024_Škoda_Octavia_Estate_1.5_TSI_SE_in_Listers_Škoda_Coventry_01.jpg, https://commons.wikimedia.org/wiki/File:2024_Skoda_Octavia_110TSI_Select_rear.jpg, https://commons.wikimedia.org/wiki/File:2024_Skoda_Octavia_110TSI_Select_front.jpg, https://commons.wikimedia.org/wiki/File:Skoda_Fabia_IV_1X7A0388.jpg, https://commons.wikimedia.org/wiki/File:Kia_Ceed_Side_Genf_2018.jpg, https://commons.wikimedia.org/wiki/File:Kia_Sportage_nova.jpg, https://commons.wikimedia.org/wiki/File:Lateral_Toyota_Corolla_Hybrid_CRI_10_2021_1613.jpg, https://commons.wikimedia.org/wiki/File:2019_Volkswagen_Transporter_(T6)_2.0.jpg
