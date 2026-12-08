@@ -9,7 +9,7 @@ scene show the state. Buses follow real OSM bus lines through the plot (S0005 08
 **Blocked by:** None (can start immediately).
 
 **Type:** feature
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Core test: signal cycle never gives green to two crossing approaches; vehicles stop at the line on red.
 - [ ] Every plot: DPMK buses visible, cars >= 2x S0005 on High, `trafficStats` 0 overlaps, no vehicle stuck > 20 s on-screen over a 3 min run.
