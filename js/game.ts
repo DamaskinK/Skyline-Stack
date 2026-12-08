@@ -27,7 +27,9 @@ export type GameState = 'menu' | 'play' | 'over';
 export type GameMode = 'endless' | 'level' | 'plot';
 interface BlockView { mesh: Mesh; appear: number }
 interface FloorView { vis: { x: number; z: number }; squash: number }
-interface Debris { mesh: Mesh; p: THREE.Vector3; v: Vec3; av: Vec3; t: number; landed?: boolean }
+interface Debris { mesh: Mesh; p: THREE.Vector3; v: Vec3; av: Vec3; t: number; landed?: boolean; lt?: number; fade?: number }
+// Fallen blocks: minimum outward speed (m/s) and seconds they lie on the ground before they are gone.
+const DEBRIS_OUT = 5, DEBRIS_LIFE = 1.2;
 interface DebrisSource { mesh: Mesh; p: Vec3; v: Vec3; av: Vec3 }
 
 // What a finished run shows: the core result plus the difficulty it was played on.
@@ -163,7 +165,7 @@ export class Game {
         this.blockView = { mesh: makeBlockMesh(color, bt.golden, ev.floor % 3, ev.block === 'normal' ? this.facadeStyle() : ''), appear: 0 };
         break;
       }
-      case 'drop': Sfx.drop(); break;
+      case 'drop': Sfx.drop(); this.clearPadDebris(); break;
       case 'anchor': this.ui.popup(S.pop.anchor, '#52d9ff'); Sfx.anchor(); break;
       case 'lightningWarning': this.flashV = Math.max(this.flashV, 0.25); this.ui.banner(S.banner.lightning, 1.5); Sfx.rumble(); break;
       case 'lightning': this.flashV = 1; strikeBolt(ev.x, ev.y, ev.z); Sfx.thunder(); break;
@@ -223,7 +225,20 @@ export class Game {
   }
   addDebris(it: DebrisSource): void {
     it.mesh.position.set(it.p.x, it.p.y, it.p.z); it.mesh.userData.warn.visible = false;
-    this.debris.push({ mesh: it.mesh, p: it.mesh.position, v: { ...it.v }, av: { ...it.av }, t: 0 });
+    const v = { ...it.v }, T = this.tower;
+    // Fallen blocks go away from the tower, never straight down onto the pad where the next floors go.
+    if (T) {
+      let dx = it.p.x - T.bx, dz = it.p.z - T.bz; const d = Math.hypot(dx, dz);
+      if (d < 0.01) { dx = 1; dz = 0; } else { dx /= d; dz /= d; }
+      const out = v.x * dx + v.z * dz, need = DEBRIS_OUT - out;
+      if (need > 0) { v.x += dx * need; v.z += dz * need; }
+    }
+    this.debris.push({ mesh: it.mesh, p: it.mesh.position, v, av: { ...it.av }, t: 0 });
+  }
+  // The pad round the tower base must stay clear: a released block makes landed debris there vanish now.
+  clearPadDebris(): void {
+    const T = this.tower; if (!T) return;
+    for (const d of this.debris) if (d.landed && !d.fade && Math.hypot(d.p.x - T.bx, d.p.z - T.bz) < CFG.W * 1.5 + 2) d.fade = 0.25;
   }
   stepDebris(dt: number): void {
     for (const d of this.debris) {
@@ -231,12 +246,21 @@ export class Game {
       d.v.y -= CFG.G * dt;
       d.p.x += d.v.x * dt; d.p.y += d.v.y * dt; d.p.z += d.v.z * dt;
       d.mesh.rotation.x += d.av.x * dt; d.mesh.rotation.y += d.av.y * dt; d.mesh.rotation.z += d.av.z * dt;
-      if (d.p.y < CFG.H / 2) {
-        if (!d.landed) { d.landed = true; FX.dust(d.p, 1.2); Sfx.thud(); }
+      if (!d.landed && d.p.y < CFG.H / 2) {
+        d.landed = true; d.lt = 0; FX.dust(d.p, 1.2); Sfx.thud();
         d.p.y = CFG.H / 2; d.v.y *= -0.2; d.v.x *= 0.7; d.v.z *= 0.7; d.av.x *= 0.5; d.av.y *= 0.5; d.av.z *= 0.5;
+      } else if (d.landed) {
+        // it lies only a moment: slides out, then shrinks and sinks into the ground
+        d.lt = (d.lt ?? 0) + dt; d.v.x *= 0.96; d.v.z *= 0.96; d.v.y = 0;
+        const life = d.fade ?? DEBRIS_LIFE, k = Math.max(0, Math.min(1, (d.lt - life * 0.4) / (life * 0.6)));
+        d.mesh.scale.setScalar(Math.max(0.001, 1 - k)); d.p.y = CFG.H / 2 - k * CFG.H * 0.5;
       }
     }
-    this.debris = this.debris.filter((d) => { if (d.t < 9) return true; scene.remove(d.mesh); return false; });
+    this.debris = this.debris.filter((d) => {
+      if (d.landed && (d.lt ?? 0) < (d.fade ?? DEBRIS_LIFE) && d.t < 12) return true;
+      if (!d.landed && d.t < 12) return true;
+      scene.remove(d.mesh); return false;
+    });
   }
 
   // Copy the simulated tower onto its meshes: sway, tilt, the slide after landing and the landing squash.

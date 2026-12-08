@@ -17,10 +17,15 @@ Found in the code (main session, 2026-12-08):
 **Blocked by:** None (can start immediately). Do before the other S0006 tickets after 01.
 
 **Type:** bugfix
-**Status:** claimed
+**Status:** done
 
-- [ ] Core test: after a collapse the remaining tower's sway amplitude is below a small limit within 1 s and no second collapse follows from the old sway.
-- [ ] Browser: force a collapse (debug) at floor 8; within 3 s no debris within the tower footprint + 2 m or in the camera's view of the base; screenshot strip.
-- [ ] Missed blocks behave the same (fall away, vanish).
+- [x] Core test: after a collapse the remaining tower's sway amplitude is below a small limit within 1 s and no second collapse follows from the old sway.
+- [x] Browser: force a collapse (debug) at floor 8; within 3 s no debris within the tower footprint + 2 m or in the camera's view of the base; screenshot strip.
+- [x] Missed blocks behave the same (fall away, vanish).
 
 ## Comments
+- `js/physics.ts`: a collapse now also drops floors whose top would still be over an edge at rest (same collapse, items sorted by floor), then `settle()` zeroes the sway velocity, `unstableT`, quake and anchor, puts the sway at the new equilibrium and calms it for `CFG.collapseCalm` = 2.5 s. Test `tests/core/collapse-settle.test.ts` (sway speed < 0.05 within 1 s, no second collapse).
+- `js/game.ts`: debris gets at least 5 m/s outward speed from the tower axis, lies 1.2 s after landing, then shrinks and sinks; a block release (`drop`) makes landed debris on the pad (3 m from the base + 2 m) vanish in 0.25 s. Hard cap 12 s.
+- Browser (collapse at floor 8 forced by pushing floor 3 sideways): no landed debris near the pad at any 250 ms sample, all gone after 2 s, sway speed 0.000; a missed block landed 7 m out and was gone 2.4 s later. Screenshots in the scratchpad (not committed).
+- Open: unrelated failing tests in district / menu-path / placement come from other agents' half-done work in the same worktree.
+

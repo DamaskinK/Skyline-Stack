@@ -101,18 +101,37 @@ export class Tower {
     this.unstableT += dt;
     if (this.unstableT <= CFG.collapseDelay) return null;
     this.unstableT = 0;
-    const k = this.dyn.k, dir = this.dyn.dir, items: CollapseInfo['items'] = [];
-    const len = Math.hypot(dir.x, dir.z) || 1;
-    for (let i = k + 1; i < this.n; i++) {
-      const p = this.pose(i), f = this.f[i], push = 1 + 0.15 * (i - k);
-      items.push({
-        index: i, type: f.type, p: { x: p.x, y: this.yc(i), z: p.z },
-        v: { x: p.vx + dir.x / len * push, y: 0, z: p.vz + dir.z / len * push },
-        av: { x: dir.z / len * 2, y: ((i % 3) - 1) * 0.8, z: -dir.x / len * 2 },
-      });
+    const dir = this.dyn.dir, items: CollapseInfo['items'] = [];
+    const len = Math.hypot(dir.x, dir.z) || 1, k0 = this.dyn.k;
+    let k = k0;
+    // Floors above k fall. The shorter tower must stand on its own at rest: if its top is still over an edge, those floors fall in the same collapse.
+    for (;;) {
+      for (let i = k + 1; i < this.n; i++) {
+        const p = this.pose(i), f = this.f[i], push = 1 + 0.15 * (i - k0);
+        items.push({
+          index: i, type: f.type, p: { x: p.x, y: this.yc(i), z: p.z },
+          v: { x: p.vx + dir.x / len * push, y: 0, z: p.vz + dir.z / len * push },
+          av: { x: dir.z / len * 2, y: ((i % 3) - 1) * 0.8, z: -dir.x / len * 2 },
+        });
+      }
+      this.f.splice(k + 1);
+      const st = this.n ? this.staticRatios() : null;
+      if (!st || st.r <= 1) break;
+      k = st.k;
     }
-    this.f.splice(k + 1);
+    items.sort((a, b) => a.index - b.index);
+    this.settle();
     return { from: k + 1, count: items.length, items };
+  }
+
+  // After a collapse the shorter tower stands still at its new equilibrium: no sway left from the old, taller tower.
+  settle(): void {
+    this.v.x = 0; this.v.z = 0; this.unstableT = 0; this.quakeT = 0; this.anchor = 0;
+    this.calm = Math.max(this.calm, CFG.collapseCalm);
+    let M = 0, cx = 0, cz = 0;
+    for (const f of this.f) { M += f.m; cx += f.m * f.x; cz += f.m * f.z; }
+    const pd = M ? CFG.pDelta * this.n / 30 / M : 0;
+    this.s.x = pd * cx; this.s.z = pd * cz;
   }
 
   release(b: Block): void { b.vx *= CFG.inherit; b.vz *= CFG.inherit; }

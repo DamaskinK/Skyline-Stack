@@ -14,7 +14,7 @@ export const CFG = {
   slideK: 0.0045, slideCap: 0.6,
   windHook: 0.12, windDrift: 0.6,
   swayImpulse: 0.05, swayZeta: 0.035, windSway: 0.006, pDelta: 0.25,
-  perfectDamp: 0.85, goldenEvery: 5, goldenCalm: 5,
+  perfectDamp: 0.85, goldenEvery: 5, goldenCalm: 5, collapseCalm: 2.5,
   anchorTime: 3, anchorEvery: 25,
   focusScale: 0.4, focusDrain: 0.33, focusGain: 0.2, focusRegen: 0.07, focusRegenDelay: 1,
   quakeEvery: 40, quakeTime: 3, quakeAcc: 0.6,
