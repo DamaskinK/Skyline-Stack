@@ -96,6 +96,7 @@ class Buf {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(this.pos.slice(0, this.n * 3), 3));
     g.setAttribute('color', new THREE.BufferAttribute(this.col.slice(0, this.n * 3), 3, true));
+    g.computeVertexNormals();   // flat faces (non-indexed): the material shades flat itself, but the AO normal pass of the High preset reads this attribute; without it the far roofs came out black
     g.computeBoundingSphere();
     const m = new THREE.Mesh(g, mat); m.name = name; m.frustumCulled = false; m.castShadow = false; m.receiveShadow = false; group.add(m); return m;
   }

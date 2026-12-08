@@ -118,4 +118,4 @@ function tuneResolution() {
   if (next !== pr) { slow = 0; fast = 0; renderer.setPixelRatio(next); resizePost(); }
 }
 export function renderFrame() { tuneResolution(); renderer.info.reset(); tuneFrame(); if (composer) composer.render(); else renderer.render(scene, camera); }
-export const post = { get passes() { return composer ? composer.passes.map((p) => p.constructor.name) : []; } };
+export const post = { get gtao() { return gtao; }, get passes() { return composer ? composer.passes.map((p) => p.constructor.name) : []; } };
