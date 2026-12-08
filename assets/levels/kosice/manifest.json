@@ -86,16 +86,10 @@
       "bytes": 6078
     },
     {
-      "id": "car_sedan",
+      "id": "cars",
       "type": "gltf",
-      "url": "assets/kits/kaykit-city/car_sedan.gltf",
-      "bytes": 66260
-    },
-    {
-      "id": "car_hatchback",
-      "type": "gltf",
-      "url": "assets/kits/kaykit-city/car_hatchback.gltf",
-      "bytes": 64516
+      "url": "assets/levels/kosice/cars.glb",
+      "bytes": 442288
     },
     {
       "id": "buses",

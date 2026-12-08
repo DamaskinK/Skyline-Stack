@@ -34,12 +34,12 @@ LOD by distance; Low uses LOD1 or fewer bodies), body mix by the share above, se
 **Blocked by:** model part none; code part 02 (one builder at a time) and the model part.
 
 **Type:** feature
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] `cars.glb` with six bodies, LOD0 and LOD1, paint region and light parts; preview PNG looked at.
-- [ ] No box car or kit car left in the scene (moving or parked); one style everywhere.
-- [ ] Mix seeded and deterministic; `check.mjs all` perf on High within budget, Low still phone-safe.
-- [ ] Screenshots: a street with traffic and a car park on two plots, near and far.
+- [x] No box car or kit car left in the scene (moving or parked); one style everywhere.
+- [x] Mix seeded and deterministic; `check.mjs all` perf on High within budget, Low still phone-safe.
+- [x] Screenshots: a street with traffic and a car park on two plots, near and far.
 
 ## Comments
 
@@ -47,3 +47,8 @@ LOD by distance; Low uses LOD1 or fewer bodies), body mix by the share above, se
   - Node contract (B = body, L = 0/1): `car_B_LOD{L}` keeps its own colours (glass, trim, grille, tyres, rims, blank plates) plus static wheels; `car_B_paint_LOD{L}` is white x AO, the only node to tint with `setColorAt`; `car_B_lights_LOD{L}` has COLOR_0 (head grey, DRL white, tail red), draw with `MeshBasicMaterial({vertexColors})`. LOD0 lenses close holes cut in the body, so always draw the lights node with LOD0. Origin at mid length/width on the ground, front +Z, real sizes. Extras on every node: body, lod, part, length, width, height, wheelbase, axles [front z, rear z], wheelR, track.
   - Triangles LOD0 / LOD1: liftback 2944/254, estate 3054/278, small 2798/254, hatch 2856/254, suv 3743/278 (black cladding, over the 3k aim), saloon 2888/254, van 2776/290.
   - References (Wikimedia Commons): https://commons.wikimedia.org/wiki/File:Skoda_Octavia_IV_liftback.jpg, https://commons.wikimedia.org/wiki/File:Skoda_Octavia_IV_liftback_2.jpg, https://commons.wikimedia.org/wiki/File:2024_Škoda_Octavia_Estate_1.5_TSI_SE_in_Listers_Škoda_Coventry_01.jpg, https://commons.wikimedia.org/wiki/File:2024_Skoda_Octavia_110TSI_Select_rear.jpg, https://commons.wikimedia.org/wiki/File:2024_Skoda_Octavia_110TSI_Select_front.jpg, https://commons.wikimedia.org/wiki/File:Skoda_Fabia_IV_1X7A0388.jpg, https://commons.wikimedia.org/wiki/File:Kia_Ceed_Side_Genf_2018.jpg, https://commons.wikimedia.org/wiki/File:Kia_Sportage_nova.jpg, https://commons.wikimedia.org/wiki/File:Lateral_Toyota_Corolla_Hybrid_CRI_10_2021_1613.jpg, https://commons.wikimedia.org/wiki/File:2019_Volkswagen_Transporter_(T6)_2.0.jpg
+- 2026-12-08 skyline-builder (code part): `js/cars.ts` (`CarFleet`: per body and LOD three instanced meshes rest / paint / lights; `ParkedCars`), `js/core/car-mix.ts` (bodies, sizes, shares, street palette, seeded `carLook`, tested in `tests/core/car-mix.test.ts`).
+  - Moving traffic (js/world.ts) and parked cars (js/near-ring.ts, js/fx.ts) draw the fleet; box car, KayKit car_sedan / car_hatchback (files, manifest, types, credit row text) removed. `cars` is in the Kosice and Newtown manifests. Traffic `Spec` got `len` / `wid` of the body (dims: half width = width / 2 + 0.07).
+  - LOD by distance to the camera: LOD0 under 80 m (High) / 55 m (Medium), Low always LOD1. Parked cars re-bin when the camera moved 3 m. Lights use the node of the same LOD as the body.
+  - Numbers: High 700 draw calls, 60 fps, p90 16.7 ms; Low 181 draw calls, 60 fps (fleet adds 12 to 24 draws, plus the shadow pass for rest and paint). Check shots: `tests/browser/s6-17-cars.mjs` (plots 0 and 2, near and far).
+  - Open: brake lights stay always lit, as the box car's were (no brake state in the model).

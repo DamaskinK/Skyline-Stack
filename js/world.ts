@@ -8,11 +8,13 @@ import { addTrees, addHedges, addFlowerBeds } from './vegetation.js';
 import { surface } from './surfaces.js';
 import { updateBirds } from './birds.js';
 import { BusFleet, BUS } from './buses.js';
+import { CarFleet, LOD0_RANGE, lodAt } from './cars.js';
+import { BODIES, SIZE, TRAFFIC_SEED, carLook } from './core/car-mix.js';
 import { NEWTOWN_GRID, newtownFurniture, newtownSite, newtownPlaced, hits, footprint, auditObjects } from './core/placement.js';
 import { boxRing, ringRing } from './core/geometry2d.js';
 import { carLimit } from './core/signals.js';
 import { TrafficSim, makeRoute, routeLength, extendOneWay, frustumPlanes, viewFromPlanes } from './core/traffic.js';
-import type { Route, Stats, View } from './core/traffic.js';
+import type { Route, Spec, Stats, View } from './core/traffic.js';
 import { BUS_DOOR, markBusLines, snapBusStops } from './core/stops.js';
 import type { StopPost } from './core/stops.js';
 import type { Light } from './core/street-detail.js';
@@ -101,7 +103,7 @@ export const backdrop = new THREE.Group(); backdrop.name = 'procedural-backdrop'
 let realRings = false;
 // The procedural city (Newtown) is built once around its plaza. To play another plot the whole city group is moved by minus the
 // plot's site, so the tower (always at the world origin) stands on that plot. Cars follow; people get routes in the same frame (level-scene.js).
-export function setProcOffset(x = 0, z = 0): void { nearProc.position.set(x, 0, z); backdrop.position.set(x, 0, z); carMesh.position.set(x, 0, z); carLights.position.set(x, 0, z); busMesh.position.set(x, 0, z); busLights.position.set(x, 0, z); fleet?.group.position.set(x, 0, z); }
+export function setProcOffset(x = 0, z = 0): void { nearProc.position.set(x, 0, z); backdrop.position.set(x, 0, z); carRoot.position.set(x, 0, z); busMesh.position.set(x, 0, z); busLights.position.set(x, 0, z); fleet?.group.position.set(x, 0, z); }
 export function setNearProcedural(on: boolean): void { nearProc.visible = on; backdrop.visible = on; realRings = !on; traffic.mode = on ? 'grid' : 'osm'; traffic.setCount(traffic.want); }
 
 // ── ground, plaza, roads, sidewalks ──
@@ -360,12 +362,6 @@ for (let i = 0; i < 40; i++) {
 const cloudMesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 2), cloudMat, clouds.length * PUFFS); cloudMesh.frustumCulled = false; scene.add(cloudMesh);
 
 // ── traffic ──
-const carGeo = mergeColored([
-  [box(2, 0.7, 4.2, 0, 0.65, 0), 0xffffff], [box(1.75, 0.65, 2.1, 0, 1.3, -0.2), 0x9aa3b5],
-  [box(1.8, 0.08, 2.0, 0, 1.66, -0.2), 0xffffff],
-  ...[[-1, -1.3], [1, -1.3], [-1, 1.3], [1, 1.3]].map(([x, z]): [THREE.BufferGeometry, number] => [new THREE.CylinderGeometry(0.38, 0.38, 0.3, 10).rotateZ(Math.PI / 2).translate(x * 0.95, 0.38, z), 0x1a1a1a]),
-]);
-const carLightGeo = mergeColored([[box(0.4, 0.2, 0.08, -0.6, 0.75, 2.12), 0xfff6d0], [box(0.4, 0.2, 0.08, 0.6, 0.75, 2.12), 0xfff6d0], [box(0.4, 0.18, 0.08, -0.6, 0.8, -2.12), 0xff2a2a], [box(0.4, 0.18, 0.08, 0.6, 0.8, -2.12), 0xff2a2a]]);
 // the bus is its own model, 11 m long (S0004 18): scaling the car body along the road made 9 m yellow limousines
 const busGeo = mergeColored([
   [box(2.5, 2.3, 10.6, 0, 1.55, 0), 0xffffff], [box(2.56, 0.85, 9.6, 0, 2.15, 0), 0x39424f], [box(2.4, 0.1, 10.2, 0, 2.75, 0), 0xe8e8e8],
@@ -373,21 +369,38 @@ const busGeo = mergeColored([
   ...[[-1, -3.6], [1, -3.6], [-1, 3.4], [1, 3.4]].map(([x, z]): [THREE.BufferGeometry, number] => [new THREE.CylinderGeometry(0.5, 0.5, 0.34, 12).rotateZ(Math.PI / 2).translate(x * 1.2, 0.5, z), 0x1a1a1a]),
 ]);
 const busLightGeo = mergeColored([[box(0.4, 0.22, 0.08, -0.85, 0.95, 5.32), 0xfff6d0], [box(0.4, 0.22, 0.08, 0.85, 0.95, 5.32), 0xfff6d0], [box(0.4, 0.2, 0.08, -0.85, 1.0, -5.32), 0xff2a2a], [box(0.4, 0.2, 0.08, 0.85, 1.0, -5.32), 0xff2a2a]]);
-const carCols = [0xe74c3c, 0x3498db, 0xf1c40f, 0xecf0f1, 0x2ecc71, 0x34495e, 0xe67e22, 0x9b59b6];
 const MAX_CARS = 96;       // S0006 01: 2.4 times the S0005 fleet (the preset and the finished plots say how many drive: js/fx.ts)
-const carMesh = new THREE.InstancedMesh(carGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.2 }), MAX_CARS);
-const carLights = new THREE.InstancedMesh(carLightGeo, new THREE.MeshBasicMaterial({ vertexColors: true }), MAX_CARS);
+// S0006 17: the cars are the Slovak fleet of cars.glb (js/cars.ts, setCarModel); this root carries the procedural offset like the bus meshes
+const carRoot = new THREE.Group(); carRoot.name = 'car-root'; scene.add(carRoot);
+let carFleet: CarFleet | null = null, carSrc: THREE.Object3D | null = null;
+export function setCarModel(src: THREE.Object3D | null | undefined): void {
+  if (!src || src === carSrc) return;
+  carFleet?.dispose(); carSrc = src;
+  try { carFleet = new CarFleet(src, MAX_CARS); carRoot.add(carFleet.group); }
+  catch (e) { console.warn('cars.glb:', e); carFleet = null; }
+}
+export const carFleetInfo = () => carFleet ? { drawn: carFleet.drawn(), tris: carFleet.tris, capacity: carFleet.capacity } : null;
+const lookCol = Array.from({ length: MAX_CARS }, (_, i) => new THREE.Color(carLook(TRAFFIC_SEED, i).colour));
+const lookBody = Array.from({ length: MAX_CARS }, (_, i) => carLook(TRAFFIC_SEED, i).body);
 const busMesh = new THREE.InstancedMesh(busGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.2 }), MAX_CARS);
 const busLights = new THREE.InstancedMesh(busLightGeo, new THREE.MeshBasicMaterial({ vertexColors: true }), MAX_CARS);
-carMesh.castShadow = busMesh.castShadow = true; carMesh.frustumCulled = carLights.frustumCulled = busMesh.frustumCulled = busLights.frustumCulled = false; scene.add(carMesh, carLights, busMesh, busLights);
+busMesh.castShadow = true; busMesh.frustumCulled = busLights.frustumCulled = false; scene.add(busMesh, busLights);
 const hideM = new THREE.Matrix4().makeScale(0, 0, 0);
-// car i is a car or a bus: the matching mesh gets its matrix, the other one a zero-size matrix (both meshes keep the car's index and colour)
+// car i is a car (the fleet draws it, LOD by the distance to the camera) or a bus (the procedural bus here, or the Blender bus placed by placeBus)
+const camLocal = new THREE.Vector3();
 function putCar(i: number, bus: boolean, m: THREE.Matrix4): void {
-  if (bus && fleet) { for (const x of [carMesh, carLights, busMesh, busLights]) x.setMatrixAt(i, hideM); return; }    // the Blender bus is placed by placeBus
-  (bus ? busMesh : carMesh).setMatrixAt(i, m); (bus ? busLights : carLights).setMatrixAt(i, m);
-  (bus ? carMesh : busMesh).setMatrixAt(i, hideM); (bus ? carLights : busLights).setMatrixAt(i, hideM);
+  if (!bus) {
+    busMesh.setMatrixAt(i, hideM); busLights.setMatrixAt(i, hideM);
+    if (!carFleet) return;
+    const e = m.elements, dx = e[12] - camLocal.x, dy = e[13] - camLocal.y, dz = e[14] - camLocal.z;
+    carFleet.put(lookBody[i], lodAt(dx * dx + dy * dy + dz * dz, LOD0_RANGE[settings.quality]), m, lookCol[i]);
+    return;
+  }
+  if (fleet) { busMesh.setMatrixAt(i, hideM); busLights.setMatrixAt(i, hideM); return; }    // the Blender bus is placed by placeBus
+  busMesh.setMatrixAt(i, m); busLights.setMatrixAt(i, m);
 }
-const flushCars = () => { for (const m of [carMesh, carLights, busMesh, busLights]) m.instanceMatrix.needsUpdate = true; fleet?.end(); };
+const startCars = () => { camLocal.copy(camera.position).sub(carRoot.position); carFleet?.begin(); };
+const flushCars = () => { for (const m of [busMesh, busLights]) m.instanceMatrix.needsUpdate = true; fleet?.end(); carFleet?.end(); };
 
 // S0005 08: the DPMK buses (js/buses.ts, scripts/blender/bus.py) replace the procedural bus once the level's buses.glb is there.
 // A bus is placed from points on its path: the front axle at the car's position, the next axle a wheelbase behind; the articulated
@@ -428,7 +441,7 @@ for (let i = 0; i < MAX_CARS; i++) {
   // the first 40 draw from the shared sequence as before (the sky life after them keeps its numbers); the rest use a hash
   const r = i < 40 ? rnd : () => { const q = Math.sin(i * 91.7 + 3.1) * 43758.5; return q - Math.floor(q); };
   cars.push({ road, lane, pos: -LEN / 2 + r() * LEN, sp: parked ? 0 : (9 + r() * 7) * (bus ? 0.7 : 1), bus, art: i % 18 === 0, parked });
-  carMesh.setColorAt(i, new THREE.Color(carCols[i % carCols.length])); busMesh.setColorAt(i, new THREE.Color(0xf5b400));
+  busMesh.setColorAt(i, new THREE.Color(0xf5b400));
   if (bus) busSlot[i] = busSlots++;
 }
 export type TrafficRoute = Route;
@@ -436,21 +449,21 @@ export type TrafficRoute = Route;
 let lightsNow: { lights: Light[]; update(dt: number): void; time(): number } | null = null;
 const brake = (x: number, z: number, hx: number, hz: number): number => lightsNow ? carLimit(lightsNow.lights, lightsNow.time(), x, z, hx, hz) : 1;
 // Rules of the OSM traffic (gap keeping, junctions, spawn out of sight) live in js/core/traffic.ts; this side places the models.
-const sim = new TrafficSim(Array.from({ length: MAX_CARS }, (_, i) => ({ bus: i % 9 === 0, art: i % 18 === 0 })), 20260524);
+const sim = new TrafficSim(Array.from({ length: MAX_CARS }, (_, i): Spec => ({ bus: i % 9 === 0, art: i % 18 === 0, len: SIZE[BODIES[lookBody[i]]].len, wid: SIZE[BODIES[lookBody[i]]].wid })), 20260524);
 const viewProj = new THREE.Matrix4(), viewFrustum = new THREE.Frustum(), sph = new THREE.Sphere();
 // where the camera sees nothing, for this frame: the frustum in the frame of the traffic (the procedural offset moves the cars)
 function trafficView(): View {
   camera.updateMatrixWorld(); viewProj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-  return viewFromPlanes(frustumPlanes(viewProj.elements), carMesh.position.x, carMesh.position.z);
+  return viewFromPlanes(frustumPlanes(viewProj.elements), carRoot.position.x, carRoot.position.z);
 }
 let stopPosts: StopPost[] = [], stopsFor: number[][] | null = null, busLines: number[][] = [];       // bus stops and bus lines of the extract (S0005 09)
-const hideCar = (i: number) => { for (const x of [carMesh, carLights, busMesh, busLights]) x.setMatrixAt(i, hideM); };
+const hideCar = (i: number) => { for (const x of [busMesh, busLights]) x.setMatrixAt(i, hideM); };
 /** A bus standing at stop `stop` (index in the list given to setStops) with the doors open: where its door is (right side, 3 m behind the front axle), its heading and the dwell clock. */
 export interface BusAtStop { stop: number; x: number; z: number; hx: number; hz: number; t: number; dur: number; art: boolean }
 export const traffic: { waiting: number; minGap: number; count: number; want: number; mode: 'grid' | 'osm'; routes: TrafficRoute[]; stats: Stats & { popInView: number }; setLights(h: { lights: Light[]; update(dt: number): void; time(): number } | null): void; setCount(n: number): void; setRoutes(list: number[][], info?: { ow: number; w: number; ln: number }[]): void; setStops(posts: StopPost[], forRoutes: number[][], lines: number[][]): void; dwelling(): BusAtStop[]; spots(): { x: number; z: number; hx: number; hz: number; v: number; bus: boolean; stuck: number; id: number; by: number; r: number; s: number; len: number; ow: number }[]; served: number; updateRoutes(dt: number): void; update(dt: number): void } = {
   count: 34, want: 34, mode: 'grid', routes: [], served: 0, waiting: 0, minGap: 1e9, stats: { ...sim.stats, popInView: 0 },
   setLights(h) { lightsNow = h; },
-  setCount(n) { this.want = n; this.count = this.mode === 'osm' && !this.routes.length ? 0 : Math.min(MAX_CARS, n); carMesh.count = carLights.count = busMesh.count = busLights.count = this.count; sim.setTarget(this.count); },
+  setCount(n) { this.want = n; this.count = this.mode === 'osm' && !this.routes.length ? 0 : Math.min(MAX_CARS, n); busMesh.count = busLights.count = this.count; sim.setTarget(this.count); },
   // OpenStreetMap levels: cars drive along the real street polylines (flat [x, z, ...] lists), corners rounded, keeping to the right lane.
   setRoutes(list, info = []) {
     const ext = extendOneWay(list, info);      // S0006 01: one-way streets run on into the street their exit joins
@@ -465,11 +478,11 @@ export const traffic: { waiting: number; minGap: number; count: number; want: nu
   // where every driving vehicle is (browser checks: signals, queues): world x, z, heading, speed
   spots() {
     const out: { x: number; z: number; hx: number; hz: number; v: number; bus: boolean; stuck: number; id: number; by: number; r: number; s: number; len: number; ow: number }[] = [], at: At = { x: 0, z: 0, tx: 0, tz: 1 };
-    for (let i = 0; i < this.count; i++) { const v = sim.veh[i]; if (!v.active) continue; sim.sample(i, 0, at); out.push({ x: at.x + carMesh.position.x, z: at.z + carMesh.position.z, hx: at.tx, hz: at.tz, v: v.v, bus: cars[i].bus, stuck: v.stuck, id: i, by: v.stuck > 4 ? sim.blocker(i) : -1, r: v.r, s: v.s * v.d, len: this.routes[v.r].len, ow: this.routes[v.r].ow }); }
+    for (let i = 0; i < this.count; i++) { const v = sim.veh[i]; if (!v.active) continue; sim.sample(i, 0, at); out.push({ x: at.x + carRoot.position.x, z: at.z + carRoot.position.z, hx: at.tx, hz: at.tz, v: v.v, bus: cars[i].bus, stuck: v.stuck, id: i, by: v.stuck > 4 ? sim.blocker(i) : -1, r: v.r, s: v.s * v.d, len: this.routes[v.r].len, ow: this.routes[v.r].ow }); }
     return out;
   },
   dwelling() {
-    const out: BusAtStop[] = [], at: At = { x: 0, z: 0, tx: 0, tz: 1 }, ox = carMesh.position.x, oz = carMesh.position.z;
+    const out: BusAtStop[] = [], at: At = { x: 0, z: 0, tx: 0, tz: 1 }, ox = carRoot.position.x, oz = carRoot.position.z;
     for (const d of sim.dwelling()) {
       sim.sample(d.i, BUS_DOOR, at);
       out.push({ stop: d.stop, x: at.x - at.tz * 1.3 + ox, z: at.z + at.tx * 1.3 + oz, hx: at.tx, hz: at.tz, t: d.t, dur: d.dur, art: cars[d.i]?.art ?? false });
@@ -478,7 +491,7 @@ export const traffic: { waiting: number; minGap: number; count: number; want: nu
   },
   updateRoutes(dt) {
     if (!this.routes.length) return;
-    fleet?.begin(); busSeen.length = 0;
+    fleet?.begin(); startCars(); busSeen.length = 0;
     sim.step(dt, trafficView(), lightsNow ? (x, z, hx, hz) => brake(x, z, hx, hz) : undefined);
     const at: At = { x: 0, z: 0, tx: 0, tz: 1 };
     viewProj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); viewFrustum.setFromProjectionMatrix(viewProj);
@@ -489,13 +502,13 @@ export const traffic: { waiting: number; minGap: number; count: number; want: nu
       o3.position.set(at.x, 0.04, at.z); o3.rotation.set(0, Math.atan2(at.tx, at.tz), 0); o3.scale.set(1, 1, 1); o3.updateMatrix(); putCar(i, c.bus, o3.matrix);
       if (c.bus && fleet) placeBus(i, c, (ds, out) => sim.sample(i, ds, out), v.s * v.d);
       // audit: a vehicle that appeared in this very step must be out of the camera's view (an independent test with THREE's frustum and the real positions, no margin)
-      if (v.age <= Math.min(dt, 0.1) + 1e-6) { sph.center.set(at.x + carMesh.position.x, 1, at.z + carMesh.position.z); sph.radius = v.half + 0.5; if (viewFrustum.intersectsSphere(sph)) this.stats.popInView++; }
+      if (v.age <= Math.min(dt, 0.1) + 1e-6) { sph.center.set(at.x + carRoot.position.x, 1, at.z + carRoot.position.z); sph.radius = v.half + 0.5; if (viewFrustum.intersectsSphere(sph)) this.stats.popInView++; }
     }
     Object.assign(this.stats, sim.stats, { popInView: this.stats.popInView }); this.waiting = sim.stats.waiting; this.minGap = sim.stats.minGap; flushCars();
   },
   update(dt) {
     if (this.mode === 'osm') { lightsNow?.update(dt); return this.updateRoutes(dt); }
-    fleet?.begin();
+    fleet?.begin(); startCars();
     for (let i = 0; i < this.count; i++) {
       const c = cars[i];
       c.pos += c.sp * dt * c.lane; if (c.pos > LEN / 2) c.pos -= LEN; if (c.pos < -LEN / 2) c.pos += LEN;

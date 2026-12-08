@@ -3,7 +3,7 @@
 import { landmarkRings } from './core/landmark-sites.js';
 import * as THREE from 'three';
 import { CFG } from './config.js';
-import { scene, camera, renderer, setEnvironment, setNearProcedural, setProcOffset, GROUND_Y } from './world.js';
+import { scene, camera, renderer, setEnvironment, setNearProcedural, setCarModel, setProcOffset, GROUND_Y } from './world.js';
 import { buildNearRing } from './near-ring.js';
 import { buildMiddleFar, setDem, setRiver } from './far-ring.js';
 import type { DemMeta, Dem2Meta, RiverData } from './far-ring.js';
@@ -77,6 +77,7 @@ export function applyLevelAssets(id: string, assets: LevelAssets, plot: Plot | n
   // a level with an OpenStreetMap near ring replaces the procedural city around the tower
   const osm = plotOsm || assets.osm;
   setNearProcedural(!osm);
+  setCarModel(assets.cars as THREE.Object3D | undefined);       // S0006 17: the Slovak car fleet (moving traffic; the parked cars are built by the near ring)
   if (!osm) { People.setSite(null); People.signals = null; traffic.setLights(null); Trams.use(null); People.setParked(null); }
   if (osm) {
     const off = plot && plotOsm ? plotOffset(id, plot) : { x: 0, z: 0 };

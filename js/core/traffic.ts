@@ -121,10 +121,11 @@ export function viewFromPlanes(planes: number[][], ox = 0, oz = 0, occluded?: (x
 export const NO_VIEW: View = { hidden: () => true };      // nobody looks (tests, a loading screen)
 
 // ── vehicles ──
-export interface Spec { bus: boolean; art: boolean }
+export interface Spec { bus: boolean; art: boolean; len?: number; wid?: number }   // len, wid: a car's length and width in metres (js/core/car-mix.ts); the old box car without them
 /** Distances from the reference point of the vehicle (a car's centre, a bus's front axle) to the bumpers, and half the width. Bus numbers: js/buses.ts. */
 export function dims(s: Spec): { fwd: number; back: number; half: number } {
-  return s.bus ? { fwd: 2.75, back: (s.art ? 18.75 : 12.1) - 2.75, half: 1.3 } : { fwd: 2.1, back: 2.1, half: 0.95 };
+  if (s.bus) return { fwd: 2.75, back: (s.art ? 18.75 : 12.1) - 2.75, half: 1.3 };
+  return { fwd: (s.len ?? 4.2) / 2, back: (s.len ?? 4.2) / 2, half: s.wid ? s.wid / 2 + 0.07 : 0.95 };
 }
 const MAX_DISCS = 12, LOOK = 14, STOP = 2.2, BRAKE = 5, ACCEL = 2.6, HARD = 9;
 class Veh {

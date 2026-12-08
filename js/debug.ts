@@ -1,6 +1,7 @@
 // Hooks for the browser check scripts (tests/browser). Nothing here runs unless a script calls it.
+import { ParkedCars } from './cars.js';
 import * as THREE from 'three';
-import { aimSun, auditProcedural, updateWorld, traffic, busSpots } from './world.js';
+import { aimSun, auditProcedural, updateWorld, traffic, busSpots, carFleetInfo } from './world.js';
 import { PHASES } from './config.js';
 import { windClock } from './vegetation.js';
 import { auditScene, auditMiddle } from './placement-audit.js';
@@ -154,5 +155,5 @@ function stopInfo() {
   // `siteSoak(seconds)` steps the people and the builders by 1/30 s (the traffic is not needed) and returns the tally; the ticket's 2 min run is siteSoak(120).
   const siteInfo = () => { const s = SiteLife.scene; return { outline: s?.site.userData.outline ?? null, gate: s?.site.userData.gate ?? null, props: Object.fromEntries(Object.entries(s?.site.userData.props ?? {}).map(([k, v]) => [k, (v as unknown[]).length])), jobs: s?.jobs() ?? [], skipped: s?.skipped ?? [], stats: { ...People.siteStats }, walkers: People.walkers.length, folk: People.folk.length, cyclists: People.cyclists.length }; };
   const siteSoak = (seconds = 120) => { People.setSite(People.site); for (let t = 0; t < seconds; t += 1 / 30) { People.update(1 / 30, { x: 0, z: 0, speed: 0 }, false); SiteLife.update(1 / 30, t % 20 < 10, [3, 3]); } return siteInfo(); };
-window.__debug = { siteInfo, siteSoak, farCity, detailSpots, setHour, snap, flicker, info, loadPlot, placementAudit, landmarkHulls, trafficStats, signalInfo, vehicleSpots: () => traffic.spots(), houseSpots, houseStats, hideModules, busSpots, stopInfo };   // loadPlot(n): build the scene of Kosice plot n (0-4) around the tower
+window.__debug = { siteInfo, siteSoak, farCity, detailSpots, setHour, snap, flicker, info, loadPlot, placementAudit, landmarkHulls, trafficStats, signalInfo, vehicleSpots: () => traffic.spots(), houseSpots, houseStats, hideModules, busSpots, stopInfo, carInfo: () => ({ fleet: carFleetInfo(), parked: ParkedCars.latest?.spots() ?? [] }) };   // loadPlot(n): build the scene of Kosice plot n (0-4) around the tower
 }

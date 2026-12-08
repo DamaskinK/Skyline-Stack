@@ -1,7 +1,8 @@
 // Particle effects, weather particles, lightning, and the residents who move into each new floor.
 import * as THREE from 'three';
 import { CFG } from './config.js';
-import { scene, mergeColored, traffic } from './world.js';
+import { scene, mergeColored, traffic, camera } from './world.js';
+import type { ParkedCars } from './cars.js';
 import { Trams } from './trams.js';
 import { walkerHold } from './core/signals.js';
 import type { Light } from './core/street-detail.js';
@@ -312,9 +313,9 @@ interface Cyclist { g: THREE.Group; rider: THREE.Group; r: Route & { d: number }
 interface Musician { x: number; z: number; t: number }
 type WalkRoute = Route & { off: number };
 type WalkList = { p: number[]; off: number }[] & { life?: Life | null };
-type ParkedKit = { ims: THREE.InstancedMesh[]; n: number };
+type ParkedKit = ParkedCars;
 export const People = {
-  flyers: [] as Flyer[], walkers: [] as Walker[], parked: [] as ParkedKit[], side: 1, routes: [] as WalkRoute[], life: null as Life | null, folk: [] as { p: THREE.Group }[],
+  flyers: [] as Flyer[], walkers: [] as Walker[], parked: null as ParkedKit | null, side: 1, routes: [] as WalkRoute[], life: null as Life | null, folk: [] as { p: THREE.Group }[],
   site: null as SiteOutline | null, siteStats: { frames: 0, frames_with: 0, worst: 0, now: 0 },     // S0006 02: the outline of the construction site (builders only inside) and the count of everybody else seen inside it
   cyclists: [] as Cyclist[], blockers: [] as Blocker[], signals: null as { lights: Light[]; time(): number } | null, waiting: 0, progress: 2, musicians: [] as Musician[], notes: 0,
   // OpenStreetMap levels: street walkers follow the real streets and footpaths (items { p: flat [x, z, ...], off: metres from the centre line }) instead of the procedural grid.
@@ -347,11 +348,10 @@ export const People = {
   },
   applyTraffic() {
     traffic.setCount(lifeCount('cars', this.progress)); Trams.setCount(lifeCount('trams', this.progress));
-    // parked cars of the near ring: the nearest first, as many as the preset and the finished plots allow (shared between the two car kits)
-    const want = lifeCount('parked', this.progress), total = this.parked.reduce((n, k) => n + k.n, 0) || 1;
-    for (const k of this.parked) for (const im of k.ims) im.count = Math.min(k.n, Math.ceil(want * k.n / total));
+    // parked cars of the near ring: the nearest first, as many as the preset and the finished plots allow
+    this.parked?.setCount(lifeCount('parked', this.progress));
   },
-  setParked(list: ParkedKit[] | null | undefined) { this.parked = list || []; this.applyTraffic(); },
+  setParked(p: ParkedKit | null | undefined) { this.parked = p || null; this.applyTraffic(); },
   // The city whose clothes people wear (a level id from levels.js); people already walking get new outfits.
   setCity(id: string) { if (id === city) return; city = id; for (const w of this.walkers) redress(w.p); for (const f of this.folk) redress(f.p); for (const c of this.cyclists) redress(c.rider); },
   // People who sit on benches, stand and chat, and cyclists on the bike lanes; counts follow the quality preset.
@@ -493,6 +493,7 @@ export const People = {
     }
   },
   updateLife(dt: number, raining: boolean) {
+    this.parked?.refresh(camera.position);       // parked cars: LOD by the distance (a no-op until the camera moved)
     for (const m of this.musicians) {                  // a few notes drift up from the musician now and then
       m.t -= dt; if (m.t <= 0) { m.t = 1.1 + Math.random() * 0.8; FX.emit(starTex, { x: m.x, y: 1.9, z: m.z }, { n: 1, colors: [0xffd34d, 0xffffff, 0x9ad4ff], size: 0.32, grow: 0.3, life: 1.6, speed: 0.3, up: 0.9, spread: 0.3, add: true }); }
     }

@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { calmFacade, STOREY_W, STOREY_H, roofTex, tileRoofTex, sidewalkTex, canvas2d, toTex } from './textures.js';
 import { glowMats, GROUND_Y, setBusModel, traffic } from './world.js';
+import { ParkedCars, LOD0_RANGE } from './cars.js';
 import { StopLife } from './stop-life.js';
 import { buildStreetLife } from './street-life.js';
 import { buildStreetDetail } from './street-detail.js';
@@ -567,11 +568,8 @@ export function buildNearRing(osm0: OsmExtract, kit: LevelAssets = {}, hide: Set
   instanceKit(kit.streetlight, lamps, 6, group);
   // the nearest first (the plan sorted them): the preset and the finished plots decide how many are shown (People.applyTraffic)
   const cars = plan.cars.map(([x, , z, r], i) => [x, plan.carKinds[i] === 'lot' ? LAYER.lot + 0.03 : 0.04, z, r]);
-  const parked: { ims: THREE.InstancedMesh[]; n: number }[] = [];
-  const carKit = (src: THREE.Object3D | undefined, list: number[][], len: number) => { const ims = instanceKit(src, list, 0, group, { lengthFit: len }) || []; parked.push({ ims, n: list.length }); };
-  carKit(kit.car_sedan, cars.filter((_, i) => i % 2 === 0), 4.4);
-  carKit(kit.car_hatchback, cars.filter((_, i) => i % 2 === 1), 4.0);
-  group.userData.parked = parked;
+  // S0006 17: the same Slovak fleet as the moving traffic (js/cars.ts), LOD by the distance to the camera (People.updateLife refreshes it)
+  group.userData.parked = kit.cars ? new ParkedCars(kit.cars as THREE.Object3D, cars, group, () => LOD0_RANGE[settings.quality]) : null;
   setBusModel(kit.buses as THREE.Object3D | undefined);       // S0005 08: DPMK buses of the level (assets/levels/kosice/buses.glb) in the traffic
   // tram lines (rails in a track bed, overhead wire and poles, stops, trams): js/trams.js
   group.userData.tram = buildTramLine(osm, { group, plan, model: kit.tram as THREE.Object3D | undefined });

@@ -1,0 +1,103 @@
+// The car fleet (S0006 17): the seven Slovak street bodies of assets/levels/kosice/cars.glb (scripts/blender/cars.py), drawn instanced per body and
+// LOD for moving traffic (js/world.ts) and parked cars (js/near-ring.ts). One body in one LOD is three instanced meshes: `rest` (glass, trim,
+// tyres: own colours), `paint` (white x AO, tinted per instance) and `lights` (head and tail lamps, vertex colours, unlit).
+// Frames: origin mid length and width on the ground, front +z. LOD0 near (about 3k triangles), LOD1 far (<= 300).
+import * as THREE from 'three';
+import { BODIES, carLook, PARKED_SEED } from './core/car-mix.js';
+
+/** Metres from the camera up to which a car is drawn in LOD0 (the far LOD is a 300 triangle shell: past this it reads the same). */
+export const LOD0_RANGE = { low: 0, medium: 55, high: 80 };
+
+interface Cell { rest: THREE.InstancedMesh; paint: THREE.InstancedMesh; lights: THREE.InstancedMesh; n: number }
+
+export class CarFleet {
+  readonly group = new THREE.Group();
+  private cells: Cell[] = [];            // index body * 2 + lod
+  readonly tris: number[] = [0, 0];      // triangles of one car in LOD0 / LOD1 (all bodies together), for the checks
+  private static lightMat = new THREE.MeshBasicMaterial({ vertexColors: true });
+
+  /** `src`: the GLB scene; `capacity`: how many cars of one body and LOD at most. */
+  constructor(src: THREE.Object3D, readonly capacity: number) {
+    this.group.name = 'cars';
+    src.updateMatrixWorld(true);
+    const nodes = new Map<string, THREE.Mesh>();
+    src.traverse((o) => { if ((o as THREE.Mesh).isMesh) nodes.set(o.name, o as THREE.Mesh); });
+    const make = (mesh: THREE.Mesh, mat: THREE.Material, shadow: boolean, tint: boolean): THREE.InstancedMesh => {
+      const g = mesh.geometry.clone(); g.applyMatrix4(mesh.matrixWorld);
+      const im = new THREE.InstancedMesh(g, mat, capacity);
+      im.count = 0; im.visible = false; im.frustumCulled = false; im.castShadow = shadow; im.receiveShadow = shadow;
+      if (tint) im.setColorAt(0, new THREE.Color(1, 1, 1));
+      this.group.add(im); return im;
+    };
+    BODIES.forEach((b, bi) => {
+      for (const lod of [0, 1]) {
+        const rest = nodes.get(`car_${b}_LOD${lod}`), paint = nodes.get(`car_${b}_paint_LOD${lod}`), lights = nodes.get(`car_${b}_lights_LOD${lod}`);
+        if (!rest || !paint || !lights) throw new Error(`cars.glb: body ${b} LOD${lod} incomplete`);
+        for (const m of [rest, paint]) this.tris[lod] += (m.geometry.index?.count ?? 0) / 3;
+        this.cells[bi * 2 + lod] = { rest: make(rest, rest.material as THREE.Material, true, false), paint: make(paint, paint.material as THREE.Material, true, true), lights: make(lights, CarFleet.lightMat, false, false), n: 0 };
+      }
+    });
+    this.tris[0] /= BODIES.length; this.tris[1] /= BODIES.length;
+  }
+
+  /** Start of a frame: nothing is drawn until `put` places it. */
+  begin(): void { for (const c of this.cells) c.n = 0; }
+
+  /** One car: body index (BODIES), LOD 0 or 1, its matrix, paint colour. Cars beyond the capacity are dropped. */
+  put(body: number, lod: 0 | 1, m: THREE.Matrix4, colour: THREE.Color): void {
+    const c = this.cells[body * 2 + lod]; if (c.n >= this.capacity) return;
+    c.rest.setMatrixAt(c.n, m); c.paint.setMatrixAt(c.n, m); c.lights.setMatrixAt(c.n, m); c.paint.setColorAt(c.n, colour); c.n++;
+  }
+
+  /** End of a frame: counts and uploads. */
+  end(): void {
+    for (const c of this.cells) {
+      for (const im of [c.rest, c.paint, c.lights]) { im.count = c.n; im.visible = c.n > 0; im.instanceMatrix.needsUpdate = true; }
+      if (c.paint.instanceColor) c.paint.instanceColor.needsUpdate = true;
+    }
+  }
+
+  /** Draw calls the fleet adds right now (meshes with cars in them; the shadow pass draws `rest` and `paint` again). */
+  drawn(): number { let n = 0; for (const c of this.cells) if (c.n) n += 3; return n; }
+  dispose(): void { this.group.removeFromParent(); for (const c of this.cells) for (const im of [c.rest, c.paint, c.lights]) { im.geometry.dispose(); im.dispose(); } }
+}
+
+/** LOD for a car at squared distance d2 from the camera. */
+export const lodAt = (d2: number, range: number): 0 | 1 => (d2 < range * range ? 0 : 1);
+
+/** Parked cars of the near ring: fixed places [x, y, z, heading], nearest first; `setCount` shows the first n, `refresh` picks the LOD by the camera. */
+export class ParkedCars {
+  static latest: ParkedCars | null = null;       // for the browser checks
+  readonly fleet: CarFleet;
+  private n: number; private shown: number;
+  private looks: { body: number; colour: THREE.Color }[];
+  private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private p = new THREE.Vector3(); private one = new THREE.Vector3(1, 1, 1);
+  private cam = new THREE.Vector3(); private lastCam = new THREE.Vector3(1e9, 0, 1e9); private lastShown = -1; private lastRange = -1;
+  constructor(src: THREE.Object3D, readonly list: number[][], parent: THREE.Object3D, readonly rangeOf: () => number) {
+    this.fleet = new CarFleet(src, Math.max(1, list.length)); parent.add(this.fleet.group);
+    this.n = this.shown = list.length; ParkedCars.latest = this;
+    this.looks = list.map((_, i) => { const l = carLook(PARKED_SEED, i); return { body: l.body, colour: new THREE.Color(l.colour) }; });
+  }
+  /** The parked cars as the camera sees them now (browser checks): world x, z, heading, body, LOD (-1: not shown). */
+  spots(): { x: number; z: number; r: number; body: number; shown: boolean }[] {
+    const v = new THREE.Vector3(); return this.list.map(([x, y, z, r], i) => { this.fleet.group.localToWorld(v.set(x, y, z)); return { x: v.x, z: v.z, r, body: this.looks[i].body, shown: i < this.shown }; });
+  }
+  get count(): number { return this.n; }
+  setCount(k: number): void { this.shown = Math.max(0, Math.min(this.n, Math.round(k))); }
+  /** Re-bins the cars when the camera moved more than 3 m, the count or the range changed. `world`: the camera position in the world. */
+  refresh(world: THREE.Vector3): void {
+    const range = this.rangeOf();
+    if (this.shown === this.lastShown && range === this.lastRange && world.distanceToSquared(this.lastCam) < 9) return;
+    this.lastShown = this.shown; this.lastRange = range; this.lastCam.copy(world);
+    this.cam.copy(world); this.fleet.group.worldToLocal(this.cam);
+    this.fleet.begin();
+    for (let i = 0; i < this.shown; i++) {
+      const [x, y, z, r] = this.list[i];
+      this.q.setFromAxisAngle(this.up, r); this.m.compose(this.p.set(x, y, z), this.q, this.one);
+      const dx = x - this.cam.x, dy = y - this.cam.y, dz = z - this.cam.z;
+      this.fleet.put(this.looks[i].body, lodAt(dx * dx + dy * dy + dz * dz, range), this.m, this.looks[i].colour);
+    }
+    this.fleet.end();
+  }
+  private up = new THREE.Vector3(0, 1, 0);
+}
