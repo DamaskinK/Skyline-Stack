@@ -1,6 +1,6 @@
 # Handoff: S0006 (living Kosice, flights, foreman, story, deploy)
 
-Written 2026-12-08 by the main session (Opus) for the next main session; updated the same evening after tickets 03, 04 and 10.
+Written 2026-12-08 by the main session (Opus) for the next main session; updated the same evening after tickets 03, 04, 10 and 05 (stopped at 81 % of the 5-hour limit).
 
 ## Where things are
 
@@ -22,7 +22,7 @@ Written 2026-12-08 by the main session (Opus) for the next main session; updated
 | 02 | Planned construction site, only builders inside | **done** (b98d72d), checked by the main session (screenshots, tests). Small visual notes moved to ticket 03 Comments (bay lines inside the juzna site, a path near the terasa gate, crane mast outside the hoarding on plot 1). |
 | 03 | Geometry sweep (kerbs, roads, buildings/paths) | **done** (9658a8c, 8d0aa7d), checked: audit extended (kerb zig-zag/gap, footprints over road/track/path, paths through buildings, z-fight, floating/sunk > 5 cm), 0 findings on all plots; Terasa `camYaw` -70 so camera 0 sees Trade Center over the panel block at floor 0. Things the audit misses are in the ticket Comments (repeated zebras at overlapping junctions, bike lanes over asphalt, sliver at (-99,18) on Terasa, hard road ends at the ring edge). |
 | 04 | Living ground (grass, earth) | **done** (45f53d1), checked: ambientCG Grass004 (CC0, in CREDITS), noise colour, mown strips, micro relief, instanced tufts/flowers/shrubs/beds/worn dirt/leaves, `GROUND` in js/config.ts; +5..7 draw calls per plot, Low 60 fps phone size. Tufts are low-poly and spiky (developer may want softer). |
-| 05 | Cinematic flights | ready |
+| 05 | Cinematic flights | **done** (e5134ce, 6ca085c), checked (frame strips, tests): `js/core/flight-path.ts` + `js/core/flight-data.ts` (street routes and 2-3 points of interest per plot), letterbox, plot title, POI names in the lower bar; settles on the exact floor-0 game camera; angular limits in `FLIGHT` (js/config.ts). Hook for 08: `game.intro.onShot(shot, index)`, shots `{kind, id, t0, t1}`. **Asked the developer, no answer yet:** flights now 18-24 s (were 6-12; skippable; knobs `FLIGHT.vmax`, `maxDur`); Juzna POIs Steel Arena + Zizkova street picked by the builder; the first frames over Terasa show the coarse far ring (blurry ground, simple boxes). |
 | 06 | Foreman model "Majster Fero" | **done** (44947bf): `assets/models/foreman.glb` (33 bones, LOD0/LOD1, clips idle/talk/point/wave/cheer/facepalm), `assets/ui/foreman.png`. Note: `js/assets.ts` `loadOne` returns only `g.scene` and drops `gltf.animations`. Ticket 07 must keep them (AnimationMixer); skinned meshes need `frustumCulled = false`. |
 | 07 | Tutorial with the foreman | ready, needs 06 (done) |
 | 08 | Story between plots and finale | ready, needs 05 and 07 |
@@ -37,7 +37,7 @@ Written 2026-12-08 by the main session (Opus) for the next main session; updated
 | 17 | One car fleet after Slovak cars | **done** (models 1a22d34, code 572a00d, snap LOD fix 80b85ef), checked: 7 bodies (`js/cars.ts`, `js/core/car-mix.ts`), box car and KayKit cars gone. Open: brake lights always lit; Low draws all 7 bodies as LOD1. |
 | 18 | Terasa by the Magistrat (Trade Center SIEMENS, police, Magistrat, Galeria) | **done** (models 0fea522 `scripts/blender/civic.py`, code 6dd8e86), checked by the main session: Terasa at 48.71489, 21.23433 (lawn north of the Magistrat, its left); no lot sees all four landmarks in one camera, so the plot turns its cameras (`camYaw: -50`): camera 0 east to Trade Center/police/Galeria, camera 1 to the Magistrat. Extract rebuilt (Trieda SNP, tram rails, car parks, bus lines). Fixed later: POLICIA twice (cea32ea, police.glb), Trade Center hidden at floor 0 (camYaw -70 in 03). Open: flights (05) should pass the civic landmarks. |
 
-Suggested order (state 2026-12-08 evening, HEAD a0a9fff, `npm test` 255/255, `check.mjs all` PASS high and low, audit 0 on all plots): 05 flights → 07 tutorial → 08 story → 13 weather → 15 soundtrack → 14 Christmas (if time) → 12 deploy (ask the developer first).
+Suggested order (state 2026-12-08 evening, HEAD after 6ca085c, `npm test` 284/284, `check.mjs all` PASS high and low, audit 0 on all plots): 07 tutorial → 08 story → 13 weather → 15 soundtrack → 14 Christmas (if time) → 12 deploy (ask the developer first).
 Modeler-only work (no code) can run in parallel with a builder.
 
 ## Developer's wishes (2026-12-08, Russian, summarised)
