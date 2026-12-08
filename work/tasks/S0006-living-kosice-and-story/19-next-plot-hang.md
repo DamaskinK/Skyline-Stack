@@ -5,7 +5,7 @@
 **Blocked by:** None
 
 **Type:** bugfix
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Next plot works from every plot to the next (4 hops), via button and Enter.
 - [ ] Browser check covers the result-screen path and fails on the old code.
