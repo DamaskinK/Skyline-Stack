@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { CFG } from './config.js';
 import { scene, mergeColored, traffic } from './world.js';
 import { Trams } from './trams.js';
+import { walkerHold } from './core/signals.js';
+import type { Light } from './core/street-detail.js';
 import { puffTex, starTex, canvas2d, toTex } from './textures.js';
 import { settings } from './settings.js';
 import { styleFor, skinFor, dressForCold } from './people/styles.js';
@@ -284,9 +286,9 @@ function along(r: Route, s: number): [number, number, number, number] {         
 // Life density (S0002 06): the quality preset sets the most that can be out, the finished plots of the district (0-5) set how much of it is.
 type LifeKind = 'walkers' | 'sit' | 'stand' | 'bikes' | 'dogs' | 'cars' | 'parked' | 'trams';
 const MAX_LIFE: Record<string, Record<LifeKind, number>> = {     // walkers, seated, standing spots, cyclists, dog walkers, cars (moving), parked cars and trams at 5 finished plots
-  low: { walkers: 14, sit: 3, stand: 3, bikes: 3, dogs: 1, cars: 14, parked: 24, trams: 1 },
-  medium: { walkers: 26, sit: 6, stand: 5, bikes: 5, dogs: 2, cars: 28, parked: 46, trams: 2 },
-  high: { walkers: 36, sit: 8, stand: 7, bikes: 7, dogs: 3, cars: 40, parked: 70, trams: 3 },
+  low: { walkers: 14, sit: 3, stand: 3, bikes: 3, dogs: 1, cars: 24, parked: 24, trams: 1 },
+  medium: { walkers: 26, sit: 6, stand: 5, bikes: 5, dogs: 2, cars: 56, parked: 46, trams: 2 },
+  high: { walkers: 36, sit: 8, stand: 7, bikes: 7, dogs: 3, cars: 90, parked: 70, trams: 3 },
 };
 const LIFE_SHARE = [0.3, 0.45, 0.62, 0.78, 0.9, 1];     // share of the maximum at 0..5 finished plots
 export function lifeCount(kind: LifeKind, plots: number, quality: string = settings.quality) {
@@ -312,7 +314,7 @@ type WalkList = { p: number[]; off: number }[] & { life?: Life | null };
 type ParkedKit = { ims: THREE.InstancedMesh[]; n: number };
 export const People = {
   flyers: [] as Flyer[], walkers: [] as Walker[], parked: [] as ParkedKit[], side: 1, routes: [] as WalkRoute[], life: null as Life | null, folk: [] as { p: THREE.Group }[],
-  cyclists: [] as Cyclist[], blockers: [] as Blocker[], progress: 2, musicians: [] as Musician[], notes: 0,
+  cyclists: [] as Cyclist[], blockers: [] as Blocker[], signals: null as { lights: Light[]; time(): number } | null, waiting: 0, progress: 2, musicians: [] as Musician[], notes: 0,
   // OpenStreetMap levels: street walkers follow the real streets and footpaths (items { p: flat [x, z, ...], off: metres from the centre line }) instead of the procedural grid.
   setRoutes(list: WalkList) {
     this.life = list.life || null;          // seats, standing spots, bike routes and basins from the near ring (street-life.js)
@@ -417,6 +419,7 @@ export const People = {
     }
   },
   update(dt: number, wind: Wind, raining: boolean) {
+    this.waiting = 0;
     if (snowNow !== cold) { cold = snowNow; for (const w of this.walkers) redress(w.p); }
     this.flyers = this.flyers.filter((f) => {
       if (!f.target.parent) { removePerson(f.p); return false; }
@@ -458,6 +461,8 @@ export const People = {
         const s0 = w.s; w.s += w.d * Math.abs(w.v) * 0.6 * dt;
         if (w.s > r.len) { w.s = r.len; w.d = -1; } else if (w.s < 0) { w.s = 0; w.d = 1; }
         if (this.blockers.length) { const q = at(w.s, w.d), q0 = at(s0, w.d); if (inBasin(this.blockers, q[0], q[1]) && !inBasin(this.blockers, q0[0], q0[1])) { w.s = s0; w.d = -w.d; } }
+        // S0006 01: at the zebra of a signalled arm a walker waits until the cars of that arm have red (and enough of it is left)
+        if (this.signals && w.s !== s0) { const q = at(w.s, w.d), q0 = at(s0, w.d); if (walkerHold(this.signals.lights, this.signals.time(), q0[0], q0[1], q[0], q[1])) { w.s = s0; this.waiting++; } }
         const [px, pz, tx, tz] = at(w.s, w.d);
         w.p.position.set(px, 0.06 + Math.abs(Math.sin(w.ph)) * 0.06, pz);
         w.p.rotation.y = Math.atan2(tx, tz);

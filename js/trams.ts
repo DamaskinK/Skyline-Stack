@@ -7,7 +7,10 @@ import { mergeColored, glowMats } from './world.js';
 import { Builder, LAYER, ribbon, stripe, mesh, layerMat, material } from './near-ring.js';
 import { settings } from './settings.js';
 import { BED_W } from './core/placement.js';
-import { pointAt, snapStops, makeSchedule } from './core/tram-route.js';
+import { pointAt, snapStops, makeSchedule, makeSignalSchedule } from './core/tram-route.js';
+import { stopAhead, TRAM_CLEAR } from './core/signals.js';
+import { PHASE } from './core/street-detail.js';
+import type { Light } from './core/street-detail.js';
 import type { Route, Schedule } from './core/tram-route.js';
 import type { OsmExtract } from './types.js';
 import type { Plan } from './core/placement.js';
@@ -114,12 +117,14 @@ function tramParts(model: THREE.Object3D): TramParts | null {
 }
 
 export interface TramHost { group: THREE.Group; plan: Plan; model?: THREE.Object3D | null }
-interface TramRun { sections: THREE.Object3D[]; run: { r: Route; sch: Schedule }; phase: number; visible: boolean; at?: { s: number; moving: boolean }; still: number }
+interface TramRun { sections: THREE.Object3D[]; run: { r: Route; sch: Schedule }; sch: Schedule; phase: number; visible: boolean; at?: { s: number; moving: boolean }; still: number }
 export interface TramLine {
   platforms: { x: number; z: number; rot: number; tx: number; tz: number }[]; lines: number; trams: number; stops: number;
   where(): { x: number; z: number; hx: number; hz: number; moving: boolean }[];
   /** Trams standing at a stop: the centre of each of their sections (x, z), the heading along the track and the seconds since they stopped. */
   stopped(): { x: number; z: number; hx: number; hz: number; t: number }[]; setCount(n: number): void; update(dt: number): void;
+  /** The signals of the street detail: the trams stop at the line on red (their timetables are played forward with the light cycle). */
+  setSignals(lights: Light[] | null): void;
 }
 export function buildTramLine(osm: OsmExtract, { group, plan, model }: TramHost): TramLine | null {
   const lines = plan.tramLines;
@@ -180,12 +185,12 @@ export function buildTramLine(osm: OsmExtract, { group, plan, model }: TramHost)
   const secIms = kit ? kit.sections.map((list) => list.map(mk)) : [], panIms = kit ? kit.pan.map(mk) : [];
   if (runs.length) for (let i = 0; i < MAX; i++) {
     const run = runs[i % runs.length], onSame = Math.floor(i / runs.length);
-    trams.push({ sections: PIVOTS.map(() => new THREE.Object3D()), run, phase: onSame * run.sch.period * 0.5 + i * 11.3, visible: false, still: 0 });
+    trams.push({ sections: PIVOTS.map(() => new THREE.Object3D()), run, sch: run.sch, phase: onSame * run.sch.period * 0.5 + i * 11.3, visible: false, still: 0 });
   }
   let clock = 0, want = 1;
   const panM = new THREE.Matrix4(), panS = new THREE.Matrix4();
   const place = (t: TramRun): void => {
-    const at = t.run.sch.at(clock + t.phase); t.at = at;
+    const at = t.sch.at(clock + t.phase); t.at = at;
     t.sections.forEach((m, k) => {
       const [d0, d1] = PIVOTS[k], f = pointAt(t.run.r, at.s - d0), b = pointAt(t.run.r, at.s - d1);
       m.position.set((f[0] + b[0]) / 2, BODY_Y, (f[1] + b[1]) / 2);
@@ -214,6 +219,15 @@ export function buildTramLine(osm: OsmExtract, { group, plan, model }: TramHost)
       const m = t.sections[0]; pivot.set(0, 0, 1).applyQuaternion(m.quaternion);
       return { x: m.position.x, z: m.position.z, hx: pivot.x, hz: pivot.z, moving: (t.at as { moving: boolean }).moving };
     }),
+    setSignals(lights) {
+      for (const t of trams) {
+        if (!lights?.length) { t.sch = t.run.sch; continue; }
+        const r = t.run.r, stops = stopsOf(r);
+        // the lights run on the scene clock; this tram's table runs on clock + phase
+        t.sch = makeSignalSchedule(r.len, stops, { span, speed: 8.5, dwell: 10, pause: 4, cycle: PHASE.period, stopFor: (s, tt) => { const q = pointAt(r, s); return stopAhead(lights, tt - t.phase, q[0], q[1], q[2], q[3], 45, TRAM_CLEAR); } });
+      }
+      trams.forEach((t) => { if (t.visible) place(t); }); flush();
+    },
     setCount(n) { want = n; trams.forEach((t, i) => { t.visible = i < n; if (t.visible) place(t); }); flush(); },
     stopped() {
       const out: { x: number; z: number; hx: number; hz: number; t: number }[] = [];

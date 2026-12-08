@@ -32,19 +32,23 @@ export function snapBusStops(routes: Route[], posts: StopPost[]): number {
   for (const r of routes) r.stops = [];
   let n = 0;
   posts.forEach((p, id) => {
-    let best: { r: Route; s: number; d: number } | null = null;
+    // the nearest route and every route that runs along the same piece of street (one-way streets are chained into longer routes that overlap)
+    const hits: { r: Route; s: number; d: number }[] = [];
     for (const r of routes) {
       if (!busOk(r)) continue;
-      const q = project(r, p.x, p.z); if (q.d > r.w / 2 + 6 || (best && q.d >= best.d)) continue;
-      best = { r, s: q.s, d: q.d };
+      const q = project(r, p.x, p.z); if (q.d > r.w / 2 + 6) continue;
+      hits.push({ r, s: q.s, d: q.d });
     }
-    if (!best) return;
-    const r = best.r, at: At = { x: 0, z: 0, tx: 0, tz: 1 }; routeAt(r, best.s, 1, 0, at);
-    const side = (p.x - at.x) * -at.tz + (p.z - at.z) * at.tx;               // > 0: the post is on the right of a bus going forward
-    const d = r.ow || (side >= 0 ? 1 : -1), lo = ROUTE_END + 3, hi = r.len - ROUTE_END - 3, s0 = best.s + d * BUS_DOOR;
-    if (hi <= lo || s0 < lo - 14 || s0 > hi + 14) return;           // a stop at the very end of a street piece: the bus stops a little before the end of it
-    const s = Math.min(hi, Math.max(lo, s0));
-    r.stops.push({ s, d, id }); n++;
+    if (!hits.length) return;
+    const nearest = Math.min(...hits.map((h) => h.d));
+    for (const best of hits.filter((h) => h.d <= nearest + 0.35)) {
+      const r = best.r, at: At = { x: 0, z: 0, tx: 0, tz: 1 }; routeAt(r, best.s, 1, 0, at);
+      const side = (p.x - at.x) * -at.tz + (p.z - at.z) * at.tx;               // > 0: the post is on the right of a bus going forward
+      const d = r.ow || (side >= 0 ? 1 : -1), lo = ROUTE_END + 3, hi = r.len - ROUTE_END - 3, s0 = best.s + d * BUS_DOOR;
+      if (hi <= lo || s0 < lo - 14 || s0 > hi + 14) continue;           // a stop at the very end of a street piece: the bus stops a little before the end of it
+      r.stops.push({ s: Math.min(hi, Math.max(lo, s0)), d, id });
+    }
+    if (routes.some((r) => r.stops.some((m) => m.id === id))) n++;
   });
   return n;
 }

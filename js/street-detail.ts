@@ -102,7 +102,7 @@ export function buildStreetDetail(plan: Plan, group: THREE.Group): DetailHandle 
 
   // traffic lights
   let handle: LightsHandle | null = null;
-  const heads = d.lights.flatMap((l) => l.arms.map((a) => ({ l, a })));
+  const heads = d.lights.flatMap((l) => l.arms.filter((a) => !a.bare).map((a) => ({ l, a })));
   if (heads.length) {
     const poles = new THREE.InstancedMesh(mergeParts(TL_POLE()), furnitureMat, heads.length);
     const lens = LENS_Y.map((y) => { const im = new THREE.InstancedMesh(new THREE.CircleGeometry(0.115, 10).translate(0, y, 0.235), new THREE.MeshBasicMaterial({ color: 0xffffff }), heads.length); im.name = 'tl-lens'; return im; });

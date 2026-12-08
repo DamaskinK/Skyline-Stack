@@ -7,11 +7,15 @@ import { boxRing, circleRing, lineLength, offsetLine, roadLine } from './geometr
 import type { Line, Ring } from './geometry2d.js';
 import type { OsmExtract, OsmRoad } from '../types.js';
 
+const BED_HALF = 1.6;      // half the width of a tram bed (BED_W of placement.ts, which imports this file)
+
 const hash = (x: number, z: number): number => { const s = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return s - Math.floor(s); };
 export type DetailKind = 'kerb' | 'zebra' | 'dash' | 'manhole' | 'drain' | 'tlight';
 export interface Arm { x: number; z: number; tx: number; tz: number; w: number; ri: number; i: number; dir: 1 | -1 }     // one street leaving a junction: first vertex, unit direction away from it, width
 export interface Junction { x: number; z: number; arms: Arm[]; clear: number }                 // clear: metres from the centre to where the arms start to be plain street
-export interface LightArm { x: number; z: number; rot: number; tx: number; tz: number; group: 0 | 1; stop: number }   // pole position, facing, direction away from the junction, stop line distance
+// pole position, facing, direction away from the junction, stop line distance; zx, zz, zw: the zebra of this arm (walkers cross on the arm's red);
+// bare: no pole (the plan found no room: the arm still obeys the cycle); tram: a tram line crossing the road (no pole, trams obey it)
+export interface LightArm { x: number; z: number; rot: number; tx: number; tz: number; group: 0 | 1; stop: number; zx?: number; zz?: number; zw?: number; bare?: boolean; tram?: boolean }
 export interface Light { x: number; z: number; arms: LightArm[]; offset: number }
 export interface Detail {
   kerbs: number[][];                                   // x0, z0, x1, z1 (straight pieces of about 3 m)
@@ -21,7 +25,7 @@ export interface Detail {
   manholes: number[][]; drains: number[][];            // x, z, rot
   lights: Light[]; junctions: number;
 }
-export const PHASE = { period: 32, green: 13, amber: 2 };    // seconds: group 0 green 0-13, amber 13-15, red to 32; group 1 runs half a period later
+export const PHASE = { period: 24, green: 9, amber: 2 };    // seconds: group 0 green 0-9, amber 9-11, red 11-24 (13 s: a queue never waits much over 20 s); group 1 runs half a period later, 1 s of all-red lies between
 // 0 green, 1 amber, 2 red for a group of a light at time t
 export function lightState(light: Light, group: 0 | 1, t: number): 0 | 1 | 2 {
   const u = (((t + light.offset + group * PHASE.period / 2) % PHASE.period) + PHASE.period) % PHASE.period;
@@ -81,8 +85,9 @@ export function planCrossings(osm: OsmExtract, ctx: Ctx): Detail {
   const nearJ = junctions.filter((j) => ctx.bbIn(j.x, j.z, 14) && !ctx.clearPlaza(j.x, j.z)).sort((a, b) => dist0(a.x, a.z) - dist0(b.x, b.z));
   let lit = 0;
   for (const j of nearJ) {
-    const wide = j.arms.filter((a) => a.w >= 6.5).length, big = wide >= 3 && j.arms.length >= 3 && j.arms.every((a) => a.w >= 4.5 || a.w <= 3);
-    const wantLight = big && lit < 4 && dist0(j.x, j.z) < 190;
+    // S0006 01: every junction of two main roads (and where a third street joins) runs a signal cycle
+    const wide = j.arms.filter((a) => a.w >= 6.5).length, big = wide >= 2 && j.arms.length >= 3 && j.arms.every((a) => a.w >= 4.5 || a.w <= 3);
+    const wantLight = big && lit < MAX_SIGNALS && dist0(j.x, j.z) < 300;
     const lightArms: LightArm[] = [];
     const first = j.arms.find((a) => a.w >= 6.5) || j.arms[0];
     for (const a of j.arms) {
@@ -96,14 +101,16 @@ export function planCrossings(osm: OsmExtract, ctx: Ctx): Detail {
       if (ok) {
         d.zebras.push({ x: cx, z: cz, rot, w: a.w - 0.7 });
         if (wantLight) {
+          let poled = false;
           // stop line a little before the zebra; the pole stands beside the carriageway on the incoming traffic's right
           const sd = j.clear + used + 2.8, sx = a.x + tx * sd, sz = a.z + tz * sd;
           d.stopLines.push({ x: sx, z: sz, rot, w: Math.max(1.2, a.w / 2 - 1.9) });      // stops short of the bike lane at the kerb
           const side = tx * first.tz - tz * first.tx >= 0 ? 1 : -1;      // tie-break only: both sides are tried
           for (const sgn of [side, -side]) {
             const px = a.x + tx * (sd - 0.4) - tz * sgn * (a.w / 2 + 0.9), pz = a.z + tz * (sd - 0.4) + tx * sgn * (a.w / 2 + 0.9);
-            if (ctx.place('tlight', px, pz, rot, undefined, circleRing(px, pz, 0.25, 6), true)) { lightArms.push({ x: px, z: pz, rot, tx, tz, group: 0, stop: sd }); break; }
+            if (ctx.place('tlight', px, pz, rot, undefined, circleRing(px, pz, 0.25, 6), true)) { lightArms.push({ x: px, z: pz, rot, tx, tz, group: 0, stop: sd, zx: cx, zz: cz, zw: a.w / 2 - 0.35 }); poled = true; break; }
           }
+          if (!poled) lightArms.push({ x: a.x + tx * sd, z: a.z + tz * sd, rot, tx, tz, group: 0, stop: sd, zx: cx, zz: cz, zw: a.w / 2 - 0.35, bare: true });
         }
       }
     }
@@ -114,8 +121,47 @@ export function planCrossings(osm: OsmExtract, ctx: Ctx): Detail {
       d.lights.push({ x: j.x, z: j.z, arms: lightArms, offset: Math.floor(hash(j.x, j.z) * PHASE.period) }); lit++;
     }
   }
+  planTramSignals(osm, ctx, d);
 
   return d;
+}
+
+export const MAX_SIGNALS = 12;      // junctions with a signal cycle per plot (without the tram crossings)
+const segCross = (ax: number, az: number, bx: number, bz: number, cx: number, cz: number, dx: number, dz: number): [number, number] | null => {
+  const r = (bx - ax) * (dz - cz) - (bz - az) * (dx - cx); if (Math.abs(r) < 1e-9) return null;
+  const t = ((cx - ax) * (dz - cz) - (cz - az) * (dx - cx)) / r, u = ((cx - ax) * (bz - az) - (cz - az) * (bx - ax)) / r;
+  return t > 0.02 && t < 0.98 && u > 0.02 && u < 0.98 ? [t, u] : null;
+};
+/** Where a tram line crosses a carriageway away from any junction: a signal with two road arms (group 0, poles at the kerb) and two tram arms (group 1, no pole). */
+export function planTramSignals(osm: OsmExtract, ctx: Ctx, d: Detail): void {
+  const taken = (x: number, z: number): boolean => d.lights.some((l) => Math.hypot(l.x - x, l.z - z) < 28), jx = findJunctions(osm);
+  let n = 0;
+  for (const rail of osm.rails || []) for (let i = 0; i + 3 < rail.p.length && n < 4; i += 2) {
+    const rx0 = rail.p[i], rz0 = rail.p[i + 1], rx1 = rail.p[i + 2], rz1 = rail.p[i + 3], rl = Math.hypot(rx1 - rx0, rz1 - rz0); if (rl < 1) continue;
+    for (const r of osm.roads) {
+      if (!ctx.isCarriage(r) || r.w < 5.5 || r.k === 'lane' || n >= 4) continue;
+      for (let k = 0; k + 3 < r.p.length && n < 4; k += 2) {
+        const hit = segCross(rx0, rz0, rx1, rz1, r.p[k], r.p[k + 1], r.p[k + 2], r.p[k + 3]); if (!hit) continue;
+        const cx = rx0 + (rx1 - rx0) * hit[0], cz = rz0 + (rz1 - rz0) * hit[0];
+        if (!ctx.bbIn(cx, cz, 14) || ctx.clearPlaza(cx, cz) || taken(cx, cz) || Math.hypot(cx, cz) > 300) continue;
+        if (jx.some((j) => Math.hypot(j.x - cx, j.z - cz) < 22)) continue;        // beside a junction: the junction's cycle rules there
+        const rtx = (rx1 - rx0) / rl, rtz = (rz1 - rz0) / rl, qdx = r.p[k + 2] - r.p[k], qdz = r.p[k + 3] - r.p[k + 1], ql = Math.hypot(qdx, qdz) || 1, qtx = qdx / ql, qtz = qdz / ql;
+        const sin = Math.max(0.5, Math.abs(rtx * qtz - rtz * qtx)), roadStop = (BED_HALF + 2.6) / sin, tramStop = (r.w / 2 + 3) / sin;
+        const arms: LightArm[] = [];
+        for (const sg of [1, -1]) {
+          const tx = qtx * sg, tz = qtz * sg, rot = Math.atan2(tx, tz);
+          let poled = false;
+          for (const side of [1, -1]) {
+            const px = cx + tx * (roadStop - 0.4) - tz * side * (r.w / 2 + 0.9), pz = cz + tz * (roadStop - 0.4) + tx * side * (r.w / 2 + 0.9);
+            if (ctx.place('tlight', px, pz, rot, undefined, circleRing(px, pz, 0.25, 6), true)) { arms.push({ x: px, z: pz, rot, tx, tz, group: 0, stop: roadStop }); poled = true; break; }
+          }
+          if (!poled) arms.push({ x: cx + tx * roadStop, z: cz + tz * roadStop, rot, tx, tz, group: 0, stop: roadStop, bare: true });
+        }
+        for (const sg of [1, -1]) arms.push({ x: cx + rtx * sg * tramStop, z: cz + rtz * sg * tramStop, rot: Math.atan2(rtx * sg, rtz * sg), tx: rtx * sg, tz: rtz * sg, group: 1, stop: tramStop, bare: true, tram: true });
+        d.lights.push({ x: cx, z: cz, arms, offset: Math.floor(hash(cx, cz) * PHASE.period) }); n++;
+      }
+    }
+  }
 }
 
 // Phase 2 (after the bike lanes): kerbs, centre lines, manholes, drains along every carriageway.

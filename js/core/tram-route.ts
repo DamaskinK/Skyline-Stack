@@ -84,6 +84,37 @@ export function makeSchedule(len: number, stopsS: number[], { span = 0, speed = 
   };
 }
 
+// The timetable of a tram that obeys signals (S0006 01): the same run as makeSchedule, but the head slows to stop short of a red light and
+// stops at the marks with the brakes of a tram. `stopFor(s, t)` is the distance (m) from the head at s to the stop line it has to wait
+// at at time t, Infinity when the way is free. The clock is played forward in 0.25 s steps into a table; the period is rounded up to a
+// whole number of `cycle` seconds (the signal period), so the table repeats exactly where the lights repeat.
+export function makeSignalSchedule(len: number, stopsS: number[], { span = 0, speed = 8.5, dwell = 10, pause = 4, accel = 1.1, decel = 1.7, cycle = 32, stopFor }: { span?: number; speed?: number; dwell?: number; pause?: number; accel?: number; decel?: number; cycle?: number; stopFor: (s: number, t: number) => number }): Schedule {
+  const DT = 0.25, marks = stopsS.filter((v) => v > span && v < len).concat([len]), ss: number[] = [span], mv: number[] = [1];
+  let s = span, v = 0, t = 0, k = 0;
+  while (k < marks.length && t < 3600) {
+    const dm = marks[k] - s, stand = k === marks.length - 1 ? pause : dwell;
+    if (dm < 0.35 && v < 0.35) {                                   // at the mark: stand (the last mark is the end of the line)
+      s = marks[k]; v = 0;
+      for (let u = 0; u < stand; u += DT) { ss.push(s); mv.push(0); t += DT; }
+      k++; continue;
+    }
+    let target = Math.min(speed, Math.sqrt(2 * decel * Math.max(0, dm - 0.1)) + 0.4);
+    const d = stopFor(s, t); if (d !== Infinity) target = Math.min(target, Math.sqrt(2 * decel * Math.max(0, d - 1.5)));
+    v = target > v ? Math.min(target, v + accel * DT) : Math.max(target, v - decel * 1.6 * DT);
+    s = Math.min(marks[k], s + v * DT); t += DT; ss.push(s); mv.push(1);
+  }
+  const n = Math.max(1, Math.ceil((ss.length - 1) * DT / cycle)) * cycle / DT;
+  while (ss.length <= n) { ss.push(s); mv.push(0); }
+  const period = n * DT;
+  return {
+    period,
+    at(time) {
+      const f = (((time % period) + period) % period) / DT, i = Math.min(ss.length - 2, Math.floor(f)), a = f - i;
+      return { s: ss[i] + (ss[i + 1] - ss[i]) * a, moving: !!mv[i] };
+    },
+  };
+}
+
 // Pieces of a polyline kept by `keep(x, z)` evaluated at segment midpoints, after cutting every segment at the edges of the given
 // boxes ([x0, z0, x1, z1]) so the cut lies exactly on a box edge. Returns a list of polylines (flat lists, at least one segment each).
 export function cutPolyline(p: Polyline, boxes: [number, number, number, number][], keep: (x: number, z: number) => boolean): Polyline[] {

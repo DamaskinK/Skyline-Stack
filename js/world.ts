@@ -10,8 +10,8 @@ import { updateBirds } from './birds.js';
 import { BusFleet, BUS } from './buses.js';
 import { NEWTOWN_GRID, newtownFurniture, newtownSite, newtownPlaced, hits, footprint, auditObjects } from './core/placement.js';
 import { boxRing, ringRing } from './core/geometry2d.js';
-import { lightState } from './core/street-detail.js';
-import { TrafficSim, makeRoute, routeLength, frustumPlanes, viewFromPlanes } from './core/traffic.js';
+import { carLimit } from './core/signals.js';
+import { TrafficSim, makeRoute, routeLength, extendOneWay, frustumPlanes, viewFromPlanes } from './core/traffic.js';
 import type { Route, Stats, View } from './core/traffic.js';
 import { BUS_DOOR, markBusLines, snapBusStops } from './core/stops.js';
 import type { StopPost } from './core/stops.js';
@@ -374,7 +374,7 @@ const busGeo = mergeColored([
 ]);
 const busLightGeo = mergeColored([[box(0.4, 0.22, 0.08, -0.85, 0.95, 5.32), 0xfff6d0], [box(0.4, 0.22, 0.08, 0.85, 0.95, 5.32), 0xfff6d0], [box(0.4, 0.2, 0.08, -0.85, 1.0, -5.32), 0xff2a2a], [box(0.4, 0.2, 0.08, 0.85, 1.0, -5.32), 0xff2a2a]]);
 const carCols = [0xe74c3c, 0x3498db, 0xf1c40f, 0xecf0f1, 0x2ecc71, 0x34495e, 0xe67e22, 0x9b59b6];
-const MAX_CARS = 40;
+const MAX_CARS = 96;       // S0006 01: 2.4 times the S0005 fleet (the preset and the finished plots say how many drive: js/fx.ts)
 const carMesh = new THREE.InstancedMesh(carGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.2 }), MAX_CARS);
 const carLights = new THREE.InstancedMesh(carLightGeo, new THREE.MeshBasicMaterial({ vertexColors: true }), MAX_CARS);
 const busMesh = new THREE.InstancedMesh(busGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.2 }), MAX_CARS);
@@ -425,29 +425,16 @@ const cars: Car[] = [];
 const busSlot: number[] = []; let busSlots = 0;     // slot of car i in the bus fleet (buses only)
 for (let i = 0; i < MAX_CARS; i++) {
   const road = i % 4, lane = i % 8 < 4 ? 1 : -1, bus = i % 9 === 0, parked = i % 11 === 5;
-  cars.push({ road, lane, pos: -LEN / 2 + rnd() * LEN, sp: parked ? 0 : (9 + rnd() * 7) * (bus ? 0.7 : 1), bus, art: i % 18 === 0, parked });
+  // the first 40 draw from the shared sequence as before (the sky life after them keeps its numbers); the rest use a hash
+  const r = i < 40 ? rnd : () => { const q = Math.sin(i * 91.7 + 3.1) * 43758.5; return q - Math.floor(q); };
+  cars.push({ road, lane, pos: -LEN / 2 + r() * LEN, sp: parked ? 0 : (9 + r() * 7) * (bus ? 0.7 : 1), bus, art: i % 18 === 0, parked });
   carMesh.setColorAt(i, new THREE.Color(carCols[i % carCols.length])); busMesh.setColorAt(i, new THREE.Color(0xf5b400));
   if (bus) busSlot[i] = busSlots++;
 }
 export type TrafficRoute = Route;
 // the traffic lights of the street in view (js/street-detail.ts): cars stop at the stop line of an arm that shows red or amber
 let lightsNow: { lights: Light[]; update(dt: number): void; time(): number } | null = null;
-function brake(x: number, z: number, hx: number, hz: number): number {
-  if (!lightsNow) return 1;
-  const t = lightsNow.time(); let f = 1;
-  for (const l of lightsNow.lights) {
-    if (Math.abs(l.x - x) > 40 || Math.abs(l.z - z) > 40) continue;
-    for (const a of l.arms) {
-      if (a.tx * hx + a.tz * hz > -0.85) continue;                   // not driving toward the junction along this arm
-      const rx = x - l.x, rz = z - l.z, along = rx * a.tx + rz * a.tz - a.stop, side = rx * -a.tz + rz * a.tx;
-      if (Math.abs(side) > 4.5 || along < 0.6 || along > 14) continue;      // behind the line already, or still far away
-      const st = lightState(l, a.group, t);
-      if (st === 0 || (st === 1 && along < 6)) continue;
-      f = Math.min(f, Math.max(0, Math.min(1, (along - 2.6) / 5)));
-    }
-  }
-  return f;
-}
+const brake = (x: number, z: number, hx: number, hz: number): number => lightsNow ? carLimit(lightsNow.lights, lightsNow.time(), x, z, hx, hz) : 1;
 // Rules of the OSM traffic (gap keeping, junctions, spawn out of sight) live in js/core/traffic.ts; this side places the models.
 const sim = new TrafficSim(Array.from({ length: MAX_CARS }, (_, i) => ({ bus: i % 9 === 0, art: i % 18 === 0 })), 20260524);
 const viewProj = new THREE.Matrix4(), viewFrustum = new THREE.Frustum(), sph = new THREE.Sphere();
@@ -460,13 +447,14 @@ let stopPosts: StopPost[] = [], stopsFor: number[][] | null = null, busLines: nu
 const hideCar = (i: number) => { for (const x of [carMesh, carLights, busMesh, busLights]) x.setMatrixAt(i, hideM); };
 /** A bus standing at stop `stop` (index in the list given to setStops) with the doors open: where its door is (right side, 3 m behind the front axle), its heading and the dwell clock. */
 export interface BusAtStop { stop: number; x: number; z: number; hx: number; hz: number; t: number; dur: number; art: boolean }
-export const traffic: { waiting: number; minGap: number; count: number; want: number; mode: 'grid' | 'osm'; routes: TrafficRoute[]; stats: Stats & { popInView: number }; setLights(h: { lights: Light[]; update(dt: number): void; time(): number } | null): void; setCount(n: number): void; setRoutes(list: number[][], info?: { ow: number; w: number; ln: number }[]): void; setStops(posts: StopPost[], forRoutes: number[][], lines: number[][]): void; dwelling(): BusAtStop[]; served: number; updateRoutes(dt: number): void; update(dt: number): void } = {
+export const traffic: { waiting: number; minGap: number; count: number; want: number; mode: 'grid' | 'osm'; routes: TrafficRoute[]; stats: Stats & { popInView: number }; setLights(h: { lights: Light[]; update(dt: number): void; time(): number } | null): void; setCount(n: number): void; setRoutes(list: number[][], info?: { ow: number; w: number; ln: number }[]): void; setStops(posts: StopPost[], forRoutes: number[][], lines: number[][]): void; dwelling(): BusAtStop[]; spots(): { x: number; z: number; hx: number; hz: number; v: number; bus: boolean; stuck: number; id: number; by: number; r: number; s: number; len: number; ow: number }[]; served: number; updateRoutes(dt: number): void; update(dt: number): void } = {
   count: 34, want: 34, mode: 'grid', routes: [], served: 0, waiting: 0, minGap: 1e9, stats: { ...sim.stats, popInView: 0 },
   setLights(h) { lightsNow = h; },
   setCount(n) { this.want = n; this.count = this.mode === 'osm' && !this.routes.length ? 0 : Math.min(MAX_CARS, n); carMesh.count = carLights.count = busMesh.count = busLights.count = this.count; sim.setTarget(this.count); },
   // OpenStreetMap levels: cars drive along the real street polylines (flat [x, z, ...] lists), corners rounded, keeping to the right lane.
   setRoutes(list, info = []) {
-    this.routes = list.map((p, k) => makeRoute(p, info[k])).filter((r) => routeLength(r.raw) > 40);
+    const ext = extendOneWay(list, info);      // S0006 01: one-way streets run on into the street their exit joins
+    this.routes = ext.list.map((p, k) => makeRoute(p, ext.info[k])).filter((r) => routeLength(r.raw) > 40);
     // S0005 09: real bus lines and stops of this extract (set by the near ring just before): buses keep to the lines and stop at the stops
     if (list === stopsFor) { markBusLines(this.routes, busLines); this.served = snapBusStops(this.routes, stopPosts); }
     else { for (const r of this.routes) { r.line = undefined; r.stops = []; } this.served = 0; }
@@ -474,6 +462,12 @@ export const traffic: { waiting: number; minGap: number; count: number; want: nu
     this.setCount(this.want);
   },
   setStops(posts, forRoutes, lines) { stopPosts = posts; stopsFor = forRoutes; busLines = lines; },
+  // where every driving vehicle is (browser checks: signals, queues): world x, z, heading, speed
+  spots() {
+    const out: { x: number; z: number; hx: number; hz: number; v: number; bus: boolean; stuck: number; id: number; by: number; r: number; s: number; len: number; ow: number }[] = [], at: At = { x: 0, z: 0, tx: 0, tz: 1 };
+    for (let i = 0; i < this.count; i++) { const v = sim.veh[i]; if (!v.active) continue; sim.sample(i, 0, at); out.push({ x: at.x + carMesh.position.x, z: at.z + carMesh.position.z, hx: at.tx, hz: at.tz, v: v.v, bus: cars[i].bus, stuck: v.stuck, id: i, by: v.stuck > 4 ? sim.blocker(i) : -1, r: v.r, s: v.s * v.d, len: this.routes[v.r].len, ow: this.routes[v.r].ow }); }
+    return out;
+  },
   dwelling() {
     const out: BusAtStop[] = [], at: At = { x: 0, z: 0, tx: 0, tz: 1 }, ox = carMesh.position.x, oz = carMesh.position.z;
     for (const d of sim.dwelling()) {

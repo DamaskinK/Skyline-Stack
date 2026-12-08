@@ -583,6 +583,7 @@ export function buildNearRing(osm0: OsmExtract, kit: LevelAssets = {}, hide: Set
   group.userData.life = life;
   const detail = buildStreetDetail(plan, group);       // kerbs, crossings, markings, traffic lights, bikes, name plates (js/street-detail.js)
   group.userData.streetLights = detail.lights; group.userData.detailCounts = detail.counts;
+  (group.userData.tram as { setSignals(l: unknown): void } | null)?.setSignals(detail.lights?.lights || null);      // trams stop at the line on red (S0006 01)
   // moving traffic: the streets nearest to the tower first, so the cars are where the camera looks
   group.userData.carRoutes = plan.routes.car; group.userData.carInfo = plan.routes.carInfo;
   group.userData.walkRoutes = plan.routes.walk.map((p) => ({ p, off: 0.5, d: routeD(p), len: lineLen(p) }));

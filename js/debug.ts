@@ -6,6 +6,8 @@ import { windClock } from './vegetation.js';
 import { auditScene, auditMiddle } from './placement-audit.js';
 import { StopLife } from './stop-life.js';
 import { Trams } from './trams.js';
+import { People } from './fx.js';
+import { lightState } from './core/street-detail.js';
 
 type V3 = [number, number, number];
 export interface DebugHost { renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.PerspectiveCamera; loadPlot?: ((n: number, city?: string) => unknown) | null }
@@ -110,6 +112,20 @@ export function installDebug({ renderer, scene, camera, loadPlot = null }: Debug
     return out;
   }
   const trafficStats = () => ({ ...traffic.stats, cars: traffic.count });   // cars that stand at a red light, the smallest centre distance between two cars on one route and direction
+  // the signals of the scene (S0006 01): every light with the state of its arms now, the vehicles standing in front of each red arm, walkers waiting, trams
+  const signalInfo = () => {
+    const h = scene.getObjectByName('near-ring')?.userData.streetLights as { lights: { x: number; z: number; offset: number; arms: { x: number; z: number; tx: number; tz: number; stop: number; group: 0 | 1; bare?: boolean; tram?: boolean }[] }[]; time(): number } | undefined;
+    if (!h) return { lights: [], walkersWaiting: 0, trams: 0 };
+    const t = h.time(), cars = traffic.spots(), off = scene.getObjectByName('near-ring')?.position;
+    const lights = h.lights.map((l) => ({
+      x: l.x + (off?.x ?? 0), z: l.z + (off?.z ?? 0), arms: l.arms.map((a) => {
+        const st = lightState(l as never, a.group, t);
+        const queue = cars.filter((c) => { const rx = c.x - (off?.x ?? 0) - l.x, rz = c.z - (off?.z ?? 0) - l.z, along = rx * a.tx + rz * a.tz - a.stop, side = rx * -a.tz + rz * a.tx; return a.tx * c.hx + a.tz * c.hz < -0.85 && Math.abs(side) < 4.5 && along > -1 && along < 40 && c.v < 0.5; }).length;
+        return { state: st, queue, tram: !!a.tram, bare: !!a.bare, group: a.group, sx: l.x + (off?.x ?? 0) + a.tx * a.stop, sz: l.z + (off?.z ?? 0) + a.tz * a.stop, tx: a.tx, tz: a.tz };
+      }),
+    }));
+    return { lights, walkersWaiting: People.waiting, trams: Trams.line?.trams ?? 0, time: t };
+  };
   const houseSpots = () => scene.getObjectByName('near-ring')?.userData.houseSpots ?? {};   // nearest old-town / panel / in-between house (S0004 02 screenshot poses)
   // instanced house modules of the near ring: meshes (draw calls, without the shadow pass), instances and triangles per module type
   function houseStats() {
@@ -133,5 +149,5 @@ function stopInfo() {
   return { stops: (sc?.sites ?? []).map((s) => ({ kind: s.kind, id: s.id, x: s.x, z: s.z, rot: s.rot, waiting: s.people.filter((p) => p.mode === 'idle').length, moving: s.people.filter((p) => p.mode !== 'idle').length, sitting: s.people.filter((p) => p.mode === 'idle' && p.pose === 'sit').length })),
     dwelling: traffic.dwelling(), tramStopped: Trams.line?.stopped() ?? [], served: traffic.served, routesWithStops: traffic.routes.filter((r) => r.stops.length).length, busRoutes: traffic.routes.filter((r) => r.w >= 6).length, onLine: traffic.routes.filter((r) => r.line).length };
 }
-window.__debug = { farCity, detailSpots, setHour, snap, flicker, info, loadPlot, placementAudit, landmarkHulls, trafficStats, houseSpots, houseStats, hideModules, busSpots, stopInfo };   // loadPlot(n): build the scene of Kosice plot n (0-4) around the tower
+window.__debug = { farCity, detailSpots, setHour, snap, flicker, info, loadPlot, placementAudit, landmarkHulls, trafficStats, signalInfo, vehicleSpots: () => traffic.spots(), houseSpots, houseStats, hideModules, busSpots, stopInfo };   // loadPlot(n): build the scene of Kosice plot n (0-4) around the tower
 }
