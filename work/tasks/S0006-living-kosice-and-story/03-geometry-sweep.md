@@ -8,7 +8,7 @@ track or path polygons, paths through buildings, objects floating or sunk > 5 cm
 **Blocked by:** 02 (site outline changes what is placed).
 
 **Type:** bugfix
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] New audit checks with a test that seeds a known bad case.
 - [ ] Audit 0 findings on all plots; flicker PASS.
