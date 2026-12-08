@@ -139,7 +139,8 @@ def blur(a, wrap=False):
 def normals(depth, ppm):
     """Tangent-space normal (x right, y up, z out) from the height map, a little blurred so a reveal edge spans two pixels."""
     b = blur(depth[:, :, 0] * 2.0 - 1.0)                                       # metres
-    dx = (np.roll(b, -1, 1) - np.roll(b, 1, 1)) * ppm / 2; dy = (np.roll(b, -1, 0) - np.roll(b, 1, 0)) * ppm / 2           # metres per metre
+    e = np.pad(b, ((1, 1), (0, 0)), mode='edge')                                    # a cell tiles along the wall (x wraps) but not up it: wrapping y turned the bottom row into a steep slope, a bright seam under every cornice
+    dx = (np.roll(b, -1, 1) - np.roll(b, 1, 1)) * ppm / 2; dy = (e[2:] - e[:-2]) * ppm / 2           # metres per metre
     nx, ny = -dx * 0.6, -dy * 0.6; nz = np.ones_like(nx); l = np.sqrt(nx * nx + ny * ny + nz * nz)
     return np.stack([nx / l, ny / l, nz / l], -1)
 
