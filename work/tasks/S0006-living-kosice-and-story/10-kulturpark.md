@@ -5,7 +5,7 @@
 **Blocked by:** 02, 04.
 
 **Type:** change
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Acceptance boxes of S0005 12.
 
