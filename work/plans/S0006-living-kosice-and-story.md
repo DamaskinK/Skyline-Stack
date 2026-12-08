@@ -75,3 +75,25 @@ The developer played the build and found:
 ## Out of Scope
 
 Other cities, new game modes, multiplayer, translations.
+
+## Round 2: play test 2026-12-08 night (tickets 19-32)
+
+Developer's second play test (Russian, summarised): "Next plot" hangs; the weather notice is gone; flights must be short, smooth and show the
+plots themselves, without the built towers, with a nicer loader; a free camera; outside the plot rings the city is poor (at least along flights);
+traffic not right everywhere; Terasa site must stand across the junction from the Magistrat so Galeria, Trade Center (SIEMENS) and the police
+are in view; Juzna must start at Namestie osloboditelov (monument, Aupark); themed blocks and gold blocks per plot; centre: earth through the paving,
+the church blocks walkers and cyclists (they vanish or sink), sites stand on roads or bike lanes; shadows too short, more graphics settings incl. AA.
+
+Decisions (grilling 2026-12-08, all recommendations accepted unless noted):
+- Tickets 19-32 in S0006 on the same branch (no S0007).
+- Free camera: HUD button and key F during play, game paused, bounded flight.
+- Flights: 10-12 s, departure look, smooth glide, arrival reveal; all built towers hidden; new loader between plots.
+- Terasa: "TC" is the Galeria mall; the site goes to the corner diagonally opposite the Magistrat at the west end of the long panel block
+  (developer's map with a red circle, kept locally in the ticket ref folder).
+- Juzna: free lot at the start of Juzna trieda by Namestie osloboditelov; Aupark and the monument as Blender models.
+- Block themes: Terasa panel, Juzna 1950-60s city house, Kulturpark brick loft, Business centre glass and steel, Cathedral old town; gold variants each.
+- Graphics: Low/Medium/High plus Custom (shadow distance and quality, AA off/FXAA/SMAA/MSAA, render scale, draw distance).
+- City detail only along flight corridors (about 150 m each side).
+- Order: 19, 20, 21, 22, 23, 24, 25, (26 modeler), 27, (28 modeler), 29, 30, 31, 32. Work through the night to 07:00, local commits only,
+  no push, no merge, no deploy.
+
