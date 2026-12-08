@@ -1,11 +1,15 @@
-// Flight between plots: exact start and end, height bounds, never near the ground, never through a building of the plot flown to,
-// continuous, deterministic; first entry and same-plot restarts work too.
+// Cinematic flights (S0006 05): a shot list from plot to plot along the real route past the points of interest. Checked: exact start and end, smooth (yaw/pitch speed and
+// acceleration under the limits of FLIGHT, also for the menu shots), never near the ground, never inside a building of any plot, the same every time.
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { flightKeys, flightPose, flightDuration, flightDistance, cruiseHeight, toFrame, firstEntryStart, lowestOver, flightClearance, FLIGHT_CLEAR, FLIGHT_MIN, FLIGHT_MAX } from '../../js/core/flight-path.js';
-import { plotBoxes } from '../../js/core/menu-clear.js';
+import { buildFlight, toFrame, firstEntryStart, chooseStart, settlePose, flightClearance, lowestOver, shotAt, poseDir } from '../../js/core/flight-path.js';
+import type { Flight, Ground } from '../../js/core/flight-path.js';
+import { flightRoute, POIS, STORY_ORDER } from '../../js/core/flight-data.js';
+import { plotBoxes, clearance } from '../../js/core/menu-clear.js';
+import type { Box } from '../../js/core/menu-clear.js';
 import { KOSICE_LANDMARKS } from '../../js/core/landmark-sites.js';
-import { menuShots, menuPose, MENU_ORDER, MENU_PATH_SECONDS } from '../../js/core/menu-path.js';
+import { menuShots, menuPose, MENU_ORDER, MENU_PATH_SECONDS, frameRight } from '../../js/core/menu-path.js';
+import { FLIGHT as F } from '../../js/config.js';
 import { cityById } from '../../js/levels.js';
 import type { Pose } from '../../js/core/intro-path.js';
 
@@ -14,62 +18,96 @@ const off = (id: string) => {
   const a = city.site as { lat: number; lon: number }, b = plots.find((p) => p.id === id)!.site as { lat: number; lon: number };
   return { x: (b.lon - a.lon) * 111320 * Math.cos(a.lat * Math.PI / 180), z: -(b.lat - a.lat) * 111320 };
 };
-const END: Pose = { p: [30, 42, 44], l: [0, 2, 0] };
-const SPOTS: Record<string, string[]> = Object.fromEntries(plots.map((p) => [p.id, p.landmarksInView]));
-const landmarkPos: Record<string, { x: number; z: number }> = {   // centre of each hand-built landmark ring, city frame
-  'st-elisabeth': { x: 38, z: 80 }, 'state-theatre': { x: -16, z: -83 },
+const yawOf = (id: string) => plots.find((p) => p.id === id)!.camYaw ?? 0;
+const extract = (id: string) => JSON.parse(readFileSync(`assets/levels/kosice/plots/${id}.json`, 'utf8'));
+const boxesOf = (id: string): Box[] => { const o = off(id); return plotBoxes(extract(id).buildings, Object.values(KOSICE_LANDMARKS).map((r) => r.map((v, i) => v - (i % 2 ? o.z : o.x)))); };
+// every building of all five extracts in the frame of plot `id` (a route crosses the extracts of other plots)
+const allBoxes = (id: string): Box[] => {
+  const o = off(id), g = groundOf(id), out: Box[] = [], ring = (r: number[]) => r.map((v, i) => v - (i % 2 ? o.z : o.x));
+  for (const q of plots) { const e = off(q.id); out.push(...plotBoxes(extract(q.id).buildings.map((x: { p: number[] }) => ({ ...x, p: x.p.map((v, i) => v + (i % 2 ? e.z - o.z : e.x - o.x)) })), [], 1e9).slice(0, -1)); }   // the last box is the crane of that plot
+  out.push(...plotBoxes([], Object.values(KOSICE_LANDMARKS).map(ring), 1e9));   // the landmarks, with their heights; the last box is the crane over the plot
+  return out.map((b) => ({ ...b, h: b.h + g((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2) }));   // far buildings stand on the terrain
 };
-const spotsOf = (id: string) => SPOTS[id].filter((l) => landmarkPos[l]).map((l) => ({ x: landmarkPos[l].x - off(id).x, z: landmarkPos[l].z - off(id).z }));
-const boxesOf = (id: string) => {
-  const ex = JSON.parse(readFileSync(`assets/levels/kosice/plots/${id}.json`, 'utf8')), o = off(id);
-  return plotBoxes(ex.buildings, Object.values(KOSICE_LANDMARKS).map((r) => r.map((v, i) => v - (i % 2 ? o.z : o.x))));
+// the real relief (dem.bin) as the far ring gives it round the plot flown to: flat within 330 m of the site, full relief from 1100 m
+const dem = new Uint16Array(readFileSync('assets/levels/kosice/dem.bin').buffer.slice(0)), dm = JSON.parse(readFileSync('assets/levels/kosice/dem.json', 'utf8')) as { n: number; half: number };
+const elev = (x: number, z: number): number => {
+  const c = 2 * dm.half / dm.n, u = Math.min(dm.n - 1.001, Math.max(0, (x + dm.half) / c - 0.5)), v = Math.min(dm.n - 1.001, Math.max(0, (z + dm.half) / c - 0.5)), i = Math.floor(u), j = Math.floor(v), fx = u - i, fz = v - j;
+  const a = dem[j * dm.n + i], b = dem[j * dm.n + i + 1], e = dem[(j + 1) * dm.n + i], f = dem[(j + 1) * dm.n + i + 1];
+  return (a + (b - a) * fx + (e - a) * fz + (a - b - e + f) * fx * fz) / 10;
 };
-const same = (a: number[], b: number[]) => a.forEach((v, i) => expect(v).toBeCloseTo(b[i], 6));
-const hills = (x: number, z: number, cx = 0, cz = 0): number => 40 * Math.max(0, Math.sin(x / 300) * Math.cos(z / 260)) * Math.min(1, Math.max(0, (Math.hypot(x, z) - 330) / 400)) * Math.min(1, Math.max(0, (Math.hypot(x - cx, z - cz) - 330) / 400));   // made-up terrain, flat round the plot like the real one
-// camera of the menu of plot `a` at the moment of leaving (end of its first shot), in the frame of plot `b`
+const sstep = (a: number, b: number, x: number): number => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const groundOf = (id: string): Ground => { const o = off(id), e0 = elev(o.x, o.z); return (x, z) => (elev(x + o.x, z + o.z) - e0) * sstep(330, 1100, Math.hypot(x, z)); };
+const spotsOf = (id: string) => (POIS[id] ?? []).map((p) => { const o = off(id); return { ...p, x: p.x - o.x, z: p.z - o.z }; });
+const routeOf = (a: string | null, b: string) => { const o = off(b); return flightRoute(a, b).map((w) => ({ ...w, x: w.x - o.x, z: w.z - o.z })); };
+// the camera of the menu of plot `a` at the moment of leaving (end of its first shot), in the frame of plot `b`
 const leaving = (a: string, b: string): Pose => { const q = menuPose(menuShots(a)[0], MENU_PATH_SECONDS * 0.9, MENU_PATH_SECONDS); return toFrame({ p: q.p, l: q.l }, off(a), off(b)); };
+export const flightOf = (a: string | null, b: string): { flight: Flight; start: Pose; end: Pose } => {
+  const { start, route } = chooseStart(a ? leaving(a, b) : null, off(b), routeOf(a, b)), end = settlePose(0, yawOf(b));
+  start.p[1] = Math.max(start.p[1], 45);
+  return { start, end, flight: buildFlight({ start, end, route, pois: spotsOf(b), ground: groundOf(b), boxes: boxesOf(b) }) };
+};
+// yaw/pitch speed and acceleration of a camera, sampled at 60 Hz
+function rates(pose: (t: number) => Pose, dur: number): { yawV: number; pitV: number; yawA: number; pitA: number; at: number; atA: number } {
+  const dt = 1 / 60, ys: number[] = [], ps: number[] = []; let py = 0;
+  for (let t = 0; t <= dur + 1e-9; t += dt) { const d = poseDir(pose(t)); py = ys.length ? py + ((d.yaw - py + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI : d.yaw; ys.push(py); ps.push(d.pitch); }
+  const dv = (a: number[]) => a.slice(1).map((v, i) => (v - a[i]) / dt), yv = dv(ys), pv = dv(ps), ya = dv(yv), pa = dv(pv), mx = (a: number[]) => Math.max(...a.map(Math.abs));
+  return { yawV: mx(yv), pitV: mx(pv), yawA: mx(ya), pitA: mx(pa), at: yv.map(Math.abs).indexOf(mx(yv)) * dt, atA: ya.map(Math.abs).indexOf(mx(ya)) * dt };
+}
 
-describe('flight path', () => {
-  const hops: [string, string][] = [['terasa', 'juzna'], ['juzna', 'kulturpark'], ['kulturpark', 'hlavna-south'], ['hlavna-south', 'cathedral'], ['cathedral', 'terasa']];
+const hops: [string | null, string][] = [[null, 'terasa'], ['terasa', 'juzna'], ['juzna', 'kulturpark'], ['kulturpark', 'hlavna-south'], ['hlavna-south', 'cathedral'], ['cathedral', 'terasa']];
+
+describe('flight data', () => {
+  it('the route follows the story order and back, and has no route to the same plot', () => {
+    expect(STORY_ORDER).toEqual(['terasa', 'juzna', 'kulturpark', 'hlavna-south', 'cathedral']);
+    expect(flightRoute('terasa', 'juzna').length).toBeGreaterThan(3);
+    const fwd = flightRoute('terasa', 'juzna'), back = flightRoute('juzna', 'terasa');
+    expect(back.map((w) => w.x)).toEqual([...fwd].reverse().map((w) => w.x));
+    expect(flightRoute('juzna', 'juzna')).toEqual([]); expect(flightRoute(null, 'terasa')).toEqual(flightRoute('cathedral', 'terasa')); expect(flightRoute('x', 'terasa')).toEqual([]);
+  });
+  it('every plot has 2 or 3 named points of interest', () => { for (const id of STORY_ORDER) { expect(POIS[id].length).toBeGreaterThanOrEqual(2); expect(POIS[id].length).toBeLessThanOrEqual(3); } });
+});
+
+describe('cinematic flight', () => {
   for (const [a, b] of hops) {
-    const start = leaving(a, b), boxes = boxesOf(b), ground = (x: number, z: number) => hills(x, z, start.p[0], start.p[2]), keys = flightKeys(start, spotsOf(b), END, ground, boxes);   // flat round the start too: the camera leaves from over the other plot
-    it(`${a} -> ${b}: exact ends, cruise ${CRUISE(start)} m, 30 m over the terrain, clear of buildings, no jumps`, () => {
-      same(flightPose(keys, 0).p, start.p); same(flightPose(keys, 1).p, END.p);
-      same(flightPose(keys, 0).l, start.l); same(flightPose(keys, 1).l, END.l);
-      const d = flightDistance(start, END), top = Math.max(...keys.map((k) => k.p[1]));
-      expect(top).toBeGreaterThanOrEqual(60); expect(top).toBeLessThanOrEqual(170);
-      expect(lowestOver(keys, ground)).toBeGreaterThanOrEqual(30);
-      let prev = flightPose(keys, 0);
-      for (let i = 1; i <= 800; i++) {
-        const u = i / 800, q = flightPose(keys, u);
-        expect([...q.p, ...q.l].every(Number.isFinite)).toBe(true);
-        expect(Math.hypot(...q.p.map((v, c) => v - prev.p[c]))).toBeLessThan(3 + d / 150);
-        prev = q;
-      }
-      const worst = flightClearance(keys, boxes);
-      expect(worst, `closest approach ${worst.toFixed(1)} m`).toBeGreaterThanOrEqual(FLIGHT_CLEAR);
-      expect(flightDuration(d, spotsOf(b).length)).toBeGreaterThanOrEqual(FLIGHT_MIN);
+    const { flight, start, end } = flightOf(a, b), name = `${a ?? 'first entry'} -> ${b}`;
+    it(`${name}: starts and ends exactly, ${flight.dur.toFixed(1)} s, lift-off, route, one reveal per point of interest, settle`, () => {
+      const q0 = flight.pose(0), q1 = flight.pose(flight.dur);
+      q0.p.forEach((v, i) => expect(v).toBeCloseTo(start.p[i], 6)); q1.p.forEach((v, i) => expect(v).toBeCloseTo(end.p[i], 6));
+      const d0 = poseDir(q0), ds = poseDir(start), d1 = poseDir(q1), de = poseDir(end);
+      expect(d0.yaw).toBeCloseTo(ds.yaw, 4); expect(d0.pitch).toBeCloseTo(ds.pitch, 4); expect(Math.sin(d1.yaw - de.yaw)).toBeCloseTo(0, 4); expect(d1.pitch).toBeCloseTo(de.pitch, 4);
+      expect(flight.dur).toBeGreaterThanOrEqual(F.minDur); expect(flight.dur).toBeLessThanOrEqual(F.maxDur);
+      const kinds = flight.shots.map((s) => s.kind); expect(kinds[0]).toBe('liftoff'); expect(kinds[kinds.length - 1]).toBe('settle');
+      expect(flight.shots.filter((s) => s.kind === 'reveal').map((s) => s.id)).toEqual(POIS[b].map((p) => p.id));
+      if (a && STORY_ORDER.indexOf(a) !== STORY_ORDER.indexOf(b)) expect(kinds).toContain('route');
+      flight.shots.forEach((s, i) => { expect(s.t1).toBeGreaterThan(s.t0); if (i) expect(s.t0).toBeCloseTo(flight.shots[i - 1].t1, 9); });
+      expect(shotAt(flight, 0)).toBe(0); expect(shotAt(flight, flight.dur)).toBe(flight.shots.length - 1);
+    });
+    it(`${name}: yaw/pitch speed and acceleration stay under the limits (no yaw jerks, no roll)`, () => {
+      const r = rates(flight.pose, flight.dur);
+      expect(r.yawV, `yaw speed ${r.yawV.toFixed(3)} at ${r.at.toFixed(1)} s of ${flight.dur.toFixed(1)} (${flight.shots.map((x) => `${x.id} ${x.t0.toFixed(1)}`).join(', ')})`).toBeLessThanOrEqual(F.maxYawRate); expect(r.pitV, `pitch speed ${r.pitV.toFixed(3)}`).toBeLessThanOrEqual(F.maxPitchRate);
+      expect(r.yawA, `yaw accel ${r.yawA.toFixed(3)} at ${r.atA.toFixed(1)} s of ${flight.dur.toFixed(1)} (${flight.shots.map((x) => `${x.id} ${x.t0.toFixed(1)}`).join(', ')})`).toBeLessThanOrEqual(F.maxYawAcc); expect(r.pitA, `pitch accel ${r.pitA.toFixed(3)}`).toBeLessThanOrEqual(F.maxPitchAcc);
+      console.log(`[flight] ${name}: ${flight.dur.toFixed(1)} s (natural ${flight.natural.toFixed(1)}), ${Math.round(flight.path.length)} m, yaw ${r.yawV.toFixed(3)} rad/s ${r.yawA.toFixed(3)} rad/s2, pitch ${r.pitV.toFixed(3)} rad/s ${r.pitA.toFixed(3)} rad/s2, shots ${flight.shots.map((s) => s.id).join(' > ')}`);
+    });
+    it(`${name}: never under the ground, never inside a building of any plot`, () => {
+      const g = groundOf(b);
+      expect(lowestOver(flight, g), 'lowest over the ground').toBeGreaterThanOrEqual(F.groundMin);
+      const worst = flightClearance(flight, allBoxes(b)), o = off(b); let at = ''; if (worst < F.clear) { const e = flight.path[flight.path.length - 1]; let bd = 1e9; flight.path.forEach((q, i) => { if (Math.hypot(q[0] - e[0], q[2] - e[2]) > F.endExempt) { const c = clearance(q, allBoxes(b)); if (c < bd) { bd = c; at = `city (${(q[0] + o.x).toFixed(0)}, ${(q[2] + o.z).toFixed(0)}) y ${q[1].toFixed(0)} at ${flight.times[i].toFixed(1)} s`; } } }); }
+      expect(worst, `closest approach ${worst.toFixed(1)} m at ${at}`).toBeGreaterThanOrEqual(F.clear);
     });
   }
   it('is the same every time', () => {
-    const s = leaving('terasa', 'juzna'); expect(flightKeys(s, [], END)).toEqual(flightKeys(s, [], END));
+    const a = flightOf('terasa', 'juzna').flight, b = flightOf('terasa', 'juzna').flight;
+    expect(a.dur).toBe(b.dur); for (const t of [0, 1.3, 7.7, a.dur]) expect(a.pose(t)).toEqual(b.pose(t));
   });
-  it('duration follows the distance inside 6-12 s; cruise height grows inside 60-160 m', () => {
-    expect(flightDuration(0, 0)).toBe(FLIGHT_MIN); expect(flightDuration(9000, 3)).toBe(FLIGHT_MAX);
-    expect(flightDuration(1500, 0)).toBeGreaterThan(flightDuration(500, 0));
-    expect(cruiseHeight(0)).toBe(60); expect(cruiseHeight(5000)).toBe(160); expect(cruiseHeight(1000)).toBeGreaterThan(cruiseHeight(400));
+  it('a restart over the same plot is a short pass over its points of interest', () => {
+    const o = off('cathedral'), start: Pose = { p: [60, 70, 40], l: [0, 20, 0] }, end = settlePose(0, 0);
+    const f = buildFlight({ start, end, route: [], pois: spotsOf('cathedral'), ground: groundOf('cathedral'), boxes: boxesOf('cathedral') }); void o;
+    expect(f.shots.some((s) => s.kind === 'route')).toBe(false); expect(f.shots.filter((s) => s.kind === 'reveal').length).toBe(3);
+    const r = rates(f.pose, f.dur); expect(r.yawV).toBeLessThanOrEqual(F.maxYawRate); expect(r.yawA).toBeLessThanOrEqual(F.maxYawAcc);
   });
-  it('a restart over the same plot is a short pass over its landmarks, not a cruise', () => {
-    const start: Pose = { p: [60, 70, 40], l: [0, 20, 0] }, keys = flightKeys(start, [{ x: 40, z: 80 }], END, hills);
-    expect(keys.length).toBeGreaterThanOrEqual(3);
-    expect(Math.max(...keys.map((k) => k.p[1]))).toBeLessThan(80);
-  });
-  it('first entry starts over the city, on the far side of the centre, and still ends exactly', () => {
-    for (const id of MENU_ORDER) {
-      const s = firstEntryStart(off(id)), boxes = boxesOf(id), keys = flightKeys(s, spotsOf(id), END, hills, boxes);
-      same(flightPose(keys, 1).p, END.p); expect(lowestOver(keys, hills)).toBeGreaterThanOrEqual(30);
-      expect(flightDistance(s, END)).toBeLessThanOrEqual(1400); expect(flightClearance(keys, boxes)).toBeGreaterThanOrEqual(FLIGHT_CLEAR);
-    }
+  it('a city without data still flies: no route, no points of interest, straight to the end pose', () => {
+    const start: Pose = { p: [400, 90, 300], l: [0, 15, 0] }, end = settlePose(0, 0), f = buildFlight({ start, end });
+    f.pose(f.dur).p.forEach((v, i) => expect(v).toBeCloseTo(end.p[i], 6)); const r = rates(f.pose, f.dur); expect(r.yawV).toBeLessThanOrEqual(F.maxYawRate);
   });
   it('toFrame puts a pose of plot A where plot B sees it', () => {
     const p = toFrame({ p: [0, 50, 0], l: [0, 10, 0] }, off('terasa'), off('juzna'));
@@ -77,4 +115,15 @@ describe('flight path', () => {
     expect(toFrame(p, off('juzna'), off('terasa')).p[0]).toBeCloseTo(0, 9);
   });
 });
-function CRUISE(s: Pose): string { return String(Math.round(cruiseHeight(flightDistance(s, END)))); }
+
+describe('menu flights', () => {
+  for (const id of MENU_ORDER) menuShots(id).forEach((shot, n) => {
+    it(`${id} shot ${n}: yaw/pitch speed and acceleration under the limits (wide and phone framing)`, () => {
+      for (const aspect of [1.78, 1]) {
+        const r = rates((t) => frameRight(menuPose(shot, t, MENU_PATH_SECONDS), aspect), MENU_PATH_SECONDS);
+        expect(r.yawV).toBeLessThanOrEqual(F.maxYawRate); expect(r.pitV).toBeLessThanOrEqual(F.maxPitchRate); expect(r.yawA).toBeLessThanOrEqual(F.maxYawAcc); expect(r.pitA).toBeLessThanOrEqual(F.maxPitchAcc);
+        console.log(`[menu] ${id} ${n} aspect ${aspect}: yaw ${r.yawV.toFixed(3)} / ${r.yawA.toFixed(3)}, pitch ${r.pitV.toFixed(3)} / ${r.pitA.toFixed(3)}`);
+      }
+    });
+  });
+});

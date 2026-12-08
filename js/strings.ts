@@ -70,6 +70,14 @@ export const S = {
   madeUpCity: 'Made-up city',
   menuLoading: (city: string): string => `Loading ${city}...`,
   introPlot: (place: string, n: number, total: number): string => `${place} · plot ${n} of ${total}`,
+  // the points of interest named in the lower bar while the camera passes them (S0006 05; ids of js/core/flight-data.ts)
+  poiNames: {
+    'galeria': 'OC Galeria', 'trade-center': 'Trade Center Kosice, SIEMENS', 'magistrat': 'Magistrat of Kosice',
+    'steel-arena': 'Steel Arena', 'zizkova-block': 'Zizkova street',
+    'kulturpark-charlie': 'Kulturpark, the old barracks', 'kulturpark-court': 'Kulturpark, the court',
+    'business-centre-kosice': 'Business Centre Kosice', 'krajsky-sud': 'Regional court',
+    'st-elisabeth': 'St Elisabeth Cathedral', 'fountain': 'The singing fountain', 'state-theatre': 'State Theatre',
+  } as Record<string, string>,
   filesFailed: (names: string): string => `Some files did not load (${names}). Playing without them.`,
   loadFailed: (msg: string): string => `Could not load the city: ${msg}. Playing the basic scene.`,
 

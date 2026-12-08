@@ -5,7 +5,9 @@ import { CFG, DIFFICULTY, BTYPES, WEATHER, specialFor } from './config.js';
 import { NAME_KEY, settings, setSetting, loadScores, addScore, resetScores, loadProgress, saveLastCity } from './settings.js';
 import { levelById, cityById, nextLevel, DISTRICT_CITIES, LEVELS } from './levels.js';
 import { landmarkSpots, plotOffset } from './level-scene.js';
-import { flightKeys, flightDuration, flightDistance, toFrame, firstEntryStart } from './core/flight-path.js';
+import { buildFlight, toFrame, chooseStart, settlePose } from './core/flight-path.js';
+import type { Poi, RoutePoint } from './core/flight-path.js';
+import { flightRoute, POIS } from './core/flight-data.js';
 import type { Pose } from './core/intro-path.js';
 import { plotBoxes } from './core/menu-clear.js';
 import { landmarkRings } from './core/landmark-sites.js';
@@ -152,17 +154,23 @@ export function createUI(game: Game): GameUi {
     const city = cityById(cityId) as Level, plots = (city.district as District).plots;
     $('#introKicker').textContent = S.introPlot(city.fictional ? S.madeUpCity : city.country, plots.indexOf(plot) + 1, plots.length);
     $('#introCity').textContent = city.city; $('#introPlot').textContent = plot.name;
-    const spots = landmarkSpots(plot.landmarksInView), off = plotOffset(cityId, plot), prev = plots.find((q) => q.id === came.plotId);
+    const off = plotOffset(cityId, plot), prev = plots.find((q) => q.id === came.plotId), shift = <T extends { x: number; z: number }>(o: T): T => ({ ...o, x: o.x - off.x, z: o.z - off.z });
+    // the points of interest and the street route are level data (js/core/flight-data.ts, city frame); a city without them flies over its landmarks in view
+    const pois: Poi[] = cityId === 'kosice' && POIS[plot.id] ? POIS[plot.id].map(shift) : landmarkSpots(plot.landmarksInView).map((s, i) => ({ id: `landmark-${i}`, x: s.x, z: s.z, h: 22, dist: 120, up: 46 }));
+    const wayRoute: RoutePoint[] = cityId === 'kosice' ? flightRoute(prev ? prev.id : null, plot.id).map(shift) : [];
     // the camera pose belongs to the frame of the plot that was on screen; the flight is flown in the frame of this one
-    const start = prev ? toFrame(came.pose, plotOffset(cityId, prev), off) : firstEntryStart(off);
+    const { start, route } = chooseStart(prev ? toFrame(came.pose, plotOffset(cityId, prev), off) : null, off, wayRoute);
     start.p[1] = Math.max(start.p[1], 45);
     const real = !('x' in plot.site), ground = real ? (x: number, z: number): number => terrainY(x + off.x, z + off.z) : undefined;
     let boxes: ReturnType<typeof plotBoxes> = [];
     if (real) try { boxes = plotBoxes(((await loadPlotExtract(cityId, plot.id)) as { buildings: { p: number[]; h?: number; lv?: number }[] }).buildings, landmarkRings(cityId, off)); } catch { /* no extract: the keys are not checked against buildings */ }
-    const end: Pose = { p: [30, 42, 44], l: [0, 2, 0] }, keys = flightKeys(start, spots, end, ground, boxes);
+    const flight = buildFlight({ start, end: settlePose(game.camMode, plot.camYaw ?? 0), route, pois, ground, boxes });
     return new Promise((resolve) => {
-      const done = (): void => { if (!game.intro) return; game.intro = null; resolve(); };
-      game.intro = { t: 0, dur: flightDuration(flightDistance(start, end), spots.length), keys, done };
+      const done = (): void => { if (!game.intro) return; game.intro = null; $('#introPoi').classList.remove('on'); resolve(); };
+      const poiBar = $('#introPoi');
+      // the lower bar names the point of interest the camera is passing (the same hook will carry the story lines of ticket 08)
+      const onShot = (shot: { kind: string; id: string }): void => { const name = shot.kind === 'reveal' ? S.poiNames[shot.id] : ''; poiBar.textContent = name ?? ''; poiBar.classList.toggle('on', !!name); };
+      game.intro = { t: 0, dur: flight.dur, flight, shot: -1, done, onShot };
       $('#sIntro').onclick = done;
       stack = []; show('sIntro', false);
     });

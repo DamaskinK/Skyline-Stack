@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { CFG, camOffset } from './config.js';
 import { renderer, scene, camera, applyQuality, resize, updateWorld } from './world.js';
 import { dayAt } from './core/dayarc.js';
-import { introPose } from './core/intro-path.js';
+import { shotAt } from './core/flight-path.js';
 import { updateCrane, updateMarker } from './entities.js';
 import { FX, People, updateWeather, updateBolt } from './fx.js';
 import { Sfx } from './audio.js';
@@ -81,10 +81,11 @@ function render(rdt: number) {
 
   // camera
   if (game.intro) {
-    // city intro: the camera follows the pass over the landmarks (skipped or finished by the UI)
+    // cinematic flight to the plot: the camera follows the shot list (skipped or finished by the UI)
     const it = game.intro; it.t += rdt;
-    const q = introPose(it.keys, it.t / it.dur);
+    const q = it.flight.pose(it.t);
     camPos.set(...q.p); camLook.set(...q.l); tmpLook.copy(camLook);
+    const si = shotAt(it.flight, it.t); if (si !== it.shot) { it.shot = si; it.onShot?.(it.flight.shots[si], si); }
     if (it.t >= it.dur) it.done();
   } else if (game.state === 'menu' && menuWorld.pose(camera.aspect)) {
     // live menu: the camera path of the location on show

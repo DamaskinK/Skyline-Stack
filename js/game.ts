@@ -20,7 +20,7 @@ import type { AssetError } from './assets.js';
 import { applyLevelAssets, level } from './level-scene.js';
 import type { Block, District, DifficultyId, Difficulty, Hook, Level, Plot, PlotResult, RunEvent, RunResult, Vec3, Wind, WeatherCycle, DistrictTotals, LevelAssets, OsmExtract } from './types.js';
 import type { Tower } from './physics.js';
-import type { Pose } from './core/intro-path.js';
+import type { Flight, ShotInfo } from './core/flight-path.js';
 
 type Mesh = ReturnType<typeof makeBlockMesh>;
 export type GameState = 'menu' | 'play' | 'over';
@@ -60,7 +60,8 @@ export class Game {
   objects: THREE.Object3D[] = []; debris: Debris[] = []; keys: { focus?: boolean } = {}; camMode = 0;
   flashV = 0; shake = 0;
   // The camera pass before a plot (main.ts moves the camera; the UI creates it and is told when it ends)
-  intro: { t: number; dur: number; keys: Pose[]; done: () => void } | null = null;
+  // the cinematic flight before a plot (S0006 05): `onShot` is called when a new shot of the flight begins (the hook for the subtitles of ticket 08)
+  intro: { t: number; dur: number; flight: Flight; shot: number; done: () => void; onShot?: (shot: ShotInfo, index: number) => void } | null = null;
   diffKey: DifficultyId = settings.difficulty; diff: Difficulty = DIFFICULTY[settings.difficulty];
   // Both are set by main.js right after the game is made, before anything runs.
   ui = null as unknown as GameUi; camera: THREE.PerspectiveCamera | null = null;

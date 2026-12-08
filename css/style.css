@@ -310,12 +310,18 @@ kbd { font-family: var(--f-disp); font-size: 9px; color: var(--ink); background:
 /* S0001 19: city intro, menu loading pill and the veil between scenes */
 #veil { position: fixed; inset: 0; background: #070a18; opacity: 0; pointer-events: none; transition: opacity .28s ease; }
 #veil.on { opacity: 1; }
-#sIntro { background: linear-gradient(0deg, rgba(6,9,24,.7), transparent 38%); place-items: end start; cursor: pointer; outline: none; }
-.intro-card { margin: 0 0 6vh 4vw; display: flex; flex-direction: column; gap: 10px; max-width: min(92vw, 560px); animation: introcard 4.2s steps(12) both; }
+#sIntro { background: linear-gradient(0deg, rgba(6,9,24,.55), transparent 38%); place-items: end start; cursor: pointer; outline: none; }
+.intro-card { margin: 0 0 calc(9vh + 18px) 4vw; display: flex; flex-direction: column; gap: 10px; max-width: min(92vw, 560px); animation: introcard 4.2s steps(12) both; }
 .intro-kicker { font-family: var(--f-disp); font-size: 10px; color: var(--cyan); letter-spacing: .15em; text-transform: uppercase; text-shadow: 2px 2px 0 #000; }
 .intro-card h2 { margin: 0; font-family: var(--f-disp); font-size: clamp(20px, 5vw, 44px); line-height: 1.2; color: #fff; text-shadow: 4px 4px 0 #000; }
 .intro-plot { font-family: var(--f-disp); font-size: clamp(11px, 1.8vw, 16px); color: var(--amber); text-shadow: 2px 2px 0 #000; }
 .intro-skip { position: absolute; right: max(16px, env(safe-area-inset-right, 0px)); bottom: max(14px, env(safe-area-inset-bottom, 0px)); font-family: var(--f-disp); font-size: 8px; color: var(--dim); text-shadow: 2px 2px 0 #000; }
+/* S0006 05: letterbox bars slide in over the flight, the point of interest is named in the lower bar */
+.intro-bar { position: absolute; left: 0; right: 0; height: 9vh; background: #05070f; animation: introbar .9s cubic-bezier(.3,.7,.3,1) both; pointer-events: none; }
+.intro-bar.top { top: 0; transform-origin: top; } .intro-bar.bottom { bottom: 0; transform-origin: bottom; display: flex; align-items: center; justify-content: flex-end; padding: 0 4vw; }
+.intro-poi { font-family: var(--f-disp); font-size: clamp(9px, 1.5vw, 14px); color: var(--cyan); letter-spacing: .12em; text-transform: uppercase; text-shadow: 2px 2px 0 #000; transition: opacity .5s; opacity: 0; }
+.intro-poi.on { opacity: 1; }
+@keyframes introbar { from { transform: scaleY(0) } to { transform: none } }
 @keyframes introcard { 0% { opacity: 0; transform: translateY(14px) } 12% { opacity: 1; transform: none } 78% { opacity: 1 } 100% { opacity: 0 } }
 
 /* fixes after the first look */
