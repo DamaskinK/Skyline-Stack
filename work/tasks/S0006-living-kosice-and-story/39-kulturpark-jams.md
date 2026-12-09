@@ -5,7 +5,7 @@
 **Blocked by:** None
 
 **Type:** bugfix
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Kulturpark High soak 0 on all counters, three runs in a row (numbers in Comments).
 - [ ] Other plots and Low still 0; `npm test` and `check.mjs all` pass.
