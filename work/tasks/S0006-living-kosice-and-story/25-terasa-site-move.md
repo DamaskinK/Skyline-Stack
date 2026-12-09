@@ -5,7 +5,7 @@
 **Blocked by:** 19
 
 **Type:** change
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Screenshots of cameras 0/1/2 at floor 0 and 10 showing Galeria, Trade Center (SIEMENS), police, Magistrat.
 - [ ] Audit 0, site rules hold, tests updated.
