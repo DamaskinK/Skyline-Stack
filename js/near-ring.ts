@@ -17,7 +17,7 @@ import { GROUND, PAVED } from './config.js';
 import { settings } from './settings.js';
 import { planNearRing, slabBox, PLAZA_HALF, PAD_HALF, BASIN_MAX, hash, insideRing, polyArea } from './core/placement.js';
 import { LAYER_Y } from './core/layers.js';
-import { offsetLine, pointLine, ringBox, ringRing, roadLine } from './core/geometry2d.js';
+import { offsetLine, offsetMitre, pointLine, ringBox, ringRing, roadLine } from './core/geometry2d.js';
 import { fitSiteOutline, inSite } from './core/site-outline.js';
 import type { Circle } from './core/placement.js';
 import { buildTramLine } from './trams.js';
@@ -87,7 +87,9 @@ export function fillPoly(b: Builder, p: number[], y: number, scale: number, n: V
 export function ribbon(b: Builder, p: number[], w: number, y: number, scale: number): void {
   const uvf: UvFn = (q) => [q[0] / scale, q[2] / scale], h = w / 2;
   if (p.length < 4) return;
-  const L = offsetLine(p, h), R = offsetLine(p, -h), n = Math.min(L.length, R.length) / 2;
+  let L = offsetLine(p, h), R = offsetLine(p, -h);
+  if (L.length !== R.length) { L = offsetMitre(p, h); R = offsetMitre(p, -h); }      // a fold dropped on one side only would pair vertices that do not belong together: spikes across the map (S0006 38)
+  const n = Math.min(L.length, R.length) / 2;
   for (let i = 0; i + 1 < n; i++) {
     const A = [L[2 * i], y, L[2 * i + 1]], B = [R[2 * i], y, R[2 * i + 1]], C = [R[2 * i + 2], y, R[2 * i + 3]], D = [L[2 * i + 2], y, L[2 * i + 3]];
     if (Math.hypot(C[0] - B[0], C[2] - B[2]) + Math.hypot(D[0] - A[0], D[2] - A[2]) < 2e-3) continue;
@@ -402,6 +404,7 @@ export function buildNearRing(osm0: OsmExtract, kit: LevelAssets = {}, hide: Set
     if (r.k === 'walk' || r.k === 'path') ribbon(path, roadLine(r.p, r.w, false), r.w, LAYER.path, 3);
     else ribbon(road, roadLine(r.p, r.w), r.w, LAYER.road, 9);
   }
+  for (const f of plan.fills) fillPoly(road, f, LAYER.road, 9);   // S0006 38: rounded junction corners and width tapers, on the carriageway layer
   for (const w of plan.walks) ribbon(path, w.p, w.w, LAYER.path, 3);   // S0004 18: the sidewalk of each main road and street, beyond kerb and bike lane
   // car parks: asphalt a few cm above the streets, so a lot that overlaps a street or a park never shares its plane
   const lot = new Builder();

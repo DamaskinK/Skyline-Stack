@@ -159,7 +159,7 @@ export function buildTramLine(osm: OsmExtract, { group, plan, model }: TramHost)
   const stopsOf = (r: Route) => snapStops(r, osm.stops || [], 16, 60);
   for (const pl of plan.platforms) {
     const r = lines[pl.line], s = pl.s;
-    const side = hashSide(r, s), [x, z, dx, dz] = pointAt(r, s), nx = -dz * side, nz = dx * side, o = 2.7;
+    const side = pl.side, [x, z, dx, dz] = pointAt(r, s), nx = -dz * side, nz = dx * side, o = 2.7;
     platforms.push({ x: x + nx * o, z: z + nz * o, rot: Math.atan2(-nx, -nz), tx: dx, tz: dz });
     const run = (a: number, b: number, off: number): number[] => offsetLine(sample(r, s + a, s + b, 1.75), side * off);
     slab(furniture, run(-7, 7, o), 2.2, 0, 0.28, PLATFORM);
@@ -248,7 +248,6 @@ export function buildTramLine(osm: OsmExtract, { group, plan, model }: TramHost)
     update(dt) { clock += dt; trams.forEach((t) => { if (t.visible) { place(t); t.still = t.at?.moving ? 0 : t.still + dt; } }); flush(); },
   };
 }
-function hashSide(r: Route, s: number): number { return Math.sin(r.len * 12.9 + s * 0.37) > 0 ? 1 : -1; }
 
 // The tram line of the scene in view; People.applyTraffic sets how many run, main.js advances the clock.
 export const Trams: { line: TramLine | null; want: number; use(line: TramLine | null | undefined): void; setCount(n: number): void; update(dt: number): void } = {

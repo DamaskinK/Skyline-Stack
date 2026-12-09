@@ -126,6 +126,7 @@ export function planCrossings(osm: OsmExtract, ctx: Ctx): Detail {
   return d;
 }
 
+export const EDGE_IN = 0.3;      // m: an edge line lies this far inside the carriageway edge
 export const MAX_SIGNALS = 12;      // junctions with a signal cycle per plot (without the tram crossings)
 const segCross = (ax: number, az: number, bx: number, bz: number, cx: number, cz: number, dx: number, dz: number): [number, number] | null => {
   const r = (bx - ax) * (dz - cz) - (bz - az) * (dx - cx); if (Math.abs(r) < 1e-9) return null;
@@ -214,6 +215,19 @@ export function planMarkings(osm: OsmExtract, ctx: Ctx, d: Detail): Detail {
           if (ctx.place('dash', mx, mz, rot, ri, boxRing(mx, mz, 0.1, 1.5, rot), false)) d.dashes.push([x0 + tx * s, z0 + tz * s, x0 + tx * (s + 3), z0 + tz * (s + 3)]);
         }
         acc = Math.max(0, s - l);                       // a negative start would pull the next dash back across the bend
+      }
+    }
+    // edge lines (S0006 38): a continuous line 0.3 m inside each kerb of every carriageway, in pieces of about 3 m; each piece stands only where paint may (not across a crossing, a lane, a bed or another street)
+    if (r.k !== 'lane') for (const side of [1, -1] as const) {
+      const e = offsetLine(roadLine(r.p, r.w), side * (r.w / 2 - EDGE_IN));
+      for (let i = 0; i + 3 < e.length; i += 2) {
+        const sx = e[i], sz = e[i + 1], dx = e[i + 2] - sx, dz = e[i + 3] - sz, l = Math.hypot(dx, dz); if (l < 0.3) continue;
+        const n = Math.max(1, Math.round(l / 3)), tx = dx / l, tz = dz / l, rot = Math.atan2(tx, tz);
+        for (let k = 0; k < n; k++) {
+          const a = l * k / n, b = l * (k + 1) / n, mx = sx + tx * (a + b) / 2, mz = sz + tz * (a + b) / 2;
+          if (!ctx.bbIn(mx, mz, 4) || ctx.clearPlaza(mx, mz)) continue;
+          if (ctx.place('dash', mx, mz, rot, ri, boxRing(mx, mz, 0.07, (b - a) / 2, rot), false)) d.dashes.push([sx + tx * a, sz + tz * a, sx + tx * b, sz + tz * b]);
+        }
       }
     }
     // manholes in the lane, gully drains at the kerb

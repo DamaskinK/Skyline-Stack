@@ -133,19 +133,7 @@ export function lineLength(p: Line): number { let l = 0; for (let i = 2; i < p.l
  *  distance to the source stays `off` along the whole line, limit 2x), and cleaned of the folds a tight inner bend would make. Same vertex count unless a fold is dropped. */
 export function offsetLine(p: Line, off: number): Line {
   const n = p.length / 2; if (n < 2) return p.slice();
-  const nx: number[] = [], nz: number[] = [];                   // left unit normal of every segment (a zero-length segment takes the previous one)
-  for (let i = 0; i + 1 < n; i++) {
-    const dx = p[2 * i + 2] - p[2 * i], dz = p[2 * i + 3] - p[2 * i + 1], l = Math.hypot(dx, dz);
-    if (l > 1e-6) { nx.push(-dz / l); nz.push(dx / l); } else { nx.push(nx.length ? nx[nx.length - 1] : 0); nz.push(nz.length ? nz[nz.length - 1] : 1); }
-  }
-  let out: number[] = [];
-  for (let i = 0; i < n; i++) {
-    const a = Math.max(0, i - 1), b = Math.min(n - 2, i), ax = nx[a], az = nz[a], bx = nx[b], bz = nz[b];
-    let mx = ax + bx, mz = az + bz; const ml = Math.hypot(mx, mz);
-    if (ml < 1e-6) { mx = ax; mz = az; } else { mx /= ml; mz /= ml; }
-    const k = off / Math.max(0.5, mx * ax + mz * az);
-    out.push(p[2 * i] + mx * k, p[2 * i + 1] + mz * k);
-  }
+  const out = offsetMitre(p, off);
   // an inner bend tighter than the offset turns an edge round (it runs against its source segment): drop the vertex that starts it
   const keep: number[] = [out[0], out[1]];
   for (let i = 1; i < n; i++) {
@@ -154,6 +142,24 @@ export function offsetLine(p: Line, off: number): Line {
     keep.push(out[2 * i], out[2 * i + 1]);
   }
   return dropReversed(thinPoints(cutLoops(thinPoints(keep))), p);
+}
+/** The mitred offset of a polyline with exactly one vertex per source vertex (no fold is dropped): a ribbon drawn from the left and right offset of a line pairs vertex i with vertex i (S0006 38). */
+export function offsetMitre(p: Line, off: number): Line {
+  const n = p.length / 2; if (n < 2) return p.slice();
+  const nx: number[] = [], nz: number[] = [];                   // left unit normal of every segment (a zero-length segment takes the previous one)
+  for (let i = 0; i + 1 < n; i++) {
+    const dx = p[2 * i + 2] - p[2 * i], dz = p[2 * i + 3] - p[2 * i + 1], l = Math.hypot(dx, dz);
+    if (l > 1e-6) { nx.push(-dz / l); nz.push(dx / l); } else { nx.push(nx.length ? nx[nx.length - 1] : 0); nz.push(nz.length ? nz[nz.length - 1] : 1); }
+  }
+  const out: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const a = Math.max(0, i - 1), b = Math.min(n - 2, i), ax = nx[a], az = nz[a], bx = nx[b], bz = nz[b];
+    let mx = ax + bx, mz = az + bz; const ml = Math.hypot(mx, mz);
+    if (ml < 1e-6) { mx = ax; mz = az; } else { mx /= ml; mz /= ml; }
+    const k = off / Math.max(0.5, mx * ax + mz * az);
+    out.push(p[2 * i] + mx * k, p[2 * i + 1] + mz * k);
+  }
+  return out;
 }
 
 /** Vertices closer than 0.3 m to the one before (the mitre of a corner squeezed into a short segment) are merged: they only make spikes. The first and last stay. */

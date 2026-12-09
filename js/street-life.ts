@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { glowMats } from './world.js';
 import { Builder, LAYER, layerMat, mergeParts, mesh, instanceKit } from './near-ring.js';
 import type { Plan } from './core/placement.js';
-import { offsetLine } from './core/geometry2d.js';
+import { offsetLine, offsetMitre } from './core/geometry2d.js';
 import type { LevelAssets, OsmExtract } from './types.js';
 
 const Y = 0.05;                       // ground height of the footways
@@ -72,7 +72,8 @@ function dashes(b: Builder, p: number[], y: number, every = 3, len = 1.3, w = 0.
 }
 function strip(b: Builder, p: number[], w: number, y: number, color: number): void {   // flat ribbon, vertex-coloured: both edges mitred (js/core/geometry2d.ts), so a bend has no gap and no overlap
   if (p.length < 4) return;
-  const L = offsetLine(p, w / 2), R = offsetLine(p, -w / 2), c = new THREE.Color(color), n = Math.min(L.length, R.length) / 2;
+  let L = offsetLine(p, w / 2), R = offsetLine(p, -w / 2); if (L.length !== R.length) { L = offsetMitre(p, w / 2); R = offsetMitre(p, -w / 2); }       // S0006 38: one fold dropped on one side only would pair the wrong vertices
+  const c = new THREE.Color(color), n = Math.min(L.length, R.length) / 2;
   for (let i = 0; i + 1 < n; i++) {
     const A = [L[2 * i], y, L[2 * i + 1]], B = [R[2 * i], y, R[2 * i + 1]], C = [R[2 * i + 2], y, R[2 * i + 3]], D = [L[2 * i + 2], y, L[2 * i + 3]];
     if (Math.hypot(C[0] - B[0], C[2] - B[2]) + Math.hypot(D[0] - A[0], D[2] - A[2]) < 2e-3) continue;

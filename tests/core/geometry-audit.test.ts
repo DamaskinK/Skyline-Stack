@@ -135,3 +135,22 @@ describe('level roads (S0006 38): even widths and flush surfaces', () => {
     expect(auditWidthSteps(bad)).toHaveLength(0);
   });
 });
+
+describe('junctions, markings and tram platforms (S0006 38)', () => {
+  it.each(plots.map((p) => p.id))('%s: junction fills, markings on every carriageway over 20 m, platforms beside the track', async (id) => {
+    const { auditNotches, auditMarkings, auditPlatforms } = await import('../../js/core/geometry-audit.js');
+    const { plan } = planOf(id);
+    expect([...auditNotches(plan), ...auditMarkings(plan), ...auditPlatforms(plan)]).toEqual([]);
+    if (id !== 'cathedral') expect(plan.fills.length).toBeGreaterThan(5);      // the plazas have no car roads to join
+  });
+  it('the checks see a platform on a carriageway and a carriageway without paint', async () => {
+    const { auditMarkings, auditPlatforms } = await import('../../js/core/geometry-audit.js');
+    const { plan } = planOf('hlavna-south'), bad = clone(plan);
+    expect(plan.platforms.length).toBeGreaterThan(0);
+    const road = plan.site.carriage.find((c) => c.w >= 6 && Math.abs(c.p[2]) < 100) as NonNullable<typeof plan.site.carriage[number]>;
+    bad.platforms = [{ ...plan.platforms[0], x: road.p[2], z: road.p[3] }];
+    expect(auditPlatforms(bad).some((f) => f.cat === 'platform-on-road')).toBe(true);
+    bad.detail = { ...plan.detail, dashes: [] };
+    expect(auditMarkings(bad).length).toBeGreaterThan(0);
+  });
+});

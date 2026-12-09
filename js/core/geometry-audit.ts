@@ -8,6 +8,8 @@
 // Frame: metres, x east, z south, origin = the plot's site. Deterministic.
 import { boxHit, boxRing, lineLength, offsetLine, pointInRing, pointLine, pointSeg, ringBox, ringLine, ringRing, roadLine, segsCross } from './geometry2d.js';
 import type { Box4, Line, Ring } from './geometry2d.js';
+import { pointAt } from './tram-route.js';
+import { junctionFills } from './junction-fill.js';
 import { continuations, padBox, slabBox, slabRing, type Plan } from './placement.js';
 import { kerbEdge, kerbPieces } from './street-detail.js';
 import type { OsmRoad } from '../types.js';
@@ -68,6 +70,7 @@ export function auditKerbs(plan: Plan): GeoFinding[] {
       for (const s of plan.site.carriage) if (s.id !== ri && boxHit(box, s.box, 0) && ringLine(ring, s.p, box, s.w / 2) < s.w / 2) by.set(`road ${s.id}`, 3 * Math.max(s.w, 8));     // a street that meets this one at a shallow angle cuts w / sin(angle) metres
       for (const s of plan.site.bikes) if (boxHit(box, s.box, 0) && ringLine(ring, s.p, box, s.w / 2 + 0.1) < s.w / 2 + 0.1) by.set('bike lane', s.w);
       for (const s of plan.site.tram) if (boxHit(box, s.box, 0.1) && ringLine(ring, s.p, box, s.w / 2 + 0.1) < s.w / 2 + 0.1) by.set('tram bed', 200);       // a track laid in the carriageway has no kerb: it explains a long run
+      for (const fr of plan.fills) { const fb = ringBox(fr); if (k.mx > fb[0] - 0.5 && k.mx < fb[2] + 0.5 && k.mz > fb[1] - 0.5 && k.mz < fb[3] + 0.5 && (pointInRing(fr, k.mx, k.mz) || ringLine(ring, fr, fb, 0.5) < 0.5)) by.set('junction fill', 12); }      // the kerb follows the fill's outline (S0006 38)
       zebras.forEach((z, zi) => { if (Math.hypot(z.x - k.mx, z.z - k.mz) < z.w / 2 + 2) by.set(`zebra ${zi}`, 4); });
       for (const b of [...plan.site.buildings, ...plan.site.landmarks]) if (boxHit(box, b.box, 0.3) && ringRing(ring, b.r) < 0.3) by.set('wall', 0);
       for (const b of [...plan.site.basins, ...plan.site.river]) if (boxHit(box, b.box, 1) && ringRing(ring, b.r) < 1) by.set('water', 2);
@@ -228,6 +231,51 @@ export function auditLevel(plan: Plan, layers: { road: number; lot: number; bed:
   return out;
 }
 
+
+/** `no-markings`: a carriageway of main road or street class longer than `MARK_MIN` m, inside the ring, with no centre, divider or edge line piece on it. A street that carries a tram bed
+ *  (paint stays off the track) or that lies under the construction site pad is left out. */
+export const MARK_MIN = 20;
+export function auditMarkings(plan: Plan): GeoFinding[] {
+  const out: GeoFinding[] = [], osm = plan.osm, P = padBox(plan.site.pad);
+  osm.roads.forEach((r, ri) => {
+    if (!(r.k === 'main' || r.k === 'street') || lineLength(r.p) < MARK_MIN) return;
+    const n = r.p.length / 2; let inside = true;
+    for (let i = 0; i < n; i++) if (Math.abs(r.p[2 * i]) > osm.half - 12 || Math.abs(r.p[2 * i + 1]) > osm.half - 12) inside = false;
+    if (!inside) return;
+    for (const b of plan.tramBeds) for (let i = 0; i + 1 < b.p.length; i += 2) if (pointLine(b.p[i], b.p[i + 1], r.p) < r.w / 2) return;
+    for (let i = 0; i < n; i++) if (r.p[2 * i] > P[0] - 25 && r.p[2 * i] < P[2] + 25 && r.p[2 * i + 1] > P[1] - 25 && r.p[2 * i + 1] < P[3] + 25) return;
+    const has = plan.detail.dashes.some((d) => pointLine((d[0] + d[2]) / 2, (d[1] + d[3]) / 2, r.p) < r.w / 2);
+    if (!has) out.push({ cat: 'no-markings', x: r.p[0], z: r.p[1], with: `road ${ri}`, amount: lineLength(r.p) });
+  });
+  return out;
+}
+/** `junction-notch`: where two car roads that run on in line meet with different widths, or where two arms of a node meet at a corner, the outline must be closed by a fill (js/core/junction-fill.ts):
+ *  every `junctionFills` fill is checked to be in the plan, and the gap between neighbouring arms is probed (a point just outside the narrow edge, one metre past the node, must be asphalt). */
+export function auditNotches(plan: Plan): GeoFinding[] {
+  const out: GeoFinding[] = [], have = new Set(plan.fills.map((f) => `${Math.round(f[0] * 10)},${Math.round(f[1] * 10)}`));
+  for (const f of junctionFills(plan.osm.roads, plan.osm.half)) {
+    const P = padBox(plan.site.pad), H = plan.osm.half - 4;
+    let skip = false;       // beside the pad and at the edge of the ring the fill is left out on purpose (placement.ts applyFills)
+    for (let i = 0; i < f.ring.length; i += 2) if (Math.abs(f.ring[i]) > H || Math.abs(f.ring[i + 1]) > H || (f.ring[i] > P[0] - 3 && f.ring[i] < P[2] + 3 && f.ring[i + 1] > P[1] - 3 && f.ring[i + 1] < P[3] + 3)) skip = true;
+    for (let i = 0; i < f.ring.length && !skip; i += 2) for (const t of plan.site.tram) if (pointLine(f.ring[i], f.ring[i + 1], t.p) < t.w / 2 + 0.5) skip = true;       // a track bed lies in the corner: no fill
+    if (!skip && !have.has(`${Math.round(f.ring[0] * 10)},${Math.round(f.ring[1] * 10)}`)) out.push({ cat: 'junction-notch', x: f.x, z: f.z, with: `${f.kind} of roads ${f.arms.join(' / ')}` });
+  }
+  return out;
+}
+
+
+/** `platform-on-road` / `platform-on-track`: a tram platform (14 m by 2.4 m beside its track, js/core/placement.ts `planTram`) over a carriageway, or over the bed of any other track. */
+export function auditPlatforms(plan: Plan): GeoFinding[] {
+  const out: GeoFinding[] = [];
+  for (const pl of plan.platforms) {
+    const r = plan.tramLines[pl.line]; if (!r) continue;
+    const [, , dx, dz] = pointAt(r, pl.s), ring = boxRing(pl.x, pl.z, 1.2, 7, Math.atan2(dx, dz)), box = ringBox(ring);
+    for (const g of plan.site.carriage) if (boxHit(box, g.box, 0) && ringLine(ring, g.p, box, g.w / 2) < g.w / 2 - 0.05) { out.push({ cat: 'platform-on-road', x: pl.x, z: pl.z, with: `road ${g.id}` }); break; }
+    plan.site.tram.forEach((g) => { if (g.id !== -1 - pl.line && boxHit(box, g.box, 0) && ringLine(ring, g.p, box, g.w / 2) < g.w / 2 - 0.05) out.push({ cat: 'platform-on-track', x: pl.x, z: pl.z, with: `track ${-1 - g.id}` }); });
+  }
+  return out;
+}
+
 // ── carriageways laid over each other ──
 /** Two carriageways that run side by side over a stretch longer than `roadOverlap` with their ribbons overlapping by more than a metre and nearly the same direction (the same street twice,
  *  a lane drawn beside its own street): drawn twice, kerbs, centre lines and crossings double up. Streets that cross or meet at a junction do not count. */
@@ -268,5 +316,5 @@ export function auditLayers(layers: Record<string, Layer>): GeoFinding[] {
   return out;
 }
 
-export const geometryAudit = (plan: Plan, landmarks: Ring[] = [], layers: Record<string, Layer> = {}): GeoFinding[] => [...auditKerbs(plan), ...auditFootprints(plan, landmarks), ...auditRoadOverlap(plan), ...auditSite(plan), ...auditWidthSteps(plan), ...(layers.road && layers.lot && layers.bed && layers.path && layers.bike ? auditLevel(plan, { road: layers.road.y, lot: layers.lot.y, bed: layers.bed.y, path: layers.path.y, bike: layers.bike.y }) : []), ...auditLayers(layers)];
+export const geometryAudit = (plan: Plan, landmarks: Ring[] = [], layers: Record<string, Layer> = {}): GeoFinding[] => [...auditKerbs(plan), ...auditFootprints(plan, landmarks), ...auditRoadOverlap(plan), ...auditSite(plan), ...auditWidthSteps(plan), ...auditPlatforms(plan), ...auditNotches(plan), ...auditMarkings(plan), ...(layers.road && layers.lot && layers.bed && layers.path && layers.bike ? auditLevel(plan, { road: layers.road.y, lot: layers.lot.y, bed: layers.bed.y, path: layers.path.y, bike: layers.bike.y }) : []), ...auditLayers(layers)];
 export const countGeo = (f: GeoFinding[]): Record<string, number> => { const o: Record<string, number> = {}; for (const x of f) o[x.cat] = (o[x.cat] || 0) + 1; return o; };

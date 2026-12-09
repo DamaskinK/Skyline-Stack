@@ -13,6 +13,7 @@ import {
 } from './geometry2d.js';
 import type { Box4, Line, Ring } from './geometry2d.js';
 import { planCrossings, planMarkings } from './street-detail.js';
+import { junctionFills } from './junction-fill.js';
 import type { Detail } from './street-detail.js';
 import type { OsmBuilding, OsmExtract, OsmPoly, OsmRoad, Site as MapSite } from '../types.js';
 import { fitSiteOutline, PAD_MARGIN } from './site-outline.js';
@@ -233,7 +234,7 @@ export const RULES: Record<Kind, Rule> = {
   terrace: { b: 0.2, road: 0.2, foot: 0.3, bike: 0.2, tram: 0.2, basin: 0.3, river: 0.3, pad: true, tower: true, solid: true },
   busker: { b: 0.2, road: 0.2, foot: 0.3, bike: 0.2, tram: 0.2, basin: 0.3, river: 0.3, pad: true, tower: true, solid: true },
   pole: { b: 0.1, road: 0.1, bike: 0.1, basin: 0.3, river: 0.3, pad: true, tower: true },
-  platform: { b: 0.2, bike: 0.1, basin: 0.3, river: 0.3, pad: true, tower: true },
+  platform: { b: 0.2, road: 0, tram: 0, bike: 0.1, basin: 0.3, river: 0.3, pad: true, tower: true },
   padSlab: { b: 0, road: 0, foot: 'full', bike: 0, tram: 0, basin: 0, river: 0 },                                 // the plaza the tower stands on
   block: { road: 0.5, foot: 'full', tower: true, solid: true },                                                   // a house of the procedural city (Newtown)
   tower: { b: TOWER_MARGIN, road: 0.5, foot: 'full', bike: 0.2, tram: 0.2, basin: TOWER_MARGIN, river: TOWER_MARGIN },   // a finished tower of another plot (its circle)
@@ -272,7 +273,7 @@ export function hits(site: Site, o: Placed): string[] {
     if (ringLine(ring, s.p, box, reach) < reach) { out.push('footway'); break; }
   }
   if (rule.bike !== undefined) for (const s of site.bikes) { if (boxHit(box, s.box, rule.bike) && ringLine(ring, s.p, box, s.w / 2 + rule.bike) < s.w / 2 + rule.bike) { out.push('bike'); break; } }
-  if (rule.tram !== undefined) for (const s of site.tram) { if (boxHit(box, s.box, rule.tram) && ringLine(ring, s.p, box, s.w / 2 + rule.tram) < s.w / 2 + rule.tram) { out.push('tram'); break; } }
+  if (rule.tram !== undefined) for (const s of site.tram) { if (s.id === o.own) continue; if (boxHit(box, s.box, rule.tram) && ringLine(ring, s.p, box, s.w / 2 + rule.tram) < s.w / 2 + rule.tram) { out.push('tram'); break; } }
   if (rule.basin !== undefined) for (const b of site.basins) { if (boxHit(box, b.box, RIM_W / 2 + rule.basin) && ringRing(ring, b.r) < RIM_W / 2 + rule.basin) { out.push('basin'); break; } }
   if (rule.river !== undefined) for (const b of site.river) { if (boxHit(box, b.box, rule.river) && ringRing(ring, b.r) < rule.river) { out.push('river'); break; } }
   if (rule.pad && padHit(ring, o.kind === 'carStreet' || o.kind === 'carLot' ? CAR_PAD_GAP : 0, site.pad)) out.push('pad');
@@ -307,8 +308,9 @@ export interface Plan {
   bikeLanes: { p: Line; w: number; cycleway: boolean }[]; walks: { p: Line; w: number }[]; bikeRoutes: { p: Line; len: number; d: number; loop?: boolean }[];
   items: Record<string, number[][]>; benches: number[][]; shops: { x: number; z: number; rot: number; d: number }[]; terraces: { x: number; z: number; rot: number }[]; musicians: { x: number; z: number; rot: number }[];
   sit: { x: number; z: number; rot: number }[]; stand: { x: number; z: number; rot: number; mate: boolean }[];
-  tramLines: Route[]; tramBeds: { p: Line; paved: boolean }[]; poles: [number, number, number][]; platforms: { x: number; z: number; r: number; s: number; line: number }[];
+  tramLines: Route[]; tramBeds: { p: Line; paved: boolean }[]; poles: [number, number, number][]; platforms: { x: number; z: number; r: number; s: number; line: number; side: 1 | -1 }[];
   busStops: { x: number; z: number; rot: number; name: string }[];      // shelters at the real bus stops of the extract: centre, direction of the front (toward the street) and name
+  fills: Ring[];                                       // junction asphalt beyond the road ribbons: rounded corners and width tapers (js/core/junction-fill.ts)
   detail: Detail;                                      // kerbs, crossings, markings, manholes, traffic lights (js/core/street-detail.ts)
   placed: Placed[];                                    // every object above as a footprint, for the audit
   routes: { car: Line[]; carInfo: { ow: number; w: number; ln: number }[]; walk: Line[]; bike: Line[] };   // carInfo[i]: one-way direction (0 = two-way), carriageway width and lanes of car[i]
@@ -343,7 +345,7 @@ export function planNearRing(osm00: OsmExtract, opts: { towers?: Circle[]; landm
   const plan: Plan = {
     source: { roads: osm0.roads, rails: osm0.rails || [] },
     osm, site, trees: [], hedges: [], beds: [], bushes: [], lamps: [], cars: [], carKinds: [], bikeLanes: [], walks: [], bikeRoutes: [], items: { bin: [], bollard: [], rack: [], planter: [], kiosk: [], stop: [], sign: [] }, benches: [],
-    shops: [], terraces: [], musicians: [], sit: [], stand: [], tramLines: [], tramBeds: [], poles: [], platforms: [], busStops: [], detail: null as unknown as Detail, placed: [], routes: { car: [], carInfo: [], walk: [], bike: [] }, dropped: {},
+    shops: [], terraces: [], musicians: [], sit: [], stand: [], tramLines: [], tramBeds: [], poles: [], platforms: [], busStops: [], fills: [], detail: null as unknown as Detail, placed: [], routes: { car: [], carInfo: [], walk: [], bike: [] }, dropped: {},
   };
   const bbIn = (x: number, z: number, m = 0): boolean => Math.abs(x) < osm.half - m && Math.abs(z) < osm.half - m;
   const clearPlaza = (x: number, z: number): boolean => x > pad[0] - 2 && x < pad[2] + 2 && z > pad[1] - 2 && z < pad[3] + 2;
@@ -378,6 +380,7 @@ export function planNearRing(osm00: OsmExtract, opts: { towers?: Circle[]; landm
   plan.detail = planCrossings(osm, dctx);
   planBikes(osm, plan, zebraRings, plan.placed.filter((o) => o.kind === 'tlight').map((o) => o.ring));
   planMarkings(osm, dctx, plan.detail);
+  applyFills(plan, bbIn, clearPlaza);
 
   // ── vegetation in the parks ──
   for (const g of osm.parks) {
@@ -576,11 +579,33 @@ export function chainRoutes(plan: Pick<Plan, 'bikeLanes' | 'bikeRoutes'>, obstac
 const padRing = (pad?: Box4): Ring => { const P = padBox(pad); return boxRing((P[0] + P[2]) / 2, (P[1] + P[3]) / 2, (P[2] - P[0]) / 2, (P[3] - P[1]) / 2, 0); };
 
 // ── tram lines: beds, poles, platforms ──
+/** Junction asphalt (S0006 38): the fillets and tapers of `junctionFills`, the kerbs that follow them instead of the straight pieces they replace, no paint inside. */
+function applyFills(plan: Plan, bbIn: (x: number, z: number, m?: number) => boolean, clearPlaza: (x: number, z: number) => boolean): void {
+  const P = padBox(plan.site.pad), inPad = (x: number, z: number, g = 0): boolean => x > P[0] - g && x < P[2] + g && z > P[1] - g && z < P[3] + g;
+  const fills = junctionFills(plan.osm.roads, plan.osm.half).filter((f) => { for (let i = 0; i < f.ring.length; i += 2) if (!bbIn(f.ring[i], f.ring[i + 1], 4) || clearPlaza(f.ring[i], f.ring[i + 1]) || inPad(f.ring[i], f.ring[i + 1], 1)) return false; return true; });
+  const d = plan.detail, bedHit = (f: { ring: Ring }): boolean => { for (let i = 0; i < f.ring.length; i += 2) for (const s of plan.site.tram) if (pointLine(f.ring[i], f.ring[i + 1], s.p) < s.w / 2 + 0.5) return true; return false; };
+  for (let i = fills.length - 1; i >= 0; i--) if (bedHit(fills[i])) fills.splice(i, 1);       // a track bed lies in the corner: the rails decide, no fill
+  const boxes = fills.map((f) => ringBox(f.ring));
+  const near = (f: { ring: Ring; purge: number[][] }, b: Box4, x: number, z: number): boolean => {
+    if (x < b[0] - 0.3 || x > b[2] + 0.3 || z < b[1] - 0.3 || z > b[3] + 0.3) return false;
+    if (pointInRing(f.ring, x, z)) return true;
+    for (const q of f.purge) if (pointSeg(x, z, q[0], q[1], q[2], q[3]) < 0.25) return true;
+    return false;
+  };
+  d.kerbs = d.kerbs.filter((k) => !fills.some((f, i) => near(f, boxes[i], (k[0] + k[2]) / 2, (k[1] + k[3]) / 2)));
+  d.dashes = d.dashes.filter((k) => !fills.some((f, i) => near({ ring: f.ring, purge: [] }, boxes[i], (k[0] + k[2]) / 2, (k[1] + k[3]) / 2)));
+  for (const f of fills) for (const k of f.kerb) {
+    const l = Math.hypot(k[2] - k[0], k[3] - k[1]), n = Math.max(1, Math.ceil(l / 1.5));
+    for (let j = 0; j < n; j++) d.kerbs.push([k[0] + (k[2] - k[0]) * j / n, k[1] + (k[3] - k[1]) * j / n, k[0] + (k[2] - k[0]) * (j + 1) / n, k[1] + (k[3] - k[1]) * (j + 1) / n]);
+  }
+  plan.fills = fills.map((f) => f.ring);
+}
+
 function planTram(osm: OsmExtract, plan: Plan, bbIn: (x: number, z: number, m?: number) => boolean, free: (kind: Kind, x: number, z: number, rot?: number, own?: number, ring?: Ring) => boolean): void {
   const { site } = plan;
   const lines = joinWays((osm.rails || []).map((r) => r.p)).map(makeRoute).filter((r) => r.len > 12);
   plan.tramLines = lines;
-  lines.forEach((r) => site.tram.push(strip(r.p, BED_W, 0)));
+  lines.forEach((r, li) => site.tram.push(strip(r.p, BED_W, -1 - li)));       // the id of a bed is -1 - its line: a platform ignores the bed it stands beside, never another one
   const roads = osm.roads.filter((r) => r.k === 'main' || r.k === 'street' || r.k === 'lane');
   const nearRoad = (x: number, z: number): boolean => roads.some((r) => pointLine(x, z, r.p) < r.w / 2 + 2.5);
   for (const r of lines) {
@@ -609,11 +634,15 @@ function planTram(osm: OsmExtract, plan: Plan, bbIn: (x: number, z: number, m?: 
       for (const shift of [0, 3, -3, 6, -6, 9, -9]) {
         const s = s0 + shift; if (s < 8 || s > r.len - 8) continue;
         const a = pointAt(r, s - 7), b = pointAt(r, s + 7); if (a[2] * b[2] + a[3] * b[3] < Math.cos(10 * Math.PI / 180)) continue;
-        const side = Math.sin(r.len * 12.9 + s * 0.37) > 0 ? 1 : -1, [x, z, dx, dz] = pointAt(r, s), nx = -dz * side, nz = dx * side, o = 2.7;
-        const ring = boxRing(x + nx * o, z + nz * o, 1.2, 7, Math.atan2(dx, dz));
-        if (plan.platforms.some((q) => Math.hypot(q.x - (x + nx * o), q.z - (z + nz * o)) < 15)) continue;      // two platforms never overlap
-        if (!free('platform', x + nx * o, z + nz * o, 0, undefined, ring)) continue;
-        plan.platforms.push({ x: x + nx * o, z: z + nz * o, r: 7, s, line: li }); break;
+        const [x, z, dx, dz] = pointAt(r, s), first: 1 | -1 = Math.sin(r.len * 12.9 + s * 0.37) > 0 ? 1 : -1;
+        let done = false;
+        for (const side of [first, -first as 1 | -1]) {         // the platform stands beside its track on the free side: never on a carriageway or on another track (S0006 38)
+          const nx = -dz * side, nz = dx * side, o = 2.7, ring = boxRing(x + nx * o, z + nz * o, 1.2, 7, Math.atan2(dx, dz));
+          if (plan.platforms.some((q) => Math.hypot(q.x - (x + nx * o), q.z - (z + nz * o)) < 15)) break;      // two platforms never overlap
+          if (!free('platform', x + nx * o, z + nz * o, 0, -1 - li, ring)) continue;
+          plan.platforms.push({ x: x + nx * o, z: z + nz * o, r: 7, s, line: li, side }); done = true; break;
+        }
+        if (done) break;
       }
     }
   });
