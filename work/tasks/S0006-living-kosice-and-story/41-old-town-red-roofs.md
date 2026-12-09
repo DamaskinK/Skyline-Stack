@@ -12,3 +12,7 @@
 - [ ] `npm test`, `check.mjs all` pass.
 
 ## Comments
+
+### 2026-12-10, skyline-modeler: no new roof models needed, the roofs are procedural
+- Pitched roofs are built in code: `js/near-ring.ts` `pitchedRoof` (hip, ridge along the long axis) and `gableRoof` (gable, ridge along the long side, plaster gable ends), tinted per house from `ROOF_COLORS` (seven terracotta shades) on the tiling `roof_tiles_{col,nrm}.webp` (clay plain tiles, 4 m period, from `scripts/blender/roofprops.py`). Dormers come from the house kit (`old_dormer` in `housekit.glb`, `addDormers` in `js/house-kit.ts`), chimneys, roof windows and gutters from `roofprops.glb` (`js/roof-props.ts`).
+- Why the centre reads grey: `near-ring.ts` line ~517 gives a house a pitched roof only when `(old || barracks) && area < 1500 && convexish(p) && rectAxis(p) !== null`. Most old-town footprints are L / U shaped or courtyard blocks, fail `convexish` / `rectAxis` and get `fillPoly(flats, ...)`, the grey flat roof. The fix is builder work: a roof for non-rectangular footprints (split into rectangles along the street front and roof each, or a straight-skeleton hip), `roof:shape` from OSM where tagged, and a terracotta tint for the far facades / far ring. The existing tile texture, colours, dormer and chimney pieces cover the look; nothing to model.

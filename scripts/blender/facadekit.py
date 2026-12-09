@@ -103,6 +103,7 @@ class FB:
     def __init__(self, name):
         self.name = name; self.bm = bmesh.new(); self.lay = self.bm.faces.layers.int.new('role'); self.lodl = self.bm.faces.layers.int.new('lod')
         self.uv = self.bm.loops.layers.uv.new('pat'); self.stack = [(0.0, 0.0, 0.0, 0.0)]; self.lod = 0
+        self.pcl = self.bm.faces.layers.int.new('piece'); self.piece = 0
     class _Ctx:
         def __init__(s, enter, exit): s.e, s.x = enter, exit
         def __enter__(s): s.e()
@@ -115,6 +116,12 @@ class FB:
         old = [self.lod]
         def e(): old[0] = self.lod; self.lod = lvl
         def x(): self.lod = old[0]
+        return FB._Ctx(e, x)
+    def part(self, i):
+        """Faces built inside belong to piece `i` (assemble(..., pieces=...) writes one node set per piece)."""
+        old = [self.piece]
+        def e(): old[0] = self.piece; self.piece = i
+        def x(): self.piece = old[0]
         return FB._Ctx(e, x)
     def _g(self, x, y, z):
         px, py, pz, ry = self.stack[-1]; c, s = math.cos(ry), math.sin(ry)
@@ -134,7 +141,7 @@ class FB:
         if f.normal.dot(Vector((gx, -gz, gy))) < 0: f.normal_flip()
         uvm = {v: uv for v, uv in zip(vs, uvs)}
         for l in f.loops: l[self.uv].uv = uvm[l.vert]
-        f[self.lay] = ORDER.index(role); f[self.lodl] = self.lod
+        f[self.lay] = ORDER.index(role); f[self.lodl] = self.lod; f[self.pcl] = self.piece
         return f
     # ---- UV helpers
     def tile(self, role): return ROLES[role]['tile']
@@ -457,8 +464,26 @@ def preview_world():
     try: sc.view_settings.view_transform = 'AgX'
     except Exception: pass
 
-def assemble(name, fb, out_glb, argv, size=1024, tiles=None, views=None, lods=((1,), (1, 2)), planar=(1.0, 4.0), merge=0.001):
-    """tiles: {role: dict(paths=..., ao=bool)}. lods: per extra LOD the detail levels dropped. Writes the GLB, renders previews; returns the LOD objects."""
+def _split_pieces(objs, pieces):
+    """Copies of the LOD objects, one per piece: faces of piece i, moved by -origin (game x, y, z), named `<piece>_LOD<n>`."""
+    out = []
+    for li, src in enumerate(objs):
+        for pi, (pname, org) in enumerate(pieces):
+            me = src.data.copy(); bm = bmesh.new(); bm.from_mesh(me); lay = bm.faces.layers.int.get('piece')
+            bmesh.ops.delete(bm, geom=[f for f in bm.faces if f[lay] != pi], context='FACES')
+            bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VERTS')
+            if not bm.faces: bm.free(); continue
+            ox, oy, oz = org
+            for v in bm.verts: v.co.x -= ox; v.co.y += oz; v.co.z -= oy                 # Blender (x, -z, y) of the game frame
+            bm.to_mesh(me); bm.free(); me.attributes.remove(me.attributes['piece'])
+            o = bpy.data.objects.new(f'{pname}_LOD{li}', me); me.name = o.name; bpy.context.scene.collection.objects.link(o); out.append(o)
+    return out
+
+def assemble(name, fb, out_glb, argv, size=1024, tiles=None, views=None, lods=((1,), (1, 2)), planar=(1.0, 4.0), merge=0.001, pieces=None, double=(), drop0=()):
+    """tiles: {role: dict(paths=..., ao=bool)}. lods: per extra LOD the detail levels dropped; drop0: detail levels dropped from LOD0 (cheap stand-ins
+    that only the far LODs carry). pieces: [(node name, (x, y, z) origin)] indexed by the `piece` face attribute (FB.part): the GLB then holds
+    `<node>_LOD<n>` per piece, each moved to its own origin, all on one atlas. double: tiling roles whose material is double-sided (thin cloth).
+    Writes the GLB, renders previews; returns the LOD objects."""
     def opt(k, d): return argv[argv.index(k) + 1] if k in argv else d
     SIZE = int(opt('--size', size)); PREVIEWS = opt('--previews', None); STAGE = opt('--stage', 'full'); tiles = tiles or {}
     t0 = time.time(); ob = fb.object()
@@ -503,6 +528,8 @@ def assemble(name, fb, out_glb, argv, size=1024, tiles=None, views=None, lods=((
             mats.append(tile_material(f'{name}_{role}', cfg['paths'], imgs['orm'] if cfg.get('ao') else None)); slot[role] = i + 1
         me = joined.data; me.materials.clear()
         for m in mats: m.use_backface_culling = True; me.materials.append(m)          # glTF doubleSided: false
+        for role in double:
+            if role in slot: mats[slot[role]].use_backface_culling = False
         bm = bmesh.new(); bm.from_mesh(me); lay = bm.faces.layers.int.get('role'); puv = bm.loops.layers.uv['pat']; auv = bm.loops.layers.uv['atlas']
         want_ao = any(c.get('ao') for c in tiles.values()); auv2 = bm.loops.layers.uv.new('ao') if want_ao else None
         for f in bm.faces:
@@ -517,14 +544,22 @@ def assemble(name, fb, out_glb, argv, size=1024, tiles=None, views=None, lods=((
         for p in me.polygons: p.use_smooth = False
     objs = [joined]
     for i, drop in enumerate(lods): objs.append(_lod_copy(joined, f'{name}_LOD{i + 1}', set(drop), planar[min(i, len(planar) - 1)]))
+    if drop0:
+        bm = bmesh.new(); bm.from_mesh(joined.data); lay = bm.faces.layers.int.get('lod')
+        bmesh.ops.delete(bm, geom=[f for f in bm.faces if f[lay] in set(drop0)], context='FACES'); bm.to_mesh(joined.data); bm.free()
     tri = evaluated_copy  # noqa
     for o in objs:
         bm = bmesh.new(); bm.from_mesh(o.data); bmesh.ops.dissolve_degenerate(bm, dist=1e-5, edges=bm.edges)
         bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.calc_area() < 1e-9], context='FACES'); bm.to_mesh(o.data); bm.free()
-        for k in [a.name for a in o.data.attributes if a.name in ('role', 'lod')]: o.data.attributes.remove(o.data.attributes[k])
+        for k in [a.name for a in o.data.attributes if a.name in ('role', 'lod') or (a.name == 'piece' and not pieces)]: o.data.attributes.remove(o.data.attributes[k])
         o.data.validate(verbose=False, clean_customdata=False)
     log(name, 'triangles', [tri_count(o) for o in objs])
-    if STAGE != 'geom': export_glb(objs, out_glb)
+    if STAGE != 'geom':
+        if pieces:
+            split = _split_pieces(objs, pieces); export_glb(split, out_glb)
+            log(name, 'pieces', {o.name: tri_count(o) for o in split})
+            for o in split: bpy.data.objects.remove(o)
+        else: export_glb(objs, out_glb)
     if PREVIEWS and views:
         os.makedirs(PREVIEWS, exist_ok=True); preview_world()
         for m in bpy.data.materials:

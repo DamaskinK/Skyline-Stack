@@ -1,6 +1,9 @@
 """Kasarne Kulturpark, Kosice (S0006 10, brief S0005 12): the renovated barracks park round the Kulturpark plot, one Draco GLB with three LODs:
 
-    Blender -b --factory-startup -P scripts/blender/kulturpark.py -- assets/levels/kosice/kulturpark.glb [--stage geom] [--previews <dir>] [--lods]
+    Blender -b --factory-startup -P scripts/blender/kulturpark.py -- assets/levels/kosice/kulturpark.glb [--stage geom] [--previews <dir>] [--lods] [--drop delta,november,seats]
+
+--drop leaves out parts that S0006 44 rebuilds as separate pieces (kulturpark-halls.py: kp_streets is the real Delta, a mirror pavilion;
+kulturpark-square.py: the pyramid seats); the default build is unchanged.
 
 Frame: the city frame of js/landmarks (x east, z south, metres from the Kosice site 48.72100 N, 21.25755 E). The GLB origin is ORIGIN and it has
 no rotation; everything stands on y = 0 (the ground round a plot is flat). Layout from OpenStreetMap (data (c) OpenStreetMap contributors, ODbL):
@@ -726,15 +729,16 @@ def bench_pose(p):
     return a
 
 # ================================================================== build
+DROP = set(opt('--drop', '').split(',')) - {''}
 build_charlie()
-build_hall(DELTA, True, 'CULTURE')
-build_hall(NOVEMBER, False, 'ARTS')
+if 'delta' not in DROP: build_hall(DELTA, True, 'CULTURE')
+if 'november' not in DROP: build_hall(NOVEMBER, False, 'ARTS')
 build_uniform()
 build_court()
 for k, Q in DECKS.items(): build_deck(Q)
 for i, Q in enumerate(BEDS): build_bed(Q, i + 1)
 gr = random.Random(5)
-for i, (x, z) in enumerate(SEATS):
+for i, (x, z) in enumerate(SEATS if 'seats' not in DROP else []):
     if math.hypot(x - PAD[0], z - PAD[1]) < 26 or any(math.hypot(x - tx, z - tz) < 3.5 for tx, tz in YOUNG): continue
     p = L((x, z)); arms = [3, 4, 4, 5, 3, 4][i % 6]
     with fb.detail(1): seat_group(p[0], p[1], TH + gr.uniform(0, 2 * PI / arms), arms, big=(i % 4 == 1))
