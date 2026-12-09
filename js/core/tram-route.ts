@@ -48,6 +48,12 @@ export function pointAt(r: Route, s: number): [number, number, number, number] {
   const l = r.cum[k] - r.cum[k - 1] || 1, f = (s - r.cum[k - 1]) / l, x0 = r.p[2 * k - 2], z0 = r.p[2 * k - 1], x1 = r.p[2 * k], z1 = r.p[2 * k + 1];
   return [x0 + (x1 - x0) * f, z0 + (z1 - z0) * f, (x1 - x0) / l, (z1 - z0) / l];
 }
+// The same, but the line goes on straight past its ends (a tram enters and leaves out of sight there): s below 0 and above len are on the extension.
+export function pointAtExt(r: Route, s: number): [number, number, number, number] {
+  if (s >= 0 && s <= r.len) return pointAt(r, s);
+  const e = pointAt(r, s < 0 ? 0 : r.len), d = s < 0 ? s : s - r.len;
+  return [e[0] + e[2] * d, e[1] + e[3] * d, e[2], e[3]];
+}
 // Where a point lies along a route: { s, d } with d the distance from the line to the point.
 export function project(r: Route, x: number, z: number): { s: number; d: number } {
   let best = { s: 0, d: Infinity };
@@ -68,11 +74,11 @@ export function snapStops(r: Route, stops: Pt[], maxD = 14, minGap = 60): number
 // start of the line), drives at `speed` m/s, stands `dwell` seconds at every stop (head at the stop), and starts again at the
 // start after `pause` seconds at the end. Returns { period, at(t) } where at(t) is the head's distance along the route and
 // `moving` says whether it is driving.
-export function makeSchedule(len: number, stopsS: number[], { span = 0, speed = 9, dwell = 6, pause = 3 }: { span?: number; speed?: number; dwell?: number; pause?: number } = {}): Schedule {
+export function makeSchedule(len: number, stopsS: number[], { span = 0, speed = 9, dwell = 6, pause = 3, from = span, to = len }: { span?: number; speed?: number; dwell?: number; pause?: number; from?: number; to?: number } = {}): Schedule {
   const marks = stopsS.filter((v) => v > span && v < len);
-  const legs: { t0: number; t1: number; s0: number; s1: number }[] = []; let t = 0, s = span;
+  const legs: { t0: number; t1: number; s0: number; s1: number }[] = []; let t = 0, s = from;
   for (const m of marks) { const d = (m - s) / speed; legs.push({ t0: t, t1: t + d, s0: s, s1: m }); t += d; legs.push({ t0: t, t1: t + dwell, s0: m, s1: m }); t += dwell; s = m; }
-  const d = (len - s) / speed; legs.push({ t0: t, t1: t + d, s0: s, s1: len }); t += d; legs.push({ t0: t, t1: t + pause, s0: len, s1: len }); t += pause;
+  const d = (to - s) / speed; legs.push({ t0: t, t1: t + d, s0: s, s1: to }); t += d; legs.push({ t0: t, t1: t + pause, s0: to, s1: to }); t += pause;
   const period = t;
   return {
     period,
@@ -88,9 +94,9 @@ export function makeSchedule(len: number, stopsS: number[], { span = 0, speed = 
 // stops at the marks with the brakes of a tram. `stopFor(s, t)` is the distance (m) from the head at s to the stop line it has to wait
 // at at time t, Infinity when the way is free. The clock is played forward in 0.25 s steps into a table; the period is rounded up to a
 // whole number of `cycle` seconds (the signal period), so the table repeats exactly where the lights repeat.
-export function makeSignalSchedule(len: number, stopsS: number[], { span = 0, speed = 8.5, dwell = 10, pause = 4, accel = 1.1, decel = 1.7, cycle = 32, stopFor }: { span?: number; speed?: number; dwell?: number; pause?: number; accel?: number; decel?: number; cycle?: number; stopFor: (s: number, t: number) => number }): Schedule {
-  const DT = 0.25, marks = stopsS.filter((v) => v > span && v < len).concat([len]), ss: number[] = [span], mv: number[] = [1];
-  let s = span, v = 0, t = 0, k = 0;
+export function makeSignalSchedule(len: number, stopsS: number[], { span = 0, speed = 8.5, dwell = 10, pause = 4, accel = 1.1, decel = 1.7, cycle = 32, stopFor, from = span, to = len }: { from?: number; to?: number; span?: number; speed?: number; dwell?: number; pause?: number; accel?: number; decel?: number; cycle?: number; stopFor: (s: number, t: number) => number }): Schedule {
+  const DT = 0.25, marks = stopsS.filter((v) => v > span && v < len).concat([to]), ss: number[] = [from], mv: number[] = [1];
+  let s = from, v = 0, t = 0, k = 0;
   while (k < marks.length && t < 3600) {
     const dm = marks[k] - s, stand = k === marks.length - 1 ? pause : dwell;
     if (dm < 0.35 && v < 0.35) {                                   // at the mark: stand (the last mark is the end of the line)

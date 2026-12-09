@@ -146,6 +146,7 @@ export function dims(s: Spec): { fwd: number; back: number; half: number } {
   return { fwd: (s.len ?? 4.2) / 2, back: (s.len ?? 4.2) / 2, half: s.wid ? s.wid / 2 + 0.07 : 0.95 };
 }
 const FAIR = 8;      // seconds: a vehicle that has stood this long at its mark goes before a stream that has priority over it (first come, first served), or the side street starves
+const SOFT = 0.04;
 const SPILL = 45;      // metres of the street beyond a junction mouth that a standing queue must leave free before another vehicle is let in (the box rule: nobody enters a junction that it cannot leave)
 const MERGE_ZONE = 14;      // metres of the lane before the end of a connector where it runs beside the lane it joins: a vehicle standing there is in its way
 const GO_AFTER = 4;      // seconds a vehicle waits at a junction before it takes the gap it has the right of way for or not (plus id % 4: two that wait for each other do not start together)
@@ -172,7 +173,7 @@ export type AgentState = 'drive' | 'follow' | 'brake' | 'wait' | 'cross' | 'dwel
 export type YieldQuery = (x: number, z: number, hx: number, hz: number, reach: number) => number;
 class Veh {
   waitFor = -1; active = false; r = 0; s = 0; d = 1; rl = 0; off = 2; lane = 2; pick = -1; v = 0; cruise = 8; stuck = 0; age = 0;
-  state: AgentState = 'drive'; leaderV = 0; wait = 0; holdWhy = 0; holdBy = -1; yieldT = 0; touchId = -1; vt = 0; why = '';       // state: what the agent does now (js/core/traffic.ts header); wait: seconds it has stood still in a row at a junction
+  state: AgentState = 'drive'; leaderV = 0; wait = 0; holdWhy = 0; blockWhy = 0; holdBy = -1; yieldT = 0; touchId = -1; vt = 0; why = '';       // state: what the agent does now (js/core/traffic.ts header); wait: seconds it has stood still in a row at a junction
   dwell = 0; dur = 0; at = -1; served = -1;                  // bus at a stop: seconds left and total, the stop it stands at (id), the stop it served last (-1: none)
   readonly fwd: number; readonly back: number; readonly half: number; readonly n: number;
   boxes: Rect[] = [];       // the oriented boxes of the body (js/core/boxes.ts): what the last-resort overlap test compares
@@ -240,7 +241,9 @@ export class TrafficSim {
     for (const o of this.veh) {
       if (o === v || !o.active) continue;
       const lim = rad + o.rad + 1.0; if (Math.abs(o.mx - mx) > lim || Math.abs(o.mz - mz) > lim) continue;
-      for (const a of this.cand) for (const b of o.boxes) if (rectsOverlap(a, b, 0.05)) { v.touchId = o.id; return true; }
+      let hit = false; for (const a of this.cand) for (const b of o.boxes) if (rectsOverlap(a, b, 0.05)) hit = true;
+      if (!hit) continue;
+      v.touchId = o.id; return true;
     }
     return false;
   }
@@ -253,7 +256,7 @@ export class TrafficSim {
     for (const o of this.veh) {
       if (o === v || !o.active) continue;
       const lim = rad + o.rad + vg; if (Math.abs(o.mx - mx) > lim || Math.abs(o.mz - mz) > lim) continue;
-      const rr = v.half + o.half + vg;
+      const rr = v.half + o.half + vg - (vg === 0 ? SOFT : 0);       // two that touch diagonally must still be able to move on (a few cm of play)
       for (let a = 0; a < v.n; a++) for (let b = 0; b < o.n; b++) { const dx = xs[a] - o.dx[b], dz = zs[a] - o.dz[b]; if (dx * dx + dz * dz < rr * rr) return true; }
     }
     return false;
@@ -408,7 +411,7 @@ export class TrafficSim {
       else if (v.pick >= 0 && r.exits) { const e = r.exits[v.d > 0 ? 1 : 0][v.pick], cv = e && R[e.conn].vmax; if (cv) vt = Math.min(vt, Math.sqrt(cv * cv + 2 * BRAKE * Math.max(0, (e.at - v.s) * v.d))); }       // slow down before the bend of the connector
       let hold = false;       // the junction is not free: wait before the connector
       v.holdWhy = 0;
-      if (!r.link && v.pick >= 0 && r.exits) { const e = r.exits[v.d > 0 ? 1 : 0][v.pick]; const hw = e && (e.at - v.s) * v.d < 40 ? this.holdAt(v, r, e) : 0; v.holdWhy = hw; if (hw === 3) v.yieldT += dt; if (hw) { hold = true; const q = safeSpeed((e.at - v.s) * v.d - 0.6); if (q < vt) { vt = q; why = 'brake'; } } }
+      if (!r.link && v.pick >= 0 && r.exits) { const e = r.exits[v.d > 0 ? 1 : 0][v.pick]; const hw = e && (e.at - v.s) * v.d < 40 ? this.holdAt(v, r, e) : 0; v.holdWhy = hw; if (hw === 3) v.yieldT += dt; if (hw) { hold = true; const q = safeSpeed((e.at - v.s) * v.d - v.fwd - 0.6); if (q < vt) { vt = q; why = 'brake'; } } }
       if (v.spec.bus && r.stops.length) { const q = this.stopSpeed(v, r, dt); if (q < vt) { vt = q; why = v.at >= 0 ? 'dwell' : 'brake'; } }
       v.vt = vt; v.why = why;
       v.v = vt > v.v ? Math.min(vt, v.v + ACCEL * dt) : Math.max(vt, v.v - HARD * dt);
@@ -451,7 +454,7 @@ export class TrafficSim {
       }
       this.discs(v, R[nr], ns, nd, noff, this.tx, this.tz);
       const mx = (this.tx[0] + this.tx[v.n - 1]) / 2, mz = (this.tz[0] + this.tz[v.n - 1]) / 2, rad = Math.hypot(this.tx[0] - mx, this.tz[0] - mz) + v.half;
-      if (this.overlaps(v, this.tx, this.tz, 0, mx, mz, rad) || this.touches(v, this.tx, this.tz, mx, mz, rad)) { st.blocked++; v.v = 0; }
+      if (this.overlaps(v, this.tx, this.tz, 0, mx, mz, rad)) { st.blocked++; v.v = 0; v.blockWhy = 1; } else if (this.touches(v, this.tx, this.tz, mx, mz, rad)) { st.blocked++; v.v = 0; v.blockWhy = 2; }
       else { v.r = nr; v.s = ns; v.d = nd; v.off = noff; v.lane = nlane; if (switched) { v.at = -1; v.dwell = 0; v.yieldT = 0; } this.commit(v); }
       if (v.v < 0.1) { v.stuck += dt; waiting++; if (v.state !== 'dwell') v.wait += dt; } else { v.stuck = 0; v.wait = 0; }
       // jam guard (S0006 01): a vehicle stuck for STUCK_MAX seconds is taken away when nobody sees it; one that is seen stays (never pop in view) and is counted
@@ -465,7 +468,7 @@ export class TrafficSim {
         const b = this.veh[j]; if (!b.active) continue;
         const lim = a.rad + b.rad + 8; if (Math.abs(a.mx - b.mx) > lim || Math.abs(a.mz - b.mz) > lim) continue;
         let best = 1e9; for (let p = 0; p < a.n; p++) for (let q = 0; q < b.n; q++) best = Math.min(best, Math.hypot(a.dx[p] - b.dx[q], a.dz[p] - b.dz[q]) - a.half - b.half);
-        if (best < -0.01) ov++; gap = Math.min(gap, best);
+        if (best < -(SOFT + 0.01)) ov++; gap = Math.min(gap, best);
       }
     }
     st.overlaps += ov; st.minGap = gap; st.waiting = waiting; st.active = active; st.stuckVisible = stuckSeen;

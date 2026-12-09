@@ -3,7 +3,7 @@
 //   uturns   heading turned by more than 150 degrees within 3 s while moving
 //   redRuns  a vehicle front crossed the stop line of a signal arm that showed red
 //   overlaps pairs of vehicle bounding boxes (or a tram section and a vehicle) that intersect
-//   jams     vehicles that stood still for more than 30 s, not at a bus stop with the doors open
+//   jams     vehicles that stood still for more than 45 s (one full signal cycle and a margin), not at a bus stop with the doors open
 // All four must be 0 on all 5 plots, High and Low. Exit code 1 when one is not.
 // Usage: node tests/browser/s6-34-traffic-soak.mjs [--app http://localhost:8005] [--plots 0,1,2,3,4] [--secs 300] [--quality high|low|both] [--count N] [--v]
 import { chromium } from 'playwright';

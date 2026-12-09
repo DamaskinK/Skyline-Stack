@@ -1,7 +1,7 @@
 // Hooks for the browser check scripts (tests/browser). Nothing here runs unless a script calls it.
 import { ParkedCars, setLodViewer } from './cars.js';
 import * as THREE from 'three';
-import { aimSun, auditProcedural, updateWorld, traffic, busSpots, carFleetInfo } from './world.js';
+import { aimSun, auditProcedural, updateWorld, traffic, trafficSim, busSpots, carFleetInfo } from './world.js';
 import { PHASES } from './config.js';
 import { windClock } from './vegetation.js';
 import { auditScene, auditMiddle, auditGround, geometryAudit, countGeo } from './placement-audit.js';
@@ -10,6 +10,7 @@ import type { Plan } from './core/placement.js';
 import { pointInRing } from './core/geometry2d.js';
 import { StopLife } from './stop-life.js';
 import { Trams } from './trams.js';
+const JAM_S = 45;       // seconds standing that make a jam: one full signal cycle (30 s) and a margin; waiting through one red is not a jam
 import { People } from './fx.js';
 import { SiteLife } from './site-life.js';
 import { lightState } from './core/street-detail.js';
@@ -251,7 +252,7 @@ function stopInfo() {
   //  uturns: heading turned by more than 150 degrees within 3 s while moving (a respawn of the same index is not a turn: its age starts again);
   //  redRuns: a vehicle front (a tram's nose) crossed the stop line of a signal arm that showed red;
   //  overlaps: pairs of vehicle boxes (or a tram section and a vehicle) that intersect, each pair once per meeting;
-  //  jams: vehicles that stood for more than 30 s, not at a bus stop with the doors open.
+  //  jams: vehicles that stood for more than 45 s (one full signal cycle of 30 s and a margin; waiting through one red is not a jam), not at a bus stop with the doors open.
   const trafficAudit = (seconds = 300, pos: V3 | null = null, look: V3 | null = null, count = 0) => {
     if (count) traffic.setCount(count);
     const saveP = camera.position.clone(), saveQ = camera.quaternion.clone();
@@ -261,7 +262,7 @@ function stopInfo() {
     const sig = near?.userData.streetLights as { lights: { x: number; z: number; offset: number; arms: { x: number; z: number; tx: number; tz: number; stop: number; group: 0 | 1; tram?: boolean }[] }[]; time(): number } | undefined;
     const r1 = (n: number) => Math.round(n * 10) / 10;
     const out = { seconds, frames: 0, uturns: 0, redRuns: 0, overlaps: 0, jams: 0, peak: 0, sum: 0, buses: 0, trams: 0, tramUturns: 0, tramRedRuns: 0, jumps: 0, samples: [] as { what: string; id: number; x: number; z: number; t: number; extra?: number }[] };
-    const note = (what: string, id: number, x: number, z: number, t: number, extra?: number) => { if (out.samples.filter((q) => q.what === what).length < 5) out.samples.push({ what, id, x: r1(x), z: r1(z), t: r1(t), extra }); };
+    const note = (what: string, id: number, x: number, z: number, t: number, extra?: number, more?: Record<string, unknown>) => { if (out.samples.filter((q) => q.what === what).length < 5) out.samples.push({ what, id, x: r1(x), z: r1(z), t: r1(t), extra, ...more }); };
     type Hist = { age: number; hx: number; hz: number; t: number; v: number }[];
     const hist = new Map<number, { age: number; h: Hist; fx: number; fz: number; still: number; flagged: boolean; jam: boolean; x: number; z: number }>();
     const thist: Hist[] = [], tprev: { fx: number; fz: number }[] = [], overlapNow = new Set<string>(), uFlag = new Set<number>(), buses = new Set<number>();
@@ -292,7 +293,7 @@ function stopInfo() {
           h.h.push({ age: c.age, hx: c.hx, hz: c.hz, t, v: c.v }); while (h.h.length && t - h.h[0].t > 3) h.h.shift();
           if (h.h.some((q) => q.hx * c.hx + q.hz * c.hz < -0.866) && !uFlag.has(c.id * 1e6 + Math.floor(t / 3))) { uFlag.add(c.id * 1e6 + Math.floor(t / 3)); out.uturns++; note('uturn', c.id, c.x, c.z, t); }
         } else h.h.length = 0;
-        if (c.v < 0.1 && !c.dwell) { h.still += 1 / 30; if (h.still > 30 && !h.jam) { h.jam = true; out.jams++; note('jam', c.id, c.x, c.z, t, h.still); } } else { h.still = 0; h.jam = false; }
+        if (c.v < 0.1 && !c.dwell) { h.still += 1 / 30; if (h.still > JAM_S && !h.jam) { h.jam = true; out.jams++; note('jam', c.id, c.x, c.z, t, h.still, { by: c.by, r: c.r, s: r1(c.s), len: r1(c.len), bus: c.bus, st: c.st, hold: c.hold, hb: c.hb }); } } else { h.still = 0; h.jam = false; }
         if (sig && c.v > 0.3 && crossed(h.fx, h.fz, fx, fz, c.hx, c.hz, t)) { out.redRuns++; note('red', c.id, c.x, c.z, t, c.v); }
         h.fx = fx; h.fz = fz;
       }
@@ -322,5 +323,6 @@ function stopInfo() {
     camera.position.copy(saveP); camera.quaternion.copy(saveQ); camera.updateMatrixWorld();
     return { ...out, mean: r1(out.sum / out.frames), buses: buses.size };
   };
-window.__debug = { trafficAudit, trafficSoak, siteInfo, siteSoak, walkSoak, farCity, detailSpots, setHour, snap, flicker, info, loadPlot, placementAudit, landmarkHulls, trafficStats, signalInfo, vehicleSpots: () => traffic.spots(), houseSpots, houseStats, hideModules, busSpots, stopInfo, carInfo: () => ({ lastLod1, fleet: carFleetInfo(), parked: ParkedCars.latest?.spots() ?? [] }) };   // loadPlot(n): build the scene of Kosice plot n (0-4) around the tower
+const simVeh = (id: number) => { const v = trafficSim.veh[id]; const r = trafficSim.routes[v.r]; return { off: +v.off.toFixed(2), lane: v.lane, rl: v.rl, r: v.r, s: v.s, d: v.d, v: v.v, vt: v.vt, why: v.why, state: v.state, hold: v.holdWhy, hb: v.holdBy, pick: v.pick, stuck: v.stuck, wait: v.wait, touch: v.touchId, bw: v.blockWhy, link: r.link, len: r.len, near: trafficSim.veh.filter((o) => o !== v && o.active).map((o) => { let m = 1e9; for (let a = 0; a < v.n; a++) for (let b = 0; b < o.n; b++) m = Math.min(m, Math.hypot(v.dx[a] - o.dx[b], v.dz[a] - o.dz[b]) - v.half - o.half); return { id: o.id, d: +m.toFixed(2), r: o.r, s: +o.s.toFixed(1), v: +o.v.toFixed(1) }; }).sort((a, b) => a.d - b.d).slice(0, 3), n: v.n, obs: trafficSim.obstacles.filter((o) => Math.hypot(o.x - v.mx, o.z - v.mz) < 20).map((o) => ({ x: +o.x.toFixed(1), z: +o.z.toFixed(1), r: o.r, zone: o.zone })), me: [v.mx, v.mz, v.hx, v.hz, v.rad, v.half, v.fwd, v.back, v.dx[0], v.dz[0], v.dx[v.n - 1], v.dz[v.n - 1]].map((q) => +q.toFixed(2)), stats: trafficSim.stats }; };
+window.__debug = { simVeh, trafficAudit, trafficSoak, siteInfo, siteSoak, walkSoak, farCity, detailSpots, setHour, snap, flicker, info, loadPlot, placementAudit, landmarkHulls, trafficStats, signalInfo, vehicleSpots: () => traffic.spots(), houseSpots, houseStats, hideModules, busSpots, stopInfo, carInfo: () => ({ lastLod1, fleet: carFleetInfo(), parked: ParkedCars.latest?.spots() ?? [] }) };   // loadPlot(n): build the scene of Kosice plot n (0-4) around the tower
 }

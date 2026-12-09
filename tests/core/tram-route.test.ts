@@ -45,3 +45,15 @@ describe('cutPolyline', () => {
     expect(cutPolyline([0, 0, 5, 0, 5, 5], [[-100, -100, 100, 100]], () => true)).toEqual([[0, 0, 5, 0, 5, 5]]);
   });
 });
+
+describe('an open line (S0006 34)', () => {
+  it('a tram comes in from far before the start and leaves far past the end: it never jumps back and never reverses', () => {
+    const sch = makeSchedule(300, [100, 200], { span: 20, speed: 10, dwell: 5, pause: 20, from: -440, to: 760 });
+    let last = sch.at(0).s, worstBack = 0, maxJump = 0;
+    for (let t = 0.25; t < sch.period * 0.999; t += 0.25) { const q = sch.at(t).s; worstBack = Math.max(worstBack, last - q); maxJump = Math.max(maxJump, Math.abs(q - last)); last = q; }
+    expect(worstBack).toBeLessThan(1e-9);       // never backwards within one run
+    expect(maxJump).toBeLessThan(3);             // no teleport
+    expect(sch.at(0).s).toBeCloseTo(-440, 5);    // the run starts far out of sight
+    expect(sch.at(sch.period - 1).s).toBeCloseTo(760, 5);        // and ends far out of sight
+  });
+});
