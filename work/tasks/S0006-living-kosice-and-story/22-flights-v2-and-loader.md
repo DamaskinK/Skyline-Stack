@@ -5,7 +5,7 @@
 **Blocked by:** 19
 
 **Type:** change
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Core test: limits on angular speed, acceleration and jerk; 10-12 s; no built tower visible during flights.
 - [ ] Frame strips of two flights and screenshots of the loader.
