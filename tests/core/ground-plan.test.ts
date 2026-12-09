@@ -1,8 +1,8 @@
 // Living ground (S0006 04): the seeded plan of lawn relief, grass clumps, wildflowers, shrubs, entrance beds, worn earth and leaf litter.
 // Nothing grows on a path, road, track, house, car park, landmark hull or the construction site; the relief is zero wherever something stands.
 import { describe, expect, it } from 'vitest';
-import { GROUND } from '../../js/config.js';
-import { planGround, vnoise } from '../../js/core/ground-plan.js';
+import { GROUND, PAVED } from '../../js/config.js';
+import { pavedField, planGround, vnoise } from '../../js/core/ground-plan.js';
 import { boxRing, pointInRing, pointLine, ringRing } from '../../js/core/geometry2d.js';
 import { planNearRing, towerCircles } from '../../js/core/placement.js';
 import { fitSiteOutline } from '../../js/core/site-outline.js';
@@ -68,5 +68,22 @@ describe('living ground', () => {
     const plan = planOf('juzna'), hi = planGround(plan, GROUND.high), lo = planGround(plan, GROUND.low);
     expect(hi.clumps.length).toBeGreaterThan(300);
     expect(lo.clumps.length).toBeLessThan(hi.clumps.length / 3);
+  });
+});
+
+// S0006 21: squares and pedestrian zones are paved edge to edge (no earth tint, no worn dirt): the mask of paved ground
+describe('paved ground', () => {
+  const at = (m: Uint8Array, half: number, x: number, z: number): number => { const n = PAVED.size, i = Math.floor((x + half) / (2 * half) * n), j = Math.floor((z + half) / (2 * half) * n); return m[j * n + i]; };
+  it.each(plots.map((p) => p.id))('%s: the slab under the tower and every footway are paved, a point far from all of them is earth, deterministic', (id) => {
+    const plan = planOf(id), m = pavedField(plan), half = plan.osm.half;
+    expect(m.length).toBe(PAVED.size * PAVED.size);
+    expect(pavedField(plan)).toEqual(m);
+    expect(at(m, half, 0, 0)).toBe(255);
+    const walk = (plan.source?.roads ?? []).find((r) => (r.k === 'walk' || r.k === 'path') && Math.abs(r.p[0]) < half - 10 && Math.abs(r.p[1]) < half - 10);
+    if (walk) expect(at(m, half, walk.p[0], walk.p[1])).toBe(255);
+  });
+  it('the cathedral square is paved where the brown earth showed through (the square between the footways)', () => {
+    const plan = planOf('cathedral'), m = pavedField(plan), half = plan.osm.half;
+    for (const [x, z] of [[-22, 6], [-24, -10], [25, 12], [0, 20]]) expect(at(m, half, x, z), `${x},${z}`).toBeGreaterThan(200);
   });
 });

@@ -51,18 +51,24 @@ export function lawnMaterial(bias: number): THREE.MeshStandardMaterial {
 }
 
 /** The bare ground under everything (the `urban` layer: yards, wasteland, the tan plain around the barracks): large patches of lighter dry earth and darker damp earth
- *  and fine grain from world-space noise, so a wide flat plane no longer reads as one colour. Mutates and returns the material. */
-export function earthMaterial<M extends THREE.MeshStandardMaterial>(m: M): M {
+ *  and fine grain from world-space noise, so a wide flat plane no longer reads as one colour. Where the paved mask says so (S0006 21: squares and pedestrian zones, `pavedField`)
+ *  the ground is cobble in the colour and scale of the footways, without any earth tint. Mutates and returns the material. */
+export function earthMaterial<M extends THREE.MeshStandardMaterial>(m: M, paved?: { mask: Uint8Array; size: number; half: number; cobble: THREE.Texture; tint: THREE.Color }): M {
+  let maskTex: THREE.DataTexture | null = null;
+  if (paved) { maskTex = new THREE.DataTexture(paved.mask as Uint8Array<ArrayBuffer>, paved.size, paved.size, THREE.RedFormat, THREE.UnsignedByteType); maskTex.minFilter = maskTex.magFilter = THREE.LinearFilter; maskTex.wrapS = maskTex.wrapT = THREE.ClampToEdgeWrapping; maskTex.needsUpdate = true; }
   m.onBeforeCompile = (sh) => {
+    if (paved && maskTex) { sh.uniforms.uPaved = { value: maskTex }; sh.uniforms.uCobble = { value: paved.cobble }; sh.uniforms.uPavedTint = { value: paved.tint }; sh.uniforms.uPavedHalf = { value: paved.half }; }
     sh.vertexShader = 'varying vec2 vEw;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       vEw = (modelMatrix * vec4(position, 1.0)).xz;`);
-    sh.fragmentShader = 'varying vec2 vEw;\n' + GLSL_NOISE + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+    sh.fragmentShader = (paved ? 'uniform sampler2D uPaved; uniform sampler2D uCobble; uniform vec3 uPavedTint; uniform float uPavedHalf;\n' : '') + 'varying vec2 vEw;\n' + GLSL_NOISE + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
       {
         float a = lvn(vEw * 0.021 + 3.7), b = lvn(vEw * 0.09 + 11.3), g = lvn(vEw * 0.7);
         vec3 damp = vec3(0.80, 0.78, 0.74), dry = vec3(1.1, 1.06, 0.95), lush = vec3(0.88, 1.0, 0.8);
         vec3 tint = mix(damp, dry, smoothstep(0.3, 0.7, a));
         tint = mix(tint, lush, smoothstep(0.62, 0.8, b) * 0.55);
-        diffuseColor.rgb *= tint * (0.92 + 0.16 * g);
+        vec3 earth = diffuseColor.rgb * tint * (0.92 + 0.16 * g);
+        ${paved ? `float pv = texture2D(uPaved, vEw / (2.0 * uPavedHalf) + 0.5).r;
+        diffuseColor.rgb = mix(earth, texture2D(uCobble, vEw / 3.0).rgb * uPavedTint, pv);` : 'diffuseColor.rgb = earth;'}
       }`);
   };
   return m;

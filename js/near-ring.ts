@@ -11,9 +11,9 @@ import { buildStreetLife } from './street-life.js';
 import { buildStreetDetail } from './street-detail.js';
 import { surface } from './surfaces.js';
 import { addTrees, addHedges, addFlowerBeds } from './vegetation.js';
-import { planGround } from './core/ground-plan.js';
+import { planGround, pavedField } from './core/ground-plan.js';
 import { addLivingGround, earthMaterial, lawnGeometry, lawnMaterial } from './ground-life.js';
-import { GROUND } from './config.js';
+import { GROUND, PAVED } from './config.js';
 import { settings } from './settings.js';
 import { planNearRing, slabBox, PLAZA_HALF, PAD_HALF, BASIN_MAX, hash, insideRing, polyArea } from './core/placement.js';
 import { offsetLine, pointLine, ringBox, ringRing, roadLine } from './core/geometry2d.js';
@@ -415,7 +415,9 @@ export function buildNearRing(osm0: OsmExtract, kit: LevelAssets = {}, hide: Set
   };
   for (const g of osm.parking || []) addBays(bays, g.p, skipBay);
   mesh(bays, layerMat(null, 'mark', { color: 0xe6e3d8, roughness: 0.8 }), group);
-  mesh(urban, earthMaterial(layerMat(tile(groundTex), 'urban', { color: 0xffffff, roughness: 1 })), group);
+  const cobble = tile(sidewalkTex); cobble.wrapS = cobble.wrapT = THREE.RepeatWrapping;
+  group.userData.paved = pavedField(plan);      // S0006 21: squares and pedestrian zones are cobble edge to edge, never earth; earth is for the yards and wasteland far from any footway
+  mesh(urban, earthMaterial(layerMat(tile(groundTex), 'urban', { color: 0xffffff, roughness: 1 }), { mask: group.userData.paved as Uint8Array, size: PAVED.size, half: osm.half, cobble, tint: new THREE.Color(0x9b968c) }), group);
   // S0006 04: the lawn (grass texture, relief, mowed strips) and what grows on it, from the seeded ground plan (js/core/ground-plan.ts)
   const ground = planGround(plan, GROUND[settings.quality]);
   group.userData.ground = ground;

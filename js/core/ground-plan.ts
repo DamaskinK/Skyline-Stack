@@ -8,8 +8,9 @@
 // placement plan put down. Clumps, flowers, shrubs and beds are only planted where that distance leaves room; the relief fades to nothing near all of it,
 // so objects, kerbs and paths keep standing on the flat layer they were placed on.
 import type { GroundCfg } from '../config.js';
+import { PAVED } from '../config.js';
 import { boxRing, pointInRing, ringArea, ringBox, type Ring } from './geometry2d.js';
-import { padBox, hash, type Plan } from './placement.js';
+import { padBox, slabBox, hash, type Plan } from './placement.js';
 import { fitSiteOutline } from './site-outline.js';
 
 type Rec = number[];
@@ -278,5 +279,23 @@ export function planGround(plan: Plan, cfg: GroundCfg): GroundPlan {
     }
   }
   out.dirt = cap(dirt, cfg.maxDirt);
+  return out;
+}
+
+/** The mask of paved ground over the whole ring (S0006 21): `size` x `size` cells, row j = z, column i = x, x and z from -half to +half. 255 = paved (cobble, no earth, no worn dirt),
+ *  0 = bare earth. Paved within `PAVED.reach` metres of a footway or cycleway of the source network (never cut by the site) or of the slab under the tower, fading over `PAVED.soft`. */
+export function pavedField(plan: Plan, size = PAVED.size): Uint8Array {
+  const half = plan.osm.half, cell = 2 * half / size, seed = new Uint8Array(size * size);
+  const cellOf = (v: number): number => Math.floor((v + half) / cell);
+  const mark = (x: number, z: number): void => { const i = cellOf(x), j = cellOf(z); if (i >= 0 && i < size && j >= 0 && j < size) seed[j * size + i] = 1; };
+  const lines = (plan.source?.roads ?? plan.osm.roads).filter((r) => r.k === 'walk' || r.k === 'path');
+  for (const r of lines) for (let k = 0; k + 3 < r.p.length; k += 2) {
+    const ax = r.p[k], az = r.p[k + 1], bx = r.p[k + 2], bz = r.p[k + 3], st = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / (cell * 0.5)));
+    for (let s = 0; s <= st; s++) mark(ax + (bx - ax) * s / st, az + (bz - az) * s / st);
+  }
+  const sb = slabBox(plan.site.pad);
+  for (let z = sb[1]; z <= sb[3]; z += cell * 0.5) for (let x = sb[0]; x <= sb[2]; x += cell * 0.5) mark(x, z);
+  const dist = edt(seed, size, size), out = new Uint8Array(size * size);
+  for (let i = 0; i < out.length; i++) out[i] = Math.round(255 * (1 - smooth(PAVED.reach, PAVED.reach + PAVED.soft, dist[i] * cell)));
   return out;
 }

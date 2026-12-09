@@ -123,6 +123,11 @@ export const GROUND: Record<'low' | 'medium' | 'high', GroundCfg> = {
   low: { cell: 1.5, edge: 8, relief: 0.3, reliefStart: 1.5, reliefFull: 5.5, clump: 2.8, maxClump: 900, clumpFar: 40, flower: 1, maxFlower: 500, flowerFar: 28, shrub: 1.2, maxShrub: 50, shrubFar: 70, beds: 5, maxLeaf: 40, leafFar: 45, maxDirt: 24, dirtFar: 60 },
 };
 
+// Paved ground (S0006 21): the bare ground of a near ring (`urban`) is cobble, not earth, within `reach` metres of a footway, a cycleway or the slab under the tower
+// (a square or a pedestrian zone is paved edge to edge, the footways drawn through it are only its lines), fading to earth over `soft` more metres. `size` = cells of the
+// mask across the ring. Beyond it the yards and wasteland keep the earth tint and the worn patches.
+export const PAVED = { reach: 14, soft: 6, size: 256 };
+
 // Cinematic flights between plots (S0006 05, js/core/flight-path.ts). Metres, seconds, radians.
 export const FLIGHT = {
   cruiseAgl: 85, climbAgl: 62, revealUp: 50, revealDist: 110,   // heights over the ground: cruise along the route, end of the lift-off, vantage at a point of interest; default vantage distance
