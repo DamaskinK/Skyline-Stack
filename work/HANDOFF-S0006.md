@@ -118,3 +118,15 @@ Developer: flight speed stays. Done and checked by the main session (screenshots
 | 33 | Cathedral 705 m2, Kulturpark 650 m2 sites; walkers follow kerbs/decks (`walk-height.ts`). Juzna still 468 m2 (fix in 27). 39d6315 |
 Next: 27 (Juzna move, wire 26 models, site >= 600 m2), 29 (wire 28 sets), 31, 32, then 07, 08, 13, 15, 14, 12 (ask before deploy). `tests/browser/plot-run.mjs` has stale upper-case regexes (/COUNTED/, /RESIDENTS/) - small fix.
 Still open for the developer: cheap short shadow on Low? traffic queues > 20 s OK?
+
+## Evening run 2026-12-09 (Round 3: traffic as in real life)
+Developer asked: no mid-street U-turns, cars and trams as small AIs that obey lights and take turns, pedestrians cross at zebras and board buses/trams, level roads everywhere, tram stops beside (not on) the track, the site never on a road. Plan section "Round 3", tickets 34-38. Checked by the main session: `npm test` 367 green, `check.mjs all` PASS (60 fps, 715 draw calls), frame strip looked at.
+| # | Result |
+|---|---|
+| 38 | Level roads: even widths, junction fills (rounded corners, tapers, mitres, fork islands), edge lines, ribbon mitre fix, platforms beside tracks, footways cut off asphalt. Geometry audit 0 on all 5 plots. c01c3ff |
+| 34 | Vehicle agents (follow, brake, wait, cross, dwell), signals 30/12/2 s with trams first, priority, clear junction box, no U-turns, unseen edge exit/entry; open tram lines never reverse or teleport in view; Kulturpark cap 30 (`TRAFFIC_CAP`). 5-min soak before -> after: High U-turns 215/119/59/78/0 -> 0, red runs 3/15/10/8/5 -> 0, overlaps 37/0/0/22/0 -> 0; Low all 0. Strip `shots/34/strip.png` (local). cd1f31a |
+Open from 34 (do first next session, small builder task):
+- High Kulturpark soak is flaky: 2 of 6 runs had jam chains on r1/r11/r108 near (105,7). Add a signal or yield there (preferred over a lower cap), then re-run `tests/browser/s6-34-traffic-soak.mjs` until 0 three times in a row.
+- hlavna-south and cathedral have no trams (their lines end within 240 m of the tower). Fine for now; revisit in 37 if boarding needs them.
+- A vehicle stuck > 38 s and > 190 m from the camera is recycled out of sight (never in view). Jam threshold 45 s.
+Next: Kulturpark fix, then 35 (visible lights), 36 (pedestrians cross), 37 (stops and boarding, plus the Hlavna tram-bed patches), then 27, 29, 31, 32 (incl. Kulturpark railing, modeler), then 07, 08, 13, 15, 14, 12 (ask before deploy).
