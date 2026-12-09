@@ -10,3 +10,5 @@
 - [ ] List of findings with screenshots; small fixes committed.
 
 ## Comments
+
+- From 38 (main session): a black railing from the Kulturpark landmark model stands in the middle of the street near (25,-16): needs a model fix (modeler).

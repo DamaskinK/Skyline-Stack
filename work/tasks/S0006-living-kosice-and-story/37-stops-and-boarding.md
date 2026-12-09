@@ -11,3 +11,5 @@
 - [ ] Screenshots of people getting off and on.
 
 ## Comments
+
+- From 38 (main session): the Hlavna tram junction (plot 3, junctions 0/1) still shows tan patches between overlapping tram beds at the OSM turnouts, and Terasa junction 1 has two thin slivers along the paved bed: fill the bed gaps here.
