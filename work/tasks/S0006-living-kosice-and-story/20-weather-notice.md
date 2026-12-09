@@ -5,7 +5,7 @@
 **Blocked by:** None
 
 **Type:** bugfix
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Screenshot of the notice before and at a change on two plots.
 - [ ] Test or browser check that a change shows the notice.
