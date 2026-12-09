@@ -15,9 +15,10 @@ import type { Box4, Line, Ring } from './geometry2d.js';
 import { planCrossings, planMarkings } from './street-detail.js';
 import type { Detail } from './street-detail.js';
 import type { OsmBuilding, OsmExtract, OsmPoly, OsmRoad, Site as MapSite } from '../types.js';
+import { fitSiteOutline, PAD_MARGIN } from './site-outline.js';
 
 export const PLAZA_HALF = 14;            // paved square around the tower
-export const PAD_HALF = PLAZA_HALF + 2;  // nothing of the street network enters this square: the foundation stands on bare plaza
+export const PAD_HALF = PLAZA_HALF + 2;  // the default pad: a square nothing of the street network enters (the foundation stands on bare plaza); `planPad` fits it to the free ground (S0006 21)
 export const CLEAR = 24;                 // no buildings closer than this to the origin
 export const BASIN_MAX = 1500;           // m2: water polygons smaller than this are fountains / pools (basin with a rim), larger ones are river
 export const RIM_W = 0.9;                // stone rim of a basin, centred on the water edge
@@ -46,6 +47,7 @@ export interface Site {
   tram: Strip[];                                       // track beds (filled by planTram)
   towers: Circle[];                                    // finished towers of other plots inside this extract
   landmarks: Obs[];                                    // footprints of the hand-built landmark models (js/core/landmark-sites.ts): fountain rim, column base, cathedral ...
+  pad?: Box4;                                          // the hole in the street network round the construction site (x0, z0, x1, z1; `planPad`); the square PAD_HALF when absent
   modelParks?: Obs[];                                  // parks whose trees, benches and props are part of a model (Kulturpark, S0006 10): MODEL_OWNED kinds are not placed inside
 }
 
@@ -74,21 +76,27 @@ export function trimHooks(p: Line): Line {
   return q;
 }
 
-export function trimNetwork(osm: OsmExtract, towers: Circle[] = []): OsmExtract {
+/** The paved slab under the tower: the square PLAZA_HALF, trimmed to the pad. */
+export const slabBox = (pad?: Box4): Box4 => { const P = padBox(pad); return [Math.max(-PLAZA_HALF, P[0]), Math.max(-PLAZA_HALF, P[1]), Math.min(PLAZA_HALF, P[2]), Math.min(PLAZA_HALF, P[3])]; };
+export const slabRing = (pad?: Box4): Ring => { const b = slabBox(pad); return boxRing((b[0] + b[2]) / 2, (b[1] + b[3]) / 2, (b[2] - b[0]) / 2, (b[3] - b[1]) / 2, 0); };
+export const padBox = (pad?: Box4): Box4 => pad ?? [-PAD_HALF, -PAD_HALF, PAD_HALF, PAD_HALF];
+
+export function trimNetwork(osm: OsmExtract, towers: Circle[] = [], padArea?: Box4): OsmExtract {
+  const P = padBox(padArea);
   const edge: Box4 = [-osm.half, -osm.half, osm.half, osm.half];
   // the pad grows by half the width of what is cut, so a ribbon never reaches into the plaza with its corners
   const roads: OsmRoad[] = [];
   for (const r0 of osm.roads) {
     const r = { ...r0, p: trimHooks(r0.p) };
-    const g = PAD_HALF + r.w / 2, pad: Box4 = [-g, -g, g, g];
+    const g = r.w / 2 + 0.3, pad: Box4 = [P[0] - g, P[1] - g, P[2] + g, P[3] + g];     // a ribbon ends clear of the pad (the audit keeps footways 0.2 m off the slab)
     // a finished tower of another plot (a circle of TOWER_R) takes the street under it too, so no lane or aisle runs through its foundation (S0006 11)
     const gaps: Box4[] = [pad, ...towers.map((t): Box4 => { const h = t.r + r.w / 2 + 0.6; return [t.x - h, t.z - h, t.x + h, t.z + h]; })];
     for (const p of cutPolyline(r.p, gaps, (x, z) => !gaps.some((b) => x > b[0] && x < b[2] && z > b[1] && z < b[3]))) roads.push({ ...r, p });
   }
-  const g = PAD_HALF + BED_W / 2, pad: Box4 = [-g, -g, g, g], rails: OsmPoly[] = [];
-  for (const r of osm.rails || []) for (const p of cutPolyline(r.p, [pad, edge], (x, z) => !(Math.abs(x) < g && Math.abs(z) < g) && Math.abs(x) < osm.half && Math.abs(z) < osm.half)) rails.push({ p });
+  const g = BED_W / 2, pad: Box4 = [P[0] - g, P[1] - g, P[2] + g, P[3] + g], rails: OsmPoly[] = [];
+  for (const r of osm.rails || []) for (const p of cutPolyline(r.p, [pad, edge], (x, z) => !(x > pad[0] && x < pad[2] && z > pad[1] && z < pad[3]) && Math.abs(x) < osm.half && Math.abs(z) < osm.half)) rails.push({ p });
   const small = (w: OsmPoly): boolean => Math.abs(polyArea(w.p)) < BASIN_MAX;
-  const touchesPad = (w: OsmPoly): boolean => { for (let i = 0; i < w.p.length; i += 2) if (Math.abs(w.p[i]) < PAD_HALF + 2 && Math.abs(w.p[i + 1]) < PAD_HALF + 2) return true; return pointInRing(w.p, 0, 0); };
+  const touchesPad = (w: OsmPoly): boolean => { for (let i = 0; i < w.p.length; i += 2) if (w.p[i] > P[0] - 2 && w.p[i] < P[2] + 2 && w.p[i + 1] > P[1] - 2 && w.p[i + 1] < P[3] + 2) return true; return pointInRing(w.p, 0, 0); };
   const onTower = (w: OsmPoly): boolean => towers.some((t) => ringRing(w.p, circleRing(t.x, t.z, t.r + TOWER_MARGIN + RIM_W, 12)) === 0);
   return { ...osm, roads, rails, water: osm.water.filter((w) => !(small(w) && (touchesPad(w) || onTower(w)))) };
 }
@@ -205,7 +213,7 @@ export const RULES: Record<Kind, Rule> = {
 };
 
 export interface Placed { kind: Kind; x: number; z: number; ring: Ring; rot?: number; own?: number }   // own: index of the carriageway the object belongs to (exempt)
-const padHit = (ring: Ring, gap = 0): boolean => { const b = ringBox(ring), g = PAD_HALF + gap; return b[2] > -g && b[0] < g && b[3] > -g && b[1] < g; };
+const padHit = (ring: Ring, gap = 0, pad?: Box4): boolean => { const b = ringBox(ring), P = padBox(pad); return b[2] > P[0] - gap && b[0] < P[2] + gap && b[3] > P[1] - gap && b[1] < P[3] + gap; };
 const CAR_PAD_GAP = 3;   // S0004 18: a parked car stands at least 3 m from the tower's pad, never at its edge
 
 // What an object would run into: the list of obstacle categories it overlaps or comes too close to ([] = free).
@@ -231,7 +239,7 @@ export function hits(site: Site, o: Placed): string[] {
   if (rule.tram !== undefined) for (const s of site.tram) { if (boxHit(box, s.box, rule.tram) && ringLine(ring, s.p, box, s.w / 2 + rule.tram) < s.w / 2 + rule.tram) { out.push('tram'); break; } }
   if (rule.basin !== undefined) for (const b of site.basins) { if (boxHit(box, b.box, RIM_W / 2 + rule.basin) && ringRing(ring, b.r) < RIM_W / 2 + rule.basin) { out.push('basin'); break; } }
   if (rule.river !== undefined) for (const b of site.river) { if (boxHit(box, b.box, rule.river) && ringRing(ring, b.r) < rule.river) { out.push('river'); break; } }
-  if (rule.pad && padHit(ring, o.kind === 'carStreet' || o.kind === 'carLot' ? CAR_PAD_GAP : 0)) out.push('pad');
+  if (rule.pad && padHit(ring, o.kind === 'carStreet' || o.kind === 'carLot' ? CAR_PAD_GAP : 0, site.pad)) out.push('pad');
   if (rule.tower) for (const t of site.towers) { if (ringRing(ring, circleRing(t.x, t.z, t.r + TOWER_MARGIN, 12)) === 0) { out.push('tower'); break; } }
   return out;
 }
@@ -255,6 +263,7 @@ export const footprint = (kind: Kind, x: number, z: number, rot = 0): Ring => {
 export interface Finding { cat: string; kind: string; x: number; z: number; with?: string; amount?: number }
 // Everything that was placed, grouped by what it is; the renderers draw exactly these.
 export interface Plan {
+  source?: { roads: OsmRoad[]; rails: OsmPoly[] };    // the street network as extracted, before the pad was cut and the houses clipped it (the audit of the site, S0006 21)
   osm: OsmExtract;                                     // the network as drawn: trimmed at the pad and cut at houses
   site: Site;
   trees: [number, number, number, number][]; hedges: [number, number, number, number][]; beds: [number, number, number, number, number][]; bushes: [number, number][];
@@ -273,14 +282,35 @@ export interface Plan {
 const lineLen = lineLength;
 const dOf = (p: number[]): number => { let d = Infinity; for (let i = 0; i < p.length; i += 2) d = Math.min(d, Math.hypot(p[i], p[i + 1])); return d; };
 
+// The ways the construction site must not cover (S0006 21): carriageways (main roads and streets, widened by the bike lane and sidewalk that run beside them), cycleways and
+// track beds. Parking aisles ('lane') and footways are not: they may cross the tower itself, so they are cut at the hoarding. Everything else the plan keeps off is in `makeSite`.
+const sideStrip = (): number => PROFILE.kerb + PROFILE.bike + PROFILE.gap + PROFILE.walk;      // from a carriageway edge to the outer edge of its sidewalk
+export const isHardWay = (r: OsmRoad): boolean => r.k === 'main' || r.k === 'street' || (r.bike === 2 && (r.k === 'path' || r.k === 'walk'));
+
+/** The hole in the street network round the tower: the outline of the construction site fitted against the SOURCE network (before anything is cut), plus `PAD_MARGIN`.
+ *  Hard ways (above) are never cut: the site stops short of them; footways and aisles under it are cut by `trimNetwork`. */
+export function planPad(osm0: OsmExtract, kept: number[], towers: Circle[] = [], lms: Ring[] = []): Box4 {
+  const raw = makeSite(osm0, kept, towers, lms), roads = osm0.roads, hard = roads.map((r, id) => ({ r, id })).filter(({ r }) => isHardWay(r));
+  const site: Site = {
+    ...raw,
+    carriage: hard.filter(({ r }) => r.k === 'main' || r.k === 'street').map(({ r, id }) => strip(roadLine(r.p, r.w), r.w + 2 * (sideStrip() + 0.4), id)),
+    foot: hard.filter(({ r }) => r.k === 'path' || r.k === 'walk').map(({ r, id }) => strip(r.p, r.w, id)),
+    tram: (osm0.rails || []).map((rl, i) => strip(rl.p, BED_W, i)), bikes: [],
+  };
+  const o = fitSiteOutline({ site, osm: osm0 });
+  return [o.x0 - PAD_MARGIN, o.z0 - PAD_MARGIN, o.x1 + PAD_MARGIN, o.z1 + PAD_MARGIN];
+}
+
 export function planNearRing(osm0: OsmExtract, opts: { towers?: Circle[]; landmarks?: Ring[]; modelParks?: Ring[] } = {}): Plan {
-  const towers = opts.towers || [], lms = opts.landmarks || [], kept = keptBuildings(osm0, towers, lms), osm = clipNetwork(trimNetwork(osm0, towers), kept, towers, lms), site = makeSite(osm, kept, towers, lms, opts.modelParks || []);
+  const towers = opts.towers || [], lms = opts.landmarks || [], kept = keptBuildings(osm0, towers, lms), pad = planPad(osm0, kept, towers, lms);
+  const osm = clipNetwork(trimNetwork(osm0, towers, pad), kept, towers, lms), site = { ...makeSite(osm, kept, towers, lms, opts.modelParks || []), pad };
   const plan: Plan = {
+    source: { roads: osm0.roads, rails: osm0.rails || [] },
     osm, site, trees: [], hedges: [], beds: [], bushes: [], lamps: [], cars: [], carKinds: [], bikeLanes: [], walks: [], bikeRoutes: [], items: { bin: [], bollard: [], rack: [], planter: [], kiosk: [], stop: [], sign: [] }, benches: [],
     shops: [], terraces: [], musicians: [], sit: [], stand: [], tramLines: [], tramBeds: [], poles: [], platforms: [], busStops: [], detail: null as unknown as Detail, placed: [], routes: { car: [], carInfo: [], walk: [], bike: [] }, dropped: {},
   };
   const bbIn = (x: number, z: number, m = 0): boolean => Math.abs(x) < osm.half - m && Math.abs(z) < osm.half - m;
-  const clearPlaza = (x: number, z: number): boolean => Math.abs(x) < PLAZA_HALF + 2 && Math.abs(z) < PLAZA_HALF + 2;
+  const clearPlaza = (x: number, z: number): boolean => x > pad[0] - 2 && x < pad[2] + 2 && z > pad[1] - 2 && z < pad[3] + 2;
   const drop = (k: string): void => { plan.dropped[k] = (plan.dropped[k] || 0) + 1; };
   // try to place: the object is kept (and registered as a footprint) only when the site has room for it
   const place = (kind: Kind, x: number, z: number, rot = 0, own?: number, ring?: Ring): boolean => {
@@ -495,7 +525,7 @@ function planTram(osm: OsmExtract, plan: Plan, bbIn: (x: number, z: number, m?: 
   lines.forEach((r) => {
     for (let s = 12, k = 0; s < r.len - 6; s += 36, k++) {
       const [x, z, dx, dz] = pointAt(r, s), side = k % 2 ? 1 : -1, px = x - dz * 2.4 * side, pz = z + dx * 2.4 * side;
-      if (!bbIn(px, pz, 2) || (Math.abs(px) < PLAZA_HALF + 2 && Math.abs(pz) < PLAZA_HALF + 2)) continue;
+      if (!bbIn(px, pz, 2) || (px > padBox(site.pad)[0] - 2 && px < padBox(site.pad)[2] + 2 && pz > padBox(site.pad)[1] - 2 && pz < padBox(site.pad)[3] + 2)) continue;
       if (free('pole', px, pz)) plan.poles.push([px, pz, Math.atan2(dz * side, -dx * side)]);
     }
   });
@@ -703,7 +733,7 @@ export function auditObjects(site: Site, all: Placed[]): Finding[] {
 }
 
 export function auditPlan(plan: Plan, extra: Placed[] = []): Finding[] {
-  const site = plan.site, all = [...plan.placed, ...extra, { kind: 'padSlab' as Kind, x: 0, z: 0, ring: boxRing(0, 0, PLAZA_HALF, PLAZA_HALF, 0) },
+  const site = plan.site, all = [...plan.placed, ...extra, { kind: 'padSlab' as Kind, x: 0, z: 0, ring: slabRing(site.pad) },
     ...site.towers.map((t): Placed => ({ kind: 'tower', x: t.x, z: t.z, ring: circleRing(t.x, t.z, t.r, 12) }))];
   const out = auditObjects(site, all);
   // houses against houses, houses on carriageways, bike lanes and tram beds

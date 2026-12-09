@@ -9,7 +9,7 @@
 // so objects, kerbs and paths keep standing on the flat layer they were placed on.
 import type { GroundCfg } from '../config.js';
 import { boxRing, pointInRing, ringArea, ringBox, type Ring } from './geometry2d.js';
-import { PAD_HALF, hash, type Plan } from './placement.js';
+import { padBox, hash, type Plan } from './placement.js';
 import { fitSiteOutline } from './site-outline.js';
 
 type Rec = number[];
@@ -155,7 +155,7 @@ export function planGround(plan: Plan, cfg: GroundCfg): GroundPlan {
   for (const b of [...site.basins, ...site.river, ...site.landmarks]) stampRing(solid, b.r, 0.9, b.box);
   for (const g of osm.parking || []) stampRing(solid, g.p, 0.4);
   for (const t of site.towers) stampDisc(solid, t.x, t.z, t.r + 1.5);
-  stampRing(solid, boxRing(0, 0, PAD_HALF + 1, PAD_HALF + 1, 0), 0.2);
+  { const P = padBox(site.pad); stampRing(solid, boxRing((P[0] + P[2]) / 2, (P[1] + P[3]) / 2, (P[2] - P[0]) / 2 + 1, (P[3] - P[1]) / 2 + 1, 0), 0.2); }
   const so = fitSiteOutline(plan); stampRing(solid, boxRing((so.x0 + so.x1) / 2, (so.z0 + so.z1) / 2, (so.x1 - so.x0) / 2 + 1, (so.z1 - so.z0) / 2 + 1, 0), 0.2);
   for (const o of plan.placed) {
     if (KEEP_OUT_PLACED.test(o.kind)) continue;

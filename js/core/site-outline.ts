@@ -4,13 +4,14 @@
 // park, house, water, landmark footprint or the finished tower of another plot is in the way. The hoarding follows the outline and the gate
 // faces the nearest service road. Deterministic: same plan, same outline.
 import { boxRing, ringLine, ringRing, ringBox, type Ring } from './geometry2d.js';
-import { PLAZA_HALF, type Plan, type Strip } from './placement.js';
+import type { Plan, Strip } from './placement.js';
 
 export interface SiteGate { nx: number; nz: number; s: number; at: [number, number] }   // outward normal of the gate side, metres along that side, gate centre on the line
 export interface SiteOutline { x0: number; z0: number; x1: number; z1: number; gate: SiteGate; area: number }
 
 export const SITE_PAD: [number, number, number, number] = [-12, -7, 7, 7];   // x0, z0, x1, z1: tower (4 m), hook ring (6 m), the cabin lane; the mast at (-14, -3) is reached by growing -x
-export const SITE_MAX = PLAZA_HALF + 1;       // the hoarding never stands outside this square (the same 15 m as the first, fixed fence)
+export const SITE_MAX = 15;                   // the hoarding never stands outside this square (the same 15 m as the first, fixed fence; PLAZA_HALF + 1)
+export const PAD_MARGIN = 0.5;                // the pad (the hole cut in the street network, js/core/placement.ts `planPad`) is the first outline plus this much on every side
 export const SITE_GATE_W = 6;                 // clear opening of the gate
 export const SITE_STEP = 0.5;
 const GAP = 0.6;                              // clearance between the hoarding and any edge of a road, footway, bay or house (the hoarding is 0.2 m thick)
@@ -21,7 +22,7 @@ const rectRing = (x0: number, z0: number, x1: number, z1: number): Ring => boxRi
 export const onTheLot = (p: Ring): boolean => ringRing(p, rectRing(SITE_PAD[0], SITE_PAD[1], SITE_PAD[2], SITE_PAD[3])) === 0;
 
 /** Everything the outline must keep off, as strips (centre line, full width) and rings. */
-export function siteObstacles(plan: Plan): { strips: Strip[]; rings: { r: Ring; gap: number }[] } {
+export function siteObstacles(plan: Pick<Plan, 'site' | 'osm'>): { strips: Strip[]; rings: { r: Ring; gap: number }[] } {
   const s = plan.site, strips = [...s.carriage, ...s.foot, ...s.bikes, ...s.tram];
   const rings: { r: Ring; gap: number }[] = [];
   for (const o of s.buildings) rings.push({ r: o.r, gap: 1.0 });
@@ -32,7 +33,7 @@ export function siteObstacles(plan: Plan): { strips: Strip[]; rings: { r: Ring; 
 }
 
 /** The smallest distance between the rectangle and the nearest thing it must keep off, minus the clearance each needs (negative = it is in the way). */
-export function siteClearance(plan: Plan, x0: number, z0: number, x1: number, z1: number, obs = siteObstacles(plan)): number {
+export function siteClearance(plan: Pick<Plan, 'site' | 'osm'>, x0: number, z0: number, x1: number, z1: number, obs = siteObstacles(plan)): number {
   const r = rectRing(x0, z0, x1, z1), box = ringBox(r);
   let worst = Infinity;
   for (const s of obs.strips) {
@@ -47,7 +48,7 @@ export function siteClearance(plan: Plan, x0: number, z0: number, x1: number, z1
 }
 
 /** Nearest point of a carriageway (service roads first: lane, then street; a main road only when no other is near) to the point (x, z); null when there is none. */
-function nearestRoad(plan: Plan, x: number, z: number): [number, number] | null {
+function nearestRoad(plan: Pick<Plan, 'site' | 'osm'>, x: number, z: number): [number, number] | null {
   let best = Infinity, at: [number, number] | null = null;
   const roads = plan.osm.roads, kinds = [['lane', 'street'], ['main']];
   for (const ks of kinds) {
@@ -65,15 +66,17 @@ function nearestRoad(plan: Plan, x: number, z: number): [number, number] | null 
   return at;
 }
 
-export function fitSiteOutline(plan: Plan): SiteOutline {
-  const obs = siteObstacles(plan), M = SITE_MAX;
+export function fitSiteOutline(plan: Pick<Plan, 'site' | 'osm'>): SiteOutline {
+  const obs = siteObstacles(plan), M = SITE_MAX, pad = plan.site.pad;
   let [x0, z0, x1, z1] = SITE_PAD;
+  const limit = pad ? [pad[0] + PAD_MARGIN, pad[2] - PAD_MARGIN, pad[1] + PAD_MARGIN, pad[3] - PAD_MARGIN] : [-M, M, -M, M];     // x0, x1, z0, z1: inside the pad the street network was cut for (S0006 21)
+  if (pad) { x0 = Math.max(x0, limit[0]); x1 = Math.min(x1, limit[1]); z0 = Math.max(z0, limit[2]); z1 = Math.min(z1, limit[3]); }
   const ok = (a: number, b: number, c: number, d: number): boolean => siteClearance(plan, a, b, c, d, obs) >= 0;
   // The pad itself may have a road corner in it on a tight plot: shrink it toward the tower until it is free (never below the tower and its hook ring)
   for (let k = 0; k < 8 && !ok(x0, z0, x1, z1); k++) { x0 += 0.5; z0 += 0.5; x1 -= 0.5; z1 -= 0.5; }
   // grow: -x first (the crane mast stands at -14), then the others in turn, half a metre a step, until every side is stuck
   const sides: ((d: number) => [number, number, number, number])[] = [(d) => [x0 - d, z0, x1, z1], (d) => [x0, z0, x1 + d, z1], (d) => [x0, z0 - d, x1, z1], (d) => [x0, z0, x1, z1 + d]];
-  const limit = [-M, M, -M, M], cur = () => [x0, x1, z0, z1], stuck = [false, false, false, false];
+  const cur = () => [x0, x1, z0, z1], stuck = [false, false, false, false];
   while (stuck.some((s) => !s)) {
     for (let i = 0; i < 4; i++) {
       if (stuck[i]) continue;

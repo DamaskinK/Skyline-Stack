@@ -15,7 +15,7 @@ import { planGround } from './core/ground-plan.js';
 import { addLivingGround, earthMaterial, lawnGeometry, lawnMaterial } from './ground-life.js';
 import { GROUND } from './config.js';
 import { settings } from './settings.js';
-import { planNearRing, PLAZA_HALF, PAD_HALF, BASIN_MAX, hash, insideRing, polyArea } from './core/placement.js';
+import { planNearRing, slabBox, PLAZA_HALF, PAD_HALF, BASIN_MAX, hash, insideRing, polyArea } from './core/placement.js';
 import { offsetLine, pointLine, ringBox, ringRing, roadLine } from './core/geometry2d.js';
 import { fitSiteOutline, inSite } from './core/site-outline.js';
 import type { Circle } from './core/placement.js';
@@ -430,33 +430,34 @@ export function buildNearRing(osm0: OsmExtract, kit: LevelAssets = {}, hide: Set
   // the plaza slab at the origin: a 6 cm step with a curb, same as the procedural city had
   {
     // trimmed by the hulls of the hand-built landmark models that reach into it (the pavilion of Kulturpark stands 9 m from the tower): 0.5 m cells, merged into runs per row
-    const hulls = plan.site.landmarks.filter((o) => o.box[0] < PLAZA_HALF && o.box[2] > -PLAZA_HALF && o.box[1] < PLAZA_HALF && o.box[3] > -PLAZA_HALF);
+    const SB = slabBox(plan.site.pad), SX = SB[2] - SB[0], SZ = SB[3] - SB[1];       // the square PLAZA_HALF, trimmed to the pad of the site (S0006 21): streets that pass the site are never paved over
+    const hulls = plan.site.landmarks.filter((o) => o.box[0] < SB[2] && o.box[2] > SB[0] && o.box[1] < SB[3] && o.box[3] > SB[1]);
     let g: THREE.BufferGeometry;
-    if (!hulls.length) g = new THREE.BoxGeometry(PLAZA_HALF * 2, LAYER.plaza, PLAZA_HALF * 2).translate(0, LAYER.plaza / 2, 0);
+    if (!hulls.length) g = new THREE.BoxGeometry(SX, LAYER.plaza, SZ).translate((SB[0] + SB[2]) / 2, LAYER.plaza / 2, (SB[1] + SB[3]) / 2);
     else {
-      const C = 0.5, n = Math.round(PLAZA_HALF * 2 / C), Y = LAYER.plaza, free: boolean[][] = [];
-      for (let j = 0; j < n; j++) {
+      const C = 0.5, nx = Math.round(SX / C), nz = Math.round(SZ / C), Y = LAYER.plaza, free: boolean[][] = [];
+      for (let j = 0; j < nz; j++) {
         free.push([]);
-        for (let i = 0; i < n; i++) { const x0 = -PLAZA_HALF + i * C, z0 = -PLAZA_HALF + j * C; free[j].push(!hulls.some((h) => h.box[0] < x0 + C && h.box[2] > x0 && h.box[1] < z0 + C && h.box[3] > z0 && ringRing([x0, z0, x0 + C, z0, x0 + C, z0 + C, x0, z0 + C], h.r) === 0)); }
+        for (let i = 0; i < nx; i++) { const x0 = SB[0] + i * C, z0 = SB[1] + j * C; free[j].push(!hulls.some((h) => h.box[0] < x0 + C && h.box[2] > x0 && h.box[1] < z0 + C && h.box[3] > z0 && ringRing([x0, z0, x0 + C, z0, x0 + C, z0 + C, x0, z0 + C], h.r) === 0)); }
       }
       const pos: number[] = [], nor: number[] = [], idx: number[] = [];
       const quad = (a: number[], b: number[], c: number[], d: number[], nx: number, ny: number, nz: number): void => {      // counter-clockwise seen from the normal side
         const k = pos.length / 3; for (const v of [a, b, c, d]) { pos.push(v[0], v[1], v[2]); nor.push(nx, ny, nz); } idx.push(k, k + 1, k + 2, k, k + 2, k + 3);
       };
-      for (let j = 0; j < n; j++) {
-        const z0 = -PLAZA_HALF + j * C; let i0 = -1;
-        for (let i = 0; i <= n; i++) {                                                                                  // tops: one quad per run of free cells in a row
-          const ok = i < n && free[j][i];
+      for (let j = 0; j < nz; j++) {
+        const z0 = SB[1] + j * C; let i0 = -1;
+        for (let i = 0; i <= nx; i++) {                                                                                  // tops: one quad per run of free cells in a row
+          const ok = i < nx && free[j][i];
           if (ok && i0 < 0) i0 = i;
-          if (!ok && i0 >= 0) { const xa = -PLAZA_HALF + i0 * C, xb = -PLAZA_HALF + i * C; quad([xa, Y, z0], [xa, Y, z0 + C], [xb, Y, z0 + C], [xb, Y, z0], 0, 1, 0); i0 = -1; }
+          if (!ok && i0 >= 0) { const xa = SB[0] + i0 * C, xb = SB[0] + i * C; quad([xa, Y, z0], [xa, Y, z0 + C], [xb, Y, z0 + C], [xb, Y, z0], 0, 1, 0); i0 = -1; }
         }
-        for (let i = 0; i < n; i++) {                                                                                   // sides where the next cell is taken or outside
+        for (let i = 0; i < nx; i++) {                                                                                   // sides where the next cell is taken or outside
           if (!free[j][i]) continue;
-          const x0 = -PLAZA_HALF + i * C, x1 = x0 + C, z1 = z0 + C;
+          const x0 = SB[0] + i * C, x1 = x0 + C, z1 = z0 + C;
           if (i === 0 || !free[j][i - 1]) quad([x0, 0, z1], [x0, Y, z1], [x0, Y, z0], [x0, 0, z0], -1, 0, 0);
-          if (i === n - 1 || !free[j][i + 1]) quad([x1, 0, z0], [x1, Y, z0], [x1, Y, z1], [x1, 0, z1], 1, 0, 0);
+          if (i === nx - 1 || !free[j][i + 1]) quad([x1, 0, z0], [x1, Y, z0], [x1, Y, z1], [x1, 0, z1], 1, 0, 0);
           if (j === 0 || !free[j - 1][i]) quad([x0, 0, z0], [x0, Y, z0], [x1, Y, z0], [x1, 0, z0], 0, 0, -1);
-          if (j === n - 1 || !free[j + 1][i]) quad([x1, 0, z1], [x1, Y, z1], [x0, Y, z1], [x0, 0, z1], 0, 0, 1);
+          if (j === nz - 1 || !free[j + 1][i]) quad([x1, 0, z1], [x1, Y, z1], [x0, Y, z1], [x0, 0, z1], 0, 0, 1);
         }
       }
       g = new THREE.BufferGeometry();

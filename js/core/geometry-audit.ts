@@ -8,9 +8,10 @@
 // Frame: metres, x east, z south, origin = the plot's site. Deterministic.
 import { boxHit, boxRing, lineLength, offsetLine, pointInRing, pointLine, pointSeg, ringBox, ringLine, ringRing, roadLine, segsCross } from './geometry2d.js';
 import type { Box4, Line, Ring } from './geometry2d.js';
-import type { Plan } from './placement.js';
+import { padBox, slabBox, slabRing, type Plan } from './placement.js';
 import { kerbEdge, kerbPieces } from './street-detail.js';
 import type { OsmRoad } from '../types.js';
+import { fitSiteOutline, outlineRing, type SiteOutline } from './site-outline.js';
 
 export interface GeoFinding { cat: string; x: number; z: number; with?: string; amount?: number }
 
@@ -134,6 +135,49 @@ export function auditFootprints(plan: Plan, landmarks: Ring[] = []): GeoFinding[
   return out;
 }
 
+// ── the construction site against the ground (S0006 21) ──
+/** The construction site (the hoarding outline, the paved slab under the tower, and the pad cut in the street network round them) against the ways:
+ *   `site-*`      the outline or slab over a drawn carriageway, tram bed, bike lane, sidewalk or footway (`site-road`, `site-track`, `site-lane`, `site-footway`);
+ *   `source-cut`  a carriageway (main road, street), cycleway or track bed of the SOURCE network (as extracted, js/core/placement.ts `isHardWay`) that the pad
+ *                 cut or that runs under the hoarding: such a way must stay whole, the site stands beside it. Footways and parking aisles under the tower are
+ *                 cut by design and not counted. */
+export function auditSite(plan: Plan, outline: SiteOutline = fitSiteOutline(plan), pad: Box4 | undefined = plan.site.pad): GeoFinding[] {
+  const out: GeoFinding[] = [], TOL = 0.1, strips = groundStrips(plan);
+  const CAT: Record<Ground['kind'], string> = { road: 'site-road', track: 'site-track', lane: 'site-lane', walk: 'site-footway' };
+  const sb = slabBox(pad), P = padBox(pad);
+  const shapes: { name: string; ring: Ring; rect: Box4 }[] = [
+    { name: 'site', ring: outlineRing(outline), rect: [outline.x0, outline.z0, outline.x1, outline.z1] },
+    { name: 'slab', ring: slabRing(pad), rect: sb },
+  ];
+  for (const sh of shapes) {
+    const box = ringBox(sh.ring);
+    for (const g of strips) {
+      if (!boxHit(box, g.box, 0)) continue;
+      const d = depthInto(sh.ring, g);
+      if (d > TOL && ringLine(sh.ring, g.line, box, g.w / 2) < g.w / 2 - TOL) { out.push({ cat: CAT[g.kind], x: (g.box[0] + g.box[2]) / 2, z: (g.box[1] + g.box[3]) / 2, with: `${sh.name} / ${g.id}`, amount: d }); continue; }
+      let hit = false;                // a ribbon may cross the shape without a vertex of the shape inside it: the ribbon's own centre line sampled every half metre
+      for (let i = 0; i + 3 < g.line.length && !hit; i += 2) {
+        const x0 = g.line[i], z0 = g.line[i + 1], l = Math.hypot(g.line[i + 2] - x0, g.line[i + 3] - z0), k = Math.max(1, Math.ceil(l * 2));
+        for (let s = 0; s <= k && !hit; s++) {
+          const x = x0 + (g.line[i + 2] - x0) * s / k, z = z0 + (g.line[i + 3] - z0) * s / k;
+          if (x > sh.rect[0] + TOL && x < sh.rect[2] - TOL && z > sh.rect[1] + TOL && z < sh.rect[3] - TOL) { out.push({ cat: CAT[g.kind], x, z, with: `${sh.name} / ${g.id}`, amount: g.w / 2 }); hit = true; }
+        }
+      }
+    }
+  }
+  const src = plan.source;
+  if (src) {
+    const padRing = boxRing((P[0] + P[2]) / 2, (P[1] + P[3]) / 2, (P[2] - P[0]) / 2, (P[3] - P[1]) / 2, 0), pb = ringBox(padRing);
+    const test = (line: Line, w: number, cat: string, id: string): void => {
+      const lb = ringBox(line); if (lb[0] - w > pb[2] || lb[2] + w < pb[0] || lb[1] - w > pb[3] || lb[3] + w < pb[1]) return;
+      const d = ringLine(padRing, line, pb, w / 2); if (d < w / 2 - TOL) out.push({ cat, x: (lb[0] + lb[2]) / 2, z: (lb[1] + lb[3]) / 2, with: `${id} cut by the pad`, amount: w / 2 - d });
+    };
+    src.roads.forEach((r, i) => { if (r.k === 'main' || r.k === 'street') test(roadLine(r.p, r.w), r.w, 'source-cut', `${r.k} ${i}${r.n ? ' ' + r.n : ''}`); else if (r.bike === 2 && (r.k === 'path' || r.k === 'walk')) test(roadLine(r.p, r.w, false), r.w, 'source-cut', `cycleway ${i}`); });
+    src.rails.forEach((r, i) => test(r.p, BED_W, 'source-cut', `track ${i}`));
+  }
+  return out;
+}
+
 // ── carriageways laid over each other ──
 /** Two carriageways that run side by side over a stretch longer than `roadOverlap` with their ribbons overlapping by more than a metre and nearly the same direction (the same street twice,
  *  a lane drawn beside its own street): drawn twice, kerbs, centre lines and crossings double up. Streets that cross or meet at a junction do not count. */
@@ -174,5 +218,5 @@ export function auditLayers(layers: Record<string, Layer>): GeoFinding[] {
   return out;
 }
 
-export const geometryAudit = (plan: Plan, landmarks: Ring[] = [], layers: Record<string, Layer> = {}): GeoFinding[] => [...auditKerbs(plan), ...auditFootprints(plan, landmarks), ...auditRoadOverlap(plan), ...auditLayers(layers)];
+export const geometryAudit = (plan: Plan, landmarks: Ring[] = [], layers: Record<string, Layer> = {}): GeoFinding[] => [...auditKerbs(plan), ...auditFootprints(plan, landmarks), ...auditRoadOverlap(plan), ...auditSite(plan), ...auditLayers(layers)];
 export const countGeo = (f: GeoFinding[]): Record<string, number> => { const o: Record<string, number> = {}; for (const x of f) o[x.cat] = (o[x.cat] || 0) + 1; return o; };
