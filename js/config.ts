@@ -142,3 +142,12 @@ export const FLIGHT = {
   maxYawRate: 0.5, maxPitchRate: 0.18, maxYawAcc: 0.3, maxPitchAcc: 0.14, maxYawJerk: 0.6, maxPitchJerk: 0.3,   // limits checked by tests/core/flight-path.test.ts (rad/s, rad/s^2, rad/s^3) for plot flights and menu shots
   maxAccel: 250, maxJerk: 1500,                                                // limits of the camera's own movement along the path (m/s^2, m/s^3), checked by the test
 };
+
+/** Free camera (S0006 30): the fly-around view. Metres and seconds; the height over the ground, the loaded city radius and the speeds. */
+export const FREECAM = {
+  minH: 2.5, maxH: 420, radius: 2600, margin: 1.2,   // lowest height over the ground, highest, farthest from the plot centre, gap kept to a wall
+  speed: 28, fast: 3.2, wheel: 6, accel: 9,           // m/s, Shift factor, metres per wheel notch, how quickly the speed follows the keys (1/s)
+  lookMouse: 0.0024, lookTouch: 0.0042, moveTouch: 0.16, pinch: 0.35,   // radians per pixel (mouse, one finger), metres per pixel (two-finger drag), metres per pixel of pinch
+  maxPitch: 1.5, easeOut: 0.7,                        // pitch limit (rad), seconds of the return to the game camera
+  landmarkH: 90, unknownH: 14,                        // height assumed for a landmark hull and for a building without a height in the data
+};

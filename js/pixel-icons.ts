@@ -20,6 +20,7 @@ const ICONS: Record<string, Bitmap> = {
   star: bm(['.....k.....', '....kYk....', '....kYk....', '...kYYYk...', 'kkkkYYYkkkk', 'kYYYYYYYYYk', '.kYYYYYYYk.', '..kYYYYYk..', '..kYYkYYk..', '.kYYk.kYYk.', '.kkk...kkk.']),
   starOff: bm(['.....k.....', '....kdk....', '....kdk....', '...kdddk...', 'kkkkdddkkkk', 'kdddddddddk', '.kdddddddk.', '..kdddddk..', '..kddkddk..', '.kddk.kddk.', '.kkk...kkk.'], { k: '#2c3a78' }),
   person: bm(['..kkkkk..', '.kSSSSSk.', '.kSkSkSk.', '.kSSSSSk.', '..kkkkk..', '.kBBBBBk.', 'kBBBBBBBk', 'kBBBBBBBk', 'kBBkkkBBk', '.kkkkkkk.']),
+  eye: bm(['...kkkkk...', '.kkiiiiikk.', 'kiiikkkiiik', 'kiikkikkiik', 'kiiikkkiiik', '.kkiiiiikk.', '...kkkkk...']),
   pause: bm(['kkk.kkk', 'kik.kik', 'kik.kik', 'kik.kik', 'kik.kik', 'kik.kik', 'kik.kik', 'kik.kik', 'kkk.kkk']),
   camera: bm(['.kkkkkkkk......', 'kiiiiiiiik.k...', 'kiiiiiiiik.kk..', 'kiiiiiiiik.kik.', 'kiiiiiiiik.kiik', 'kiiiiiiiik.kik.', 'kiiiiiiiik.kk..', 'kiiiiiiiik.k...', '.kkkkkkkk......']),
   speaker: bm(['....ki...', '...kii...', 'kkkkii...', 'kiiiii...', 'kiiiii...', 'kiiiii...', 'kkkkii...', '...kii...', '....ki...']),

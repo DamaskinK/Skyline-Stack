@@ -28,7 +28,8 @@ export const UI: Record<string, string> = {
     '<li><kbd>Space</kbd> or <kbd>Click</kbd> drops the block</li>'
     + '<li>Hold <kbd>Shift</kbd> for slow-mo. It refills by itself.</li>'
     + '<li><kbd>A</kbd> anchors the tower: no sway for 3 s</li>'
-    + '<li><kbd>C</kbd> camera · <kbd>P</kbd> pause · <kbd>M</kbd> mute</li>',
+    + '<li><kbd>C</kbd> camera · <kbd>P</kbd> pause · <kbd>M</kbd> mute</li>'
+    + '<li><kbd>F</kbd> free camera: fly over the city, <kbd>F</kbd> or <kbd>Esc</kbd> to return</li>',
   'help.landingList':
     '<li><b class="c-amber">Perfect</b> centred: builds a combo, calms the tower, refills slow-mo</li>'
     + '<li><b class="c-ok">Good</b> close enough</li>'
@@ -47,6 +48,8 @@ export const UI: Record<string, string> = {
   'hud.score': 'Score', 'hud.residents': 'Residents', 'hud.floor': 'Floor', 'hud.wind': 'Wind', 'hud.stability': 'Stability',
   'hud.slowmo': 'Slow-mo', 'hud.slowmoKey': '[Shift]', 'hud.anchor': 'Anchor', 'hud.anchorKey': '[A]', 'hud.next': 'Next',
   'hud.hint': 'Tap or press Space when the block is over the tower',
+  'hud.free': 'Free camera (F)', 'free.hint': 'Drag to look · W A S D to fly · Q E down and up · Shift faster · F or Esc to return',
+  'free.hintTouch': 'One finger looks · two fingers move, pinch to fly', 'free.back': 'Back to the game',
   'hud.camera': 'Change camera', 'hud.pause': 'Pause', 'hud.lives': 'Lives',
 };
 

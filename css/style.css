@@ -223,7 +223,7 @@ kbd { font-family: var(--f-disp); font-size: 9px; color: var(--ink); background:
   .bl .chip { gap: 6px; } .mid { font-size: 10px; }
   #hint { max-width: 86vw; font-size: 9px; top: calc(170px + env(safe-area-inset-top, 0px)); }
   .lives .px { --px: 2px; }
-  .icon { width: 34px; height: 34px; }
+  .icon { width: 28px; height: 28px; } .ctl { gap: 6px; } .tl .box { padding: 6px 7px; } .tl .chip { gap: 6px; }   /* four HUD buttons since the free camera (S0006 30) */
   .panel { padding: 30px 16px 18px; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before { animation-duration: .01s !important; animation-iteration-count: 1 !important; } }
@@ -378,3 +378,14 @@ body.menu-bg #c, body.menu-bg #vignette { visibility: hidden; }
 #plotLoader .bar.load { width: min(420px, 100%); opacity: 1; }
 #plotLoader .bar.load i { transition: width .25s steps(8); background: var(--amber); }
 #plHint { min-height: 2.6em; text-align: center; color: var(--dim); font-size: 18px; text-shadow: 2px 2px 0 #000; }
+
+/* ── free camera (S0006 30): only the hint and the way back stay on screen ── */
+#freeBar { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(16px + env(safe-area-inset-bottom, 0px)); z-index: 6; display: none; flex-direction: column; align-items: center; gap: 8px; max-width: min(92vw, 760px); text-align: center; pointer-events: none; }
+body.freecam #freeBar { display: flex; }
+#freeBar p { margin: 0; font-family: var(--f-disp); font-size: 9px; line-height: 1.6; letter-spacing: .06em; color: var(--ink); text-shadow: 1px 1px 0 #000; background: var(--glass); padding: 6px 10px; border: 2px solid var(--line); }
+#freeHintTouch { display: none; }
+#freeBar .btn { pointer-events: auto; }
+@media (pointer: coarse) { #freeHint { display: none; } #freeHintTouch { display: block; } }
+body.freecam #hud, body.freecam #touch, body.freecam #wxCard, body.freecam #popups, body.freecam #vignette { display: none !important; }
+body.freecam #c { cursor: grab; }
+body.freecam.looking #c { cursor: grabbing; }

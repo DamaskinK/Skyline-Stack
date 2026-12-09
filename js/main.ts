@@ -20,11 +20,12 @@ import { DISTRICT_CITIES } from './levels.js';
 import { menuWorld } from './menu-world.js';
 import { Stills } from './plot-stills.js';
 import { setDistrictTowersVisible } from './district-towers.js';
+import { FreeCam } from './freecam.js';
 import { applyPostQuality, resizePost, renderFrame, post } from './post.js';
 
 // Handles the browser checks reach through window.
 declare global {
-  interface Window { __music: unknown; __sfx: unknown; __game: unknown; __CFG: unknown; __scene: unknown; __post: unknown; __menu: unknown }
+  interface Window { __music: unknown; __sfx: unknown; __game: unknown; __CFG: unknown; __scene: unknown; __post: unknown; __menu: unknown; __freecam: unknown }
 }
 
 const BOOT_HINTS = S.bootHints;
@@ -43,6 +44,7 @@ window.addEventListener('resize', () => { resize(); resizePost(); });
 onSettings((k) => { if (k === 'quality' || k === 'custom' || k === 'gfx') { applyQuality(); if (k === 'quality') People.applyTraffic(); applyPostQuality(); } });
 window.__post = post;
 window.__menu = menuWorld;
+window.__freecam = FreeCam;
 
 const $flash = document.getElementById('flash') as HTMLElement, $vig = document.getElementById('vignette') as HTMLElement;   // both live in index.html
 const camPos = new THREE.Vector3(30, 20, 40), camLook = new THREE.Vector3(0, 10, 0);
@@ -70,7 +72,8 @@ function render(rdt: number) {
   menuWorld.update(rdt);
   const T = game.tower, bv = game.blockView, b = bv ? game.block : null, playing = game.state === 'play' && T;
   game.syncTower(rdt);
-  const flying = !!game.intro; hideBuilt(flying); setFlightShadow(flying);
+  FreeCam.guard(game);
+  const flying = !!game.intro; hideBuilt(flying); setFlightShadow(flying || FreeCam.active);   // the free camera sees far, like a flight: the wide shadow box
   const n = T ? T.n : 0, ph = flying ? phaseAt(0) : game.state === 'menu' ? game.weather : game.run ? game.run.wx : game.weather;
 
   // hanging block pops in and tilts a little with the swing
@@ -132,12 +135,14 @@ function render(rdt: number) {
   }
   camera.lookAt(camLook);
   camera.updateMatrixWorld();
+  FreeCam.update(rdt); FreeCam.apply(camera, rdt, camLook);   // the free camera (S0006 30) replaces the game pose, or blends back to it
+  const focus = FreeCam.active ? FreeCam.focus : camLook;
 
-  updateWorld(rdt, ph, flying ? FLIGHT_WIND : game.wind, camLook, game.flashV, !flying && game.state !== 'menu' && game.run ? dayAt(game.run.level, n, game.run.endless) : undefined);
+  updateWorld(rdt, ph, flying ? FLIGHT_WIND : game.wind, focus, game.flashV, !flying && game.state !== 'menu' && game.run ? dayAt(game.run.level, n, game.run.endless) : undefined);
   game.flashV = Math.max(0, game.flashV - rdt * 2.5);
   $flash.style.opacity = String(Math.min(0.75, game.flashV * 0.8));
   updateBolt(rdt);
-  updateWeather(rdt, ph, flying ? FLIGHT_WIND : game.wind, camLook, game.state !== 'menu' && !flying, clock);
+  updateWeather(rdt, ph, flying ? FLIGHT_WIND : game.wind, focus, game.state !== 'menu' && !flying, clock);
 
   // the weakest floor blinks red when the tower is close to tipping
   if (T) {
@@ -148,10 +153,10 @@ function render(rdt: number) {
   } else $vig.style.opacity = '0';
 
   FX.update(rdt);
-  People.update(game.paused ? 0 : rdt, game.wind, !!ph.rain);
-  Trams.update(game.paused ? 0 : rdt);
-  StopLife.update(game.paused ? 0 : rdt, !!ph.rain);
-  SiteLife.update(game.paused ? 0 : rdt, game.state === 'play' && !!game.hook, game.hook ? [game.hook.x, game.hook.z] : null);
+  People.update((game.paused && !FreeCam.active) ? 0 : rdt, game.wind, !!ph.rain);
+  Trams.update((game.paused && !FreeCam.active) ? 0 : rdt);
+  StopLife.update((game.paused && !FreeCam.active) ? 0 : rdt, !!ph.rain);
+  SiteLife.update((game.paused && !FreeCam.active) ? 0 : rdt, game.state === 'play' && !!game.hook, game.hook ? [game.hook.x, game.hook.z] : null);
   Sfx.ambience(game.wind, ph, game.state === 'play' && !game.paused);
   Music.update();
   renderFrame();

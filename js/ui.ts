@@ -23,6 +23,8 @@ import { createDistrictMap } from './district-map.js';
 import { Sfx } from './audio.js';
 import { menuWorld } from './menu-world.js';
 import { S, UI, applyStrings } from './strings.js';
+import { FreeCam } from './freecam.js';
+import { scene } from './world.js';
 import { People } from './fx.js';
 import { clearDemo } from './game.js';
 import type { Game, GameUi, GameMode } from './game.js';
@@ -322,6 +324,9 @@ export function createUI(game: Game): GameUi {
     const tgt = e.target as HTMLInputElement;
     if (tgt.tagName === 'INPUT' && tgt.type === 'text') { if (e.key === 'Escape') tgt.blur(); return; }
     Sfx.init();
+    if (FreeCam.flying) {   // free camera (S0006 30): F, Esc or P fly back; the other keys belong to the flight (js/freecam.ts)
+      if (e.code === 'KeyF' || e.code === 'Escape') { e.preventDefault(); FreeCam.exit(); } return;
+    }
     const scr = current();
     if (scr) {
       if (scr.id === 'sIntro') { if (e.code === 'Space' || e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); game.intro?.done(); } return; }
@@ -346,6 +351,7 @@ export function createUI(game: Game): GameUi {
     else if (e.key === 'Shift') game.keys.focus = true;
     else if (e.code === 'KeyP' || e.code === 'Escape') togglePause();
     else if (e.code === 'KeyC') cycleCam();
+    else if (e.code === 'KeyF') toggleFree();
     else if (e.code === 'KeyM') toggleMute();
   });
   window.addEventListener('keyup', (e) => { if (e.key === 'Shift') game.keys.focus = false; });
@@ -361,6 +367,12 @@ export function createUI(game: Game): GameUi {
     game.paused = !game.paused; game.keys.focus = false;
     if (game.paused) { stack = []; show('sPause'); } else { hideScreens(); stack = []; }
   }
+  // Free camera (S0006 30): the game pauses through `game.paused` without the pause screen; leaving it resumes the run where it stopped.
+  function toggleFree() {
+    if (FreeCam.flying) { FreeCam.exit(); return; }
+    if (game.camera && FreeCam.can(game, !!current())) FreeCam.enter(game, game.camera, scene);
+  }
+  $('#btnFree').onclick = toggleFree; $('#btnFreeBack').onclick = () => FreeCam.exit();
   $('#btnPause').onclick = togglePause; $('#btnResume').onclick = togglePause;
   $('#btnRestart').onclick = () => { game.paused = false; restart(); };
   function syncMute() { $('#muteX').toggleAttribute('hidden', !settings.muted); $('#muteWave').toggleAttribute('hidden', settings.muted); $('#btnMute').setAttribute('aria-label', settings.muted ? S.muteOff : S.muteOn); }

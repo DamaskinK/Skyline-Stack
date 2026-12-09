@@ -64,6 +64,7 @@
     <div class="ctl">
       <button class="icon" type="button" id="btnMute" aria-label="Mute sound"><span class="ico" data-icon="mute"></span></button>
       <button class="icon" type="button" id="btnCam" data-t-aria="hud.camera"><span class="ico" data-icon="camera"></span></button>
+      <button class="icon" type="button" id="btnFree" data-t-aria="hud.free"><span class="ico" data-icon="eye"></span></button>
       <button class="icon" type="button" id="btnPause" data-t-aria="hud.pause"><span class="ico" data-icon="pause"></span></button>
     </div>
     <div class="lives" id="hLives" data-t-aria="hud.lives"></div>
@@ -95,6 +96,12 @@
 </div>
 <div id="wxCard" class="box" hidden><span id="wxCardIcon"></span><div><b id="wxCardName"></b><span id="wxCardText"></span></div></div>
 <div id="popups"></div>
+<!-- ── free camera (S0006 30): hint and return button while the camera flies; the rest of the HUD is hidden (js/freecam.ts, body.freecam) ── -->
+<div id="freeBar">
+  <p id="freeHint" data-t="free.hint"></p>
+  <p id="freeHintTouch" data-t="free.hintTouch"></p>
+  <button type="button" class="btn sm" id="btnFreeBack" data-t="free.back"></button>
+</div>
 <div id="touch"><button id="tFocus" type="button" class="btn" data-t="hud.slowmo"></button></div>
 
 <!-- ── title screen ── -->
