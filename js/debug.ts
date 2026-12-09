@@ -13,6 +13,8 @@ import { Trams } from './trams.js';
 import { People } from './fx.js';
 import { SiteLife } from './site-life.js';
 import { lightState } from './core/street-detail.js';
+import { rectsOverlap } from './core/boxes.js';
+import type { Rect } from './core/boxes.js';
 
 type V3 = [number, number, number];
 export interface DebugHost { renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.PerspectiveCamera; loadPlot?: ((n: number, city?: string) => unknown) | null }
@@ -244,5 +246,81 @@ function stopInfo() {
     camera.position.copy(saveP); camera.quaternion.copy(saveQ); camera.updateMatrixWorld();
     return { ...out, mean: r1(out.sum / out.frames), buses: buses.size, emptySeen: undefined, jumpAt, stuck: traffic.spots().filter((c) => c.stuck > 15).map((c) => ({ id: c.id, x: r1(c.x), z: r1(c.z), r: c.r, s: r1(c.s), by: c.by, bus: c.bus, st: r1(c.stuck) })) };
   };
-window.__debug = { trafficSoak, siteInfo, siteSoak, walkSoak, farCity, detailSpots, setHour, snap, flicker, info, loadPlot, placementAudit, landmarkHulls, trafficStats, signalInfo, vehicleSpots: () => traffic.spots(), houseSpots, houseStats, hideModules, busSpots, stopInfo, carInfo: () => ({ lastLod1, fleet: carFleetInfo(), parked: ParkedCars.latest?.spots() ?? [] }) };   // loadPlot(n): build the scene of Kosice plot n (0-4) around the tower
+
+  // S0006 34: the soak of the vehicle agents. `seconds` of simulated time in steps of 1/30 s with the camera posed at (pos, look) and the trams running; EVERY vehicle counts, seen or not. Counts:
+  //  uturns: heading turned by more than 150 degrees within 3 s while moving (a respawn of the same index is not a turn: its age starts again);
+  //  redRuns: a vehicle front (a tram's nose) crossed the stop line of a signal arm that showed red;
+  //  overlaps: pairs of vehicle boxes (or a tram section and a vehicle) that intersect, each pair once per meeting;
+  //  jams: vehicles that stood for more than 30 s, not at a bus stop with the doors open.
+  const trafficAudit = (seconds = 300, pos: V3 | null = null, look: V3 | null = null, count = 0) => {
+    if (count) traffic.setCount(count);
+    const saveP = camera.position.clone(), saveQ = camera.quaternion.clone();
+    if (pos && look) { camera.position.set(...pos); camera.lookAt(...look); }
+    camera.updateMatrixWorld();
+    const near = scene.getObjectByName('near-ring'), off = near?.position, ox = off?.x ?? 0, oz = off?.z ?? 0;
+    const sig = near?.userData.streetLights as { lights: { x: number; z: number; offset: number; arms: { x: number; z: number; tx: number; tz: number; stop: number; group: 0 | 1; tram?: boolean }[] }[]; time(): number } | undefined;
+    const r1 = (n: number) => Math.round(n * 10) / 10;
+    const out = { seconds, frames: 0, uturns: 0, redRuns: 0, overlaps: 0, jams: 0, peak: 0, sum: 0, buses: 0, trams: 0, tramUturns: 0, tramRedRuns: 0, jumps: 0, samples: [] as { what: string; id: number; x: number; z: number; t: number; extra?: number }[] };
+    const note = (what: string, id: number, x: number, z: number, t: number, extra?: number) => { if (out.samples.filter((q) => q.what === what).length < 5) out.samples.push({ what, id, x: r1(x), z: r1(z), t: r1(t), extra }); };
+    type Hist = { age: number; hx: number; hz: number; t: number; v: number }[];
+    const hist = new Map<number, { age: number; h: Hist; fx: number; fz: number; still: number; flagged: boolean; jam: boolean; x: number; z: number }>();
+    const thist: Hist[] = [], tprev: { fx: number; fz: number }[] = [], overlapNow = new Set<string>(), uFlag = new Set<number>(), buses = new Set<number>();
+    const arms = sig ? sig.lights.flatMap((l) => l.arms.filter((a) => !a.tram).map((a) => ({ l, a }))) : [];
+    const crossed = (f0x: number, f0z: number, f1x: number, f1z: number, hx: number, hz: number, t: number): boolean => {
+      for (const { l, a } of arms) {
+        if (a.tx * hx + a.tz * hz > -0.85) continue;
+        const ax = f0x - ox - l.x, az = f0z - oz - l.z, bx = f1x - ox - l.x, bz = f1z - oz - l.z;
+        const along0 = ax * a.tx + az * a.tz - a.stop, along1 = bx * a.tx + bz * a.tz - a.stop, side = bx * -a.tz + bz * a.tx;
+        if (along0 > 0 && along1 <= 0 && Math.abs(side) < 4.5 && lightState(l as never, a.group, sig!.time()) === 2) return true;
+      }
+      return false;
+    };
+    traffic.update(0);
+    for (let f = 0, n = Math.round(seconds * 30); f < n; f++) {
+      Trams.update(1 / 30); traffic.update(1 / 30); out.frames++;
+      const t = f / 30, cars = traffic.spots(), boxes = traffic.boxes(), seen = new Set<number>();
+      out.peak = Math.max(out.peak, cars.length); out.sum += cars.length;
+      for (const c of cars) {
+        seen.add(c.id); if (c.bus) buses.add(c.id);
+        const fx = c.x + c.hx * c.fwd, fz = c.z + c.hz * c.fwd;
+        let h = hist.get(c.id);
+        if (!h || c.age < h.age - 1e-6) { h = { age: c.age, h: [], fx, fz, still: 0, flagged: false, jam: false, x: c.x, z: c.z }; hist.set(c.id, h); }
+        h.age = c.age;
+        if (Math.hypot(c.x - h.x, c.z - h.z) > 3) { out.jumps++; note('jump', c.id, c.x, c.z, t, Math.hypot(c.x - h.x, c.z - h.z)); }
+        h.x = c.x; h.z = c.z;
+        if (c.v > 0.5) {
+          h.h.push({ age: c.age, hx: c.hx, hz: c.hz, t, v: c.v }); while (h.h.length && t - h.h[0].t > 3) h.h.shift();
+          if (h.h.some((q) => q.hx * c.hx + q.hz * c.hz < -0.866) && !uFlag.has(c.id * 1e6 + Math.floor(t / 3))) { uFlag.add(c.id * 1e6 + Math.floor(t / 3)); out.uturns++; note('uturn', c.id, c.x, c.z, t); }
+        } else h.h.length = 0;
+        if (c.v < 0.1 && !c.dwell) { h.still += 1 / 30; if (h.still > 30 && !h.jam) { h.jam = true; out.jams++; note('jam', c.id, c.x, c.z, t, h.still); } } else { h.still = 0; h.jam = false; }
+        if (sig && c.v > 0.3 && crossed(h.fx, h.fz, fx, fz, c.hx, c.hz, t)) { out.redRuns++; note('red', c.id, c.x, c.z, t, c.v); }
+        h.fx = fx; h.fz = fz;
+      }
+      for (const id of [...hist.keys()]) if (!seen.has(id)) hist.delete(id);
+      // overlaps: every pair of boxes, plus the tram sections against the vehicles
+      const ids = [...boxes.keys()], now = new Set<string>(), tr = Trams.line?.rects().map((q) => ({ ...q, x: q.x + ox, z: q.z + oz })) ?? [];
+      for (let i = 0; i < ids.length; i++) {
+        const A = boxes.get(ids[i]) as Rect[];
+        for (let j = i + 1; j < ids.length; j++) {
+          const B = boxes.get(ids[j]) as Rect[]; let hit = false;
+          for (const a of A) { for (const b of B) if (rectsOverlap(a, b, 0.05)) { hit = true; break; } if (hit) break; }
+          if (hit) { const k = `${ids[i]}-${ids[j]}`; now.add(k); if (!overlapNow.has(k)) { out.overlaps++; note('overlap', ids[i], A[0].x, A[0].z, t, ids[j]); } }
+        }
+        let hit = false; for (const a of A) { for (const b of tr) if (rectsOverlap(a, b, 0.05)) { hit = true; break; } if (hit) break; }
+        if (hit) { const k = `${ids[i]}-T`; now.add(k); if (!overlapNow.has(k)) { out.overlaps++; note('tram-overlap', ids[i], A[0].x, A[0].z, t); } }
+      }
+      overlapNow.clear(); for (const k of now) overlapNow.add(k);
+      // trams: turned round, ran a red light
+      const tw = Trams.line?.where() ?? []; out.trams = Math.max(out.trams, tw.length);
+      tw.forEach((q, i) => {
+        const nx = q.x + ox + q.hx * 9.4, nz = q.z + oz + q.hz * 9.4, hs = (thist[i] ??= []), pv = tprev[i];
+        if (q.moving) { hs.push({ age: 0, hx: q.hx, hz: q.hz, t, v: 1 }); while (hs.length && t - hs[0].t > 3) hs.shift(); if (hs.some((u) => u.hx * q.hx + u.hz * q.hz < -0.866)) { hs.length = 0; out.tramUturns++; out.uturns++; note('tram-uturn', i, q.x, q.z, t); } } else hs.length = 0;
+        if (pv && sig && q.moving && Math.hypot(nx - pv.fx, nz - pv.fz) < 6 && crossed(pv.fx, pv.fz, nx, nz, q.hx, q.hz, t)) { out.tramRedRuns++; out.redRuns++; note('tram-red', i, q.x, q.z, t); }
+        tprev[i] = { fx: nx, fz: nz };
+      });
+    }
+    camera.position.copy(saveP); camera.quaternion.copy(saveQ); camera.updateMatrixWorld();
+    return { ...out, mean: r1(out.sum / out.frames), buses: buses.size };
+  };
+window.__debug = { trafficAudit, trafficSoak, siteInfo, siteSoak, walkSoak, farCity, detailSpots, setHour, snap, flicker, info, loadPlot, placementAudit, landmarkHulls, trafficStats, signalInfo, vehicleSpots: () => traffic.spots(), houseSpots, houseStats, hideModules, busSpots, stopInfo, carInfo: () => ({ lastLod1, fleet: carFleetInfo(), parked: ParkedCars.latest?.spots() ?? [] }) };   // loadPlot(n): build the scene of Kosice plot n (0-4) around the tower
 }

@@ -12,7 +12,8 @@ import { CarFleet, LOD0_RANGE, lodAt, lodViewer, lodViewerOn } from './cars.js';
 import { BODIES, SIZE, TRAFFIC_SEED, carLook } from './core/car-mix.js';
 import { NEWTOWN_GRID, newtownFurniture, newtownSite, newtownPlaced, hits, footprint, auditObjects } from './core/placement.js';
 import { boxRing, ringRing } from './core/geometry2d.js';
-import { carLimit } from './core/signals.js';
+import { signalHook } from './core/signals.js';
+import type { Rect } from './core/boxes.js';
 import { TrafficSim, makeRoute, routeLength, extendOneWay, frustumPlanes, viewFromPlanes, FOG_FAR } from './core/traffic.js';
 import type { Route, Spec, Stats, View, Obstacle } from './core/traffic.js';
 import type { Solid } from './core/junctions.js';
@@ -453,7 +454,6 @@ for (let i = 0; i < MAX_CARS; i++) {
 export type TrafficRoute = Route;
 // the traffic lights of the street in view (js/street-detail.ts): cars stop at the stop line of an arm that shows red or amber
 let lightsNow: { lights: Light[]; update(dt: number): void; time(): number } | null = null;
-const brake = (x: number, z: number, hx: number, hz: number): number => lightsNow ? carLimit(lightsNow.lights, lightsNow.time(), x, z, hx, hz) : 1;
 // Rules of the OSM traffic (gap keeping, junctions, spawn out of sight) live in js/core/traffic.ts; this side places the models.
 const sim = new TrafficSim(Array.from({ length: MAX_CARS }, (_, i): Spec => ({ bus: i % 9 === 0, art: i % 18 === 0, len: SIZE[BODIES[lookBody[i]]].len, wid: SIZE[BODIES[lookBody[i]]].wid })), 20260524);
 const viewProj = new THREE.Matrix4(), viewFrustum = new THREE.Frustum(), sph = new THREE.Sphere();
@@ -467,14 +467,14 @@ let stopPosts: StopPost[] = [], stopsFor: number[][] | null = null, busLines: nu
 const hideCar = (i: number) => { for (const x of [busMesh, busLights]) x.setMatrixAt(i, hideM); };
 /** A bus standing at stop `stop` (index in the list given to setStops) with the doors open: where its door is (right side, 3 m behind the front axle), its heading and the dwell clock. */
 export interface BusAtStop { stop: number; x: number; z: number; hx: number; hz: number; t: number; dur: number; art: boolean }
-export const traffic: { waiting: number; minGap: number; count: number; want: number; mode: 'grid' | 'osm'; routes: TrafficRoute[]; stats: Stats & { popInView: number }; setLights(h: { lights: Light[]; update(dt: number): void; time(): number } | null): void; setCount(n: number): void; setRoutes(list: number[][], info?: { ow: number; w: number; ln: number }[]): void; setStops(posts: StopPost[], forRoutes: number[][], lines: number[][]): void; setSolids(list: Solid[]): void; setJunctions(on: boolean): void; obstacles: (() => Obstacle[]) | null; dwelling(): BusAtStop[]; spots(): { x: number; z: number; hx: number; hz: number; v: number; bus: boolean; stuck: number; id: number; by: number; r: number; s: number; len: number; ow: number }[]; served: number; updateRoutes(dt: number): void; update(dt: number): void } = {
+export const traffic: { waiting: number; minGap: number; count: number; want: number; mode: 'grid' | 'osm'; routes: TrafficRoute[]; stats: Stats & { popInView: number }; setLights(h: { lights: Light[]; update(dt: number): void; time(): number } | null): void; setCount(n: number): void; setRoutes(list: number[][], info?: { ow: number; w: number; ln: number; rank?: number }[]): void; setStops(posts: StopPost[], forRoutes: number[][], lines: number[][]): void; setSolids(list: Solid[]): void; setJunctions(on: boolean): void; obstacles: (() => Obstacle[]) | null; dwelling(): BusAtStop[]; spots(): { x: number; z: number; hx: number; hz: number; v: number; bus: boolean; stuck: number; id: number; by: number; r: number; s: number; len: number; ow: number; age: number; fwd: number; dwell: boolean }[]; boxes(): Map<number, Rect[]>; served: number; updateRoutes(dt: number): void; update(dt: number): void } = {
   count: 34, want: 34, mode: 'grid', routes: [], served: 0, waiting: 0, minGap: 1e9, stats: { ...sim.stats, popInView: 0 },
-  setLights(h) { lightsNow = h; },
+  setLights(h) { lightsNow = h; sim.setSignals(h ? signalHook(h.lights, () => h.time()) : null); },
   setCount(n) { this.want = n; this.count = this.mode === 'osm' && !this.routes.length ? 0 : Math.min(MAX_CARS, n); busMesh.count = busLights.count = this.count; sim.setTarget(this.count); },
   // OpenStreetMap levels: cars drive along the real street polylines (flat [x, z, ...] lists), corners rounded, keeping to the right lane.
   setRoutes(list, info = []) {
     const ext = extendOneWay(list, info);      // S0006 01: one-way streets run on into the street their exit joins
-    this.routes = ext.list.map((p, k) => makeRoute(p, ext.info[k])).filter((r) => routeLength(r.raw) > 40);
+    this.routes = ext.list.map((p, k) => makeRoute(p, ext.info[k])).filter((r) => routeLength(r.raw) > 24);
     // S0005 09: real bus lines and stops of this extract (set by the near ring just before): buses keep to the lines and stop at the stops
     if (list === stopsFor) { markBusLines(this.routes, busLines); this.served = snapBusStops(this.routes, stopPosts); }
     else { for (const r of this.routes) { r.line = undefined; r.stops = []; } this.served = 0; }
@@ -487,8 +487,14 @@ export const traffic: { waiting: number; minGap: number; count: number; want: nu
   obstacles: null,       // the trams of the scene (set by js/level-scene.ts): cars wait for them
   // where every driving vehicle is (browser checks: signals, queues): world x, z, heading, speed
   spots() {
-    const out: { x: number; z: number; hx: number; hz: number; v: number; bus: boolean; stuck: number; id: number; by: number; r: number; s: number; len: number; ow: number }[] = [], at: At = { x: 0, z: 0, tx: 0, tz: 1 };
-    for (let i = 0; i < this.count; i++) { const v = sim.veh[i]; if (!v.active) continue; sim.sample(i, 0, at); out.push({ x: at.x + carRoot.position.x, z: at.z + carRoot.position.z, hx: at.tx, hz: at.tz, v: v.v, bus: cars[i].bus, stuck: v.stuck, id: i, by: v.stuck > 4 ? sim.blocker(i) : -1, r: v.r, s: v.s * v.d, len: this.routes[v.r].len, ow: this.routes[v.r].ow }); }
+    const out: { x: number; z: number; hx: number; hz: number; v: number; bus: boolean; stuck: number; id: number; by: number; r: number; s: number; len: number; ow: number; age: number; fwd: number; dwell: boolean }[] = [], at: At = { x: 0, z: 0, tx: 0, tz: 1 };
+    for (let i = 0; i < this.count; i++) { const v = sim.veh[i]; if (!v.active) continue; sim.sample(i, 0, at); out.push({ x: at.x + carRoot.position.x, z: at.z + carRoot.position.z, hx: at.tx, hz: at.tz, v: v.v, bus: cars[i].bus, stuck: v.stuck, id: i, by: v.stuck > 4 ? sim.blocker(i) : -1, r: v.r, s: v.s * v.d, len: this.routes[v.r].len, ow: this.routes[v.r].ow, age: v.age, fwd: v.fwd, dwell: v.at >= 0 }); }
+    return out;
+  },
+  // the boxes of every driving vehicle in the world frame (browser audits)
+  boxes() {
+    const out = new Map<number, Rect[]>(), ox = carRoot.position.x, oz = carRoot.position.z;
+    for (let i = 0; i < this.count; i++) { if (!sim.veh[i].active) continue; const l: Rect[] = []; sim.rects(i, l); for (const r of l) { r.x += ox; r.z += oz; } out.set(i, l); }
     return out;
   },
   dwelling() {
@@ -503,7 +509,7 @@ export const traffic: { waiting: number; minGap: number; count: number; want: nu
     if (!this.routes.length) return;
     fleet?.begin(); startCars(); busSeen.length = 0;
     sim.setObstacles(this.obstacles ? this.obstacles() : []);
-    sim.step(dt, trafficView(), lightsNow ? (x, z, hx, hz) => brake(x, z, hx, hz) : undefined);
+    sim.step(dt, trafficView());
     const at: At = { x: 0, z: 0, tx: 0, tz: 1 };
     viewProj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); viewFrustum.setFromProjectionMatrix(viewProj);
     for (let i = 0; i < this.count; i++) {

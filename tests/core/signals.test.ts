@@ -1,6 +1,6 @@
 // Signal rules (S0006 01): a cycle never shows green to two crossing approaches, vehicles stop at the line on red, walkers wait for their green.
 import { describe, expect, it } from 'vitest';
-import { carLimit, stopAhead, walkerHold } from '../../js/core/signals.js';
+import { carLimit, signalHook, stopAhead, walkerHold } from '../../js/core/signals.js';
 import { lightState, PHASE, planCrossings } from '../../js/core/street-detail.js';
 import type { Ctx, Light } from '../../js/core/street-detail.js';
 import { extendOneWay, makeRoute, markDeadEnds, NO_VIEW, TrafficSim } from '../../js/core/traffic.js';
@@ -63,10 +63,10 @@ describe('stopping at the line', () => {
   it('cars never cross the stop line on red (a long red, 400 s of traffic, 3 cars per direction)', () => {
     const route = makeRoute([0, 0, 100, 0, 200, 0], { w: 7 }), sim = new TrafficSim(Array.from({ length: 6 }, () => ({ bus: false, art: false })));
     sim.setRoutes([route]); sim.setTarget(6);
-    const l = crossing(0), lastAlong = new Map<number, { a: number; age: number }>(), clock = 17;
+    const l = crossing(0), lastAlong = new Map<number, { a: number; age: number }>(), clock = 17; sim.setSignals(signalHook([l], () => clock));
     let crossed = 0, stopped = 0;
     for (let k = 0; k < 4000; k++) {
-      sim.step(0.1, NO_VIEW, (x, z, hx, hz) => carLimit([l], clock, x, z, hx, hz));
+      sim.step(0.1, NO_VIEW);
       for (const v of sim.veh) {
         if (!v.active) { lastAlong.delete(v.id); continue; }
         const at = { x: 0, z: 0, tx: 0, tz: 0 }; sim.sample(v.id, v.fwd - v.half, at);        // the front of the vehicle
@@ -84,11 +84,11 @@ describe('stopping at the line', () => {
 
 describe('walkers', () => {
   it('wait at the zebra while the cars of the arm may go, cross on red with time left, and never stop on the crossing', () => {
-    const l = crossing(0);        // group 0 green 0-9, amber 9-11, red 11-24
+    const l = crossing(0);        // group 0 green 0-12, amber 12-14, red 14-30
     const lights = [l];
     expect(walkerHold(lights, 5, 109, 6, 109, 2.4 + 0.2 - 3)).not.toBeNull();     // enters the zebra of arm 0 at green
-    expect(walkerHold(lights, 16, 109, 6, 109, 0)).toBeNull();                    // red with 8 s left: go (zebra at x = 109, width 3 along z)
-    expect(walkerHold(lights, 20, 109, 6, 109, 0)).not.toBeNull();                // red, but only 4 s left: wait for the next red
+    expect(walkerHold(lights, 18, 109, 6, 109, 0)).toBeNull();                    // red with 12 s left: go (zebra at x = 109, width 3 along z)
+    expect(walkerHold(lights, 27, 109, 6, 109, 0)).not.toBeNull();                // red, but only 3 s left: wait for the next red
     expect(walkerHold(lights, 5, 109, 0.5, 109, -0.5)).toBeNull();                // already on the crossing: keep going
     expect(walkerHold(lights, 5, 130, 6, 130, 5)).toBeNull();                     // far from any zebra
   });

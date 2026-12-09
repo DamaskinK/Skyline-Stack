@@ -315,7 +315,7 @@ export interface Plan {
   fills: Ring[];                                       // junction asphalt beyond the road ribbons: rounded corners and width tapers (js/core/junction-fill.ts)
   detail: Detail;                                      // kerbs, crossings, markings, manholes, traffic lights (js/core/street-detail.ts)
   placed: Placed[];                                    // every object above as a footprint, for the audit
-  routes: { car: Line[]; carInfo: { ow: number; w: number; ln: number }[]; walk: Line[]; bike: Line[] };   // carInfo[i]: one-way direction (0 = two-way), carriageway width and lanes of car[i]
+  routes: { car: Line[]; carInfo: { ow: number; w: number; ln: number; rank: number }[]; walk: Line[]; bike: Line[] };   // carInfo[i]: one-way direction (0 = two-way), carriageway width and lanes of car[i]
   dropped: Record<string, number>;
 }
 
@@ -808,8 +808,8 @@ function planStreetLife(osm: OsmExtract, plan: Plan, bbIn: (x: number, z: number
 
 // ── routes of the moving people and cars ──
 function planRoutes(osm: OsmExtract, plan: Plan): void {
-  const cars = osm.roads.filter((r) => (r.k === 'main' || r.k === 'street' || (r.k === 'lane' && r.w >= 4)) && r.w >= 4 && lineLen(r.p) > 40)
-    .map((r) => ({ r, d: dOf(r.p) })).filter((q) => q.d < 220).sort((a, b) => a.d - b.d).slice(0, 18);
+  const cars = osm.roads.filter((r) => (r.k === 'main' || r.k === 'street' || (r.k === 'lane' && r.w >= 4)) && r.w >= 4 && lineLen(r.p) > 24)
+    .map((r) => ({ r, d: dOf(r.p) })).filter((q) => q.d < 330).sort((a, b) => a.d - b.d);       // S0006 34: the whole street graph of the extract (the nearest 18 left most streets without their neighbours, so cars met dead ends everywhere and had to turn round)
   // S0005 09: the streets of the real bus lines and the streets with a bus stop are routes too (the buses drive there), the nearest few
   const lines = (osm.busLines || []).map((l) => l.p), isBusRoad = (r: OsmRoad): boolean => {
     if (r.w < 6 || lineLen(r.p) <= 40 || (r.k !== 'main' && r.k !== 'street')) return false;
@@ -820,7 +820,7 @@ function planRoutes(osm: OsmExtract, plan: Plan): void {
   const have = new Set(cars.map((q) => q.r));
   for (const q of osm.roads.filter((r) => !have.has(r) && isBusRoad(r)).map((r) => ({ r, d: dOf(r.p) })).filter((q) => q.d < 300).sort((a, b) => a.d - b.d).slice(0, 16)) cars.push(q);
   plan.routes.car = cars.map((q) => q.r.p);
-  plan.routes.carInfo = cars.map(({ r }) => ({ ow: r.ow || 0, w: r.w, ln: r.ln || Math.max(1, Math.round(r.w / 3.4)) }));
+  plan.routes.carInfo = cars.map(({ r }) => ({ ow: r.ow || 0, w: r.w, ln: r.ln || Math.max(1, Math.round(r.w / 3.4)), rank: r.k === 'main' ? 2 : r.k === 'street' ? 1 : 0 }));       // rank: who has the right of way at a junction without lights (S0006 34)
   plan.routes.walk = osm.roads.filter((r) => r.k === 'walk' || r.k === 'path').map((r) => ({ p: r.p, len: lineLen(r.p), d: dOf(r.p) })).filter((r) => r.len > 30 && r.d > 18 && r.d < 160).sort((a, b) => a.d - b.d).slice(0, 24).map((r) => r.p);
   plan.routes.bike = plan.bikeRoutes.map((r) => r.p);
 }

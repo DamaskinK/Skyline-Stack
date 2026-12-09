@@ -12,8 +12,9 @@ export const TAIL = 22;         // metres of the street kept on both sides of th
 export const LEAD = 10;         // metres before the end of a street where its vehicles leave it
 export const TOUCH = 2.2;       // metres between the end of a street and the street it joins
 export const STRAIGHT = 0.5;       // cos of the sharpest bend that a car drives on through (60 degrees). Corner turns were tried for cars too (right turns, up to 100 degrees): at 60 vehicles in view they made queues of 30 to 60 standing cars on two plots, so a car at a street end that has no straight way on turns round; buses (10 of 90) do take the corners, they run on bus lines
-export const MAX_TURN_DOT = -0.2;       // cos of the sharpest turn (about 100 degrees) a bus takes
+export const MAX_TURN_DOT = -0.6;       // cos of the sharpest turn (about 127 degrees) a car takes (a bus takes up to BUS_TURN, about 97 degrees, of what the connector turns)
 export const MAX_EXITS = 4;
+export const GAP_MAX = 30;      // metres of gap in the data that a street is bridged over to the end of a street that goes on in line with it (S0006 34: nobody turns round, so a street that stops short of its own continuation would be a dead end)
 export const BUS_TURN = 1.7;       // a bus takes a turn of up to 97 degrees within its length (the curve is rounded to the width of the street)
 const LAT_ACC = 2.4, V_MIN = 2.6, V_MAX = 14;       // lateral acceleration (m/s2) that sets the speed in a curve
 
@@ -41,7 +42,8 @@ interface Plan { a: Route; end: 0 | 1; b: Route; db: number; sb: number; uturn: 
 /** The connector from the street `a` (leaving at its `end`) onto `b` (at arc length sb, direction db). */
 function connector(pl: Plan, solids: Solid[]): Route | null {
   const { a, b, db, sb } = pl, da = pl.end ? 1 : -1, sa = pl.end ? a.len - LEAD : LEAD;
-  const tailA = Math.min(TAIL, pl.end ? sa : a.len - sa), head = Math.min(TAIL, db > 0 ? b.len - sb - 2 : sb - 2);
+  const tailA = Math.min(TAIL, pl.end ? sa : a.len - sa); let head = Math.min(TAIL, db > 0 ? b.len - sb - 2 : sb - 2);
+  if (b.len >= LEAD + 14) head = Math.min(head, db > 0 ? b.len - LEAD - sb : sb - LEAD);       // the vehicle lands before the mark where b's own vehicles leave it (landing past it means a jump back to the next connector)
   if (head < 6) return null;
   const pts: number[] = [];
   for (let k = Math.ceil(tailA / 2); k >= 1; k--) { const q = lanePoint(a, sa - da * Math.min(tailA, k * 2), da); pts.push(q[0], q[1]); }
@@ -70,7 +72,7 @@ function connector(pl: Plan, solids: Solid[]): Route | null {
   let rmin = 1e9; for (let i = 2; i + 3 < pts.length; i += 2) { const a1 = Math.atan2(pts[i] - pts[i - 2], pts[i + 1] - pts[i - 1]), a2 = Math.atan2(pts[i + 2] - pts[i], pts[i + 3] - pts[i + 1]), dth = Math.abs(Math.atan2(Math.sin(a2 - a1), Math.cos(a2 - a1))), ds = (cum[i / 2 + 1] - cum[i / 2 - 1]) / 2; if (dth > 1e-4) rmin = Math.min(rmin, ds / dth); }
   const vmax = Math.max(V_MIN, Math.min(V_MAX, Math.sqrt(LAT_ACC * rmin)));
   const w = Math.min(a.w, b.w);
-  const c: Route = { p: pts, raw: pts, cum, len: cum[cum.length - 1], ow: 1, w, ln: 1, turn: sharpest(pts, cum, 18), stops: [], vmax, enter: cum[iP0], curve: [cum[iP0], cum[iEnd]], link: { to: -1, s: sb + db * head, d: db, lane: refLane(b), rl: b.ow ? b.ln - 1 : 0 } };
+  const c: Route = { p: pts, raw: pts, cum, len: cum[cum.length - 1], ow: 1, w, ln: 1, turn: sharpest(pts, cum, 18), stops: [], vmax, enter: cum[iP0], curve: [cum[iP0], cum[iEnd]], rank: a.rank ?? 1, bend: Math.atan2(P0[2] * P1[3] - P0[3] * P1[2], P0[2] * P1[2] + P0[3] * P1[3]), link: { to: -1, s: sb + db * head, d: db, lane: refLane(b), rl: b.ow ? b.ln - 1 : 0 } };
   return c;
 }
 
@@ -90,13 +92,18 @@ export function linkRoutes(routes: Route[], solids: Solid[] = []): void {
       if (a.len < LEAD + 14) continue;
       const hA = lanePoint(a, end ? a.len - LEAD : LEAD, da);
       for (let j = 0; j < streets; j++) {
-        if (j === k) continue; const b = routes[j], nr = nearest(b, ex, ez); if (nr.dist > TOUCH) continue;
+        if (j === k) continue; const b = routes[j], nr = nearest(b, ex, ez); if (nr.dist > GAP_MAX) continue;
+        const gap = nr.dist > TOUCH;       // a gap in the data: only the very end of another street that goes on in line with this one is joined
+        if (gap && !(nr.s < 3 || nr.s > b.len - 3)) continue;
         for (const db of b.ow ? [1] : [1, -1]) {
-          const sb = nr.s + db * LEAD; if (sb < 4 || sb > b.len - 4) continue;       // the street goes on 10 m past the junction in the direction of travel
+          if (gap && (nr.s < 3) !== (db > 0)) continue;
+          const sb = nr.s + db * LEAD; if (sb < 4 || sb > b.len - 4) continue;
+          if (b.len >= LEAD + 14 && (db > 0 ? sb > b.len - LEAD - 0.5 : sb < LEAD + 0.5)) continue;       // not past the mark where b's own vehicles leave it: a vehicle landing there would have to jump back to the connector of the next junction       // the street goes on 10 m past the junction in the direction of travel
           const hB = lanePoint(b, sb, db);
           const dot = hA[2] * hB[2] + hA[3] * hB[3]; if (dot < MAX_TURN_DOT) continue;
+          if (gap) { const gx = nr.dist ? (hB[0] - hA[0]) : 0, gz = hB[1] - hA[1], gl = Math.hypot(gx, gz) || 1; if (dot < 0.85 || (gx * hA[2] + gz * hA[3]) / gl < 0.8) continue; }
           if ((db > 0 ? b.len - sb : sb) < 8) continue;
-          const P1 = lanePoint(b, sb, db); if ((P1[0] - hA[0]) * hA[2] + (P1[1] - hA[1]) * hA[3] < 4) continue;       // the street it goes on into must lie ahead
+          const P1 = lanePoint(b, sb, db); if ((P1[0] - hA[0]) * hA[2] + (P1[1] - hA[1]) * hA[3] < (dot < 0 ? 1 : 4)) continue;       // the street it goes on into must lie ahead
           found[end].push({ a, end, b, db, sb, uturn: false, turn: dot < STRAIGHT });
         }
       }
@@ -109,56 +116,45 @@ export function linkRoutes(routes: Route[], solids: Solid[] = []): void {
       for (const pl of found[end]) { const c = connector(pl, solids), ci = add(c, pl.b); if (ci >= 0) out.push({ conn: ci, at: end ? a.len - LEAD : LEAD, bus: false, uturn: false, turn: !!pl.turn }); }
     }
   }
+  // Which ends can be driven to a way on (S0006 34): nobody turns round, so a direction of a street that ends in a dead end (no way on, not at the edge of the extract) is not driven,
+  // and neither is any direction that only leads there. Found by taking directions away until none is left that fails. Cars take every connector (straight on, left, right); buses take
+  // the corners a bus can (and only bus streets). A direction is (street, end): end 1 is driven forward along the street, end 0 backward (one-way streets: end 1 only).
   const target = (e: Exit): Route => routes[(routes[e.conn].link as { to: number }).to];
-  // a one-way street whose exit leads nowhere (no street goes on, or only such streets) is a trap: nobody drives into it, and nothing is connected to it
-  const trap = new Set<Route>();
+  const targetEnd = (e: Exit): number => ((routes[e.conn].link as { d: number }).d > 0 ? 1 : 0);
+  const idx = new Map<Route, number>(); for (let k = 0; k < streets; k++) idx.set(routes[k], k);
+  const okTurn = (e: Exit): boolean => routes[e.conn].turn <= BUS_TURN;
+  const carLive = new Uint8Array(streets * 2).fill(1), busLive = new Uint8Array(streets * 2);
+  for (let k = 0; k < streets; k++) { const r = routes[k]; if (r.ow) carLive[k * 2] = 0; for (const end of [0, 1]) if (busOk(r) && !(r.ow && end === 0) && !(r.ow && r.edge?.[1])) busLive[k * 2 + end] = 1; }
   for (let changed = true; changed;) {
     changed = false;
-    for (let k = 0; k < streets; k++) { const r = routes[k]; if (!r.ow || trap.has(r) || r.edge?.[1]) continue; if (!(r.exits as [Exit[], Exit[]])[1].some((e) => !trap.has(target(e)))) { trap.add(r); changed = true; } }
+    for (let k = 0; k < streets; k++) for (const end of [0, 1]) {
+      const r = routes[k], list = (r.exits as [Exit[], Exit[]])[end];
+      if (carLive[k * 2 + end] && !r.edge?.[end] && !list.some((e) => carLive[idx.get(target(e)) as number * 2 + targetEnd(e)])) { carLive[k * 2 + end] = 0; changed = true; }
+      if (busLive[k * 2 + end] && !(r.edge?.[end] && !r.ow) && !list.some((e) => okTurn(e) && busLive[idx.get(target(e)) as number * 2 + targetEnd(e)])) { busLive[k * 2 + end] = 0; changed = true; }
+    }
   }
-  for (let k = 0; k < streets; k++) { const r = routes[k]; for (const l of r.exits as [Exit[], Exit[]]) for (let i = l.length - 1; i >= 0; i--) if (trap.has(target(l[i]))) l.splice(i, 1); r.trap = trap.has(r); }
-  // a one-way street that only a bus can leave (its exits are corners) is a trap for cars: no car is spawned on it, none is sent into it
-  const carTrap = new Set<Route>();
-  for (let changed = true; changed;) {
-    changed = false;
-    for (let k = 0; k < streets; k++) { const r = routes[k]; if (!r.ow || trap.has(r) || carTrap.has(r) || r.edge?.[1]) continue; if (!(r.exits as [Exit[], Exit[]])[1].some((e) => !e.turn && !carTrap.has(target(e)))) { carTrap.add(r); changed = true; } }
-  }
-  for (let k = 0; k < streets; k++) { const r = routes[k]; r.carTrap = carTrap.has(r); for (const l of r.exits as [Exit[], Exit[]]) for (const e of l) e.noCar = carTrap.has(target(e)); }
-  // a free end of a two-way street (no way on) turns round in the carriageway
   for (let k = 0; k < streets; k++) {
-    const a = routes[k]; if (a.ow || a.len < LEAD + 14) continue;
-    for (const end of [0, 1] as const) {
-      const out = (a.exits as [Exit[], Exit[]])[end]; if (out.some((x) => !x.turn && !x.noCar) || a.edge?.[end]) continue;       // buses may have a corner to take; a car turns round
-      const pl: Plan = { a, end, b: a, db: end ? -1 : 1, sb: end ? a.len - LEAD : LEAD, uturn: true };
-      let c = connector(pl, solids); if (!c) { pl.shallow = true; c = connector(pl, solids); if (!c) { pl.free = true; c = connector(pl, solids); } }
-      const ci = add(c, a); if (ci >= 0) out.push({ conn: ci, at: end ? a.len - LEAD : LEAD, bus: false, uturn: true, turn: false });
+    const r = routes[k]; r.live = [carLive[k * 2] === 1, carLive[k * 2 + 1] === 1]; r.liveBus = [busLive[k * 2] === 1, busLive[k * 2 + 1] === 1];
+    r.trap = !!r.ow && !r.live[1]; r.carTrap = r.trap; r.busRoute = r.liveBus[0] || r.liveBus[1];
+    for (const end of [0, 1] as const) for (const e of (r.exits as [Exit[], Exit[]])[end]) {
+      const ti = idx.get(target(e)) as number * 2 + targetEnd(e);
+      e.car = !!carLive[ti]; e.bus = !!busLive[ti] && okTurn(e); e.noCar = !e.car;
     }
   }
   // which connectors cross each other: their paths (all of it, tail and head included) come within 3.2 m of each other. Not counted: two tails of one street (they part there) and two heads on one street (they merge there)
   const cs = routes.slice(streets), srcOf = new Map<number, Route>();
   for (let k = 0; k < streets; k++) for (const l of routes[k].exits as [Exit[], Exit[]]) for (const e of l) srcOf.set(e.conn, routes[k]);
-  const samples = cs.map((c) => { const out: number[] = [], [a0, a1] = c.curve as [number, number]; for (let s = 0; s <= c.len; s += 1.2) { routeAt(c, s, 1, 0, at0); out.push(at0.x, at0.z, s < a0 ? 0 : s > a1 ? 2 : 1); } return out; });
+  const samples = cs.map((c) => { const out: number[] = [], [a0, a1] = c.curve as [number, number]; for (let s = 0; s <= c.len; s += 1.2) { routeAt(c, s, 1, 0, at0); out.push(at0.x, at0.z, s < a0 ? 0 : s > a1 ? 2 : 1, at0.tx, at0.tz); } return out; });
   cs.forEach((c) => { c.conflicts = []; });
   for (let i = 0; i < cs.length; i++) for (let j = i + 1; j < cs.length; j++) {
     const A = samples[i], B = samples[j], sameSrc = srcOf.get(streets + i) === srcOf.get(streets + j), sameDst = (cs[i].link as { to: number }).to === (cs[j].link as { to: number }).to; let hit = false;
-    for (let p = 0; p < A.length && !hit; p += 3) for (let q = 0; q < B.length; q += 3) {
+    for (let p = 0; p < A.length && !hit; p += 5) for (let q = 0; q < B.length; q += 5) {
       if ((A[p] - B[q]) ** 2 + (A[p + 1] - B[q + 1]) ** 2 >= 3.2 * 3.2) continue;
+      if (A[p + 3] * B[q + 3] + A[p + 4] * B[q + 4] > 0.92) continue;       // side by side in one direction (one lane after the other, or a merge): following and merging are the agents' business, not a crossing
       if (sameSrc && A[p + 2] === 0 && B[q + 2] === 0) continue; if (sameDst && A[p + 2] === 2 && B[q + 2] === 2) continue;
       if (sameSrc && (A[p + 2] === 0 || B[q + 2] === 0) && Math.hypot(A[p] - B[q], A[p + 1] - B[q + 1]) < 3.2 && (A[p + 2] === 0 && B[q + 2] === 1 || A[p + 2] === 1 && B[q + 2] === 0)) continue;       // the first metres of a curve are still close to the tail they leave
       hit = true; break;
     }
     if (hit) { (cs[i].conflicts as number[]).push(streets + j); (cs[j].conflicts as number[]).push(streets + i); }
   }
-  // buses: a street is a bus street when it is one for a bus (busOk) and every end of it that is not at the edge of the extract has a way on that a bus can take onto another bus street
-  // (so a bus never comes to an end where it would have to turn round); found by taking streets away until none is left that fails
-  const okTurn = (e: Exit): boolean => e.uturn || routes[e.conn].turn <= BUS_TURN;       // a bus turns round too at the end of a bus street (a terminus), slowly
-  const S = new Set<Route>(); for (let k = 0; k < streets; k++) if (busOk(routes[k]) && !(routes[k].ow && routes[k].edge?.[1])) S.add(routes[k]);
-  for (let changed = true; changed;) {
-    changed = false;
-    for (const r of [...S]) for (const end of [0, 1]) {
-      if (r.ow && end === 0) continue; if (r.edge?.[end] && !r.ow) continue;
-      if (!(r.exits as [Exit[], Exit[]])[end].some((e) => okTurn(e) && S.has(routes[(routes[e.conn].link as { to: number }).to]))) { S.delete(r); changed = true; break; }
-    }
-  }
-  for (let k = 0; k < streets; k++) { const r = routes[k]; r.busRoute = S.has(r); for (const l of r.exits as [Exit[], Exit[]]) for (const e of l) e.bus = okTurn(e) && S.has(routes[(routes[e.conn].link as { to: number }).to]); }
 }

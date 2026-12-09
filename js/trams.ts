@@ -123,6 +123,8 @@ export interface TramLine {
   where(): { x: number; z: number; hx: number; hz: number; moving: boolean }[];
   /** The centre of every section of every running tram (x, z) and the half width: what a car must keep clear of (js/world.ts). */
   bodies(): { x: number; z: number; r: number; zone: boolean }[];
+  /** The boxes of every section of every running tram (world frame of the group), for the audits. */
+  rects(): { x: number; z: number; ux: number; uz: number; a: number; b: number }[];
   /** Trams standing at a stop: the centre of each of their sections (x, z), the heading along the track and the seconds since they stopped. */
   stopped(): { x: number; z: number; hx: number; hz: number; t: number }[]; setCount(n: number): void; update(dt: number): void;
   /** The signals of the street detail: the trams stop at the line on red (their timetables are played forward with the light cycle). */
@@ -230,6 +232,7 @@ export function buildTramLine(osm: OsmExtract, { group, plan, model }: TramHost)
       if (at.moving) for (let d = 4; d <= 26; d += 2) { const q = pointAt(t.run.r, at.s + d); ahead.push({ x: q[0], z: q[1], r: 1.9, zone: true }); }       // the track it sweeps in the next 3 s: a car waits before it
       return [...real, ...ahead];
     }),
+    rects: () => trams.filter((t) => t.visible).flatMap((t) => t.sections.map((m, k) => ({ x: m.position.x, z: m.position.z, ux: Math.sin(m.rotation.y), uz: Math.cos(m.rotation.y), a: k === 0 ? 9.4 : 6.5, b: 1.33 }))),
     setSignals(lights) {
       for (const t of trams) {
         if (!lights?.length) { t.sch = t.run.sch; continue; }

@@ -25,7 +25,7 @@ export interface Detail {
   manholes: number[][]; drains: number[][];            // x, z, rot
   lights: Light[]; junctions: number;
 }
-export const PHASE = { period: 24, green: 9, amber: 2 };    // seconds: group 0 green 0-9, amber 9-11, red 11-24 (13 s: a queue never waits much over 20 s); group 1 runs half a period later, 1 s of all-red lies between
+export const PHASE = { period: 30, green: 12, amber: 2 };    // seconds: group 0 green 0-12, amber 12-14, red 14-30 (16 s); group 1 runs half a period later, so 1 s of all-red lies between (S0006 34: a longer cycle, a queue of ten cars clears in one green)
 // 0 green, 1 amber, 2 red for a group of a light at time t
 export function lightState(light: Light, group: 0 | 1, t: number): 0 | 1 | 2 {
   const u = (((t + light.offset + group * PHASE.period / 2) % PHASE.period) + PHASE.period) % PHASE.period;

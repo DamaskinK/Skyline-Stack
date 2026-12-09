@@ -43,4 +43,39 @@ export function walkerHold(lights: Light[], t: number, x0: number, z0: number, x
   }
   return null;
 }
+
+/** Seconds until the arm's state changes (green, amber and red each run to the end of their stretch of the cycle). */
+export function phaseLeft(l: Light, group: 0 | 1, t: number): number {
+  const u = (((t + l.offset + group * PHASE.period / 2) % PHASE.period) + PHASE.period) % PHASE.period;
+  return u < PHASE.green ? PHASE.green - u : u < PHASE.green + PHASE.amber ? PHASE.green + PHASE.amber - u : PHASE.period - u;
+}
+export const STOP_BRAKE = 8;       // m/s2: the hardest braking a car does for an amber light; a car that cannot stop in time goes through
+/** The signals as a vehicle agent sees them (S0006 34). `stopDistance`: metres from the front bumper at (x, z) heading (hx, hz) at speed v to the stop line it must stop at, Infinity when it may go on:
+ *  red always stops it; amber stops it unless it can pass the line before red (distance <= v x seconds left) or cannot stop any more. `signalled`: a signal controls the junction around (x, z). */
+export interface Signals { stopDistance(x: number, z: number, hx: number, hz: number, v: number, reach: number): number; signalled(x: number, z: number): boolean }
+export function signalHook(lights: Light[], time: () => number): Signals {
+  return {
+    stopDistance(x, z, hx, hz, v, reach) {
+      const t = time(); let best = Infinity;
+      for (const l of lights) {
+        if (Math.abs(l.x - x) > 60 || Math.abs(l.z - z) > 60) continue;
+        // of the arms of one light that face this vehicle, the one whose axis is nearest its lane is its own (arms of a fork run side by side, and one of them is always red)
+        let own: LightArm | null = null, ownAlong = 0, ownSide = 1e9;
+        for (const a of l.arms) {
+          if (a.tx * hx + a.tz * hz > -0.85) continue;
+          const rx = x - l.x, rz = z - l.z, along = rx * a.tx + rz * a.tz - a.stop, side = Math.abs(rx * -a.tz + rz * a.tx);
+          if (side > 4.5 || along < 0.02 || along > reach || side >= ownSide) continue;
+          own = a; ownAlong = along; ownSide = side;
+        }
+        if (!own) continue;
+        const st = lightState(l, own.group, t);
+        if (st === 0) continue;
+        if (st === 1 && ((v > 2.5 && ownAlong <= v * (phaseLeft(l, own.group, t) - 0.3)) || ownAlong < v * v / (2 * STOP_BRAKE))) continue;       // amber: a vehicle that is really driving and passes the line before red goes on, one that cannot stop any more goes on, a creeping one stops
+        if (ownAlong < best) best = ownAlong;
+      }
+      return best;
+    },
+    signalled(x, z) { for (const l of lights) if (Math.abs(l.x - x) < 26 && Math.abs(l.z - z) < 26 && Math.hypot(l.x - x, l.z - z) < 26) return true; return false; },
+  };
+}
 export { PHASE };

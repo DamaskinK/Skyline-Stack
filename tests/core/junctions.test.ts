@@ -37,21 +37,18 @@ describe('connectors', () => {
       expect(Math.hypot(A.x - B.x, A.z - B.z)).toBeLessThan(0.05); expect(A.tx * B.tx + A.tz * B.tz).toBeGreaterThan(0.999);
     }
   });
-  it('the side street of a T has a corner to take (for a bus) and a turn round (for a car): corners are for buses only', () => {
+  it('the side street of a T has two corners to take (right and left) and no way to turn round', () => {
     const R = T(); linkRoutes(R);
     const list = R[1].exits?.[1] ?? [];
     expect(list.filter((x) => x.turn).length).toBe(2);        // right and left
-    expect(list.filter((x) => x.uturn).length).toBe(1);       // the car turns round
+    expect(list.filter((x) => x.uturn).length).toBe(0);       // nobody turns round (S0006 34)
     expect(list.filter((x) => !x.turn && !x.uturn).length).toBe(0);
   });
-  it('a free end of a two-way street gets a U-turn that comes back on the other lane, facing the other way', () => {
+  it('a free end of a two-way street has no U-turn: it is a dead end that nobody drives towards', () => {
     const R = T(); linkRoutes(R);
-    const x = R[1].exits?.[0][0], u = x && R[x.conn];
-    expect(x?.uturn).toBe(true); expect(u).toBeTruthy();
-    const c = u as Route; routeAt(c, c.len, 1, 0, A); routeAt(c, c.enter ?? 0, 1, 0, B);
-    expect(A.tx * B.tx + A.tz * B.tz).toBeLessThan(-0.99);        // heading reversed
-    expect(Math.hypot(A.x - B.x, A.z - B.z)).toBeGreaterThan(3);   // a lane to the other side (3.5 m on a 7 m street)
-    expect(c.vmax).toBeLessThanOrEqual(3.2);                       // a slow turn
+    expect(R[1].exits?.[0].length ?? 0).toBe(0);
+    expect(R.some((r) => r.link && r.len > 0 && (r.vmax ?? 99) <= 3.2)).toBe(false);       // no slow half circle
+    expect(R[1].live?.[0]).toBe(false);                                                    // the direction into it is not driven
   });
   it('a one-way street that leads nowhere is a trap: no connector leads into it, and it is not driven', () => {
     const R = [makeRoute([-150, 0, 150, 0], { w: 7 }), makeRoute([0, 0, 0, 100], { w: 7, ow: 1 }), makeRoute([20, 0, 20, 80], { w: 7, ow: 1 })];       // the second runs north from the main street and ends in a field, so does the third
@@ -66,7 +63,7 @@ describe('connectors', () => {
       const streets = routes.filter((r) => !r.link);
       for (const r of streets) {
         if (r.len < LEAD + 14) continue;
-        for (const e of [0, 1]) if (!r.ow && !r.edge?.[e]) expect(r.exits?.[e].length, `${id}: a free end has no way on`).toBeGreaterThan(0);
+        for (const e of [0, 1]) if (!r.ow && !r.edge?.[e] && !(r.exits?.[e].length)) expect(r.live?.[e === 1 ? 1 : 0] === false || r.live?.[e === 1 ? 0 : 1] === false || r.trap || r.carTrap, `${id}: a free end that is neither joined nor marked as a dead end`).toBeTruthy();
         for (const [e, list] of (r.exits ?? []).entries()) for (const x of list) {
           const c = routes[x.conn], d = e ? 1 : -1; routeAt(r, x.at, d, refLane(r), A); routeAt(c, c.enter ?? 0, 1, 0, B);
           expect(Math.hypot(A.x - B.x, A.z - B.z), `${id}: connector start`).toBeLessThan(0.05);
