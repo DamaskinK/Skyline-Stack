@@ -5,7 +5,7 @@
 **Blocked by:** None
 
 **Type:** bugfix
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] s6-01 soak PASS on all 5 plots (0 overlaps, 0 stuck on screen).
 - [ ] List of fixed cases with before/after in Comments.
