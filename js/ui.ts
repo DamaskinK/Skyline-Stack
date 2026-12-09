@@ -5,7 +5,7 @@ import { CFG, DIFFICULTY, BTYPES, WEATHER, specialFor } from './config.js';
 import { NAME_KEY, settings, setSetting, loadScores, addScore, resetScores, loadProgress, saveLastCity } from './settings.js';
 import { levelById, cityById, nextLevel, DISTRICT_CITIES, LEVELS } from './levels.js';
 import { landmarkSpots, plotOffset } from './level-scene.js';
-import { buildFlight, toFrame, chooseStart, settlePose } from './core/flight-path.js';
+import { buildFlight, toFrame, chooseStart, settlePose, departFrom } from './core/flight-path.js';
 import type { Poi, RoutePoint } from './core/flight-path.js';
 import { flightRoute, POIS } from './core/flight-data.js';
 import type { Pose } from './core/intro-path.js';
@@ -159,7 +159,9 @@ export function createUI(game: Game): GameUi {
     const pois: Poi[] = cityId === 'kosice' && POIS[plot.id] ? POIS[plot.id].map(shift) : landmarkSpots(plot.landmarksInView).map((s, i) => ({ id: `landmark-${i}`, x: s.x, z: s.z, h: 22, dist: 120, up: 46 }));
     const wayRoute: RoutePoint[] = cityId === 'kosice' ? flightRoute(prev ? prev.id : null, plot.id).map(shift) : [];
     // the camera pose belongs to the frame of the plot that was on screen; the flight is flown in the frame of this one
-    const { start, route } = chooseStart(prev ? toFrame(came.pose, plotOffset(cityId, prev), off) : null, off, wayRoute);
+    const prevSite: [number, number, number] | null = prev ? [plotOffset(cityId, prev).x - off.x, 0, plotOffset(cityId, prev).z - off.z] : null;
+    const toward: [number, number, number] = wayRoute.length ? [wayRoute[0].x, 0, wayRoute[0].z] : [0, 0, 0];   // where the flight goes first
+    const { start, route } = chooseStart(prev && prevSite ? departFrom(toFrame(came.pose, plotOffset(cityId, prev), off), prevSite, toward) : null, off, wayRoute);
     start.p[1] = Math.max(start.p[1], 45);
     const real = !('x' in plot.site), ground = real ? (x: number, z: number): number => terrainY(x + off.x, z + off.z) : undefined;
     let boxes: ReturnType<typeof plotBoxes> = [];

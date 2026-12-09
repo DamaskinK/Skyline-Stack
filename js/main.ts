@@ -1,6 +1,6 @@
 // Entry point: wires the game to the interface and runs the frame loop (fixed 120 Hz simulation, free-running render).
 import * as THREE from 'three';
-import { CFG, camOffset } from './config.js';
+import { CFG, camOffset, phaseAt } from './config.js';
 import { renderer, scene, camera, applyQuality, resize, updateWorld } from './world.js';
 import { dayAt } from './core/dayarc.js';
 import { shotAt } from './core/flight-path.js';
@@ -18,6 +18,7 @@ import { S } from './strings.js';
 import { installDebug } from './debug.js';
 import { DISTRICT_CITIES } from './levels.js';
 import { menuWorld } from './menu-world.js';
+import { setDistrictTowersVisible } from './district-towers.js';
 import { applyPostQuality, resizePost, renderFrame, post } from './post.js';
 
 // Handles the browser checks reach through window.
@@ -48,6 +49,19 @@ const tmpOff = new THREE.Vector3(), tmpLook = new THREE.Vector3(), tmpTarget = n
 let clock = 0, camY = 8, fovGoal = 50;
 const CFG_LOW_LIFT = 5, CFG_LOW_FOV = 4;   // metres the look-at point rises and degrees the field of view opens at floor 0, fading out by floor 10
 
+// During a flight (S0006 22) no tower that was built is on screen: not the finished one of the last run (floors, foundation, debris, hanging block), not the towers of the
+// district (real ones and the far grey boxes). Only `visible` is switched, so nothing is added to or removed from the scene; the flight also sees a clear, calm day.
+const FLIGHT_WIND = { x: 0.3, z: 0.1 } as typeof game.wind;
+let builtHidden = false;
+function hideBuilt(on: boolean): void {
+  if (on === builtHidden) return; builtHidden = on;
+  setDistrictTowersVisible(!on);
+  for (const m of game.floorMeshes) m.visible = !on;
+  for (const o of game.objects) o.visible = !on;
+  for (const d of game.debris) d.mesh.visible = !on;
+  if (game.blockView) game.blockView.mesh.visible = !on;
+}
+
 function render(rdt: number) {
   clock += rdt;
   // main menu: the live 3D menu (js/menu-world.ts); only if it could not be built the pixel picture stands in and nothing is drawn
@@ -55,7 +69,8 @@ function render(rdt: number) {
   menuWorld.update(rdt);
   const T = game.tower, bv = game.blockView, b = bv ? game.block : null, playing = game.state === 'play' && T;
   game.syncTower(rdt);
-  const n = T ? T.n : 0, ph = game.state === 'menu' ? game.weather : game.run ? game.run.wx : game.weather;
+  const flying = !!game.intro; hideBuilt(flying);
+  const n = T ? T.n : 0, ph = flying ? phaseAt(0) : game.state === 'menu' ? game.weather : game.run ? game.run.wx : game.weather;
 
   // hanging block pops in and tilts a little with the swing
   if (b && bv && T) {
@@ -117,11 +132,11 @@ function render(rdt: number) {
   camera.lookAt(camLook);
   camera.updateMatrixWorld();
 
-  updateWorld(rdt, ph, game.wind, camLook, game.flashV, game.state !== 'menu' && game.run ? dayAt(game.run.level, n, game.run.endless) : undefined);
+  updateWorld(rdt, ph, flying ? FLIGHT_WIND : game.wind, camLook, game.flashV, !flying && game.state !== 'menu' && game.run ? dayAt(game.run.level, n, game.run.endless) : undefined);
   game.flashV = Math.max(0, game.flashV - rdt * 2.5);
   $flash.style.opacity = String(Math.min(0.75, game.flashV * 0.8));
   updateBolt(rdt);
-  updateWeather(rdt, ph, game.wind, camLook, game.state !== 'menu', clock);
+  updateWeather(rdt, ph, flying ? FLIGHT_WIND : game.wind, camLook, game.state !== 'menu' && !flying, clock);
 
   // the weakest floor blinks red when the tower is close to tipping
   if (T) {

@@ -130,12 +130,15 @@ export const PAVED = { reach: 14, soft: 6, size: 256 };
 
 // Cinematic flights between plots (S0006 05, js/core/flight-path.ts). Metres, seconds, radians.
 export const FLIGHT = {
-  cruiseAgl: 85, climbAgl: 62, revealUp: 50, revealDist: 110,   // heights over the ground: cruise along the route, end of the lift-off, vantage at a point of interest; default vantage distance
-  vmax: 95, vmin: 7, rampIn: 130, rampOut: 120, dwell: 0.5, dwellLen: 70,   // speed along the path (m/s), the lengths over which it eases at both ends, how much it drops (share) and over how many metres at each vantage
-  minDur: 9, maxDur: 24, maxRoute: 1250,                                       // the flight is sped up or slowed down to stay between these
+  cruiseAgl: 120, climbAgl: 90, revealUp: 50, revealDist: 110,   // heights over the ground: cruise along the route, end of the lift-off, vantage at a point of interest; default vantage distance
+  vmax: 150, easeIn: 3.0, easeOut: 4.0,   // speed along the path (m/s): the cruise speed is found so the flight lasts `targetDur`, never above vmax; the lengths over which it eases at both ends (quintic), how much it drops at each vantage
+  targetDur: 11, minDur: 10, maxDur: 12, maxRoute: 600,                       // seconds: the flight is planned to last targetDur and stays between these; a longer street is cut (the flight starts over it)
+  pathSigma: 110, pathPin: 200,                                               // the path is smoothed along its length with this width (m); the first and last metres are pinned back to the exact start and end
+  orbitR: 300, pullBack: 250, pullUp: 85, departBack: 40, departUp: 14, departPitch: 0.3,                                             // the camera of a flight leaves from this far behind and this far above the gameplay camera: outside the finished tower, not in its crown
   lookAhead: 150, cruisePitch: -0.25, lookDist: 100,           // the camera looks this far ahead on the path, tilted down by this angle; the look-at point is put this far from the camera
-  focusIn: 230, focusHold: 70, focusOut: 200,                  // the look-at turns to a point of interest from this far before its vantage, holds within `focusHold`, and lets go this far after
-  limiterAt: 0.75, startBlend: 2.8, startTurnTime: 4.2, endBlend: 260, sigma: 0.55, routeStop: 160,                 // seconds the first look direction is kept before the path takes over; metres before the end over which the final look direction takes over; width of the smoothing of yaw and pitch
+  maxPois: 2, routePts: 2, liftDist: 45, revealStart: 0.3, revealIn: 1.6, lookHold: 0.4, siteSlot: 1.8, residOk: 0.25,   // points of interest shown on arrival, street waypoints flown, metres of the lift-off; the arrival starts at this share of the flight (the look-at point leaves the glide over `revealIn` s); share of a slot the look-at point holds on its point of interest
+  limiterAt: 0.85, startBlend: 2.0, startTurnTime: 4.2, trackLead: 1.0, trackGain: 1.3, endFade: 3.0,                 // seconds the first look direction is kept before the path takes over; metres before the end over which the final look direction takes over; width of the smoothing of yaw and pitch
   clear: 10, groundMin: 12, endExempt: 50,                     // closest the camera may come to a building / over the ground; the last metres before the end pose are exempt
-  maxYawRate: 0.5, maxPitchRate: 0.22, maxYawAcc: 0.45, maxPitchAcc: 0.30,   // limits checked by tests/core/flight-path.test.ts (rad/s and rad/s^2) for plot flights and menu shots
+  maxYawRate: 0.5, maxPitchRate: 0.18, maxYawAcc: 0.3, maxPitchAcc: 0.14, maxYawJerk: 0.6, maxPitchJerk: 0.3,   // limits checked by tests/core/flight-path.test.ts (rad/s, rad/s^2, rad/s^3) for plot flights and menu shots
+  maxAccel: 250, maxJerk: 1500,                                                // limits of the camera's own movement along the path (m/s^2, m/s^3), checked by the test
 };

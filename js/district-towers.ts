@@ -29,6 +29,8 @@ function dispose(g: THREE.Object3D): void {
     else if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).geometry.dispose();                        // a real tower owns its merged geometry; its materials are shared
   });
 }
+/** Shows or hides all district towers (real and far boxes) without touching the scene graph: the flights of S0006 22 show none. */
+export function setDistrictTowersVisible(on: boolean): void { group.visible = on; }
 export function clearDistrictTowers(): void { dispose(group); for (const c of [...group.children]) { scene.remove(c); group.remove(c); } }
 
 // Merges every mesh below `src` into one mesh per material (the tower is static): a 30-floor tower is a handful of draw calls instead of
