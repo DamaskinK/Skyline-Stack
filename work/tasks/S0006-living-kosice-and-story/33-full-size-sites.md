@@ -5,7 +5,7 @@
 **Blocked by:** 21
 
 **Type:** bugfix
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Site area >= ~600 m2 on every plot, audit 0, `source-cut` 0.
 - [ ] Top-view and camera 0 screenshots before/after for cathedral and kulturpark.
