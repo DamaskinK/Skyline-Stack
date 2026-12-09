@@ -5,7 +5,7 @@
 **Blocked by:** 23
 
 **Type:** feature
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Screenshots; works on desktop and phone size; game resumes exactly where it stopped.
 
