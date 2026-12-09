@@ -134,12 +134,19 @@ export function linkRoutes(routes: Route[], solids: Solid[] = []): void {
       const ci = add(c, a); if (ci >= 0) out.push({ conn: ci, at: end ? a.len - LEAD : LEAD, bus: false, uturn: true, turn: false });
     }
   }
-  // which connectors cross each other: their curves (without the first 4 m, where connectors of one street part, and the last 3 m) come within 3.2 m of each other
-  const cs = routes.slice(streets), samples = cs.map((c) => { const out: number[] = [], [a0, a1] = c.curve as [number, number]; for (let s = a0 + 4; s <= a1 - 3; s += 1.2) { routeAt(c, s, 1, 0, at0); out.push(at0.x, at0.z); } return out; });
+  // which connectors cross each other: their paths (all of it, tail and head included) come within 3.2 m of each other. Not counted: two tails of one street (they part there) and two heads on one street (they merge there)
+  const cs = routes.slice(streets), srcOf = new Map<number, Route>();
+  for (let k = 0; k < streets; k++) for (const l of routes[k].exits as [Exit[], Exit[]]) for (const e of l) srcOf.set(e.conn, routes[k]);
+  const samples = cs.map((c) => { const out: number[] = [], [a0, a1] = c.curve as [number, number]; for (let s = 0; s <= c.len; s += 1.2) { routeAt(c, s, 1, 0, at0); out.push(at0.x, at0.z, s < a0 ? 0 : s > a1 ? 2 : 1); } return out; });
   cs.forEach((c) => { c.conflicts = []; });
   for (let i = 0; i < cs.length; i++) for (let j = i + 1; j < cs.length; j++) {
-    const A = samples[i], B = samples[j]; let hit = false;
-    for (let p = 0; p < A.length && !hit; p += 2) for (let q = 0; q < B.length; q += 2) if ((A[p] - B[q]) ** 2 + (A[p + 1] - B[q + 1]) ** 2 < 3.2 * 3.2) { hit = true; break; }
+    const A = samples[i], B = samples[j], sameSrc = srcOf.get(streets + i) === srcOf.get(streets + j), sameDst = (cs[i].link as { to: number }).to === (cs[j].link as { to: number }).to; let hit = false;
+    for (let p = 0; p < A.length && !hit; p += 3) for (let q = 0; q < B.length; q += 3) {
+      if ((A[p] - B[q]) ** 2 + (A[p + 1] - B[q + 1]) ** 2 >= 3.2 * 3.2) continue;
+      if (sameSrc && A[p + 2] === 0 && B[q + 2] === 0) continue; if (sameDst && A[p + 2] === 2 && B[q + 2] === 2) continue;
+      if (sameSrc && (A[p + 2] === 0 || B[q + 2] === 0) && Math.hypot(A[p] - B[q], A[p + 1] - B[q + 1]) < 3.2 && (A[p + 2] === 0 && B[q + 2] === 1 || A[p + 2] === 1 && B[q + 2] === 0)) continue;       // the first metres of a curve are still close to the tail they leave
+      hit = true; break;
+    }
     if (hit) { (cs[i].conflicts as number[]).push(streets + j); (cs[j].conflicts as number[]).push(streets + i); }
   }
   // buses: a street is a bus street when it is one for a bus (busOk) and every end of it that is not at the edge of the extract has a way on that a bus can take onto another bus street

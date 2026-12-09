@@ -23,7 +23,13 @@ for (const n of opt('plots', '0,1,2,3,4').split(',').map(Number)) {
     const flags = ['jumps', 'uturnsSeen', 'inHull', 'tramHits', 'standingSeen', 'appearSeen', 'goneSeen'].filter((k) => r[k]);
     if (flags.length) bad++;
     console.log(`plot ${n} floor ${f} cam ${i}: mean ${r.mean} peak ${r.peak} buses ${r.buses} | jumps ${r.jumps} uturnsSeen ${r.uturnsSeen} (hidden ${r.uturnsHidden}) inHull ${r.inHull} tram ${r.tramHits} standing ${r.standingSeen} appear ${r.appearSeen} gone ${r.goneSeen}${flags.length ? '  <-- ' + flags.join(',') : ''}`);
-    if (r.stuck.length && args.includes('--stuck')) console.log('   stuck now', JSON.stringify(r.stuck));
+    if (r.stuck.length && args.includes('--stuck')) {
+      console.log('   stuck now', JSON.stringify(r.stuck));
+      const spots = await page.evaluate(() => window.__debug.vehicleSpots()), by = new Map(spots.map((c) => [c.id, c]));
+      for (const rr of new Set(r.stuck.map((c) => c.r))) console.log('   route', rr, spots.filter((c) => c.r === rr).sort((a, b) => a.s - b.s).map((c) => `${c.id}${c.bus ? 'B' : ''}@${c.s.toFixed(0)}v${c.v.toFixed(1)}st${Math.round(c.stuck)}by${c.by}`).join(' '));
+      for (const c of r.stuck) console.log('   chain', c.id, '->', [c.by, by.get(c.by)?.by, by.get(by.get(c.by)?.by ?? -9)?.by].join(' '), JSON.stringify({ r: c.r, s: c.s, bus: c.bus }), 'blocker', JSON.stringify(by.get(c.by) ? { r: by.get(c.by).r, s: +by.get(c.by).s.toFixed(1), v: +by.get(c.by).v.toFixed(1), st: Math.round(by.get(c.by).stuck) } : null));
+      for (const c of r.stuck) { let h = by.get(c.id), hops = 0; while (h && h.by >= 0 && by.get(h.by) && hops++ < 30) h = by.get(h.by); if (h) console.log('   root of', c.id, '->', JSON.stringify({ id: h.id, r: h.r, s: +h.s.toFixed(1), len: Math.round(h.len), bus: h.bus, v: +h.v.toFixed(1), stuck: Math.round(h.stuck), by: h.by, x: Math.round(h.x), z: Math.round(h.z) })); }
+    }
     if (verbose) console.log('   jumps at', JSON.stringify(r.jumpAt));
     if (verbose || flags.length) for (const s of r.samples) console.log('   ', JSON.stringify(s));
   }
