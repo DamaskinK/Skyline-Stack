@@ -153,4 +153,12 @@ describe('junctions, markings and tram platforms (S0006 38)', () => {
     bad.detail = { ...plan.detail, dashes: [] };
     expect(auditMarkings(bad).length).toBeGreaterThan(0);
   });
+  it('no footway or sidewalk is drawn on a carriageway, and the check sees one', async () => {
+    const { auditPaths } = await import('../../js/core/geometry-audit.js');
+    for (const id of plots.map((p) => p.id)) { const { plan } = planOf(id); expect(auditPaths(plan), id).toEqual([]); expect(plan.paths.length).toBeGreaterThan(5); }
+    const { plan } = planOf('terasa'), road = plan.osm.roads.find((r) => r.k === 'street' && r.w >= 7 && Math.abs(r.p[0]) < 100 && Math.abs(r.p[1]) < 100) as NonNullable<typeof plan.osm.roads[number]>;
+    const mx = (road.p[0] + road.p[2]) / 2, mz = (road.p[1] + road.p[3]) / 2, dx = road.p[2] - road.p[0], dz = road.p[3] - road.p[1], l = Math.hypot(dx, dz);
+    const across = [mx - dz / l * 6, mz + dx / l * 6, mx + dz / l * 6, mz - dx / l * 6];       // a footway straight across the street
+    expect(auditPaths(plan, [{ p: across, w: 2.5 }]).length).toBe(1);
+  });
 });

@@ -93,6 +93,7 @@ export function ribbon(b: Builder, p: number[], w: number, y: number, scale: num
   for (let i = 0; i + 1 < n; i++) {
     const A = [L[2 * i], y, L[2 * i + 1]], B = [R[2 * i], y, R[2 * i + 1]], C = [R[2 * i + 2], y, R[2 * i + 3]], D = [L[2 * i + 2], y, L[2 * i + 3]];
     if (Math.hypot(C[0] - B[0], C[2] - B[2]) + Math.hypot(D[0] - A[0], D[2] - A[2]) < 2e-3) continue;
+    if (Math.hypot(A[0] - B[0], A[2] - B[2]) > 2.2 * w || Math.hypot(D[0] - C[0], D[2] - C[2]) > 2.2 * w) continue;       // a mitre never reaches further than 2 x the half width: a longer cross edge is a vertex of another bend (a spike, S0006 38)
     b.tri(A, B, C, UP, uvf); b.tri(A, C, D, UP, uvf);
   }
 }
@@ -380,6 +381,8 @@ export function buildNearRing(osm0: OsmExtract, kit: LevelAssets = {}, hide: Set
   fillPoly(urban, [-H, -H, H, -H, H, H, -H, H], LAYER.urban, 12);
   const curbs = new Builder(), basinWater = new Builder();
   const inPlaza = (x: number, z: number) => Math.abs(x) < PLAZA_HALF + 0.6 && Math.abs(z) < PLAZA_HALF + 0.6;
+  const carLines = osm.roads.filter((r) => r.k === 'main' || r.k === 'street').map((r) => ({ l: roadLine(r.p, r.w), h: r.w / 2 - 0.4 })), onRoad = (x: number, z: number): boolean => carLines.some((c) => pointLine(x, z, c.l) < c.h);       // S0006 38: a park edge that runs along the middle of a street gets no kerb and no fence
+  const edgeOnRoad = (x0: number, z0: number, x1: number, z1: number): boolean => [0.1, 0.3, 0.5, 0.7, 0.9].some((t) => onRoad(x0 + (x1 - x0) * t, z0 + (z1 - z0) * t));
   // water: river and big lakes stay a flat surface; small water (fountains, pools) is a basin: stone rim, water a little below its top
   for (const g of osm.water) {
     if (Math.abs(polyArea(g.p)) >= BASIN_MAX) { fillPoly(water, g.p, LAYER.water, 8, UP, 0.05); continue; }
@@ -389,23 +392,22 @@ export function buildNearRing(osm0: OsmExtract, kit: LevelAssets = {}, hide: Set
   // parks get a low kerb, except where the edge lies inside another park (overlapping OSM polygons) or under the plaza
   const pbox = osm.parks.map((g) => { let a: number[] = [1e9, 1e9, -1e9, -1e9]; for (let i = 0; i < g.p.length; i += 2) { a = [Math.min(a[0], g.p[i]), Math.min(a[1], g.p[i + 1]), Math.max(a[2], g.p[i]), Math.max(a[3], g.p[i + 1])]; } return a; });
   const FENCE = new THREE.Color(0x4f5d52);     // dog park (leisure=dog_park): fenced field, 1.2 m wire fence on thin posts
-  for (const g of osm.parks) if (g.k === 'dogpark') for (let i = 0, n = g.p.length / 2; i < n; i++) { const j = (i + 1) % n; stripe(curbs, g.p[2 * i], g.p[2 * i + 1], g.p[2 * j], g.p[2 * j + 1], 0.06, 0, 1.2, FENCE); }
+  for (const g of osm.parks) if (g.k === 'dogpark') for (let i = 0, n = g.p.length / 2; i < n; i++) { const j = (i + 1) % n; if (edgeOnRoad(g.p[2 * i], g.p[2 * i + 1], g.p[2 * j], g.p[2 * j + 1])) continue; stripe(curbs, g.p[2 * i], g.p[2 * i + 1], g.p[2 * j], g.p[2 * j + 1], 0.06, 0, 1.2, FENCE); }
   osm.parks.forEach((g, gi) => {
     if (Math.abs(polyArea(g.p)) < 30) return;
     for (let i = 0, n = g.p.length / 2; i < n; i++) {
       const j = (i + 1) % n, x0 = g.p[2 * i], z0 = g.p[2 * i + 1], x1 = g.p[2 * j], z1 = g.p[2 * j + 1], mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
-      if (inPlaza(mx, mz)) continue;
+      if (inPlaza(mx, mz) || edgeOnRoad(x0, z0, x1, z1)) continue;
       let covered = false;
       for (let k = 0; k < osm.parks.length && !covered; k++) { const bx = pbox[k]; if (k !== gi && mx > bx[0] && mx < bx[2] && mz > bx[1] && mz < bx[3] && Math.abs(polyArea(osm.parks[k].p)) >= 30 && insideRing(osm.parks[k].p, mx, mz)) covered = true; }
       if (!covered) stripe(curbs, x0, z0, x1, z1, 0.3, 0, 0.14, CURB_COLOR);
     }
   });
   for (const r of osm.roads) {
-    if (r.k === 'walk' || r.k === 'path') ribbon(path, roadLine(r.p, r.w, false), r.w, LAYER.path, 3);
-    else ribbon(road, roadLine(r.p, r.w), r.w, LAYER.road, 9);
+    if (r.k !== 'walk' && r.k !== 'path') ribbon(road, roadLine(r.p, r.w), r.w, LAYER.road, 9);
   }
   for (const f of plan.fills) fillPoly(road, f, LAYER.road, 9);   // S0006 38: rounded junction corners and width tapers, on the carriageway layer
-  for (const w of plan.walks) ribbon(path, w.p, w.w, LAYER.path, 3);   // S0004 18: the sidewalk of each main road and street, beyond kerb and bike lane
+  for (const q of plan.paths) ribbon(path, q.p, q.w, LAYER.path, 3);       // S0006 38: footways and sidewalks, cut off the asphalt   // S0004 18: the sidewalk of each main road and street, beyond kerb and bike lane
   // car parks: asphalt a few cm above the streets, so a lot that overlaps a street or a park never shares its plane
   const lot = new Builder();
   for (const g of osm.parking || []) if (Math.abs(polyArea(g.p)) > 40) fillPoly(lot, g.p, LAYER.lot, 9, UP, 0.04);

@@ -14,6 +14,7 @@ import {
 import type { Box4, Line, Ring } from './geometry2d.js';
 import { planCrossings, planMarkings } from './street-detail.js';
 import { junctionFills } from './junction-fill.js';
+import { asphaltTester, clipPath } from './path-clip.js';
 import type { Detail } from './street-detail.js';
 import type { OsmBuilding, OsmExtract, OsmPoly, OsmRoad, Site as MapSite } from '../types.js';
 import { fitSiteOutline, PAD_MARGIN } from './site-outline.js';
@@ -310,6 +311,7 @@ export interface Plan {
   sit: { x: number; z: number; rot: number }[]; stand: { x: number; z: number; rot: number; mate: boolean }[];
   tramLines: Route[]; tramBeds: { p: Line; paved: boolean }[]; poles: [number, number, number][]; platforms: { x: number; z: number; r: number; s: number; line: number; side: 1 | -1 }[];
   busStops: { x: number; z: number; rot: number; name: string }[];      // shelters at the real bus stops of the extract: centre, direction of the front (toward the street) and name
+  paths: { p: Line; w: number }[];                    // the footways of the extract and the sidewalks as drawn: cut at every carriageway, junction fill and paved bed (js/core/path-clip.ts)
   fills: Ring[];                                       // junction asphalt beyond the road ribbons: rounded corners and width tapers (js/core/junction-fill.ts)
   detail: Detail;                                      // kerbs, crossings, markings, manholes, traffic lights (js/core/street-detail.ts)
   placed: Placed[];                                    // every object above as a footprint, for the audit
@@ -345,7 +347,7 @@ export function planNearRing(osm00: OsmExtract, opts: { towers?: Circle[]; landm
   const plan: Plan = {
     source: { roads: osm0.roads, rails: osm0.rails || [] },
     osm, site, trees: [], hedges: [], beds: [], bushes: [], lamps: [], cars: [], carKinds: [], bikeLanes: [], walks: [], bikeRoutes: [], items: { bin: [], bollard: [], rack: [], planter: [], kiosk: [], stop: [], sign: [] }, benches: [],
-    shops: [], terraces: [], musicians: [], sit: [], stand: [], tramLines: [], tramBeds: [], poles: [], platforms: [], busStops: [], fills: [], detail: null as unknown as Detail, placed: [], routes: { car: [], carInfo: [], walk: [], bike: [] }, dropped: {},
+    shops: [], terraces: [], musicians: [], sit: [], stand: [], tramLines: [], tramBeds: [], poles: [], platforms: [], busStops: [], paths: [], fills: [], detail: null as unknown as Detail, placed: [], routes: { car: [], carInfo: [], walk: [], bike: [] }, dropped: {},
   };
   const bbIn = (x: number, z: number, m = 0): boolean => Math.abs(x) < osm.half - m && Math.abs(z) < osm.half - m;
   const clearPlaza = (x: number, z: number): boolean => x > pad[0] - 2 && x < pad[2] + 2 && z > pad[1] - 2 && z < pad[3] + 2;
@@ -381,6 +383,7 @@ export function planNearRing(osm00: OsmExtract, opts: { towers?: Circle[]; landm
   planBikes(osm, plan, zebraRings, plan.placed.filter((o) => o.kind === 'tlight').map((o) => o.ring));
   planMarkings(osm, dctx, plan.detail);
   applyFills(plan, bbIn, clearPlaza);
+  planPaths(plan);
 
   // ── vegetation in the parks ──
   for (const g of osm.parks) {
@@ -584,7 +587,7 @@ function applyFills(plan: Plan, bbIn: (x: number, z: number, m?: number) => bool
   const P = padBox(plan.site.pad), inPad = (x: number, z: number, g = 0): boolean => x > P[0] - g && x < P[2] + g && z > P[1] - g && z < P[3] + g;
   const fills = junctionFills(plan.osm.roads, plan.osm.half).filter((f) => { for (let i = 0; i < f.ring.length; i += 2) if (!bbIn(f.ring[i], f.ring[i + 1], 4) || clearPlaza(f.ring[i], f.ring[i + 1]) || inPad(f.ring[i], f.ring[i + 1], 1)) return false; return true; });
   const d = plan.detail, bedHit = (f: { ring: Ring }): boolean => { for (let i = 0; i < f.ring.length; i += 2) for (const s of plan.site.tram) if (pointLine(f.ring[i], f.ring[i + 1], s.p) < s.w / 2 + 0.5) return true; return false; };
-  for (let i = fills.length - 1; i >= 0; i--) if (bedHit(fills[i])) fills.splice(i, 1);       // a track bed lies in the corner: the rails decide, no fill
+  for (const f of fills) if (bedHit(f)) { f.kerb = []; f.purge = []; }       // a track bed lies in the corner: the asphalt stays (no bare ground between the ribbons), the kerb does not
   const boxes = fills.map((f) => ringBox(f.ring));
   const near = (f: { ring: Ring; purge: number[][] }, b: Box4, x: number, z: number): boolean => {
     if (x < b[0] - 0.3 || x > b[2] + 0.3 || z < b[1] - 0.3 || z > b[3] + 0.3) return false;
@@ -599,6 +602,14 @@ function applyFills(plan: Plan, bbIn: (x: number, z: number, m?: number) => bool
     for (let j = 0; j < n; j++) d.kerbs.push([k[0] + (k[2] - k[0]) * j / n, k[1] + (k[3] - k[1]) * j / n, k[0] + (k[2] - k[0]) * (j + 1) / n, k[1] + (k[3] - k[1]) * (j + 1) / n]);
   }
   plan.fills = fills.map((f) => f.ring);
+}
+
+/** The footways and sidewalks that are drawn, off the asphalt (S0006 38). */
+function planPaths(plan: Plan): void {
+  const on = asphaltTester(plan.osm.roads, plan.fills, plan.tramBeds), out: { p: Line; w: number }[] = [];
+  for (const r of plan.osm.roads) if (r.k === 'walk' || r.k === 'path') for (const p of clipPath(roadLine(r.p, r.w, false), r.w, on)) out.push({ p, w: r.w });
+  for (const w of plan.walks) for (const p of clipPath(w.p, w.w, on)) out.push({ p, w: w.w });
+  plan.paths = out;
 }
 
 function planTram(osm: OsmExtract, plan: Plan, bbIn: (x: number, z: number, m?: number) => boolean, free: (kind: Kind, x: number, z: number, rot?: number, own?: number, ring?: Ring) => boolean): void {

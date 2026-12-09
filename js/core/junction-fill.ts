@@ -57,13 +57,37 @@ export function junctionFills(roads: OsmRoad[], half = 1e9): Fill[] {
       let gap = B.ang - A.ang; if (gap <= 0) gap += 2 * Math.PI;
       const deg = gap * 180 / Math.PI, hA = A.w / 2, hB = B.w / 2;
       const uAx = -A.dz * hA, uAz = A.dx * hA, uBx = B.dz * hB, uBz = -B.dx * hB;         // A's edge on its counter-clockwise side, B's on its clockwise side
-      if (deg > FILLET_MAX_DEG && deg < 180 + 25) {
+      if (deg >= 182 && deg < 340) {
+        // the outer side of a bend (two ways that meet at a node end square, so the outside of the turn is a wedge of bare ground): closed with a mitre (a bevel when the mitre would reach far)
+        const rx = uBx - uAx, rz = uBz - uAz, det = -(A.dx * B.dz - A.dz * B.dx), cAx = nd.x + uAx, cAz = nd.z + uAz, cBx = nd.x + uBx, cBz = nd.z + uBz;
+        let ring: number[] = [cAx, cAz, cBx, cBz, nd.x, nd.z], kerb: number[][] = [[cAx, cAz, cBx, cBz]];
+        if (Math.abs(det) > 1e-6) {
+          const t = (rx * -B.dz + B.dx * rz) / det, s = (A.dx * rz - A.dz * rx) / det;
+          if (t < 0 && s < 0 && t > -10 && s > -10) { const px = nd.x + uAx + A.dx * t, pz = nd.z + uAz + A.dz * t; ring = [cAx, cAz, px, pz, cBx, cBz, nd.x, nd.z]; kerb = [[cAx, cAz, px, pz], [px, pz, cBx, cBz]]; }
+        }
+        if (Math.hypot(cAx - cBx, cAz - cBz) < 0.2) continue;
+        if (covered((cAx + cBx) / 2, (cAz + cBz) / 2, [A.ri, B.ri])) continue;
+        out.push({ ring, kerb, purge: kerb.map((k) => k.slice()), x: nd.x, z: nd.z, kind: 'taper', arms: [A.ri, B.ri] });
+        continue;
+      }
+      if (deg > FILLET_MAX_DEG && deg < 182) {
         if (Math.abs(A.w - B.w) < 0.3) continue;
         const [, N, uW, uN] = A.w > B.w ? [A, B, [uAx, uAz], [uBx, uBz]] as const : [B, A, [uBx, uBz], [uAx, uAz]] as const;
         const T = Math.min(TAPER, N.len * 0.5), cWx = nd.x + uW[0], cWz = nd.z + uW[1], cNx = nd.x + uN[0], cNz = nd.z + uN[1], qx = nd.x + N.dx * T + uN[0], qz = nd.z + N.dz * T + uN[1];
         if (Math.hypot(cWx - cNx, cWz - cNz) < 0.15 || T < 3) continue;
         if (covered((cWx + cNx + qx) / 3, (cWz + cNz + qz) / 3, [A.ri, B.ri])) continue;
         out.push({ ring: [cWx, cWz, cNx, cNz, qx, qz], kerb: [[cWx, cWz, qx, qz]], purge: [[cNx, cNz, qx, qz]], x: nd.x, z: nd.z, kind: 'taper', arms: [A.ri, B.ri] });
+        continue;
+      }
+      if (deg >= 3 && deg < MIN_GAP_DEG) {
+        // the branches of a fork: the thin sliver between their edges is filled up to a blunt nose 3 m wide (the island of the fork), its kerb straight across the nose
+        const rx = uBx - uAx, rz = uBz - uAz, det = -(A.dx * B.dz - A.dz * B.dx); if (Math.abs(det) < 1e-6) continue;
+        const t = (rx * -B.dz + B.dx * rz) / det, s = (A.dx * rz - A.dz * rx) / det;
+        if (t < -0.5 || s < -0.5 || t > 25 || s > 25) continue;
+        const px = nd.x + uAx + A.dx * t, pz = nd.z + uAz + A.dz * t, d = Math.min(1.5 / Math.sin(gap / 2), 0.5 * Math.min(A.len - t, B.len - s), 15); if (d < 1.5) continue;
+        if (covered(px, pz, [A.ri, B.ri])) continue;
+        const ax = px + A.dx * d, az = pz + A.dz * d, bx = px + B.dx * d, bz = pz + B.dz * d;
+        out.push({ ring: [px, pz, ax, az, bx, bz], kerb: [[ax, az, bx, bz]], purge: [[px, pz, ax, az], [px, pz, bx, bz]], x: nd.x, z: nd.z, kind: 'fillet', arms: [A.ri, B.ri] });
         continue;
       }
       if (deg < MIN_GAP_DEG || deg > FILLET_MAX_DEG) continue;

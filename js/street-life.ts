@@ -77,6 +77,7 @@ function strip(b: Builder, p: number[], w: number, y: number, color: number): vo
   for (let i = 0; i + 1 < n; i++) {
     const A = [L[2 * i], y, L[2 * i + 1]], B = [R[2 * i], y, R[2 * i + 1]], C = [R[2 * i + 2], y, R[2 * i + 3]], D = [L[2 * i + 2], y, L[2 * i + 3]];
     if (Math.hypot(C[0] - B[0], C[2] - B[2]) + Math.hypot(D[0] - A[0], D[2] - A[2]) < 2e-3) continue;
+    if (Math.hypot(A[0] - B[0], A[2] - B[2]) > 2.2 * w || Math.hypot(D[0] - C[0], D[2] - C[2]) > 2.2 * w) continue;       // a spike of another bend (S0006 38)
     b.tri(A, B, C, [0, 1, 0], () => [0, 0], c); b.tri(A, C, D, [0, 1, 0], () => [0, 0], c);
   }
 }

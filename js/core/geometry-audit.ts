@@ -9,6 +9,7 @@
 import { boxHit, boxRing, lineLength, offsetLine, pointInRing, pointLine, pointSeg, ringBox, ringLine, ringRing, roadLine, segsCross } from './geometry2d.js';
 import type { Box4, Line, Ring } from './geometry2d.js';
 import { pointAt } from './tram-route.js';
+import { asphaltTester } from './path-clip.js';
 import { junctionFills } from './junction-fill.js';
 import { continuations, padBox, slabBox, slabRing, type Plan } from './placement.js';
 import { kerbEdge, kerbPieces } from './street-detail.js';
@@ -276,6 +277,19 @@ export function auditPlatforms(plan: Plan): GeoFinding[] {
   return out;
 }
 
+
+/** `path-on-road`: a footway or sidewalk piece as drawn (`plan.paths`) with its centre line more than 0.3 m inside a carriageway, a junction fill or a paved track bed. */
+export function auditPaths(plan: Plan, paths = plan.paths): GeoFinding[] {
+  const out: GeoFinding[] = [], on = asphaltTester(plan.osm.roads, plan.fills, plan.tramBeds);
+  paths.forEach((q, qi) => {
+    for (let i = 0; i + 3 < q.p.length; i += 2) {
+      const x0 = q.p[i], z0 = q.p[i + 1], l = Math.hypot(q.p[i + 2] - x0, q.p[i + 3] - z0), k = Math.max(1, Math.ceil(l));
+      for (let s = 0; s <= k; s++) { const x = x0 + (q.p[i + 2] - x0) * s / k, z = z0 + (q.p[i + 3] - z0) * s / k; if (on(x, z, 0.3)) { out.push({ cat: 'path-on-road', x, z, with: `path ${qi}` }); return; } }
+    }
+  });
+  return out;
+}
+
 // ── carriageways laid over each other ──
 /** Two carriageways that run side by side over a stretch longer than `roadOverlap` with their ribbons overlapping by more than a metre and nearly the same direction (the same street twice,
  *  a lane drawn beside its own street): drawn twice, kerbs, centre lines and crossings double up. Streets that cross or meet at a junction do not count. */
@@ -316,5 +330,5 @@ export function auditLayers(layers: Record<string, Layer>): GeoFinding[] {
   return out;
 }
 
-export const geometryAudit = (plan: Plan, landmarks: Ring[] = [], layers: Record<string, Layer> = {}): GeoFinding[] => [...auditKerbs(plan), ...auditFootprints(plan, landmarks), ...auditRoadOverlap(plan), ...auditSite(plan), ...auditWidthSteps(plan), ...auditPlatforms(plan), ...auditNotches(plan), ...auditMarkings(plan), ...(layers.road && layers.lot && layers.bed && layers.path && layers.bike ? auditLevel(plan, { road: layers.road.y, lot: layers.lot.y, bed: layers.bed.y, path: layers.path.y, bike: layers.bike.y }) : []), ...auditLayers(layers)];
+export const geometryAudit = (plan: Plan, landmarks: Ring[] = [], layers: Record<string, Layer> = {}): GeoFinding[] => [...auditKerbs(plan), ...auditFootprints(plan, landmarks), ...auditRoadOverlap(plan), ...auditSite(plan), ...auditWidthSteps(plan), ...auditPlatforms(plan), ...auditPaths(plan), ...auditNotches(plan), ...auditMarkings(plan), ...(layers.road && layers.lot && layers.bed && layers.path && layers.bike ? auditLevel(plan, { road: layers.road.y, lot: layers.lot.y, bed: layers.bed.y, path: layers.path.y, bike: layers.bike.y }) : []), ...auditLayers(layers)];
 export const countGeo = (f: GeoFinding[]): Record<string, number> => { const o: Record<string, number> = {}; for (const x of f) o[x.cat] = (o[x.cat] || 0) + 1; return o; };
