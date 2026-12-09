@@ -303,13 +303,14 @@ function place2(P: { folk: { p: THREE.Group }[] }, spot: { x: number; z: number;
   p.position.set(spot.x, 0.05, spot.z); p.rotation.set(spot.tilt || 0, spot.rot, 0); P.folk.push({ p }); return p;
 }
 const _right = new THREE.Vector3(), _p = new THREE.Vector3();
+const U_TURN = 0.8;      // s: a cyclist at the end of a bike lane turns round on the spot (S0006 21)
 type Spot = { x: number; z: number; rot: number; y?: number; mate?: boolean };
 interface Flyer { p: THREE.Group; target: THREE.Object3D; s: number; right: THREE.Vector3; start: THREE.Vector3; delay: number; t: number; dur: number; oy: number; done: number }
 interface Walker {
   p: THREE.Group; dog: THREE.Mesh | null; kind: 'street' | 'plaza'; a: number; r: number; sp: number; ph: number; rt: number; road: number; pos: number; off: number; v: number;
   s?: number; d?: number;                  // place and direction along the route, set when the walker first uses one
 }
-interface Cyclist { g: THREE.Group; rider: THREE.Group; r: Route & { d: number }; s: number; v: number; ph: number; wf: THREE.Mesh; wr: THREE.Mesh; crank: THREE.Mesh; legs: THREE.Mesh[] }
+interface Cyclist { g: THREE.Group; rider: THREE.Group; r: Route & { d: number; loop?: boolean }; s: number; dir: 1 | -1; turn: number; v: number; ph: number; wf: THREE.Mesh; wr: THREE.Mesh; crank: THREE.Mesh; legs: THREE.Mesh[] }
 interface Musician { x: number; z: number; t: number }
 type WalkRoute = Route & { off: number };
 type WalkList = { p: number[]; off: number }[] & { life?: Life | null };
@@ -369,7 +370,7 @@ export const People = {
       place({ ...s, y: 0.05 }, false);
       if (s.mate) { const q = place({ x: s.x + Math.sin(s.rot) * 0.9, z: s.z + Math.cos(s.rot) * 0.9, rot: s.rot + Math.PI, y: 0.05 }, false); q.rotation.y += (Math.random() - 0.5) * 0.5; }
     }
-    const routes = L.bikeRoutes.map((r) => ({ ...polyRoute(r.p), d: r.d })).filter((r) => r.len > 20 && r.d < 150).sort((a, b) => a.d - b.d);
+    const routes = L.bikeRoutes.map((r) => ({ ...polyRoute(r.p), d: r.d, loop: r.loop })).filter((r) => r.len > 20 && r.d < 150).sort((a, b) => a.d - b.d);
     const nb = lifeCount('bikes', n);
     for (let i = 0; routes.length && i < nb; i++) {
       const r = routes[i % routes.length], g = new THREE.Group(), bike = new THREE.Mesh(bikeGeo(rnd(BIKE_COLORS)), bikeMat); bike.castShadow = true; g.add(bike);
@@ -381,7 +382,7 @@ export const People = {
       for (let k = 0; k < 4; k++) legs.push(new THREE.Mesh(legGeo(k % 2 ? 'shin' : 'thigh', gd.legCol, gd.shoeCol), bikeMat));
       g.add(...legs);
       g.scale.setScalar(1.2); scene.add(g);
-      this.cyclists.push({ g, rider, r, s: nearestS(r, i), v: 3 + (i % 3) * 0.6, ph: Math.random() * 6, wf, wr, crank, legs });
+      this.cyclists.push({ g, rider, r, s: nearestS(r, i), dir: 1, turn: 0, v: 3 + (i % 3) * 0.6, ph: Math.random() * 6, wf, wr, crank, legs });
     }
     this.buildEvents();
   },
@@ -480,7 +481,11 @@ export const People = {
         const [px, pz, tx, tz] = at(w.s, w.d);
         w.p.position.set(px, 0.06 + Math.abs(Math.sin(w.ph)) * 0.06, pz);
         w.p.rotation.y = Math.atan2(tx, tz);
-        if (w.dog) { w.dog.position.set(px - tx * 1.1 - tz * 0.5, 0.05 + Math.abs(Math.sin(w.ph * 1.3)) * 0.04, pz - tz * 1.1 + tx * 0.5); w.dog.rotation.y = Math.atan2(tx, tz); w.dog.visible = true; }
+        if (w.dog) {      // the dog follows its walker (S0006 21: it catches up with the new heading when the walker turns round at the end of a route, it does not jump)
+          const gx = px - tx * 1.1 - tz * 0.5, gz = pz - tz * 1.1 + tx * 0.5;
+          if (!w.dog.userData.seen) { w.dog.position.set(gx, 0.05, gz); w.dog.userData.seen = true; } else { const k = Math.min(1, dt * 7); w.dog.position.x += (gx - w.dog.position.x) * k; w.dog.position.z += (gz - w.dog.position.z) * k; }
+          w.dog.position.y = 0.05 + Math.abs(Math.sin(w.ph * 1.3)) * 0.04; w.dog.rotation.y = Math.atan2(tx, tz); w.dog.visible = true;
+        }
       } else {
         w.pos += w.v * dt; if (w.pos > 120) w.pos -= 240; if (w.pos < -120) w.pos += 240;
         const s = w.road < 2 ? (w.road ? 1 : -1) : (w.road === 2 ? 1 : -1), base = 44 * s + w.off;
@@ -499,11 +504,17 @@ export const People = {
     }
     for (const f of this.folk) f.p.userData.umbrella.visible = raining && !f.p.userData.extra?.sit;
     for (const c of this.cyclists) {
-      const ds = c.v * dt; c.s += ds;                                              // bike lanes are right-hand lanes of their own direction: always ride forward
-      if (c.s > c.r.len) c.s = 0;                                                  // the lane ends: leave and come in again at the start (shrunk to nothing at both ends)
-      c.ph += ds / BIKE_R * 0.5;                                                   // crank turns at half the wheel's rate
-      const [x, z, ux, uz] = along(c.r, c.s), fade = Math.min(1, c.s / 2.5, (c.r.len - c.s) / 2.5);
-      c.g.position.set(x, 0.06, z); c.g.rotation.y = Math.atan2(ux, uz); c.g.scale.setScalar(1.2 * Math.max(0.01, fade));
+      // S0006 21: a closed route is ridden round; at the end of an open one the cyclist stops, turns on the spot (U_TURN s) and rides back: nobody shrinks away and appears at the start
+      const L = c.r.len;
+      if (c.turn > 0) c.turn = Math.max(0, c.turn - dt);
+      else {
+        const ds = c.v * dt * c.dir; c.s += ds; c.ph += Math.abs(ds) / BIKE_R * 0.5;     // crank turns at half the wheel's rate
+        if (c.r.loop) c.s = ((c.s % L) + L) % L;
+        else if (c.s > L || c.s < 0) { c.s = c.s < 0 ? 0 : L; c.dir = c.dir > 0 ? -1 : 1; c.turn = U_TURN; }
+      }
+      const [x, z, ux, uz] = along(c.r, c.s), tx = ux * c.dir, tz = uz * c.dir;
+      let yaw = Math.atan2(tx, tz); if (c.turn > 0) yaw = Math.atan2(-tx, -tz) + Math.PI * (1 - c.turn / U_TURN);
+      c.g.position.set(x, 0.06, z); c.g.rotation.y = yaw; c.g.scale.setScalar(1.2);
       c.wf.rotation.x = c.wr.rotation.x = c.ph * 2; c.crank.rotation.x = -c.ph;
       for (let k = 0; k < 2; k++) {                                                // pedals opposite each other; the shoe rides on the pedal
         const a = c.ph + k * Math.PI, side = k ? 0.1 : -0.1;

@@ -83,7 +83,7 @@ function strip(b: Builder, p: number[], w: number, y: number, color: number): vo
 // What the near ring hands to the street life: where to add, and the plan (js/core/placement.ts) that says where everything stands.
 export interface LifeHost { group: THREE.Group; plan: Plan }
 export interface Spot { x: number; z: number; rot: number; y?: number; mate?: boolean }
-export interface LifeRoute { p: number[]; len: number; d: number }
+export interface LifeRoute { p: number[]; len: number; d: number; loop?: boolean }
 export function buildStreetLife(osm: OsmExtract, kit: LevelAssets, { group, plan }: LifeHost) {
   const basins = plan.site.basins.map((b) => b.r);
   // ── bike lanes: the planned pieces, already cut at houses and water ──

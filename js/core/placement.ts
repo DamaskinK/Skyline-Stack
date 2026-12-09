@@ -268,7 +268,7 @@ export interface Plan {
   site: Site;
   trees: [number, number, number, number][]; hedges: [number, number, number, number][]; beds: [number, number, number, number, number][]; bushes: [number, number][];
   lamps: number[][]; cars: number[][]; carKinds: ('street' | 'lot')[];
-  bikeLanes: { p: Line; w: number; cycleway: boolean }[]; walks: { p: Line; w: number }[]; bikeRoutes: { p: Line; len: number; d: number }[];
+  bikeLanes: { p: Line; w: number; cycleway: boolean }[]; walks: { p: Line; w: number }[]; bikeRoutes: { p: Line; len: number; d: number; loop?: boolean }[];
   items: Record<string, number[][]>; benches: number[][]; shops: { x: number; z: number; rot: number; d: number }[]; terraces: { x: number; z: number; rot: number }[]; musicians: { x: number; z: number; rot: number }[];
   sit: { x: number; z: number; rot: number }[]; stand: { x: number; z: number; rot: number; mate: boolean }[];
   tramLines: Route[]; tramBeds: { p: Line; paved: boolean }[]; poles: [number, number, number][]; platforms: { x: number; z: number; r: number; s: number; line: number }[];
@@ -500,7 +500,44 @@ function planBikes(osm: OsmExtract, plan: Plan, crossings: Ring[] = [], poles: R
       for (const q0 of keepRuns(walkPath, bare, 8)) for (const q of lineOutside(q0, walkObstacles, PROFILE.walk / 2 + 0.3, 8)) { plan.walks.push({ p: q, w: PROFILE.walk }); site.foot.push({ ...strip(q, PROFILE.walk, 1000 + plan.walks.length), walk: true }); }
     }
   }
+  plan.bikeRoutes = chainRoutes(plan, [...baseObs, { r: padRing(site.pad), box: ringBox(padRing(site.pad)) }]);
 }
+
+/** Lane pieces that follow each other (the end of one within `reach` metres of the start of the next, the bridge between them not through a house, landmark, water or the site, and
+ *  no sharper than 50 degrees) become one route: a cyclist rides on over a crossing or a gap instead of leaving at the end of a piece and coming in again at the start (S0006 21).
+ *  A chain whose end meets its own start is a loop (`loop`). Only chains that hold a piece planned as a route are routes. */
+export function chainRoutes(plan: Pick<Plan, 'bikeLanes' | 'bikeRoutes'>, obstacles: Obs[], reach = 8): { p: Line; len: number; d: number; loop?: boolean }[] {
+  const routed = new Set(plan.bikeRoutes.map((r) => r.p)), pieces = plan.bikeLanes.map((l) => ({ p: l.p, used: false })), out: { p: Line; len: number; d: number; loop?: boolean }[] = [];
+  const clear = (ax: number, az: number, bx: number, bz: number): boolean => {
+    const l = Math.hypot(bx - ax, bz - az), k = Math.max(1, Math.ceil(l / 0.4));
+    for (let s = 0; s <= k; s++) { const x = ax + (bx - ax) * s / k, z = az + (bz - az) * s / k; for (const o of obstacles) if (x > o.box[0] && x < o.box[2] && z > o.box[1] && z < o.box[3] && pointInRing(o.r, x, z)) return false; }
+    return true;
+  };
+  const dir = (p: Line, atEnd: boolean): [number, number] => { const n = p.length; const dx = atEnd ? p[n - 2] - p[n - 4] : p[2] - p[0], dz = atEnd ? p[n - 1] - p[n - 3] : p[3] - p[1], l = Math.hypot(dx, dz) || 1; return [dx / l, dz / l]; };
+  const COS = Math.cos(50 * Math.PI / 180);
+  for (const a of pieces) {
+    if (a.used || a.p.length < 4) continue;
+    a.used = true; let chain = a.p.slice(), any = routed.has(a.p), loop = false;
+    for (let guard = 0; guard < 40; guard++) {
+      const ex = chain[chain.length - 2], ez = chain[chain.length - 1], [tx, tz] = dir(chain, true);
+      const sx = chain[0], sz = chain[1];
+      if (chain.length > 8 && Math.hypot(ex - sx, ez - sz) < reach && clear(ex, ez, sx, sz)) { const [bx, bz] = dir(chain, false), dx = sx - ex, dz = sz - ez, l = Math.hypot(dx, dz); if (l < 0.01 || ((dx / l) * tx + (dz / l) * tz > COS && tx * bx + tz * bz > COS)) { loop = true; chain.push(sx, sz); break; } }
+      let best: { b: typeof pieces[number]; d: number } | null = null;
+      for (const b of pieces) {
+        if (b.used || b.p.length < 4) continue;
+        const d = Math.hypot(b.p[0] - ex, b.p[1] - ez); if (d > reach || (best && d >= best.d)) continue;
+        const [ux, uz] = dir(b.p, false), dx = b.p[0] - ex, dz = b.p[1] - ez, l = Math.hypot(dx, dz);
+        if (tx * ux + tz * uz < COS || (l > 0.05 && (dx / l) * tx + (dz / l) * tz < COS) || !clear(ex, ez, b.p[0], b.p[1])) continue;
+        best = { b, d };
+      }
+      if (!best) break;
+      best.b.used = true; any ||= routed.has(best.b.p); chain = chain.concat(best.d < 0.05 ? best.b.p.slice(2) : best.b.p);
+    }
+    if (any) out.push({ p: chain, len: lineLength(chain), d: dOf(chain), ...(loop ? { loop: true } : {}) });
+  }
+  return out;
+}
+const padRing = (pad?: Box4): Ring => { const P = padBox(pad); return boxRing((P[0] + P[2]) / 2, (P[1] + P[3]) / 2, (P[2] - P[0]) / 2, (P[3] - P[1]) / 2, 0); };
 
 // ── tram lines: beds, poles, platforms ──
 function planTram(osm: OsmExtract, plan: Plan, bbIn: (x: number, z: number, m?: number) => boolean, free: (kind: Kind, x: number, z: number, rot?: number, own?: number, ring?: Ring) => boolean): void {

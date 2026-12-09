@@ -7,6 +7,7 @@ import { windClock } from './vegetation.js';
 import { auditScene, auditMiddle, auditGround, geometryAudit, countGeo } from './placement-audit.js';
 import { LAYER, BIAS } from './near-ring.js';
 import type { Plan } from './core/placement.js';
+import { pointInRing } from './core/geometry2d.js';
 import { StopLife } from './stop-life.js';
 import { Trams } from './trams.js';
 import { People } from './fx.js';
@@ -165,5 +166,40 @@ function stopInfo() {
   // `siteSoak(seconds)` steps the people and the builders by 1/30 s (the traffic is not needed) and returns the tally; the ticket's 2 min run is siteSoak(120).
   const siteInfo = () => { const s = SiteLife.scene; return { outline: s?.site.userData.outline ?? null, gate: s?.site.userData.gate ?? null, props: Object.fromEntries(Object.entries(s?.site.userData.props ?? {}).map(([k, v]) => [k, (v as unknown[]).length])), jobs: s?.jobs() ?? [], skipped: s?.skipped ?? [], stats: { ...People.siteStats }, walkers: People.walkers.length, folk: People.folk.length, cyclists: People.cyclists.length }; };
   const siteSoak = (seconds = 120) => { People.setSite(People.site); for (let t = 0; t < seconds; t += 1 / 30) { People.update(1 / 30, { x: 0, z: 0, speed: 0 }, false); SiteLife.update(1 / 30, t % 20 < 10, [3, 3]); } return siteInfo(); };
-window.__debug = { siteInfo, siteSoak, farCity, detailSpots, setHour, snap, flicker, info, loadPlot, placementAudit, landmarkHulls, trafficStats, signalInfo, vehicleSpots: () => traffic.spots(), houseSpots, houseStats, hideModules, busSpots, stopInfo, carInfo: () => ({ lastLod1, fleet: carFleetInfo(), parked: ParkedCars.latest?.spots() ?? [] }) };   // loadPlot(n): build the scene of Kosice plot n (0-4) around the tower
+// S0006 21: everybody on foot or on a bike for `seconds` of simulated time (steps of 1/30 s): the number of frames in which somebody jumped more than `jump` metres (a teleport), the
+  // number of samples (once per second, every agent within 90 m of the tower) where the feet are more than 5 cm under the surface (the ground layers, lawn relief and the landmark models,
+  // found by a ray from 1.6 m above the feet), and who and where. Needs the near ring (loadPlot) and People.setRoutes to have run.
+  const walkSoak = (seconds = 120, jump = 2, life = -1, plant = 0) => {      // plant: metres to pull every agent into the ground when measuring (shows that the counters fire)
+    if (life >= 0) People.setDistrictLife(life);       // finished plots of the district (0-5): more people
+    const near = scene.getObjectByName('near-ring'), lm = scene.getObjectByName('kosice-landmarks'), ground: THREE.Object3D[] = [];
+    const take = (root: THREE.Object3D | undefined | null): void => root?.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && !(m as THREE.InstancedMesh).isInstancedMesh && !(m as unknown as { isSkinnedMesh?: boolean }).isSkinnedMesh && m.visible) ground.push(m); });
+    take(near); if (lm) for (const g of lm.children) take(g.children[0] instanceof THREE.LOD ? (g.children[0] as THREE.LOD).levels[0]?.object : g);
+    const ray = new THREE.Raycaster(), down = new THREE.Vector3(0, -1, 0), from = new THREE.Vector3();
+    const agents = (): { id: string; o: THREE.Object3D }[] => [
+      ...People.walkers.map((w, i) => ({ id: `walker${i}`, o: w.p as THREE.Object3D })), ...People.walkers.flatMap((w, i) => (w.dog?.visible ? [{ id: `dog${i}`, o: w.dog as THREE.Object3D }] : [])),
+      ...People.cyclists.map((c, i) => ({ id: `cyclist${i}`, o: c.g as THREE.Object3D })), ...People.folk.map((f, i) => ({ id: `folk${i}`, o: f.p as THREE.Object3D })),      // folk: sitting and standing people
+    ];
+    const plan = near?.userData.plan as Plan | undefined, hulls = plan ? [...plan.site.landmarks.map((o) => ({ ...o, what: 'landmark' })), ...plan.site.buildings.map((o) => ({ r: o.r, box: o.box, what: 'house' }))] : [];
+    const last = new Map<string, THREE.Vector3>(), out = { seconds, frames: 0, jumpFrames: 0, jumps: [] as { id: string; at: number[]; d: number }[], samples: 0, below: 0, inside: 0, insideAt: [] as { id: string; x: number; z: number; what: string }[], belowAt: [] as { id: string; x: number; z: number; feet: number; ground: number }[], agents: agents().length };
+    People.update(1 / 30, { x: 0, z: 0, speed: 0 }, false);
+    for (let f = 0, n = Math.round(seconds * 30); f < n; f++) {
+      People.update(1 / 30, { x: 0, z: 0, speed: 0 }, false); out.frames++;
+      let jumped = false;
+      for (const { id, o } of agents()) {
+        const p = o.position, q = last.get(id);
+        if (q && Math.hypot(p.x - q.x, p.z - q.z) > jump) { jumped = true; if (out.jumps.length < 12) out.jumps.push({ id, at: [Math.round(q.x * 10) / 10, Math.round(q.z * 10) / 10, Math.round(p.x * 10) / 10, Math.round(p.z * 10) / 10], d: Math.hypot(p.x - q.x, p.z - q.z) }); }
+        last.set(id, (q ?? new THREE.Vector3()).copy(p));
+        for (const h of hulls) if (p.x > h.box[0] && p.x < h.box[2] && p.z > h.box[1] && p.z < h.box[3] && pointInRing(h.r, p.x, p.z)) { out.inside++; if (out.insideAt.length < 12) out.insideAt.push({ id, x: Math.round(p.x * 10) / 10, z: Math.round(p.z * 10) / 10, what: h.what }); break; }      // inside a wall: out of sight
+        if (f % 30 === 0 && !id.startsWith("folk") && Math.hypot(p.x, p.z) < 90 && o.scale.x > 0.5) {      // sitting people have their origin at the hip: not measured
+          from.set(p.x, p.y + 1.6, p.z); ray.set(from, down); ray.far = 4;
+          const hit = ray.intersectObjects(ground, false).find((h) => h.face && h.face.normal.y > 0.3), g = hit ? hit.point.y : 0;
+          out.samples++;
+          if (g - (p.y - plant) > 0.05) { out.below++; if (out.belowAt.length < 12) out.belowAt.push({ id, x: Math.round(p.x * 10) / 10, z: Math.round(p.z * 10) / 10, feet: Math.round(p.y * 100) / 100, ground: Math.round(g * 100) / 100 }); }
+        }
+      }
+      if (jumped) out.jumpFrames++;
+    }
+    return out;
+  };
+window.__debug = { siteInfo, siteSoak, walkSoak, farCity, detailSpots, setHour, snap, flicker, info, loadPlot, placementAudit, landmarkHulls, trafficStats, signalInfo, vehicleSpots: () => traffic.spots(), houseSpots, houseStats, hideModules, busSpots, stopInfo, carInfo: () => ({ lastLod1, fleet: carFleetInfo(), parked: ParkedCars.latest?.spots() ?? [] }) };   // loadPlot(n): build the scene of Kosice plot n (0-4) around the tower
 }
