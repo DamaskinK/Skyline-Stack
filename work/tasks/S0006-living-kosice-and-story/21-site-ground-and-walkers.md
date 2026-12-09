@@ -5,7 +5,7 @@
 **Blocked by:** None
 
 **Type:** bugfix
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Audit check: site vs road/track/bike lane/footway, 0 on all plots.
 - [ ] Before/after screenshots of the three spots.
