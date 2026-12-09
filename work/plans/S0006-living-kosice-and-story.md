@@ -97,3 +97,15 @@ Decisions (grilling 2026-12-08, all recommendations accepted unless noted):
 - Order: 19, 20, 21, 22, 23, 24, 25, (26 modeler), 27, (28 modeler), 29, 30, 31, 32. Work through the night to 07:00, local commits only,
   no push, no merge, no deploy.
 
+
+## Round 3: traffic as in real life (developer, 2026-12-09)
+Developer: cars and trams turn around in the middle of the street; script them properly, like small AIs that obey lights and take turns; people cross at crossings and get on and off buses and trams; roads and lanes are not level; tram stops stand on the track (Terasa); the site must never stand on a road. All grilling answers accepted:
+- Every car, bus and tram is a small deterministic agent (drive, keep distance, brake for the stop line, wait for green or a gap, turn, dwell at a stop). Lanes; signal phases; without lights the main road has priority, else the vehicle from the right; nobody enters a junction without room behind it.
+- No U-turns anywhere. Vehicles leave at the loaded-city edge where unseen and new ones enter elsewhere; trams leave along their line, others come on the other track; turning only on real OSM tram loops.
+- Lights: OSM `traffic_signals` plus every big junction on the plots; visible car and pedestrian lights showing their phase; 20-30 s phases; tram priority.
+- Pedestrians walk on sidewalks only and cross only at zebras: on green at lights, on unsignalled zebras when cars have stopped; cars yield at zebras.
+- Stops: vehicle stops, doors open, people get off first, waiting people get on, 8-15 s dwell; people walk to stops and wait; tram platforms beside the track, never on it.
+- Full behaviour in the near rings of all 5 plots; flight corridors only simple lane driving; fewer agents on Low (phone 60 fps).
+- Fixed step, seeded randomness; a 5-minute soak per plot counts U-turns, red-light runs, overlaps, pedestrians off crossings, jams > 30 s: all 0.
+- Roads: level surfaces, lanes and markings aligned, kerbs, no bumps or z-fight; the site never overlaps a road, cycleway or track on any plot.
+Tickets 34-38.
