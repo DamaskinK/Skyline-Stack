@@ -5,7 +5,7 @@
 **Blocked by:** None
 
 **Type:** improve
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Screenshots high/low of shadows at floor 0 and in a flight, before/after.
 - [ ] Perf: Low 60 fps phone size; numbers for each AA mode on High.
