@@ -5,7 +5,7 @@
 **Blocked by:** None
 
 **Type:** bugfix
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Soak on all 5 plots High and Low: U-turns 0, red runs 0, overlaps 0, jams > 30 s 0.
 - [ ] Core unit tests for following, stop line, priority, junction box; `check.mjs all` PASS, phone 60 fps on Low.
