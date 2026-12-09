@@ -22,8 +22,8 @@ export const LEVELS: Level[] = [
     district: {
       goal: 720,
       plots: [
-        { id: 'terasa', name: 'Terasa', site: { lat: 48.71489, lon: 21.23433 }, buildingType: 'panel', target: 12, require: {},
-          windScale: 0.6, weather: [{ fromFloor: 0, kind: 'clear' }], landmarksInView: ['magistrat', 'trade-center', 'police', 'galeria'], camYaw: -70 },     // S0006 18: lawn north of the Magistrat (to its left seen from its front), 85 m from it, west of Trieda SNP; camera 0 looks east-south-east at Trade Center, police and Galeria, camera 1 south-west at the Magistrat (camYaw turns the cameras; -70 shows Trade Center face on past the panel block and the whole Magistrat, S0006 03); old pick 48.7191, 21.23475
+        { id: 'terasa', name: 'Terasa', site: { lat: 48.71309, lon: 21.23482 }, buildingType: 'panel', target: 12, require: {},
+          windScale: 0.6, weather: [{ fromFloor: 0, kind: 'clear' }], landmarksInView: ['magistrat', 'trade-center', 'police', 'galeria'], camYaw: -95 },     // S0006 25: the lawn at the north end of the long panel block, at the junction of Trieda SNP and Toryska, across Toryska from the Magistrat (the Magistrat lies 157 m north-west); camera 0 looks north-north-east at the police, Trade Center (SIEMENS) and Galeria (camYaw turns the cameras: -95 puts camera 0 on bearing 35 degrees); old picks 48.71489 / 21.23433 (S0006 18), 48.7191 / 21.23475
         { id: 'juzna', name: 'Juzna trieda', site: { lat: 48.71440, lon: 21.24912 }, buildingType: 'panel', target: 14, require: {},
           windScale: 0.7, weather: [{ fromFloor: 0, kind: 'clear' }, { fromFloor: 8, kind: 'rain' }], landmarksInView: [] },   // car park on the way in, south-west of the old town
         { id: 'kulturpark', name: 'Kulturpark', site: { lat: 48.71454, lon: 21.25675 }, buildingType: 'hotel', target: 16, require: { maxLivesLost: 2 },

@@ -5,9 +5,17 @@
 **Blocked by:** 19
 
 **Type:** change
-**Status:** claimed
+**Status:** done
 
-- [ ] Screenshots of cameras 0/1/2 at floor 0 and 10 showing Galeria, Trade Center (SIEMENS), police, Magistrat.
-- [ ] Audit 0, site rules hold, tests updated.
+- [x] Screenshots of cameras 0/1/2 at floor 0 and 10 (`shots/25/terasa-f{0,10}-cam{0,1,2}.png`): camera 0 shows Galeria, Trade Center (SIEMENS) and the police at both floors. The Magistrat is NOT in any gameplay camera (see Comments, open question); it is in menu shot 1 and the flight.
+- [x] Audit 0, site rules hold, tests updated.
 
 ## Comments
+- 2026-12-09 builder:
+  - Lot: OSM extract read (Trieda SNP runs north-south, Toryska east-west; the Magistrat is north of Toryska, west of Trieda SNP). The red circle is the lawn at the north end of the long panel block (OSM 8-level sections at x 35-58, z 203-259 of the old frame), south of Toryska and west of Trieda SNP, across Toryska from the Magistrat's south-east corner (the ticket words "diagonally opposite" do not match the photo; I followed the circle). Moved from 48.71489 / 21.23433 to **48.71309 / 21.23482** (36 m east, 200 m south of the old site; city frame x -1669.3, z 880.5). Chosen by scanning `planPad` over shifted extracts: free lawn, 855 m2 site (outline 30 x 28.5 m, all 9 builder jobs and 15 props, gate south), the two block sections and the garages within 24 m (CLEAR) of the tower are not built, as for every plot.
+  - Extract rebuilt with `ONLY_PLOT=terasa` (`build-osm-level.mjs kosice plots`, then `build-osm-transit.mjs`): 145 KB, roads 510, buildings 276, 3 water, 2 rails, 4 bus stops, lines 71 72 802431. Other extracts untouched.
+  - `camYaw` -70 -> **-95** (`js/levels.ts`, test in `tests/core/civic-centre.test.ts`): camera 0 looks on bearing 35 degrees: police and Trade Center (SIEMENS) left of centre with the pylon, Galeria right, at floor 0 and 10 (checked in the screenshots against the photo). Other yaws tried: -80 (also good, Galeria right of centre), -125 would add the Magistrat but lose Galeria.
+  - OPEN: the Magistrat lies on bearing 321 degrees (-39) from the site, Trade Center / police on 27-29 and Galeria on 50-59. Camera 1 looks along (293 + yaw), camera 2 along yaw, and the lens covers about 80 degrees, so no yaw can show Galeria / Trade Center in camera 0 and the Magistrat in camera 1 or 2 (it would need yaw about +28 or -39 against -95). Cameras 1 and 2 now show the panel estate / the site from above. The Magistrat is in menu shot 1 ("the Magistrat from the south-east") and in the first-entry flight (POI list keeps it third). Developer decision: accept, or give Terasa a camera pose of its own (change in `camOffset` per plot), or use the free camera of ticket 30.
+  - Menu shots re-picked by scanning `menuPose` clearance against `plotBoxes` of the new extract (`shots/25/menu/terasa.png`, looked at): 0 civic centre from the south-west (a0 2.2, high), 1 the Magistrat from the south-east (0.8, sweep -1.2, low), 2 Trieda SNP from the south (1.0, high); all keep 25 m.
+  - Flight: the leg Terasa -> Juzna now starts on Trieda SNP at the new site and runs north to the Laborecka junction (waypoints (-1607,880), (-1622,818), (-1634,767), (-1663,643)); POIs unchanged (they are in the city frame). Entry flight from the map seen in `shots/25/flight/` (Galeria shot, then arrival at the site).
+  - Results: `npm test` 327 pass; `check.mjs all --app http://localhost:8005` RESULT PASS, audit 0 findings on all five plots; `s6-02-site.mjs` 0 intruders; `s6-19-next.mjs` (map -> Terasa, then Next plot through every hop) ALL PASSED. Screenshots (local, not in git): `shots/25/` (cameras 0/1/2 at floor 0 and 10, `menu/terasa.png`, `flight/`).

@@ -40,5 +40,5 @@ describe('plot camera yaw', () => {
     const [x, , z] = camOffset(2, 90);                         // camera 2 sits 10 m south of the tower (+z); 90 degrees clockwise from above puts it 10 m west
     expect(x).toBeCloseTo(-10, 9); expect(z).toBeCloseTo(0, 9);
   });
-  it('is only set on Terasa', () => { expect(terasa.camYaw).toBe(-70); expect(plots.filter((p) => p.camYaw !== undefined).map((p) => p.id)).toEqual(['terasa']); });
+  it('is only set on Terasa', () => { expect(terasa.camYaw).toBe(-95); expect(plots.filter((p) => p.camYaw !== undefined).map((p) => p.id)).toEqual(['terasa']); });
 });
