@@ -25,6 +25,18 @@ Written 2026-12-08 by the main session (Opus) for the next main session; updated
   the flight must show the locations themselves (departure and arrival plot), not only streets. Make this a ticket (or fold it into 05 rework)
   after the bug fix; ask the developer how long flights should be (now 18-24 s).
 
+## Night run 2026-12-09 (round 2, tickets 19-33; plan section "Round 2")
+
+| # | Ticket | State |
+|---|---|---|
+| 19 | Next plot hang | **done** (e88b50c), checked: `menuWorld.warm()` waited on `compileAsync`, which threw inside a timer on disposed materials; own `linkPrograms()`; `tests/browser/s6-19-next.mjs` (4 hops via button and Enter). |
+| 20 | Weather notice | **done** (2f5ee87), checked: card was hidden under the landing popups; new `weatherAhead` event, notice a floor ahead and at the change, card at top 150px; `tests/browser/s6-20.mjs`. |
+| 21 | Site off roads/bike lanes, paving, walkers | **done** (7c55184..46fca03), checked: `planPad` keeps hard ways, `auditSite`, paved mask `PAVED`, `chainRoutes` for cyclists (0 teleports). Side effect: smaller sites (cathedral 28 x 9 m) -> ticket 33. |
+| 22 | Flights v2 and loader | **done** (1d7e3f5, d7118a9), checked: 11-12 s, jerk-limited look, towers hidden (`hideBuilt`), clear day sky in flights, `#plotLoader` with stills (`js/plot-stills.ts`). Open for the developer: flights are fast (up to 171 m/s over 800-1500 m); the departure look is short. |
+| 33 | Full-size sites after 21 | new, ready. |
+
+The cron job (session-only) restarts the night run hourly at about :47 until 06:47.
+
 ## Ticket status
 
 | # | Ticket | State |
