@@ -54,6 +54,7 @@ export function applyQuality(): void {
   if (g.shadowSize > 0 && sun.shadow.mapSize.x !== g.shadowSize) { sun.shadow.mapSize.set(g.shadowSize, g.shadowSize); sun.shadow.map?.dispose(); sun.shadow.map = null; }
   const far = Math.min(levelFar, g.draw);
   if (camera.far !== far) { camera.far = far; camera.updateProjectionMatrix(); }
+  sky.scale.setScalar(Math.min(1, far * 0.95 / SKY_R));   // the sky dome must stay inside the far plane
 }
 export function resize(): void {
   renderer.setSize(window.innerWidth, window.innerHeight, false);
@@ -97,7 +98,7 @@ const skyMat = new THREE.ShaderMaterial({
     }`,
   side: THREE.BackSide, depthWrite: false, fog: false,
 });
-const sky = new THREE.Mesh(new THREE.SphereGeometry(5000, 32, 16), skyMat); sky.renderOrder = -1; scene.add(sky);
+const SKY_R = 5000, sky = new THREE.Mesh(new THREE.SphereGeometry(SKY_R, 32, 16), skyMat); sky.renderOrder = -1; scene.add(sky);
 
 // Everything of the procedural city that the OpenStreetMap near ring replaces (see near-ring.js) lives in this group,
 // so a level with a near ring hides it as one.
