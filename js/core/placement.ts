@@ -90,11 +90,11 @@ export function trimNetwork(osm: OsmExtract, towers: Circle[] = [], padArea?: Bo
     const r = { ...r0, p: trimHooks(r0.p) };
     const g = r.w / 2 + 0.3, pad: Box4 = [P[0] - g, P[1] - g, P[2] + g, P[3] + g];     // a ribbon ends clear of the pad (the audit keeps footways 0.2 m off the slab)
     // a finished tower of another plot (a circle of TOWER_R) takes the street under it too, so no lane or aisle runs through its foundation (S0006 11)
-    const gaps: Box4[] = [pad, ...towers.map((t): Box4 => { const h = t.r + r.w / 2 + 0.6; return [t.x - h, t.z - h, t.x + h, t.z + h]; })];
+    const gaps: Box4[] = [...(isHardWay(r) ? [] : [pad]), ...towers.map((t): Box4 => { const h = t.r + r.w / 2 + 0.6; return [t.x - h, t.z - h, t.x + h, t.z + h]; })];
     for (const p of cutPolyline(r.p, gaps, (x, z) => !gaps.some((b) => x > b[0] && x < b[2] && z > b[1] && z < b[3]))) roads.push({ ...r, p });
   }
-  const g = BED_W / 2, pad: Box4 = [P[0] - g, P[1] - g, P[2] + g, P[3] + g], rails: OsmPoly[] = [];
-  for (const r of osm.rails || []) for (const p of cutPolyline(r.p, [pad, edge], (x, z) => !(x > pad[0] && x < pad[2] && z > pad[1] && z < pad[3]) && Math.abs(x) < osm.half && Math.abs(z) < osm.half)) rails.push({ p });
+  const rails: OsmPoly[] = [];      // track beds are hard ways: only the edge of the extract cuts them
+  for (const r of osm.rails || []) for (const p of cutPolyline(r.p, [edge], (x, z) => Math.abs(x) < osm.half && Math.abs(z) < osm.half)) rails.push({ p });
   const small = (w: OsmPoly): boolean => Math.abs(polyArea(w.p)) < BASIN_MAX;
   const touchesPad = (w: OsmPoly): boolean => { for (let i = 0; i < w.p.length; i += 2) if (w.p[i] > P[0] - 2 && w.p[i] < P[2] + 2 && w.p[i + 1] > P[1] - 2 && w.p[i + 1] < P[3] + 2) return true; return pointInRing(w.p, 0, 0); };
   const onTower = (w: OsmPoly): boolean => towers.some((t) => ringRing(w.p, circleRing(t.x, t.z, t.r + TOWER_MARGIN + RIM_W, 12)) === 0);

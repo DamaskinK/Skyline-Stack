@@ -11,7 +11,7 @@ export interface SiteOutline { x0: number; z0: number; x1: number; z1: number; g
 
 export const SITE_PAD: [number, number, number, number] = [-12, -7, 7, 7];   // x0, z0, x1, z1: tower (4 m), hook ring (6 m), the cabin lane; the mast at (-14, -3) is reached by growing -x
 export const SITE_MAX = 15;                   // the hoarding never stands outside this square (the same 15 m as the first, fixed fence; PLAZA_HALF + 1)
-export const PAD_MARGIN = 0.5;                // the pad (the hole cut in the street network, js/core/placement.ts `planPad`) is the first outline plus this much on every side
+export const PAD_MARGIN = 0.3;                // the pad (the hole cut in the street network, js/core/placement.ts `planPad`) is the first outline plus this much on every side
 export const SITE_GATE_W = 6;                 // clear opening of the gate
 export const SITE_STEP = 0.5;
 const GAP = 0.6;                              // clearance between the hoarding and any edge of a road, footway, bay or house (the hoarding is 0.2 m thick)

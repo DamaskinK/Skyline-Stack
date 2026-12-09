@@ -2,7 +2,7 @@
 // is re-checked from scratch against the real size of houses, carriageways, bike lanes, tram beds, footways, basins, river and the
 // plaza; the same audit runs on the built scene in `node tests/browser/check.mjs audit`.
 import { describe, expect, it } from 'vitest';
-import { auditObjects, auditPlan, clipNetwork, countByCategory, footprint, hits, keptBuildings, makeSite, newtownFurniture, newtownPlaced, newtownSite, planNearRing, trimNetwork, towerCircles, PAD_HALF, PLAZA_HALF } from '../../js/core/placement.js';
+import { auditObjects, auditPlan, clipNetwork, countByCategory, footprint, hits, keptBuildings, makeSite, newtownFurniture, newtownPlaced, newtownSite, planNearRing, trimNetwork, isHardWay, towerCircles, PAD_HALF, PLAZA_HALF } from '../../js/core/placement.js';
 import { boxRing, lineOutside, overlapArea, pointInRing, pointLine, ringLine, ringRing } from '../../js/core/geometry2d.js';
 import { cityById } from '../../js/levels.js';
 import { NEWTOWN } from '../../js/levels.js';
@@ -74,7 +74,7 @@ describe('Kosice plots', () => {
   });
   it.each(plots.map((p) => p.id))('%s: the network is cut at houses and the pad, bike lanes keep clear of houses and water', (id) => {
     const osm = extract(id), kept = keptBuildings(osm), net = clipNetwork(trimNetwork(osm), kept), site = makeSite(net, kept);
-    for (const s of [...site.carriage, ...site.foot]) for (let i = 0; i + 3 < s.p.length; i += 2) {
+    for (const s of [...site.carriage, ...site.foot].filter((q) => !isHardWay(net.roads[q.id]))) for (let i = 0; i + 3 < s.p.length; i += 2) {      // main roads, streets, cycleways are never cut by the pad (S0006 21)
       expect(Math.abs(s.p[i]) < PAD_HALF && Math.abs(s.p[i + 1]) < PAD_HALF, `${s.p[i]},${s.p[i + 1]} on the pad`).toBe(false);
     }
     const plan = planNearRing(osm);

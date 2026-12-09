@@ -60,7 +60,7 @@ describe('the site and the source network', () => {
     const plan = planOf(id), osm = osmOf(id), pad = padBox(plan.site.pad), inPad = (x: number, z: number): boolean => x > pad[0] && x < pad[2] && z > pad[1] && z < pad[3];
     for (const r of osm.roads) if (isHardWay(r)) for (let i = 0; i + 1 < r.p.length; i += 2) expect(inPad(r.p[i], r.p[i + 1]), `${r.k} ${r.n ?? ''} vertex ${i / 2}`).toBe(false);
   });
-  it('the pad is the outline plus half a metre, inside the 16 m square of old', () => {
+  it('the pad holds the outline and 0.3 m round it', () => {
     for (const p of plots) { const plan = planOf(p.id), o = fitSiteOutline(plan), pad = padBox(plan.site.pad); expect(pad[0]).toBeLessThanOrEqual(o.x0); expect(pad[2]).toBeGreaterThanOrEqual(o.x1); expect(pad[1]).toBeLessThanOrEqual(o.z0); expect(pad[3]).toBeGreaterThanOrEqual(o.z1); expect(Math.min(-pad[0], -pad[1], pad[2], pad[3])).toBeGreaterThan(0); }
   });
 });
