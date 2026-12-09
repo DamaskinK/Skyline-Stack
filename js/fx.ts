@@ -9,6 +9,7 @@ import type { Light } from './core/street-detail.js';
 import { puffTex, starTex, canvas2d, toTex } from './textures.js';
 import { settings } from './settings.js';
 import { inSite, type SiteOutline } from './core/site-outline.js';
+import { footY, type WalkHeight } from './core/walk-height.js';
 import { styleFor, skinFor, dressForCold } from './people/styles.js';
 import { buildFigure, makeFigureMaterial } from './people/figure.js';
 import type { Outfit } from './people/styles.js';
@@ -320,6 +321,7 @@ export const People = {
   site: null as SiteOutline | null, siteStats: { frames: 0, frames_with: 0, worst: 0, now: 0 },     // S0006 02: the outline of the construction site (builders only inside) and the count of everybody else seen inside it
   cyclists: [] as Cyclist[], blockers: [] as Blocker[], signals: null as { lights: Light[]; time(): number } | null, waiting: 0, progress: 2, musicians: [] as Musician[], notes: 0,
   // OpenStreetMap levels: street walkers follow the real streets and footpaths (items { p: flat [x, z, ...], off: metres from the centre line }) instead of the procedural grid.
+  heights: null as WalkHeight | null,       // S0006 33: kerb tops and model decks the feet of walkers and dogs stand on (js/walk-height.ts)
   setSite(o: SiteOutline | null) { this.site = o; this.siteStats = { frames: 0, frames_with: 0, worst: 0, now: 0 }; },
   /** Everybody on foot or on a bike (not the builders of js/site-life.ts, not the residents who arrive by umbrella and step into the new floor) inside the site outline right now. */
   siteScan(): number {
@@ -479,12 +481,12 @@ export const People = {
         // S0006 01: at the zebra of a signalled arm a walker waits until the cars of that arm have red (and enough of it is left)
         if (this.signals && w.s !== s0) { const q = at(w.s, w.d), q0 = at(s0, w.d); if (walkerHold(this.signals.lights, this.signals.time(), q0[0], q0[1], q[0], q[1])) { w.s = s0; this.waiting++; } }
         const [px, pz, tx, tz] = at(w.s, w.d);
-        w.p.position.set(px, 0.06 + Math.abs(Math.sin(w.ph)) * 0.06, pz);
+        w.p.position.set(px, footY(this.heights, px, pz, 0.06) + Math.abs(Math.sin(w.ph)) * 0.06, pz);
         w.p.rotation.y = Math.atan2(tx, tz);
         if (w.dog) {      // the dog follows its walker (S0006 21: it catches up with the new heading when the walker turns round at the end of a route, it does not jump)
           const gx = px - tx * 1.1 - tz * 0.5, gz = pz - tz * 1.1 + tx * 0.5;
-          if (!w.dog.userData.seen) { w.dog.position.set(gx, 0.05, gz); w.dog.userData.seen = true; } else { const k = Math.min(1, dt * 7); w.dog.position.x += (gx - w.dog.position.x) * k; w.dog.position.z += (gz - w.dog.position.z) * k; }
-          w.dog.position.y = 0.05 + Math.abs(Math.sin(w.ph * 1.3)) * 0.04; w.dog.rotation.y = Math.atan2(tx, tz); w.dog.visible = true;
+          if (!w.dog.userData.seen) { w.dog.position.set(gx, footY(this.heights, gx, gz), gz); w.dog.userData.seen = true; } else { const k = Math.min(1, dt * 7); w.dog.position.x += (gx - w.dog.position.x) * k; w.dog.position.z += (gz - w.dog.position.z) * k; }
+          w.dog.position.y = footY(this.heights, w.dog.position.x, w.dog.position.z) + Math.abs(Math.sin(w.ph * 1.3)) * 0.04; w.dog.rotation.y = Math.atan2(tx, tz); w.dog.visible = true;
         }
       } else {
         w.pos += w.v * dt; if (w.pos > 120) w.pos -= 240; if (w.pos < -120) w.pos += 240;

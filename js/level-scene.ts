@@ -14,6 +14,7 @@ import { setTowerKit } from './entities.js';
 import { landmarkHide, buildLandmarks, landmarkClear } from './landmarks/index.js';
 import { cityById } from './levels.js';
 import { towerCircles } from './core/placement.js';
+import { bakeWalkHeights } from './walk-height.js';
 import { traffic } from './world.js';
 import { People } from './fx.js';
 import { Trams } from './trams.js';
@@ -79,7 +80,7 @@ export function applyLevelAssets(id: string, assets: LevelAssets, plot: Plot | n
   const osm = plotOsm || assets.osm;
   setNearProcedural(!osm);
   setCarModel(assets.cars as THREE.Object3D | undefined);       // S0006 17: the Slovak car fleet (moving traffic; the parked cars are built by the near ring)
-  if (!osm) { People.setSite(null); People.signals = null; traffic.setLights(null); Trams.use(null); People.setParked(null); }
+  if (!osm) { People.heights = null; People.setSite(null); People.signals = null; traffic.setLights(null); Trams.use(null); People.setParked(null); }
   if (osm) {
     const off = plot && plotOsm ? plotOffset(id, plot) : { x: 0, z: 0 };
     // the finished towers of the other plots that stand inside this extract keep their site free (js/core/placement.ts)
@@ -93,7 +94,7 @@ export function applyLevelAssets(id: string, assets: LevelAssets, plot: Plot | n
     setPerchSources(near.userData.roofs || null, lm || null);
     const site = buildConstructionSite(assets as Record<string, unknown>, near); if (site) group.add(site);
     People.setSite((site?.userData.outline as SiteOutline | undefined) ?? null);                // only builders inside the hoarding: walkers, cyclists and dog walkers keep out   // S0005 11: fence, cabins, machines round the tower
-    traffic.setLights(near.userData.streetLights || null); traffic.setRoutes(near.userData.carRoutes, near.userData.carInfo); People.setRoutes(near.userData.walkRoutes); People.signals = near.userData.streetLights || null;
+    traffic.setLights(near.userData.streetLights || null); traffic.setRoutes(near.userData.carRoutes, near.userData.carInfo); People.setRoutes(near.userData.walkRoutes); People.heights = bakeWalkHeights(People.routes, [near, lm]); People.signals = near.userData.streetLights || null;
     Trams.use(near.userData.tram); People.setParked(near.userData.parked);
   }
   // Newtown: the procedural city is the scene; the whole city moves so the plot's site sits at the world origin

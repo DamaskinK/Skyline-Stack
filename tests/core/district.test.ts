@@ -25,7 +25,9 @@ describe('district data', () => {
     expect(LEVELS.map((l) => l.order)).toEqual([1, 2, 3]);
     expect(need(nextLevel('prague')).id).toBe('tokyo');
     expect(LEVELS[0].site).toEqual({ lat: 48.72100, lon: 21.25755 });
-    expect(D.plots[4].site).toEqual(LEVELS[0].site);
+    // S0006 33: the cathedral plot moved a few metres off the city origin to give its construction site room (the origin, the landmarks' frame, stays)
+    const c = LEVELS[0].site as { lat: number; lon: number }, q = D.plots[4].site as { lat: number; lon: number };
+    expect(Math.hypot((q.lon - c.lon) * 111320 * Math.cos(c.lat * Math.PI / 180), (q.lat - c.lat) * 111320)).toBeLessThan(10);
     expect(DISTRICT_CITIES.map((c) => c.id)).toEqual(['kosice', 'newtown']);
   });
   it('uses real building types and weather kinds, requirements as planned', () => {

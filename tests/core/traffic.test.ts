@@ -145,7 +145,7 @@ describe('buses stay in the carriageway', () => {
         if (t % 5) continue;
         for (const v of sim.veh) {
           if (!v.active || !v.spec.bus) continue;
-          const r = routes[v.r], tail = v.s - v.d * v.back; if (tail < 0 || tail > r.len) continue; seen++;       // a tail hanging out over a street end is on no street
+          const r = routes[v.r], tail = v.s - v.d * v.back; if (tail < 0 || tail > r.len || v.s > r.len + 0.5 || v.s < -0.5) continue; seen++;       // a tail hanging out over a street end is on no street; a head that runs on past the end of a street at the edge of the extract (RUN_ON, S0006 24) neither
           for (let k = 0; k < v.n; k++) { const d = distToLine(r.raw, v.dx[k], v.dz[k]) + v.half - r.w / 2; if (d > worst) { worst = d; worstRoute = v.r; if (process.env.DBG) console.log(pl.id, v.r, 'w', r.w, 'ow', r.ow, 's', v.s.toFixed(1), 'len', r.len.toFixed(1), 'k', k, 'off', v.off, d.toFixed(2)); } }
         }
       }
