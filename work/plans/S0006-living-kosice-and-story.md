@@ -109,3 +109,11 @@ Developer: cars and trams turn around in the middle of the street; script them p
 - Fixed step, seeded randomness; a 5-minute soak per plot counts U-turns, red-light runs, overlaps, pedestrians off crossings, jams > 30 s: all 0.
 - Roads: level surfaces, lanes and markings aligned, kerbs, no bumps or z-fight; the site never overlaps a road, cycleway or track on any plot.
 Tickets 34-38.
+
+## Round 4: centre and Kulturpark as in real life (developer, 2026-12-09 evening)
+
+Developer feedback with satellite and street photos (`work/tasks/S0006-living-kosice-and-story/ref/`, local): Kulturpark must be rebuilt hard (tie canopy square, basketball court with kids, barracks halls, roads as on the satellite); centre roofs are mostly red; the centre is the main location and needs more work; the default camera shows the landmarks; cafe signs, passages, more people; walkers never on bike lanes; Hlavna order: landmarks in the middle, old unused tram tracks, bike lane, pedestrian area; cyclists hold the handlebars. Work runs overnight on a schedule.
+
+Decisions made without asking (developer can veto): the old Hlavna tracks carry no trams; Kulturpark site stays where ticket 33 put it unless it overlaps the square or court; shop and cafe names are invented.
+
+Tickets: 39 Kulturpark jams (34 follow-up), 40 Hlavna cross-section and no walkers on bike lanes, 41 red roofs, 42 default camera on landmarks, 43 cyclist hands, 44 Kulturpark rebuild, 45 cafes, passages, people. Order: 39, 40 (modeler on 41 and 44 models in parallel), 41, 43, 44, 42, 45, then 35, 36, 37, then 27, 29, 31, 32, 07, 08, 13, 15, 14, 12 (ask before deploy).
