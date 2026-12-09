@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { BUILDING_TYPES, buildingTypeById } from './building-types.js';
 import { CFG, DIFFICULTY, BTYPES, WEATHER, specialFor } from './config.js';
-import { NAME_KEY, settings, setSetting, loadScores, addScore, resetScores, loadProgress, saveLastCity } from './settings.js';
+import { NAME_KEY, settings, setSetting, gfx, pickPreset, setGfx, enterCustom, loadScores, addScore, resetScores, loadProgress, saveLastCity } from './settings.js';
 import { levelById, cityById, nextLevel, DISTRICT_CITIES, LEVELS } from './levels.js';
 import { landmarkSpots, plotOffset } from './level-scene.js';
 import { buildFlight, toFrame, chooseStart, settlePose, departFrom } from './core/flight-path.js';
@@ -29,7 +29,8 @@ import type { Game, GameUi, GameMode } from './game.js';
 import type { AssetError } from './assets.js';
 import type { Run } from './core/run.js';
 import { pixelIcon, heartIcon, starIcon, weatherIcon, weatherIconNames, muteIcon, compassIcon } from './pixel-icons.js';
-import type { Level, DifficultyId, District, Plot, Settings } from './types.js';
+import type { Level, DifficultyId, District, Plot, QualityId, Settings } from './types.js';
+import type { Gfx } from './core/gfx.js';
 
 // The page (index.html) always has the elements the code asks for, so a missing one is a bug and fails loudly later.
 const $ = <T extends HTMLElement = HTMLElement>(s: string): T => document.querySelector(s) as T;
@@ -270,6 +271,15 @@ export function createUI(game: Game): GameUi {
       if (key === 'camera') game.camMode = v as number;
     };
   }
+  // graphics: the preset row picks Low, Medium or High (fills the detail rows) or Custom; touching a detail row switches to Custom
+  for (const b of $$('[data-preset] button')) b.onclick = () => {
+    const v = b.dataset.v as string; if (v === 'custom') enterCustom(); else pickPreset(v as QualityId);
+    Sfx.ui(); syncSettings();
+  };
+  for (const seg of $$('[data-gfx]')) for (const b of seg.querySelectorAll('button')) b.onclick = () => {
+    const key = seg.dataset.gfx as keyof Gfx, v = b.dataset.v as string;
+    setGfx(key, (key === 'aa' ? v : +v) as never); Sfx.ui(); syncSettings();
+  };
   const bindVol = (id: string, key: 'music' | 'sfx'): void => {
     const el = $<HTMLInputElement>(id), out = $(id + 'V');
     el.oninput = () => { setSetting(key, Number(el.value) / 100); out.textContent = el.value; };
@@ -283,7 +293,10 @@ export function createUI(game: Game): GameUi {
     setTimeout(() => { $('#btnReset').textContent = UI['set.reset']; }, 3000);
   };
   function syncSettings() {
-    for (const seg of $$('.seg')) for (const b of seg.querySelectorAll('button')) b.setAttribute('aria-pressed', String(String(settings[seg.dataset.set as keyof Settings]) === b.dataset.v));
+    for (const seg of $$('.seg[data-set]')) for (const b of seg.querySelectorAll('button')) b.setAttribute('aria-pressed', String(String(settings[seg.dataset.set as keyof Settings]) === b.dataset.v));
+    for (const b of $$('[data-preset] button')) b.setAttribute('aria-pressed', String(b.dataset.v === (settings.custom ? 'custom' : settings.quality)));
+    const g = gfx();
+    for (const seg of $$('[data-gfx]')) for (const b of seg.querySelectorAll('button')) b.setAttribute('aria-pressed', String(String(g[seg.dataset.gfx as keyof Gfx]) === b.dataset.v));
     const volMusic = $<HTMLInputElement>('#volMusic'), volSfx = $<HTMLInputElement>('#volSfx');
     volMusic.value = String(Math.round(settings.music * 100)); $('#volMusicV').textContent = volMusic.value;
     volSfx.value = String(Math.round(settings.sfx * 100)); $('#volSfxV').textContent = volSfx.value;

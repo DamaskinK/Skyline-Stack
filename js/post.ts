@@ -10,7 +10,8 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 import { renderer, scene, camera, atm, maxPixelRatio } from './world.js';
-import { settings } from './settings.js';
+import { settings, gfx } from './settings.js';
+import type { AaId } from './core/gfx.js';
 import type { Grade, QualityId } from './types.js';
 
 // Grade in display space, after tone mapping: lift / gain tint, contrast, saturation, vignette.
@@ -36,22 +37,27 @@ const GradeShader = {
     }`,
 };
 
-let aa: ShaderPass | SMAAPass | null = null, composer: EffectComposer | null = null, gtao: GTAOPass | null = null, bloom: UnrealBloomPass | null = null, grade: ShaderPass | null = null, mode: QualityId | null = null;
+let aa: ShaderPass | SMAAPass | null = null, composer: EffectComposer | null = null, gtao: GTAOPass | null = null, bloom: UnrealBloomPass | null = null, grade: ShaderPass | null = null, mode = '';
 const size = new THREE.Vector2();
 
-function build(q: QualityId): void {
+// The anti-aliasing mode closes the chain: FXAA and SMAA are a last full-screen pass, MSAA x4 is a multisampled render target (WebGL2).
+function addAa(mode: AaId): void {
+  if (!composer) return;
+  if (mode === 'fxaa') { const fxaa = new ShaderPass(FXAAShader); aa = fxaa; composer.addPass(fxaa); fxaaSize(); }
+  else if (mode === 'smaa') { aa = new SMAAPass(size.x * renderer.getPixelRatio(), size.y * renderer.getPixelRatio()); composer.addPass(aa); }
+}
+function build(q: QualityId, aaMode: AaId): void {
   composer?.passes.forEach((p) => p.dispose?.()); composer?.dispose(); gtao?.dispose?.();
   composer?.renderTarget1?.dispose?.();
   composer = null; gtao = null; bloom = null; grade = null; aa = null;
   renderer.getSize(size);
-  // MSAA is the costliest part on a big screen: 2 samples on a Retina-class render scale look as clean as 4 at ratio 1
-  const target = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: q === 'low' ? 2 : maxPixelRatio(q) >= 1.25 ? 2 : 4 });
+  const target = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: aaMode === 'msaa4' ? 4 : 0 });
   composer = new EffectComposer(renderer, target);
   composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(size.x, size.y);
   composer.addPass(new RenderPass(scene, camera));
-  if (q === 'low') {                       // no AO, bloom or grade on a phone: tone mapping, then FXAA
+  if (q === 'low') {                       // no AO, bloom or grade on a phone: tone mapping, then the anti-aliasing
     composer.addPass(new OutputPass());
-    const fxaa = new ShaderPass(FXAAShader); aa = fxaa; composer.addPass(fxaa); fxaaSize();
+    addAa(aaMode);
     return;
   }
   if (q === 'high') {
@@ -76,7 +82,7 @@ function build(q: QualityId): void {
   composer.addPass(new OutputPass());
   grade = new ShaderPass(GradeShader);
   composer.addPass(grade);
-  aa = new SMAAPass(size.x * renderer.getPixelRatio(), size.y * renderer.getPixelRatio()); composer.addPass(aa);
+  addAa(aaMode);
   setGrade(currentGrade);
 }
 
@@ -89,7 +95,8 @@ export function setGrade(g: Grade): void {
   u.contrast.value = currentGrade.contrast; u.saturation.value = currentGrade.saturation; u.vignette.value = currentGrade.vignette;
 }
 
-export function applyPostQuality() { if (mode !== settings.quality) { mode = settings.quality; build(mode); slow = 0; fast = 0; lastT = 0; } }
+// Rebuilds the chain when the preset or the anti-aliasing mode changed; a change of render scale only resizes it.
+export function applyPostQuality() { const a = gfx().aa, key = `${settings.quality}/${a}`; if (mode !== key) { mode = key; build(settings.quality, a); slow = 0; fast = 0; lastT = 0; } else resizePost(); }
 function fxaaSize(): void { if (aa && 'uniforms' in aa) { const pr = renderer.getPixelRatio(); aa.uniforms.resolution.value.set(1 / (size.x * pr), 1 / (size.y * pr)); } }
 export function resizePost() { if (!composer) return; renderer.getSize(size); composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(size.x, size.y); fxaaSize(); }
 // renderer.info counts the whole frame (all passes), not only the last full-screen pass
@@ -109,7 +116,7 @@ function tuneFrame() {
 let slow = 0, fast = 0, lastT = 0, holdUp = 4;
 function tuneResolution() {
   const now = performance.now(), dt = now - lastT; lastT = now;
-  if (settings.quality === 'low' || dt > 250 || dt <= 0) { slow = 0; fast = 0; return; }   // tab hidden, loading hitch: ignore
+  if (settings.quality === 'low' && !settings.custom || dt > 250 || dt <= 0) { slow = 0; fast = 0; return; }   // tab hidden, loading hitch: ignore
   const pr = renderer.getPixelRatio(), cap = maxPixelRatio();
   if (dt > 21) { slow++; fast = 0; } else if (dt < 12.5) { fast += dt; slow = 0; } else { slow = Math.max(0, slow - 1); }
   let next = pr;

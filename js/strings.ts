@@ -12,7 +12,11 @@ export const UI: Record<string, string> = {
   'diff.easy': 'Easy', 'diff.normal': 'Normal', 'diff.hard': 'Hard',
 
   'set.title': 'Settings', 'set.difficulty': 'Default difficulty', 'set.music': 'Music', 'set.sfx': 'Sound effects',
-  'set.graphics': 'Graphics quality', 'set.low': 'Low', 'set.medium': 'Medium', 'set.high': 'High',
+  'set.graphics': 'Graphics quality', 'set.low': 'Low', 'set.medium': 'Medium', 'set.high': 'High', 'set.custom': 'Custom',
+  'set.shadowDist': 'Shadow distance', 'set.shadowSize': 'Shadow detail', 'set.aa': 'Anti-aliasing', 'set.scale': 'Render scale', 'set.draw': 'Draw distance',
+  'set.d24': '24 m', 'set.d36': '36 m', 'set.d48': '48 m', 'set.d72': '72 m', 'set.d96': '96 m', 'set.sLow': 'Low',
+  'set.fxaa': 'FXAA', 'set.smaa': 'SMAA', 'set.msaa4': 'MSAA x4', 'set.p75': '75%', 'set.p100': '100%', 'set.p125': '125%', 'set.p150': '150%',
+  'set.short': 'Short', 'set.long': 'Long',
   'set.camera': 'Camera', 'set.front': 'Front', 'set.side': 'Side', 'set.top': 'Top',
   'set.shake': 'Screen shake', 'set.hints': 'Tips and hints', 'set.on': 'On', 'set.off': 'Off',
   'set.scores': 'High scores', 'set.reset': 'Reset',

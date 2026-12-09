@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CFG, PHASES } from './config.js';
-import { settings } from './settings.js';
+import { settings, gfx } from './settings.js';
 import { NEWTOWN } from './levels.js';
 import { addTrees, addHedges, addFlowerBeds } from './vegetation.js';
 import { surface } from './surfaces.js';
@@ -19,6 +19,7 @@ import { BUS_DOOR, markBusLines, snapBusStops } from './core/stops.js';
 import type { StopPost } from './core/stops.js';
 import type { Light } from './core/street-detail.js';
 import type { Placed, Kind } from './core/placement.js';
+import { flightShadowDist, type Gfx } from './core/gfx.js';
 import type { District, Grade, GridXZ, Landmark, Plot, QualityId, Weather } from './types.js';
 import { facade, roofTex, shopTex, billboardTex, pavingTex, grassTex, sidewalkTex, puffTex, storeyUV, canvas2d, toTex } from './textures.js';
 
@@ -27,7 +28,7 @@ let seed = 7;
 export function rnd() { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }
 
 export const canvas = document.getElementById('c') as HTMLCanvasElement;
-export const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+export const renderer = new THREE.WebGLRenderer({ canvas, antialias: false })   // anti-aliasing is the post chain's job (post.ts: FXAA, SMAA or 4x MSAA on its render target);
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
 export const scene = new THREE.Scene();
@@ -37,19 +38,22 @@ export const camera = new THREE.PerspectiveCamera(50, 1, 0.5, 6000);   // near 0
 export const hemi = new THREE.HemisphereLight(0xdfeeff, 0x4a5a3a, 1.0); scene.add(hemi);
 export const sun = new THREE.DirectionalLight(0xfff3dc, 1.7);
 sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
-Object.assign(sun.shadow.camera, { left: -24, right: 24, top: 24, bottom: -24, near: 1, far: 150 });
 sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.03;
 scene.add(sun, sun.target);
 
-// Render scale per quality level (pixels per CSS pixel, capped by the screen's own ratio). On a Retina screen at full
-// ratio the passes run on 4x the pixels, so High tops out at 1.5 and post.js lowers it further if frames run slow.
-export function maxPixelRatio(q: QualityId = settings.quality): number { return Math.min(q === 'low' ? 1 : q === 'medium' ? 1.25 : 1.5, window.devicePixelRatio || 1); }
+// Render scale from the graphics settings (percent of the screen's pixel ratio, never above it except below 100: 75% renders under the screen's own ratio).
+// On a Retina screen at full ratio the passes run on 4x the pixels, so post.js lowers the ratio further if frames run slow.
+export function maxPixelRatio(g: Gfx = gfx()): number { const want = g.scale / 100; return want < 1 ? want : Math.min(want, window.devicePixelRatio || 1); }
+// Draw distance: the camera far plane. A loaded city reaches further (levelFar, the outer relief is 20 km); the setting caps it.
+let levelFar = 6000;
+export function setLevelFar(far: number): void { levelFar = far; applyQuality(); }
 export function applyQuality(): void {
-  const q = settings.quality;
-  renderer.setPixelRatio(maxPixelRatio(q));
-  sun.castShadow = q !== 'low';
-  const size = q === 'high' ? 2048 : 1024;
-  if (sun.shadow.mapSize.x !== size) { sun.shadow.mapSize.set(size, size); sun.shadow.map?.dispose(); sun.shadow.map = null; }
+  const g = gfx();
+  renderer.setPixelRatio(maxPixelRatio(g));
+  sun.castShadow = g.shadowSize > 0;
+  if (g.shadowSize > 0 && sun.shadow.mapSize.x !== g.shadowSize) { sun.shadow.mapSize.set(g.shadowSize, g.shadowSize); sun.shadow.map?.dispose(); sun.shadow.map = null; }
+  const far = Math.min(levelFar, g.draw);
+  if (camera.far !== far) { camera.far = far; camera.updateProjectionMatrix(); }
 }
 export function resize(): void {
   renderer.setSize(window.innerWidth, window.innerHeight, false);
@@ -571,9 +575,28 @@ function updateEnvIntensity(v: number): void {
   for (const m of envMats) m.envMapIntensity = v;
 }
 
-// Point the sun (and its shadow frustum) at the area around `focus`.
+// Point the sun (and its shadow box) at the area around `focus`. The box is a square of half width `half` metres (the
+// "shadow distance" setting; wider in a flight, see setFlightShadow), moved in whole shadow texels so the shadows do not swim
+// while the camera follows the tower.
+let flightShadow = false;
+export function setFlightShadow(on: boolean): void { flightShadow = on; }
+const sunAt = new THREE.Vector3(), sunX = new THREE.Vector3(), sunY = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
+let boxHalf = 0;
 export function aimSun(focus: THREE.Vector3): void {
-  sun.position.copy(focus).addScaledVector(atm.sunDir, 60); sun.target.position.copy(focus);
+  const g = gfx(), half = flightShadow ? flightShadowDist(g) : g.shadowDist;
+  if (half !== boxHalf) {   // depth range: the light stands `dist` back along the sun direction; buildings stand up to ~150 m above the focus
+    boxHalf = half; const dist = half + 100, c = sun.shadow.camera;
+    Object.assign(c, { left: -half, right: half, top: half, bottom: -half, near: 1, far: dist + half + 40 }); c.updateProjectionMatrix();
+    sun.shadow.bias = -0.0005 * 150 / c.far;
+  }
+  sunAt.copy(focus);
+  if (g.shadowSize > 0) {
+    const texel = (2 * half) / g.shadowSize;
+    sunX.crossVectors(UP, atm.sunDir).normalize(); sunY.crossVectors(atm.sunDir, sunX);   // the shadow camera's own right and up axes
+    const px = sunAt.dot(sunX), py = sunAt.dot(sunY);
+    sunAt.addScaledVector(sunX, Math.round(px / texel) * texel - px).addScaledVector(sunY, Math.round(py / texel) * texel - py);
+  }
+  sun.position.copy(sunAt).addScaledVector(atm.sunDir, half + 100); sun.target.position.copy(sunAt);
   sun.updateMatrixWorld(); sun.target.updateMatrixWorld();
 }
 

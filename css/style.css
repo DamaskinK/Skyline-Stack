@@ -155,6 +155,9 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--cyan); outl
 .rows { display: flex; flex-direction: column; gap: 4px; }
 .row { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px dashed var(--line); }
 .row .seg, .row > .btn { grid-column: 2 / 4; justify-self: end; }
+.row.sub { padding: 5px 0 5px 14px; }
+.row.sub .rl { color: var(--dim); }
+.row.sub .seg button { padding: 8px 8px; }
 .rl { font-size: 22px; }
 .seg { display: flex; box-shadow: 3px 3px 0 #000; }
 .seg button { font-family: var(--f-disp); font-size: 9px; padding: 9px 10px; border: 2px solid var(--line); margin-left: -2px; background: var(--panel-2); color: var(--dim); cursor: pointer; }

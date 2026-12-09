@@ -1,7 +1,7 @@
 // Entry point: wires the game to the interface and runs the frame loop (fixed 120 Hz simulation, free-running render).
 import * as THREE from 'three';
 import { CFG, camOffset, phaseAt } from './config.js';
-import { renderer, scene, camera, applyQuality, resize, updateWorld } from './world.js';
+import { renderer, scene, camera, applyQuality, resize, updateWorld, setFlightShadow } from './world.js';
 import { dayAt } from './core/dayarc.js';
 import { shotAt } from './core/flight-path.js';
 import { updateCrane, updateMarker } from './entities.js';
@@ -40,7 +40,7 @@ installDebug({ renderer, scene, camera, loadPlot: (n, city = 'kosice') => game.l
 applyQuality(); People.applyTraffic(); resize(); applyPostQuality();
 window.addEventListener('resize', () => { resize(); resizePost(); });
 // the car count follows the preset and the finished plots
-onSettings((k) => { if (k === 'quality') { applyQuality(); People.applyTraffic(); applyPostQuality(); } });
+onSettings((k) => { if (k === 'quality' || k === 'custom' || k === 'gfx') { applyQuality(); if (k === 'quality') People.applyTraffic(); applyPostQuality(); } });
 window.__post = post;
 window.__menu = menuWorld;
 
@@ -70,7 +70,7 @@ function render(rdt: number) {
   menuWorld.update(rdt);
   const T = game.tower, bv = game.blockView, b = bv ? game.block : null, playing = game.state === 'play' && T;
   game.syncTower(rdt);
-  const flying = !!game.intro; hideBuilt(flying);
+  const flying = !!game.intro; hideBuilt(flying); setFlightShadow(flying);
   const n = T ? T.n : 0, ph = flying ? phaseAt(0) : game.state === 'menu' ? game.weather : game.run ? game.run.wx : game.weather;
 
   // hanging block pops in and tilts a little with the swing

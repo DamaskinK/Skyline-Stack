@@ -3,7 +3,7 @@
 import { landmarkRings, modelParkRings } from './core/landmark-sites.js';
 import * as THREE from 'three';
 import { CFG } from './config.js';
-import { scene, camera, renderer, setEnvironment, setNearProcedural, setCarModel, setProcOffset, GROUND_Y } from './world.js';
+import { scene, camera, renderer, setEnvironment, setLevelFar, setNearProcedural, setCarModel, setProcOffset, GROUND_Y } from './world.js';
 import { buildNearRing } from './near-ring.js';
 import { buildMiddleFar, setDem, setRiver } from './far-ring.js';
 import type { DemMeta, Dem2Meta, RiverData } from './far-ring.js';
@@ -86,7 +86,7 @@ export function applyLevelAssets(id: string, assets: LevelAssets, plot: Plot | n
     const near = buildNearRing(osm, assets, landmarkHide(id), towers, landmarkRings(id, off), modelParkRings(id, off));
     setDem(assets.dem as ArrayBuffer | undefined, assets.demMeta as DemMeta | undefined, assets.dem2 as ArrayBuffer | undefined, assets.dem2Meta as Dem2Meta | undefined);
     setFarCity(assets.far as ArrayBuffer | undefined); setRiver(assets.river as RiverData | undefined); setLand(assets.land as ArrayBuffer | undefined);
-    camera.far = 30000; camera.updateProjectionMatrix();                           // the outer relief reaches 20 km
+    setLevelFar(30000);                           // the outer relief reaches 20 km
     group.add(near, buildMiddleFar(plotOsm ? { plot: off, inner: osm.half + 35, clear: landmarkClear(id) } : {}));
     const lm = buildLandmarks(id, assets); if (lm) { lm.position.set(-off.x, 0, -off.z); group.add(lm); lmRoot = lm; }
     setPerchSources(near.userData.roofs || null, lm || null);

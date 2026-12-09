@@ -4,12 +4,13 @@ const PROGRESS = 'skyline_progress_v3';
 const DISTRICT = 'skyline_district_v1';
 const LAST_CITY = 'skyline_last_city_v1';
 export const NAME_KEY = 'skyline_name_v1';
-import type { DistrictProgress, PlotResult, EndlessEntry, Progress, Settings } from './types.js';
+import { PRESETS, effectiveGfx, sanitizeGfx, type Gfx } from './core/gfx.js';
+import type { DistrictProgress, PlotResult, EndlessEntry, Progress, QualityId, Settings } from './types.js';
 import { sanitize, recordLevel, recordEndless } from './core/stars.js';
 import { LEVELS, levelById, cityById, nextLevel } from './levels.js';
 import { sanitizeDistrict, recordCityPlot, migrateFromLevels, cityProgress } from './core/district-progress.js';
 
-const DEFAULTS: Settings = { difficulty: 'normal', sfx: 0.7, music: 0.35, quality: 'medium', shake: true, hints: true, muted: false, camera: 0 };
+const DEFAULTS: Settings = { difficulty: 'normal', sfx: 0.7, music: 0.35, quality: 'medium', custom: false, gfx: { ...PRESETS.medium }, shake: true, hints: true, muted: false, camera: 0 };
 
 function read(key: string): unknown { try { return JSON.parse(localStorage.getItem(key) ?? 'null'); } catch { return null; } }
 function write(key: string, v: unknown): void { try { localStorage.setItem(key, JSON.stringify(v)); } catch { /* storage blocked: settings last for this visit only */ } }
@@ -28,10 +29,18 @@ export function migrateOldKeys(): void {
 migrateOldKeys();
 
 export const settings: Settings = { ...DEFAULTS, ...((read(KEY) as Partial<Settings> | null) || {}) };
+if (!(settings.quality in PRESETS)) settings.quality = DEFAULTS.quality;
+settings.custom = settings.custom === true; settings.gfx = sanitizeGfx(settings.gfx, PRESETS[settings.quality]);   // storage can hold anything
 const listeners: SettingsListener[] = [];
 export type SettingsListener = <K extends keyof Settings>(key: K, value: Settings[K]) => void;
 export function onSettings(fn: SettingsListener): void { listeners.push(fn); }
 export function setSetting<K extends keyof Settings>(k: K, v: Settings[K]): void { settings[k] = v; write(KEY, settings); for (const fn of listeners) fn(k, v); }
+
+// Graphics (S0006 23). A preset copies its fields into `gfx`; changing one field keeps the rest and switches to Custom.
+export function gfx(): Gfx { return effectiveGfx(settings.quality, settings.custom, settings.gfx); }
+export function pickPreset(q: QualityId): void { settings.gfx = { ...PRESETS[q] }; settings.custom = false; setSetting('quality', q); }
+export function setGfx<K extends keyof Gfx>(k: K, v: Gfx[K]): void { settings.gfx = { ...gfx(), [k]: v }; settings.custom = true; setSetting('gfx', settings.gfx); }
+export function enterCustom(): void { settings.gfx = gfx(); setSetting('custom', true); }
 
 // Progress (best stars, best height, opened levels, Endless scores per city) lives under its own versioned key.
 // The old City-score key tb3d_scores_v2 is never read, so a bad or old value cannot break the game.

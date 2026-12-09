@@ -113,9 +113,11 @@ export interface CityProgress { plots: PlotStates; opened: boolean; goalReached:
 export interface DistrictProgress { v: 2; cities: Record<string, CityProgress> }
 export interface DistrictTotals { stars: number; maxStars: number; residents: number; goal: number; counted: number; plots: number }
 
+import type { Gfx } from './core/gfx.js';
 export type QualityId = 'low' | 'medium' | 'high';
 export interface Settings {
-  difficulty: DifficultyId; sfx: number; music: number; quality: QualityId;
+  /** `quality` is the preset the content follows (crowds, models, effects); `custom` says the detailed fields in `gfx` replace the preset's own (js/core/gfx.ts). */
+  difficulty: DifficultyId; sfx: number; music: number; quality: QualityId; custom: boolean; gfx: Gfx;
   shake: boolean; hints: boolean; muted: boolean; camera: number;
 }
 
