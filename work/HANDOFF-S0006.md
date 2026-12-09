@@ -33,6 +33,8 @@ Written 2026-12-08 by the main session (Opus) for the next main session; updated
 | 20 | Weather notice | **done** (2f5ee87), checked: card was hidden under the landing popups; new `weatherAhead` event, notice a floor ahead and at the change, card at top 150px; `tests/browser/s6-20.mjs`. |
 | 21 | Site off roads/bike lanes, paving, walkers | **done** (7c55184..46fca03), checked: `planPad` keeps hard ways, `auditSite`, paved mask `PAVED`, `chainRoutes` for cyclists (0 teleports). Side effect: smaller sites (cathedral 28 x 9 m) -> ticket 33. |
 | 22 | Flights v2 and loader | **done** (1d7e3f5, d7118a9), checked: 11-12 s, jerk-limited look, towers hidden (`hideBuilt`), clear day sky in flights, `#plotLoader` with stills (`js/plot-stills.ts`). Open for the developer: flights are fast (up to 171 m/s over 800-1500 m); the departure look is short. |
+| 23 | Shadows and graphics settings | **done** (6af7a58, facda96), checked: `js/core/gfx.ts`, Custom preset (shadow distance 24-96 m, shadow detail, AA off/FXAA/SMAA/MSAA x4, render scale, draw distance); High 72 m shadows at 4096, flights 180 m; texel-snapped shadow box. Open for the developer: Low has no shadows (cheap short shadow?); only the near ring casts shadows; AO and bloom not in Custom. |
+| 24 | Traffic | in progress (builder started ~03:30). |
 | 33 | Full-size sites after 21 | new, ready. |
 
 The cron job (session-only) restarts the night run hourly at about :47 until 06:47.
