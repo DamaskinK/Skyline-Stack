@@ -127,7 +127,7 @@ export function planCrossings(osm: OsmExtract, ctx: Ctx): Detail {
 }
 
 export const EDGE_IN = 0.3;      // m: an edge line lies this far inside the carriageway edge
-export const MAX_SIGNALS = 12;      // junctions with a signal cycle per plot (without the tram crossings)
+export const MAX_SIGNALS = 20;      // junctions with a signal cycle per plot (without the tram crossings)
 const segCross = (ax: number, az: number, bx: number, bz: number, cx: number, cz: number, dx: number, dz: number): [number, number] | null => {
   const r = (bx - ax) * (dz - cz) - (bz - az) * (dx - cx); if (Math.abs(r) < 1e-9) return null;
   const t = ((cx - ax) * (dz - cz) - (cz - az) * (dx - cx)) / r, u = ((cx - ax) * (bz - az) - (cz - az) * (bx - ax)) / r;

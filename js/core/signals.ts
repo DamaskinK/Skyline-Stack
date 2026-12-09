@@ -62,7 +62,7 @@ export function signalHook(lights: Light[], time: () => number): Signals {
         // of the arms of one light that face this vehicle, the one whose axis is nearest its lane is its own (arms of a fork run side by side, and one of them is always red)
         let own: LightArm | null = null, ownAlong = 0, ownSide = 1e9;
         for (const a of l.arms) {
-          if (a.tx * hx + a.tz * hz > -0.85) continue;
+          if (a.tx * hx + a.tz * hz > -0.7) continue;       // a vehicle that still turns towards the line is regulated too (the audit counts a heading within 32 degrees)
           const rx = x - l.x, rz = z - l.z, along = rx * a.tx + rz * a.tz - a.stop, side = Math.abs(rx * -a.tz + rz * a.tx);
           if (side > 4.5 || along < 0.02 || along > reach || side >= ownSide) continue;
           own = a; ownAlong = along; ownSide = side;
@@ -70,7 +70,7 @@ export function signalHook(lights: Light[], time: () => number): Signals {
         if (!own) continue;
         const st = lightState(l, own.group, t);
         if (st === 0) continue;
-        if (st === 1 && ((v > 2.5 && ownAlong <= v * (phaseLeft(l, own.group, t) - 0.3)) || ownAlong < v * v / (2 * STOP_BRAKE))) continue;       // amber: a vehicle that is really driving and passes the line before red goes on, one that cannot stop any more goes on, a creeping one stops
+        if (st === 1 && ((v > 2.5 && ownAlong <= v * (phaseLeft(l, own.group, t) * 0.6 - 0.2)) || ownAlong < v * v / (2 * STOP_BRAKE))) continue;       // amber: a vehicle that is really driving and passes the line before red goes on, one that cannot stop any more goes on, a creeping one stops
         if (ownAlong < best) best = ownAlong;
       }
       return best;

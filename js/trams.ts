@@ -221,6 +221,8 @@ export function buildTramLine(osm: OsmExtract, { group, plan, model }: TramHost)
     for (const im of [...secIms.flat(), ...panIms]) { im.count = n; im.instanceMatrix.needsUpdate = true; }
   };
   const pivot = new THREE.Vector3();
+  // a tram on the straight extension past an end of its line is on no track (and out of sight): cars and the audits do not know it
+  const onTrack = (t: TramRun): boolean => { const s = (t.at as { s: number }).s; return s > 0 && s - span < t.run.r.len; };
   return {
     platforms, lines: lines.length, trams: trams.length, stops: lines.reduce((n, r) => n + stopsOf(r).length, 0),
     // where each running tram is (front section, metres, heading) and whether it drives: for the checks
@@ -228,7 +230,7 @@ export function buildTramLine(osm: OsmExtract, { group, plan, model }: TramHost)
       const m = t.sections[0]; pivot.set(0, 0, 1).applyQuaternion(m.quaternion);
       return { x: m.position.x, z: m.position.z, hx: pivot.x, hz: pivot.z, moving: (t.at as { moving: boolean }).moving };
     }),
-    bodies: () => trams.filter((t) => t.visible).flatMap((t) => {
+    bodies: () => trams.filter((t) => t.visible && onTrack(t)).flatMap((t) => {
       const real = t.sections.flatMap((m, k) => {      // discs 1.9 m apart along every section (a 12.8 m section is not one point)
         const half = (PIVOTS[k][1] - PIVOTS[k][0]) / 2 + 0.6, n = Math.max(1, Math.ceil(half * 2 / 1.9)), sx = Math.sin(m.rotation.y), sz = Math.cos(m.rotation.y);
         return Array.from({ length: n + 1 }, (_, j) => { const u = -half + (2 * half) * j / n; return { x: m.position.x + sx * u, z: m.position.z + sz * u, r: 1.3, zone: false }; });
@@ -237,7 +239,7 @@ export function buildTramLine(osm: OsmExtract, { group, plan, model }: TramHost)
       if (at.moving) for (let d = 4; d <= 26; d += 2) { const q = pointAtExt(t.run.r, at.s + d); ahead.push({ x: q[0], z: q[1], r: 1.9, zone: true }); }       // the track it sweeps in the next 3 s: a car waits before it
       return [...real, ...ahead];
     }),
-    rects: () => trams.filter((t) => t.visible).flatMap((t) => t.sections.map((m, k) => ({ x: m.position.x, z: m.position.z, ux: Math.sin(m.rotation.y), uz: Math.cos(m.rotation.y), a: k === 0 ? 9.4 : 6.5, b: 1.33 }))),
+    rects: () => trams.filter((t) => t.visible && onTrack(t)).flatMap((t) => t.sections.map((m, k) => ({ x: m.position.x, z: m.position.z, ux: Math.sin(m.rotation.y), uz: Math.cos(m.rotation.y), a: k === 0 ? 9.4 : 6.5, b: 1.33 }))),
     setSignals(lights) {
       for (const t of trams) {
         if (!lights?.length) { t.sch = t.run.sch; continue; }
