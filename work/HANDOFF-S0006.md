@@ -106,3 +106,15 @@ Modeler-only work (no code) can run in parallel with a builder.
 - Open question to the developer, unanswered: self-host the Press Start 2P font (Google Fonts today).
 - When S0005/S0006 go to `main`: the S0001 branch decided that AI tooling, plans and notes are local only (`.gitignore` ignores
   `CLAUDE.md`, `.claude/`, `work/`, `docs/`, `GLOSSARY.md`). Apply that at merge time; ask the developer before.
+
+## Morning run 2026-12-09 (07:05-08:15)
+Developer: flight speed stays. Done and checked by the main session (screenshots looked at, `npm test` 344, `check.mjs all` PASS, audit 0 on all plots):
+| # | Result |
+|---|---|
+| 25 | Terasa moved to the red-circle lawn (48.71309/21.23482), camYaw -95; cam 0 shows Galeria, Trade Center SIEMENS, police. Magistrat in no game camera (bearing 321), visible via free camera and menu shot. b998bab |
+| 30 | Free camera: eye button / F, WASD+QE, touch; pauses the run exactly. e8f5326 |
+| 26 | Aupark + Namestie osloboditelov memorial GLBs (not wired; hulls/origins in the ticket Comments). 50543b9 |
+| 28 | Themed tower sets per plot + gold floors (`tower-<theme>.glb`, not wired; wiring notes in Comments; gold looks muted, tune in 29). 69faec7 |
+| 33 | Cathedral 705 m2, Kulturpark 650 m2 sites; walkers follow kerbs/decks (`walk-height.ts`). Juzna still 468 m2 (fix in 27). 39d6315 |
+Next: 27 (Juzna move, wire 26 models, site >= 600 m2), 29 (wire 28 sets), 31, 32, then 07, 08, 13, 15, 14, 12 (ask before deploy). `tests/browser/plot-run.mjs` has stale upper-case regexes (/COUNTED/, /RESIDENTS/) - small fix.
+Still open for the developer: cheap short shadow on Low? traffic queues > 20 s OK?
