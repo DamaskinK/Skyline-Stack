@@ -360,3 +360,18 @@ body.menu-bg #c, body.menu-bg #vignette { visibility: hidden; }
 #boot .lt { animation: sway 3.2s ease-in-out infinite; }   /* letters are there from the first frame (the title logo drops in) */
 #boot .bar.load { opacity: 1; }
 #boot .bar.load i { transition: width .25s steps(8); background: var(--amber); }
+
+/* S0006 22: plot loader between plots (same look as the boot loader: dark night sky, pixel type, amber bar; a blurred still of the plot behind it) */
+#plotLoader { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; padding: 16px; background: #070a18; opacity: 0; transition: opacity .35s ease; }
+#plotLoader.on { opacity: 1; }
+#plotLoader.off { opacity: 0; transition-duration: .7s; pointer-events: none; }
+.pl-still { position: absolute; inset: 0; background: radial-gradient(120% 90% at 50% 100%, #1d2b55 0%, #0b1130 55%, #070a18 100%) center / cover; opacity: .9; }
+.pl-still.has { filter: blur(7px) brightness(.55) saturate(1.1); transform: scale(1.08); }
+.pl-still::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(7,10,24,.55), rgba(7,10,24,.15) 40%, rgba(7,10,24,.8)); }
+#plotLoader .boot-card { position: relative; opacity: 1; gap: 16px; text-align: center; }
+.pl-kicker { font-family: var(--f-disp); font-size: 10px; color: var(--cyan); letter-spacing: .15em; text-transform: uppercase; text-shadow: 2px 2px 0 #000; }
+.pl-name { margin: 0; font-family: var(--f-disp); font-size: clamp(22px, 5.5vw, 46px); line-height: 1.2; color: #fff; text-shadow: 4px 4px 0 #000; animation: sway 3.2s ease-in-out infinite; }
+.pl-goal { font-family: var(--f-disp); font-size: clamp(10px, 1.7vw, 14px); color: var(--amber); text-shadow: 2px 2px 0 #000; }
+#plotLoader .bar.load { width: min(420px, 100%); opacity: 1; }
+#plotLoader .bar.load i { transition: width .25s steps(8); background: var(--amber); }
+#plHint { min-height: 2.6em; text-align: center; color: var(--dim); font-size: 18px; text-shadow: 2px 2px 0 #000; }

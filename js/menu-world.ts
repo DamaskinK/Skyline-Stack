@@ -15,6 +15,7 @@ import { cityById } from './levels.js';
 import type { OsmExtract, Plot } from './types.js';
 import type { Pose } from './core/intro-path.js';
 import type { Game } from './game.js';
+import { Stills } from './plot-stills.js';
 
 const CITY = 'kosice', FADE_MS = 600;
 const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
@@ -78,6 +79,7 @@ function swapTo(i: number): Promise<void> {
     await compile();
     pt = 0; owns = true; counts.swaps++;
     await frames(3);                      // drawn under the black, so the first visible frame is already warm
+    Stills.request(MENU_ORDER[i]); await frames(2);   // the picture of this plot for the loader between plots
     veil(false); await wait(FADE_MS);
     prefetch(i + 1);
   })().finally(() => { swapping = null; });
@@ -104,7 +106,7 @@ export const menuWorld = {
       await game.loadPlot(CITY, MENU_ORDER[0], (p) => setP(0.03 + p * 0.72), async () => { tApply = performance.now(); counts.boot.fetchMs = tApply - t0; });
       counts.boot.applyMs = performance.now() - tApply;
       setP(0.8); await compile(); counts.boot.compileMs = counts.lastCompileMs; setP(0.95);
-      await frames(3); setP(1); counts.boot.totalMs = performance.now() - t0;
+      await frames(3); Stills.request(MENU_ORDER[0]); await frames(2); setP(1); counts.boot.totalMs = performance.now() - t0;
       console.info('menu boot', JSON.stringify(counts.boot));
       await loadBoxes(MENU_ORDER[0]);
       owns = true; ready = true; wasMenu = true; prefetch(1);

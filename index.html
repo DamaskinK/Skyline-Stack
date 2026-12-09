@@ -29,6 +29,18 @@
   </div>
 </div>
 
+<!-- ── plot loader: between "Next plot" / "Play" and the flight to the plot (js/ui.ts startGame), same style as the boot loader ── -->
+<div id="plotLoader" role="status" aria-live="polite" hidden>
+  <div class="pl-still" id="plStill"></div>
+  <div class="boot-card pl-card">
+    <div class="pl-kicker" id="plKicker"></div>
+    <h2 class="pl-name" id="plName"></h2>
+    <div class="pl-goal" id="plGoal"></div>
+    <div class="bar load" role="progressbar" data-t-aria="plotload.title" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i style="width:0%"></i></div>
+    <p class="note" id="plHint"></p>
+  </div>
+</div>
+
 <!-- ── in-game HUD ── (all visible text comes from js/strings.ts: data-t = text, data-t-aria = aria-label) -->
 <div id="hud" hidden>
   <div class="hud tl">

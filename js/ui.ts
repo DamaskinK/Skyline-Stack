@@ -14,6 +14,7 @@ import { landmarkRings } from './core/landmark-sites.js';
 import { terrainY } from './far-ring.js';
 import { loadPlotExtract } from './assets.js';
 import { showDistrictTowers, clearDistrictTowers } from './district-towers.js';
+import { Stills } from './plot-stills.js';
 import { loadDistrictProgress } from './settings.js';
 import { cityProgress, nextPlotOf } from './core/district-progress.js';
 import type { PlotRef } from './core/district-progress.js';
@@ -150,7 +151,35 @@ export function createUI(game: Game): GameUi {
     const cam = game.camera as THREE.PerspectiveCamera, d = cam.getWorldDirection(new THREE.Vector3()), p = cam.position;
     return { plotId: game.loadedPlotId, pose: { p: [p.x, p.y, p.z], l: [p.x + d.x * 100, p.y + d.y * 100, p.z + d.z * 100] } };
   };
-  async function runIntro(cityId: string, plot: Plot, came: Came): Promise<void> {
+  // The plot loader (S0006 22): between "Next plot" or the map's Play and the flight, instead of the plain dark veil. Plot name, city, plot number, goal, a blurred still of the plot
+  // (js/plot-stills.ts), a progress bar and a hint, in the style of the boot loader (#plotLoader in index.html, css/style.css).
+  const $pl = $('#plotLoader'), $plStill = $('#plStill'), $plFill = ($pl.querySelector('.bar i') as HTMLElement), $plBar = $pl.querySelector('.bar') as HTMLElement, $plHint = $('#plHint');
+  let plTimer = 0, plShown = 0, plHideAt = 0;
+  const plProgress = (p: number): void => { plShown = Math.max(plShown, p); $plFill.style.width = `${(plShown * 100).toFixed(0)}%`; $plBar.setAttribute('aria-valuenow', String(Math.round(plShown * 100))); };
+  const plHint = (text: string): void => { $plHint.textContent = text; };
+  async function plotLoaderOn(cityId: string, plot: Plot): Promise<void> {
+    const city = cityById(cityId) as Level, plots = (city.district as District).plots, still = Stills.get(plot.id);
+    $('#plKicker').textContent = `${city.city} · ${S.introPlot(city.fictional ? S.madeUpCity : city.country, plots.indexOf(plot) + 1, plots.length)}`;
+    $('#plName').textContent = plot.name; $('#plGoal').textContent = S.plotLoadGoal(plot.target);
+    $plStill.style.backgroundImage = still ? `url(${still})` : ''; $plStill.classList.toggle('has', !!still);
+    plShown = 0; plProgress(0); plHint(S.plotLoadSteps[0]);
+    let hi = Math.floor(Math.random() * S.bootHints.length);
+    window.clearInterval(plTimer); plTimer = window.setInterval(() => { hi = (hi + 1) % S.bootHints.length; plHint(S.bootHints[hi]); }, 2600);
+    window.clearTimeout(plHideAt); $pl.hidden = false; $pl.classList.remove('off'); void $pl.offsetWidth; $pl.classList.add('on');
+    await new Promise((r) => setTimeout(r, 380));
+  }
+  function plotLoaderOff(): void {
+    plProgress(1); $pl.classList.remove('on'); $pl.classList.add('off');
+    window.clearInterval(plTimer); window.clearTimeout(plHideAt); plHideAt = window.setTimeout(() => { $pl.hidden = true; $pl.classList.remove('off'); }, 800);
+  }
+  // loads the scene of a plot behind the plot loader; a failed file is named in the hint and the game goes on with what it has
+  async function loadPlotBehindLoader(level: string, pid: string): Promise<void> {
+    try {
+      const errors = await game.loadPlot(level, pid, (p) => plProgress(0.04 + p * 0.62));
+      if (errors.length) { plHint(S.filesFailed(errors.map((e: AssetError) => e.url.split('/').pop()).join(', '))); await new Promise((r) => setTimeout(r, 1800)); }
+    } catch (e) { plHint(S.loadFailed(e instanceof Error ? e.message : String(e))); await new Promise((r) => setTimeout(r, 2200)); }
+  }
+  async function runIntro(cityId: string, plot: Plot, came: Came, onStart?: () => void): Promise<void> {
     const city = cityById(cityId) as Level, plots = (city.district as District).plots;
     $('#introKicker').textContent = S.introPlot(city.fictional ? S.madeUpCity : city.country, plots.indexOf(plot) + 1, plots.length);
     $('#introCity').textContent = city.city; $('#introPlot').textContent = plot.name;
@@ -168,13 +197,13 @@ export function createUI(game: Game): GameUi {
     if (real) try { boxes = plotBoxes(((await loadPlotExtract(cityId, plot.id)) as { buildings: { p: number[]; h?: number; lv?: number }[] }).buildings, landmarkRings(cityId, off)); } catch { /* no extract: the keys are not checked against buildings */ }
     const flight = buildFlight({ start, end: settlePose(game.camMode, plot.camYaw ?? 0), route, pois, ground, boxes });
     return new Promise((resolve) => {
-      const done = (): void => { if (!game.intro) return; game.intro = null; $('#introPoi').classList.remove('on'); resolve(); };
+      const done = (): void => { if (!game.intro) return; game.intro = null; $('#introPoi').classList.remove('on'); Stills.request(plot.id); resolve(); };   // the last frame of the flight is the still of the plot for the next loader
       const poiBar = $('#introPoi');
       // the lower bar names the point of interest the camera is passing (the same hook will carry the story lines of ticket 08)
       const onShot = (shot: { kind: string; id: string }): void => { const name = shot.kind === 'reveal' ? S.poiNames[shot.id] : ''; poiBar.textContent = name ?? ''; poiBar.classList.toggle('on', !!name); };
       game.intro = { t: 0, dur: flight.dur, flight, shot: -1, done, onShot };
       $('#sIntro').onclick = done;
-      stack = []; show('sIntro', false);
+      stack = []; show('sIntro', false); onStart?.();
     });
   }
   // plot mode: a district plot of `level` (a city id). Endless and the other modes run on the city centre plot (Kosice: the cathedral).
@@ -186,16 +215,21 @@ export function createUI(game: Game): GameUi {
     await menuWorld.hold(true);   // the menu stops cycling; a swap in progress finishes first
     const reuse = !!pid && menuWorld.takeScene(level, pid);   // the menu already built this plot: no second load
     const came = cameraNow();                                  // where the flight starts (the menu camera, in the frame of the plot on screen)
-    await veilOn();
-    if (pid && !reuse && (game.levelId !== level || game.loadedPlotId !== pid || mode === 'plot')) await loadPlot(level, pid);
+    const loader = mode === 'plot' && !!pid;                   // a plot start shows the plot loader, everything else the plain veil
+    if (loader) await plotLoaderOn(level, (plots as Plot[]).find((p) => p.id === pid) as Plot); else await veilOn();
+    if (pid && !reuse && (game.levelId !== level || game.loadedPlotId !== pid || mode === 'plot')) { if (loader) await loadPlotBehindLoader(level, pid); else await loadPlot(level, pid); }
     else if (!pid && game.levelId !== level) await loadLevel(level);
+    if (loader) plProgress(0.7);
     // the plot being played stands on its own site: the district towers around it are rebuilt without it (the map showed it too)
     if (pid) showDistrictTowers(level, pid, cityProgress(loadDistrictProgress(), level).plots); else clearDistrictTowers();
     clearDemo(); saveLastCity(level);
     if (mode === 'plot') {
       hideScreens();
+      if (loader) plHint(S.plotLoadSteps[2]);
       if (!reuse) await menuWorld.warm();   // shaders and textures of the new scene are ready before the flight: nothing is built, compiled or uploaded while it flies
-      await new Promise((r) => requestAnimationFrame(r)); veilOff(); await runIntro(level, (plots as Plot[]).find((p) => p.id === pid) as Plot, came);
+      if (loader) { plProgress(0.88); plHint(S.plotLoadSteps[3]); }
+      await new Promise((r) => requestAnimationFrame(r)); if (!loader) veilOff();
+      await runIntro(level, (plots as Plot[]).find((p) => p.id === pid) as Plot, came, loader ? plotLoaderOff : undefined);
     }
     else veilOff();
     hideScreens();

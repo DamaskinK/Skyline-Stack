@@ -34,6 +34,7 @@ export const UI: Record<string, string> = {
 
   'load.title': 'Loading',
   'boot.title': 'Building Kosice',
+  'plotload.title': 'Loading the plot',
   'intro.skip': 'Space or click to skip',
   'pause.title': 'Paused', 'pause.resume': 'Resume', 'pause.restart': 'Restart', 'pause.quit': 'Quit to menu',
   'plot.next': 'Next plot', 'plot.toMap': 'Back to district map', 'plot.retry': 'Retry',
@@ -67,6 +68,9 @@ export const S = {
     'Wind and rain get stronger as you climb.',
   ],
   fetching: 'Fetching the city...',
+  // the plot loader between plots (S0006 22)
+  plotLoadGoal: (target: number): string => `Goal: ${target} residents`,
+  plotLoadSteps: ['Fetching the plot...', 'Building the streets...', 'Warming up the crane...', 'Taking off...'],
   madeUpCity: 'Made-up city',
   menuLoading: (city: string): string => `Loading ${city}...`,
   introPlot: (place: string, n: number, total: number): string => `${place} · plot ${n} of ${total}`,

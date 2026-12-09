@@ -18,6 +18,7 @@ import { S } from './strings.js';
 import { installDebug } from './debug.js';
 import { DISTRICT_CITIES } from './levels.js';
 import { menuWorld } from './menu-world.js';
+import { Stills } from './plot-stills.js';
 import { setDistrictTowersVisible } from './district-towers.js';
 import { applyPostQuality, resizePost, renderFrame, post } from './post.js';
 
@@ -154,6 +155,7 @@ function render(rdt: number) {
   Sfx.ambience(game.wind, ph, game.state === 'play' && !game.paused);
   Music.update();
   renderFrame();
+  Stills.grab(renderer.domElement);
   game.ui.update(rdt, Math.atan2(camera.position.z - camLook.z, camera.position.x - camLook.x));
 }
 
