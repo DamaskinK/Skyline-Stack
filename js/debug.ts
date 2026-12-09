@@ -201,5 +201,48 @@ function stopInfo() {
     }
     return out;
   };
-window.__debug = { siteInfo, siteSoak, walkSoak, farCity, detailSpots, setHour, snap, flicker, info, loadPlot, placementAudit, landmarkHulls, trafficStats, signalInfo, vehicleSpots: () => traffic.spots(), houseSpots, houseStats, hideModules, busSpots, stopInfo, carInfo: () => ({ lastLod1, fleet: carFleetInfo(), parked: ParkedCars.latest?.spots() ?? [] }) };   // loadPlot(n): build the scene of Kosice plot n (0-4) around the tower
+  // S0006 24: the traffic of the scene for `seconds` of simulated time (steps of 1/30 s) with the real camera posed at (pos, look), the trams running. Counts per frame: a vehicle that jumped more than
+  // `jump` m, one that turned round (heading dot < 0 in one frame) in view or out, one inside a house or landmark hull, one near a tram body (centre distance < 1.3 + its half width + 0.2), one standing
+  // > 20 s in view, one that appeared or went away in view, and the roads of the carriageway in view without a vehicle on them (`emptyRoutes`: sampled every 5 s).
+  const trafficSoak = (seconds = 120, pos: V3 | null = null, look: V3 | null = null, jump = 1.2, count = 0, junctions = true) => {
+    if (count) traffic.setCount(count);
+    traffic.setJunctions(junctions);
+    const near = scene.getObjectByName('near-ring'), lm = scene.getObjectByName('kosice-landmarks'), plan = near?.userData.plan as Plan | undefined, off = near?.position;
+    const hulls = plan ? [...plan.site.landmarks.map((o) => ({ ...o, what: 'landmark' })), ...plan.site.buildings.map((o) => ({ r: o.r, box: o.box, what: 'house' }))] : [];
+    void lm;
+    const saveP = camera.position.clone(), saveQ = camera.quaternion.clone();
+    if (pos && look) { camera.position.set(...pos); camera.lookAt(...look); }
+    camera.updateMatrixWorld(); const fr = new THREE.Frustum(), vp = new THREE.Matrix4(), sp = new THREE.Sphere();
+    const seen = (x: number, z: number): boolean => { if (Math.hypot(x - camera.position.x, z - camera.position.z) > 320 + 2) return false; vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); fr.setFromProjectionMatrix(vp); sp.center.set(x, 1, z); sp.radius = 2; return fr.intersectsSphere(sp); };
+    const r1 = (n: number) => Math.round(n * 10) / 10;
+    const out = { seconds, frames: 0, jumps: 0, uturnsSeen: 0, uturnsHidden: 0, inHull: 0, nearTram: 0, tramHits: 0, standingSeen: 0, appearSeen: 0, goneSeen: 0, peak: 0, sum: 0, emptySeen: 0,
+      samples: [] as { what: string; id: number; x: number; z: number; r: number; s: number; bus: boolean; t: number; extra?: number }[], buses: new Set<number>() as unknown as number[] };
+    const note = (what: string, c: { id: number; x: number; z: number; r: number; s: number; bus: boolean }, t: number, extra?: number) => { if (out.samples.filter((q) => q.what === what).length < 6) out.samples.push({ what, id: c.id, x: r1(c.x), z: r1(c.z), r: c.r, s: r1(c.s), bus: c.bus, t: r1(t), extra }); };
+    let last = new Map<number, { x: number; z: number; hx: number; hz: number; vis: boolean }>(); const flagged = new Set<string>(), buses = new Set<number>(), jumpAt: Record<string, number> = {};
+    traffic.update(0);
+    for (const c of traffic.spots()) last.set(c.id, { x: c.x, z: c.z, hx: c.hx, hz: c.hz, vis: seen(c.x, c.z) });       // the first frame is the baseline: nothing 'appears' in it
+    for (let f = 0, n = Math.round(seconds * 30); f < n; f++) {
+      Trams.update(1 / 30); traffic.update(1 / 30); out.frames++;
+      const cars = traffic.spots(), tram = Trams.line?.bodies() ?? [], now = new Map<number, { x: number; z: number; hx: number; hz: number; vis: boolean }>(), t = f / 30;
+      out.peak = Math.max(out.peak, cars.length); out.sum += cars.length;
+      for (const c of cars) {
+        const vis = seen(c.x, c.z); now.set(c.id, { x: c.x, z: c.z, hx: c.hx, hz: c.hz, vis }); if (c.bus) buses.add(c.id);
+        const q = last.get(c.id);
+        if (q) {
+          const d = Math.hypot(c.x - q.x, c.z - q.z);
+          if (d > jump) { if (q.vis || vis) { out.jumps++; note('jump', c, t, d); const k = `${c.bus ? 'bus' : 'car'} r${c.r} s${Math.round(Math.abs(c.s))}/${Math.round(c.len)}`; jumpAt[k] = (jumpAt[k] || 0) + 1; } }
+          else if (c.hx * q.hx + c.hz * q.hz < 0.2) { if (vis) { out.uturnsSeen++; note('uturn', c, t); } else out.uturnsHidden++; }
+        } else if (vis) { out.appearSeen++; note('appear', c, t); }
+        const lx = c.x - (off?.x ?? 0), lz = c.z - (off?.z ?? 0);
+        for (const h of hulls) if (lx > h.box[0] && lx < h.box[2] && lz > h.box[1] && lz < h.box[3] && pointInRing(h.r, lx, lz)) { out.inHull++; const key = `h${c.id}`; if (!flagged.has(key)) { flagged.add(key); note('hull-' + h.what, c, t); } break; }
+        if (vis && c.stuck > 20) { const key = `s${c.id}`; if (!flagged.has(key)) { flagged.add(key); out.standingSeen++; note('standing', c, t, c.stuck); } }
+        for (const b of tram) { if (b.zone) continue; const dd = Math.hypot(lx - b.x, lz - b.z); if (dd < b.r + (c.bus ? 1.3 : 1.0) + 0.2) { out.nearTram++; const key = `t${c.id}`; if (!flagged.has(key)) { flagged.add(key); out.tramHits++; note('tram', c, t, dd); } break; } }
+      }
+      for (const [id, q] of last) if (!now.has(id) && q.vis) { out.goneSeen++; const k = `g${id}`; void k; note('gone', { id, x: q.x, z: q.z, r: -1, s: 0, bus: false }, t); }
+      last = now;
+    }
+    camera.position.copy(saveP); camera.quaternion.copy(saveQ); camera.updateMatrixWorld();
+    return { ...out, mean: r1(out.sum / out.frames), buses: buses.size, emptySeen: undefined, jumpAt, stuck: traffic.spots().filter((c) => c.stuck > 15).map((c) => ({ id: c.id, x: r1(c.x), z: r1(c.z), r: c.r, s: r1(c.s), by: c.by, bus: c.bus, st: r1(c.stuck) })) };
+  };
+window.__debug = { trafficSoak, siteInfo, siteSoak, walkSoak, farCity, detailSpots, setHour, snap, flicker, info, loadPlot, placementAudit, landmarkHulls, trafficStats, signalInfo, vehicleSpots: () => traffic.spots(), houseSpots, houseStats, hideModules, busSpots, stopInfo, carInfo: () => ({ lastLod1, fleet: carFleetInfo(), parked: ParkedCars.latest?.spots() ?? [] }) };   // loadPlot(n): build the scene of Kosice plot n (0-4) around the tower
 }

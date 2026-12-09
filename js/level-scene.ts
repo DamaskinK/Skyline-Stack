@@ -17,6 +17,7 @@ import { towerCircles } from './core/placement.js';
 import { traffic } from './world.js';
 import { People } from './fx.js';
 import { Trams } from './trams.js';
+traffic.obstacles = () => Trams.line?.bodies() ?? [];       // S0006 24: the cars wait for the trams (their bodies and the track they sweep next)
 import { setPerchSources } from './birds.js';
 import { buildConstructionSite } from './construction-site.js';
 import type { SiteOutline } from './core/site-outline.js';

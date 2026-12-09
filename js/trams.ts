@@ -121,6 +121,8 @@ interface TramRun { sections: THREE.Object3D[]; run: { r: Route; sch: Schedule }
 export interface TramLine {
   platforms: { x: number; z: number; rot: number; tx: number; tz: number }[]; lines: number; trams: number; stops: number;
   where(): { x: number; z: number; hx: number; hz: number; moving: boolean }[];
+  /** The centre of every section of every running tram (x, z) and the half width: what a car must keep clear of (js/world.ts). */
+  bodies(): { x: number; z: number; r: number; zone: boolean }[];
   /** Trams standing at a stop: the centre of each of their sections (x, z), the heading along the track and the seconds since they stopped. */
   stopped(): { x: number; z: number; hx: number; hz: number; t: number }[]; setCount(n: number): void; update(dt: number): void;
   /** The signals of the street detail: the trams stop at the line on red (their timetables are played forward with the light cycle). */
@@ -218,6 +220,15 @@ export function buildTramLine(osm: OsmExtract, { group, plan, model }: TramHost)
     where: () => trams.filter((t) => t.visible).map((t) => {
       const m = t.sections[0]; pivot.set(0, 0, 1).applyQuaternion(m.quaternion);
       return { x: m.position.x, z: m.position.z, hx: pivot.x, hz: pivot.z, moving: (t.at as { moving: boolean }).moving };
+    }),
+    bodies: () => trams.filter((t) => t.visible).flatMap((t) => {
+      const real = t.sections.flatMap((m, k) => {      // discs 1.9 m apart along every section (a 12.8 m section is not one point)
+        const half = (PIVOTS[k][1] - PIVOTS[k][0]) / 2 + 0.6, n = Math.max(1, Math.ceil(half * 2 / 1.9)), sx = Math.sin(m.rotation.y), sz = Math.cos(m.rotation.y);
+        return Array.from({ length: n + 1 }, (_, j) => { const u = -half + (2 * half) * j / n; return { x: m.position.x + sx * u, z: m.position.z + sz * u, r: 1.3, zone: false }; });
+      });
+      const at = t.at as { s: number; moving: boolean }, ahead: { x: number; z: number; r: number; zone: boolean }[] = [];
+      if (at.moving) for (let d = 4; d <= 26; d += 2) { const q = pointAt(t.run.r, at.s + d); ahead.push({ x: q[0], z: q[1], r: 1.9, zone: true }); }       // the track it sweeps in the next 3 s: a car waits before it
+      return [...real, ...ahead];
     }),
     setSignals(lights) {
       for (const t of trams) {
