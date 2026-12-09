@@ -5,10 +5,16 @@
 **Blocked by:** None
 
 **Type:** bugfix
-**Status:** claimed
+**Status:** done
 
-- [ ] Audit check: site vs road/track/bike lane/footway, 0 on all plots.
-- [ ] Before/after screenshots of the three spots.
-- [ ] Walker/cyclist soak on the cathedral plot: 0 teleports, 0 below ground.
+- [x] Audit check: site vs road/track/bike lane/footway, 0 on all plots.
+- [x] Before/after screenshots of the three spots.
+- [x] Walker/cyclist soak on the cathedral plot: 0 teleports, 0 below ground.
 
 ## Comments
+- 2026-12-09 builder:
+  - (a) Cause: `trimNetwork` cut every way inside a fixed 16 m square round the tower, so Zizkova (juzna), Mlynarska (kulturpark) and the cycleway of the cathedral square (the red bike lane) were deleted under the site and ended in the hoarding; the outline was then fitted against the already cut network. Fix: `planPad` (js/core/placement.ts) fits the outline against the SOURCE network first (main roads and streets widened by their bike lane and sidewalk, cycleways, track beds, houses, water, landmarks, towers) and the pad (outline + 0.3 m) replaces the square: hard ways (`isHardWay`) are never cut, footways and parking aisles under the tower are cut at the pad. Pad also drives the paved slab, object keep-out, `clearPlaza`, the ground plan. New audit `auditSite` (js/core/geometry-audit.ts, in `placementAudit`): `site-*` (outline or slab over drawn ground) and `source-cut` (a hard source way cut by the pad). Before (old square pad): source-cut 1 on juzna, kulturpark and cathedral, 0 on terasa and hlavna-south (seeded test); drawn-ground findings were already 0. After: 0 on all plots. Sites got smaller where a hard way is near the tower: juzna 468 m2, kulturpark 351 m2, cathedral 271 m2 (28 x 9: only 4 props, builders carry/weld/sweep, others have no prop), terasa 900 and hlavna-south 840 unchanged. Footways and aisles that cross the tower itself still end at the hoarding (unavoidable without moving the plot).
+  - (b) Cause: the bare `urban` ground carries an earth texture and the earth tint everywhere; footways and the plaza were its only paved parts, so the squares between them showed brown earth. Fix: `pavedField` (js/core/ground-plan.ts, `PAVED` in js/config.ts): within 14 m of a footway, cycleway or the slab (soft edge 6 m) the urban layer is cobble in the colour and scale of the footways, no tint (`earthMaterial`, a 256 x 256 mask texture). Worn dirt decals were already only on lawns. Yards far from any footway keep the earth.
+  - (c) Cause: cyclists ride a lane piece to its end, shrink away and reappear at its start (a 37 m or 763 m jump; pieces were cut by crossings and the hull of the cathedral), and a dog jumped 2.2-2.6 m when its walker turned round. Fix: `chainRoutes` joins lane pieces that follow each other (gap <= 8 m, bridge clear of houses, landmarks and the site, turn <= 50 degrees; closed loops ride round), at the end of an open route the cyclist stops and turns on the spot (0.8 s) and rides back, dogs follow smoothly. No route or walking route runs through a house or landmark hull (test). Soak `__debug.walkSoak` / `tests/browser/s6-21-walkers.mjs` (cathedral plot, 5 finished plots, 89 agents, 60-120 s): before 48-49 teleport frames of 3600 (jumps up to 763 m), after 0; below ground 0, inside a hull 0 (also Low: 0, 0, 0). The counters fire (`plant` of 0.3 m: all samples below). I found no agent below ground on the cathedral plot even before the fix.
+  - Results: `npm test` 314 pass; `check.mjs all --app http://localhost:8005` High and Low RESULT PASS, audit 0 on all five plots; `s6-02-site.mjs` 0 intruders on all plots.
+  - Open: the soak on the other plots finds agents 6-9 cm under kerb tops (ground 0.15) on plots 0, 1, 3 and under the decks of the Kulturpark model (ground 0.5-1.0) on plot 2: walkers keep a flat y. Not fixed (outside the cathedral requirement). Screenshots (not in git): `/private/tmp/claude-501/s/792968016112/scratchpad/s6-21/before|after`.
