@@ -8,7 +8,7 @@
 // Frame: metres, x east, z south, origin = the plot's site. Deterministic.
 import { boxHit, boxRing, lineLength, offsetLine, pointInRing, pointLine, pointSeg, ringBox, ringLine, ringRing, roadLine, segsCross } from './geometry2d.js';
 import type { Box4, Line, Ring } from './geometry2d.js';
-import { padBox, slabBox, slabRing, type Plan } from './placement.js';
+import { continuations, padBox, slabBox, slabRing, type Plan } from './placement.js';
 import { kerbEdge, kerbPieces } from './street-detail.js';
 import type { OsmRoad } from '../types.js';
 import { fitSiteOutline, outlineRing, type SiteOutline } from './site-outline.js';
@@ -178,6 +178,56 @@ export function auditSite(plan: Plan, outline: SiteOutline = fitSiteOutline(plan
   return out;
 }
 
+
+// ── level surfaces (S0006 38) ──
+export const LEVEL_STEP = 0.02;     // m: the largest step between two drawn surfaces along a carriageway
+/** `width-step`: two car roads that continue into each other (js/core/placement.ts `evenWidths`) with different widths: the drawn edge and kerb jump sideways at the node. */
+export function auditWidthSteps(plan: Plan): GeoFinding[] {
+  const out: GeoFinding[] = [], roads = plan.osm.roads;
+  for (const [a, b] of continuations(roads)) {
+    if (Math.abs(roads[a].w - roads[b].w) < 0.3) continue;
+    const p = roads[a].p, q = roads[b].p, ends = [[p[0], p[1]], [p[p.length - 2], p[p.length - 1]]];
+    const e = ends.reduce((m, c) => Math.min(Math.hypot(c[0] - q[0], c[1] - q[1]), Math.hypot(c[0] - q[q.length - 2], c[1] - q[q.length - 1])) < Math.min(Math.hypot(m[0] - q[0], m[1] - q[1]), Math.hypot(m[0] - q[q.length - 2], m[1] - q[q.length - 1])) ? c : m);
+    if (Math.abs(e[0]) < plan.osm.half - 4 && Math.abs(e[1]) < plan.osm.half - 4) out.push({ cat: 'width-step', x: e[0], z: e[1], with: `road ${a} / road ${b}`, amount: Math.abs(roads[a].w - roads[b].w) });
+  }
+  return out;
+}
+/** `level-step`: the height of the top drawn surface (carriageway, car park, track bed, footway, bike lane; paint is a decal and not counted) sampled every metre along each carriageway
+ *  centre line and both lane centres: no step above `LEVEL_STEP` between two samples. `layers` is the table of ground layers (js/near-ring.ts LAYER). */
+export function auditLevel(plan: Plan, layers: { road: number; lot: number; bed: number; path: number; bike: number }): GeoFinding[] {
+  const out: GeoFinding[] = [], osm = plan.osm, lots = (osm.parking || []).map((g) => ({ r: g.p, box: ringBox(g.p) }));
+  const strips: { y: number; line: Line; hw: number; box: Box4 }[] = [];
+  const add = (y: number, line: Line, w: number): void => { if (line.length >= 4) strips.push({ y, line, hw: w / 2, box: ringBox(line) }); };
+  osm.roads.forEach((r) => { if (r.k === 'walk' || r.k === 'path') add(layers.path, roadLine(r.p, r.w, false), r.w); });
+  plan.walks.forEach((w) => add(layers.path, w.p, w.w));
+  plan.bikeLanes.forEach((l) => add(layers.bike, l.p, l.w));
+  plan.tramBeds.forEach((b) => add(layers.bed, b.p, BED_W));
+  const top = (x: number, z: number): number => {
+    let y = layers.road;
+    for (const s of strips) if (s.y > y && x > s.box[0] - s.hw && x < s.box[2] + s.hw && z > s.box[1] - s.hw && z < s.box[3] + s.hw && pointLine(x, z, s.line) < s.hw) y = s.y;
+    if (layers.lot > y) for (const l of lots) if (x > l.box[0] && x < l.box[2] && z > l.box[1] && z < l.box[3] && pointInRing(l.r, x, z)) { y = layers.lot; break; }
+    return y;
+  };
+  osm.roads.forEach((r, ri) => {
+    if (!isCar(r) || r.p.length < 4) return;
+    for (const off of [0, r.w / 4, -r.w / 4]) {
+      const line = off ? offsetLine(roadLine(r.p, r.w), off) : roadLine(r.p, r.w);
+      let prev = NaN, px = 0, pz = 0;
+      for (let i = 0; i + 3 < line.length; i += 2) {
+        const x0 = line[i], z0 = line[i + 1], l = Math.hypot(line[i + 2] - x0, line[i + 3] - z0), k = Math.max(1, Math.ceil(l));
+        for (let s = 0; s < k; s++) {
+          const x = x0 + (line[i + 2] - x0) * s / k, z = z0 + (line[i + 3] - z0) * s / k;
+          if (Math.abs(x) > osm.half - 4 || Math.abs(z) > osm.half - 4) { prev = NaN; continue; }
+          const y = top(x, z);
+          if (prev === prev && Math.abs(y - prev) > LEVEL_STEP + 1e-6) out.push({ cat: 'level-step', x: px, z: pz, with: `road ${ri}`, amount: Math.abs(y - prev) });
+          prev = y; px = x; pz = z;
+        }
+      }
+    }
+  });
+  return out;
+}
+
 // ── carriageways laid over each other ──
 /** Two carriageways that run side by side over a stretch longer than `roadOverlap` with their ribbons overlapping by more than a metre and nearly the same direction (the same street twice,
  *  a lane drawn beside its own street): drawn twice, kerbs, centre lines and crossings double up. Streets that cross or meet at a junction do not count. */
@@ -218,5 +268,5 @@ export function auditLayers(layers: Record<string, Layer>): GeoFinding[] {
   return out;
 }
 
-export const geometryAudit = (plan: Plan, landmarks: Ring[] = [], layers: Record<string, Layer> = {}): GeoFinding[] => [...auditKerbs(plan), ...auditFootprints(plan, landmarks), ...auditRoadOverlap(plan), ...auditSite(plan), ...auditLayers(layers)];
+export const geometryAudit = (plan: Plan, landmarks: Ring[] = [], layers: Record<string, Layer> = {}): GeoFinding[] => [...auditKerbs(plan), ...auditFootprints(plan, landmarks), ...auditRoadOverlap(plan), ...auditSite(plan), ...auditWidthSteps(plan), ...(layers.road && layers.lot && layers.bed && layers.path && layers.bike ? auditLevel(plan, { road: layers.road.y, lot: layers.lot.y, bed: layers.bed.y, path: layers.path.y, bike: layers.bike.y }) : []), ...auditLayers(layers)];
 export const countGeo = (f: GeoFinding[]): Record<string, number> => { const o: Record<string, number> = {}; for (const x of f) o[x.cat] = (o[x.cat] || 0) + 1; return o; };

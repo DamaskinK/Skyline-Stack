@@ -16,6 +16,7 @@ import { addLivingGround, earthMaterial, lawnGeometry, lawnMaterial } from './gr
 import { GROUND, PAVED } from './config.js';
 import { settings } from './settings.js';
 import { planNearRing, slabBox, PLAZA_HALF, PAD_HALF, BASIN_MAX, hash, insideRing, polyArea } from './core/placement.js';
+import { LAYER_Y } from './core/layers.js';
 import { offsetLine, pointLine, ringBox, ringRing, roadLine } from './core/geometry2d.js';
 import { fitSiteOutline, inSite } from './core/site-outline.js';
 import type { Circle } from './core/placement.js';
@@ -41,7 +42,7 @@ const MID_PALETTE = [0xe6e1d6, 0xdcd3c1, 0xe8dcc0, 0xd7c9a8, 0xe3d6c4, 0xd3d8cf]
 export const ROOF_COLORS = [0xb4573c, 0xa84c36, 0x9a5a44, 0x8a4a3a, 0xc0623f, 0x7d5a4c, 0xb0523a].map((c) => new THREE.Color(c));
 
 // ground heights: every layer a real step above the one below, plus a depth bias for the far distance
-export const LAYER = { urban: 0.005, park: 0.015, water: 0.02, road: 0.03, lot: 0.034, bed: 0.038, path: 0.045, bike: 0.055, mark: 0.065, plaza: GROUND_Y.walk };   // bike lanes and their paint sit above roads and footways, never in the same plane
+export const LAYER = { ...LAYER_Y, plaza: GROUND_Y.walk };   // bike lanes and their paint sit above roads and footway
 export const BIAS = { urban: 1, park: 2, water: 3, road: 4, lot: 4.5, bed: 5, path: 5.2, plaza: 7, basin: 9, bike: 6, mark: 8 };   // the plaza top always wins over the flat layers around it
 const CURB_COLOR = new THREE.Color(0xb9b4a8), RIM_COLOR = new THREE.Color(0xa8a498);
 

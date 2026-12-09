@@ -81,6 +81,42 @@ export const slabBox = (pad?: Box4): Box4 => { const P = padBox(pad); return [Ma
 export const slabRing = (pad?: Box4): Ring => { const b = slabBox(pad); return boxRing((b[0] + b[2]) / 2, (b[1] + b[3]) / 2, (b[2] - b[0]) / 2, (b[3] - b[1]) / 2, 0); };
 export const padBox = (pad?: Box4): Box4 => pad ?? [-PAD_HALF, -PAD_HALF, PAD_HALF, PAD_HALF];
 
+/** Pairs of car roads that continue into each other: they are the only two ends at a node, bend by less than `CONTINUE_DEG` and do not carry different names;
+ *  at a bigger node (a fork, a junction) the roads keep their own widths (the branches of a fork run side by side, a side street must not take the width of the street it joins). */
+export const CONTINUE_DEG = 40;
+export function continuations(roads: OsmRoad[]): [number, number][] {
+  const car = (r: OsmRoad): boolean => r.k === 'main' || r.k === 'street', ends = new Map<string, { i: number; dx: number; dz: number }[]>(), key = (x: number, z: number): string => `${Math.round(x * 5)},${Math.round(z * 5)}`;
+  roads.forEach((r, i) => {
+    if (!car(r) || r.p.length < 4) return;
+    const n = r.p.length, add = (x: number, z: number, ax: number, az: number): void => { const l = Math.hypot(ax - x, az - z) || 1, k = key(x, z), o = ends.get(k) || []; o.push({ i, dx: (ax - x) / l, dz: (az - z) / l }); ends.set(k, o); };
+    add(r.p[0], r.p[1], r.p[2], r.p[3]); add(r.p[n - 2], r.p[n - 1], r.p[n - 4], r.p[n - 3]);
+  });
+  const out: [number, number][] = [], cosMin = Math.cos((180 - CONTINUE_DEG) * Math.PI / 180);
+  for (const o of ends.values()) {         // at a bigger node every end goes on with its straightest partner only (the two branches of a fork run side by side and keep their own widths)
+    const cand: { a: number; b: number; dot: number }[] = [];
+    for (let a = 0; a < o.length; a++) for (let b = a + 1; b < o.length; b++) {
+      const A = o[a], B = o[b]; if (A.i === B.i) continue;
+      const ra = roads[A.i], rb = roads[B.i];
+      if (o.length !== 2 || (ra.n && rb.n && ra.n !== rb.n)) continue;
+      const dot = A.dx * B.dx + A.dz * B.dz; if (dot < cosMin) cand.push({ a, b, dot });
+    }
+    const used = new Set<number>();
+    for (const c of cand.sort((p, q) => p.dot - q.dot)) if (!used.has(c.a) && !used.has(c.b)) { used.add(c.a); used.add(c.b); out.push([o[c.a].i, o[c.b].i]); }
+  }
+  return out;
+}
+/** Carriageways that continue into each other keep ONE width over the whole run: OpenStreetMap counts lanes per way, so the width jumps at the node and the drawn edge and kerb get
+ *  a square step there (S0006 38). The widest lane count wins. */
+export function evenWidths(osm: OsmExtract): OsmExtract {
+  const car = (r: OsmRoad): boolean => r.k === 'main' || r.k === 'street', parent = osm.roads.map((_, i) => i), find = (i: number): number => { while (parent[i] !== i) { parent[i] = parent[parent[i]]; i = parent[i]; } return i; };
+  for (const [a, b] of continuations(osm.roads)) parent[find(a)] = find(b);
+  const width = new Map<number, number>();
+  osm.roads.forEach((r, i) => { if (car(r)) { const g = find(i); width.set(g, Math.max(width.get(g) ?? 0, r.w)); } });
+  let changed = false;
+  const roads = osm.roads.map((r, i) => { const w = car(r) ? width.get(find(i)) as number : r.w; if (w === r.w) return r; changed = true; return { ...r, w, p: r.p.slice() }; });
+  return changed ? { ...osm, roads } : osm;
+}
+
 export function trimNetwork(osm: OsmExtract, towers: Circle[] = [], padArea?: Box4): OsmExtract {
   const P = padBox(padArea);
   const edge: Box4 = [-osm.half, -osm.half, osm.half, osm.half];
@@ -301,8 +337,8 @@ export function planPad(osm0: OsmExtract, kept: number[], towers: Circle[] = [],
   return [o.x0 - PAD_MARGIN, o.z0 - PAD_MARGIN, o.x1 + PAD_MARGIN, o.z1 + PAD_MARGIN];
 }
 
-export function planNearRing(osm0: OsmExtract, opts: { towers?: Circle[]; landmarks?: Ring[]; modelParks?: Ring[] } = {}): Plan {
-  const towers = opts.towers || [], lms = opts.landmarks || [], kept = keptBuildings(osm0, towers, lms), pad = planPad(osm0, kept, towers, lms);
+export function planNearRing(osm00: OsmExtract, opts: { towers?: Circle[]; landmarks?: Ring[]; modelParks?: Ring[] } = {}): Plan {
+  const osm0 = evenWidths(osm00), towers = opts.towers || [], lms = opts.landmarks || [], kept = keptBuildings(osm0, towers, lms), pad = planPad(osm0, kept, towers, lms);
   const osm = clipNetwork(trimNetwork(osm0, towers, pad), kept, towers, lms), site = { ...makeSite(osm, kept, towers, lms, opts.modelParks || []), pad };
   const plan: Plan = {
     source: { roads: osm0.roads, rails: osm0.rails || [] },

@@ -113,3 +113,25 @@ describe('geometry sweep: what the generator fixes keep', () => {
     }
   });
 });
+
+describe('level roads (S0006 38): even widths and flush surfaces', () => {
+  const layers = { road: 0.03, lot: 0.034, bed: 0.038, path: 0.045, bike: 0.055 }, tall = { ...layers, bed: 0.09, lot: 0.09, path: 0.09, bike: 0.09 };
+  it.each(plots.map((p) => p.id))('%s: no carriageway width step, no surface step above 2 cm along a carriageway', async (id) => {
+    const { auditWidthSteps, auditLevel } = await import('../../js/core/geometry-audit.js');
+    const { LAYER_Y: LAYER } = await import('../../js/core/layers.js');
+    const { plan } = planOf(id);
+    expect(auditWidthSteps(plan), JSON.stringify(auditWidthSteps(plan).slice(0, 3))).toEqual([]);
+    const f = auditLevel(plan, LAYER);
+    expect(f, JSON.stringify(f.slice(0, 3))).toEqual([]);
+  });
+  it('the checks see a bad case: surfaces 6 cm above the road and a 13.6 / 8 m street step', async () => {
+    const { auditWidthSteps, auditLevel } = await import('../../js/core/geometry-audit.js');
+    const { plan } = planOf('terasa');
+    expect(auditLevel(plan, tall).length).toBeGreaterThan(0);
+    const bad = clone(plan);
+    bad.osm.roads = [{ k: 'street', w: 13.6, p: [-60, 0, 0, 0] }, { k: 'street', w: 8, p: [0, 0, 60, 0] }];
+    expect(auditWidthSteps(bad).length).toBe(1);
+    bad.osm.roads = [{ k: 'street', w: 8, p: [-60, 0, 0, 0] }, { k: 'street', w: 8, p: [0, 0, 60, 0] }];
+    expect(auditWidthSteps(bad)).toHaveLength(0);
+  });
+});
