@@ -88,6 +88,7 @@ export type RunEvent = { t: number } & (
   | { type: 'drop' } | { type: 'anchor' } | { type: 'goldenNext' } | { type: 'anchorGained' } | { type: 'quake' }
   | { type: 'gustWarning' } | { type: 'lightningWarning' }
   | { type: 'weather'; floor: number; kind: WeatherKind }
+  | { type: 'weatherAhead'; at: number; kind: WeatherKind }   // one floor before a change: the weather of floor `at` is coming
   | { type: 'lightning'; x: number; y: number; z: number } | { type: 'gust'; x: number; y: number; z: number }
   | { type: 'spawn'; block: BlockKind; floor: number }
   | { type: 'bounce'; x: number; y: number; z: number }

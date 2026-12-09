@@ -170,3 +170,34 @@ describe('plot runs (district mode)', () => {
     expect(need(run.result).livesLost).toBe(1);
   });
 });
+
+describe('weather notice events (S0006 20)', () => {
+  // build floors with a bot that drops when the hook is over the tower; collect the weather events with the floor they came at
+  function build(level: Level | null, floors: number): string[] {
+    const run = level ? new Run(DIFFICULTY.easy, { level }) : new Run(DIFFICULTY.easy);
+    const got: string[] = [];
+    for (let i = 0; i < 400 / CFG.DT && !run.over && run.tower.n < floors; i++) {
+      const b = run.block, T = run.tower;
+      if (b && b.state === 'hang') {
+        const top = T.n ? T.top() : { x: T.bx, z: T.bz };
+        if (Math.abs(b.x - top.x) < 0.1 && Math.abs(b.z - top.z) < 0.1) run.drop();
+      }
+      run.step(CFG.DT);
+      for (const e of run.drain()) {
+        if (e.type === 'weatherAhead') got.push(`${T.n}:ahead:${e.kind}@${e.at}`);
+        if (e.type === 'weather') got.push(`${T.n}:now:${e.kind}`);
+      }
+    }
+    return got;
+  }
+  const level: Level = { id: 'kosice', city: 'Kosice', country: 'Slovakia', built: true, target: 99, weather: [{ fromFloor: 0, kind: 'clear' }, { fromFloor: 3, kind: 'rain' }, { fromFloor: 6, kind: 'fog' }], buildingType: 'panel', events: [] };
+  it('announces every change a floor ahead and again when it starts, once each', () => {
+    expect(build(level, 7)).toEqual(['2:ahead:rain@3', '3:now:rain', '5:ahead:fog@6', '6:now:fog']);
+  });
+  it('is deterministic', () => { expect(build(level, 7)).toEqual(build(level, 7)); });
+  it('also announces the changes of the plain Endless cycle', () => {
+    const got = build(null, 16);
+    expect(got.filter((g) => g.includes('ahead')).length).toBe(1);
+    expect(got[0]).toMatch(/^14:ahead:\w+@15$/);
+  });
+});

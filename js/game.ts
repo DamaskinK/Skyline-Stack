@@ -1,7 +1,7 @@
 // The game adapter: owns one simulation run (js/core/run.js) and turns its events into meshes, effects, sound and UI.
 // The rules live in the core; this file only draws and plays them. It reports to `this.ui`, which main.js connects.
 import * as THREE from 'three';
-import { CFG, DIFFICULTY, BTYPES, ENDLESS_COLORS, phaseAt } from './config.js';
+import { CFG, DIFFICULTY, BTYPES, ENDLESS_COLORS, WEATHER, phaseAt } from './config.js';
 import { Run, CALM_WIND } from './core/run.js';
 import { scene } from './world.js';
 import { BUILDING_TYPES, buildingTypeById } from './building-types.js';
@@ -18,7 +18,7 @@ import { showDistrictTowers, clearDistrictTowers } from './district-towers.js';
 import { loadLevelAssets, loadPlotExtract } from './assets.js';
 import type { AssetError } from './assets.js';
 import { applyLevelAssets, level } from './level-scene.js';
-import type { Block, District, DifficultyId, Difficulty, Hook, Level, Plot, PlotResult, RunEvent, RunResult, Vec3, Wind, WeatherCycle, DistrictTotals, LevelAssets, OsmExtract } from './types.js';
+import type { Block, District, DifficultyId, Difficulty, Hook, Level, Plot, PlotResult, RunEvent, RunResult, Vec3, Wind, Weather, WeatherCycle, DistrictTotals, LevelAssets, OsmExtract } from './types.js';
 import type { Tower } from './physics.js';
 import type { Flight, ShotInfo } from './core/flight-path.js';
 
@@ -46,7 +46,7 @@ export interface GameUi {
   showHud(): void;
   popup(text: string, color: string, small?: boolean): void;
   banner(text: string, seconds: number): void;
-  weather(ph: WeatherCycle): void;
+  weather(ph: Weather, ahead?: boolean): void;   // the weather card: ahead = a floor before the change, else the change itself
   bumpFloor(): void;
   plotDone(r: PlotGameResult, plot: Plot, city: Level): void;
   gameOver(r: GameResult, record: boolean): void;
@@ -177,6 +177,7 @@ export class Game {
       case 'goldenNext': this.ui.banner(S.banner.goldenNext, 2); break;
       case 'anchorGained': this.ui.banner(S.banner.anchorGained, 2); break;
       case 'weather': this.ui.weather((this.run as Run).wx); Sfx.whoosh(); break;
+      case 'weatherAhead': this.ui.weather(WEATHER[ev.kind], true); break;
       case 'gustWarning': this.ui.banner(S.banner.gust, 1.5); Sfx.rumble(); break;
       case 'gust': this.shake = Math.max(this.shake, 0.4); Sfx.whoosh(); break;
       case 'quakeWarning': this.ui.banner(S.banner.quakeWarning(ev.floor), 3); break;

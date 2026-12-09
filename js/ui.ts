@@ -362,9 +362,12 @@ export function createUI(game: Game): GameUi {
       $('#popups').appendChild(el); setTimeout(() => el.remove(), 1100);
     },
     banner(text, sec) { bannerText = text; bannerT = sec; },
-    weather(ph) {
-      $('#wxCardIcon').innerHTML = WX_ICONS[ph.name]; $('#wxCardName').textContent = ph.name; $('#wxCardText').textContent = settings.hints ? ph.text : '';
-      const c = $('#wxCard'); c.hidden = true; void c.offsetWidth; c.hidden = false; wxTimer = 3.2;
+    // The weather card: a floor before a change (ahead) and when it starts. Sits under the floor counter, clear of the block and the landing popups.
+    weather(ph, ahead = false) {
+      $('#wxCardIcon').innerHTML = WX_ICONS[ph.name];
+      $('#wxCardName').textContent = ahead ? (S.wxAhead[ph.kind] ?? ph.name) : ph.name;
+      $('#wxCardText').textContent = ahead ? S.wxAheadSub : settings.hints ? ph.text : '';
+      const c = $('#wxCard'); c.hidden = true; c.classList.toggle('ahead', ahead); void c.offsetWidth; c.hidden = false; wxTimer = ahead ? 2.6 : 3.2;
     },
     bumpFloor() { const el = $('#floorBig'); el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); },
     // Result of a district plot: counted or not (and why), stars, residents, district progress, next city.

@@ -20,7 +20,7 @@ export class Run {
   wind: Wind; hook: Hook | null; block: Block | null;
   lives: number; combo: number; goldenNext: boolean; anchors: number;
   score: number; pop: number; perfects: number; bestHeight: number; drops: number;
-  focus: number; focusIdle: number; spawnT: number; ltT: number; ltWarned: boolean; craneY: number;
+  aheadAt: number; focus: number; focusIdle: number; spawnT: number; ltT: number; ltWarned: boolean; craneY: number;
 
   // `level` is a definition from js/levels.js: reaching level.target ends the run with stars, unless `endless` is set
   // (Endless on a city: no target, the city's weather segments loop with growing strength). No level at all = plain
@@ -31,7 +31,7 @@ export class Run {
     this.buildingType = buildingType || (level && level.buildingType) || null;
     this.diff = applyTrait(diff, this.buildingType); this.level = level; this.windScale = windScale; this.endless = !!(level && endless); this.landings = 0;
     this.allowedEvents = level ? level.events || [] : ['lightning', 'quake'];
-    this.wx = weatherAt(level, 0, this.endless);
+    this.wx = weatherAt(level, 0, this.endless); this.aheadAt = -1;
     this.tower = new Tower(bx, bz, this.diff);
     this.t = 0; this.events = []; this.over = false; this.result = null;
     this.wind = CALM_WIND; this.hook = null; this.block = null;
@@ -80,6 +80,8 @@ export class Run {
     const n = T.n, ph = weatherAt(this.level, n, this.endless);
     if (ph.seg !== this.wx.seg) this.emit('weather', { floor: n, kind: ph.kind });
     this.wx = ph; T.wx = ph;
+    const nx = nextWeather(this.level, n, this.endless);   // one floor before every change, once
+    if (nx && nx.left === 1 && nx.at !== this.aheadAt) { this.aheadAt = nx.at; this.emit('weatherAhead', { at: nx.at, kind: nx.wx.kind }); }
     this.wind = windAt(this.t, n, this.diff, ph, this.windScale);
     // lightning and sandstorm gusts: telegraphed by a warning, then a fixed kick in the wind direction
     const strike = CFG.features.lightning && ph.lightning && this.hasEvent('lightning') ? 'lightning'
