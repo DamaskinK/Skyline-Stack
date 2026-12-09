@@ -34,10 +34,17 @@ Written 2026-12-08 by the main session (Opus) for the next main session; updated
 | 21 | Site off roads/bike lanes, paving, walkers | **done** (7c55184..46fca03), checked: `planPad` keeps hard ways, `auditSite`, paved mask `PAVED`, `chainRoutes` for cyclists (0 teleports). Side effect: smaller sites (cathedral 28 x 9 m) -> ticket 33. |
 | 22 | Flights v2 and loader | **done** (1d7e3f5, d7118a9), checked: 11-12 s, jerk-limited look, towers hidden (`hideBuilt`), clear day sky in flights, `#plotLoader` with stills (`js/plot-stills.ts`). Open for the developer: flights are fast (up to 171 m/s over 800-1500 m); the departure look is short. |
 | 23 | Shadows and graphics settings | **done** (6af7a58, facda96), checked: `js/core/gfx.ts`, Custom preset (shadow distance 24-96 m, shadow detail, AA off/FXAA/SMAA/MSAA x4, render scale, draw distance); High 72 m shadows at 4096, flights 180 m; texel-snapped shadow box. Open for the developer: Low has no shadows (cheap short shadow?); only the near ring casts shadows; AO and bloom not in Custom. |
-| 24 | Traffic | in progress (builder started ~03:30). |
+| 24 | Traffic | **done** (ca65473, 9f37deb), checked (tests, bus waits at the stop line on red): every OSM street was an isolated route; new `js/core/junctions.ts` connectors (straight on / turn at free ends, buses take corners on bus streets), no one-way traps, trams are obstacles, fog counts as hidden. In-view jumps over 300 s: 259/659/453/287 -> 0. Open: a few vehicles stand > 20 s in view on plots 0-2 (U-turn queues, run-on past the extract edge); corner turns for cars were dropped (queues). |
 | 33 | Full-size sites after 21 | new, ready. |
 
-The cron job (session-only) restarts the night run hourly at about :47 until 06:47.
+Night run ended at 04:50 at 88 % of the 5-hour limit (resets 07:00); the hourly cron job was cancelled. Next: 25 Terasa site move, then 26 (modeler, parallel) / 27, 28/29, 30, 31, 32, 33.
+
+### Retro (night 2026-12-08/09)
+
+- Went well: one builder per ticket with a tight brief (ticket + Comments + the developer's words + exact checks) finished 6 tickets (19-24) in about 2.5 h of quota; every report was re-checked here (screenshots, `npm test`, `check.mjs all`), and the new browser checks (s6-19, s6-20, s6-21, s6-22, s6-23) now guard each fix.
+- Went wrong: ticket 05 shipped a hang because its browser check started plots only from the map, never through the result screen; checks must follow the player's real path. Ticket 21's correct rule (keep hard ways) shrank sites to strips without anyone choosing that trade-off (ticket 33). The 5-hour Pro limit, not wall-clock time, bounds a night: about 12-15 % per builder ticket, so plan 5-6 tickets per window; parallel agents do not help.
+- Next time: ask builders to view the game cameras themselves (24 skipped that); put the developer's look decisions (flight speed, Low shadows) to them in the morning instead of guessing.
+- Questions for the developer: flights are fast (up to 171 m/s, 11-12 s) - slower/longer?; a cheap short shadow on Low?; traffic queues > 20 s acceptable for now?
 
 ## Ticket status
 

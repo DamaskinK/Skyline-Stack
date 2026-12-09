@@ -11,9 +11,9 @@ Start by reading, in this order:
 Then:
 - Run `git status` and `git log --oneline -15`. Something may be
   uncommitted: check `git status` for leftovers of an agent that was cut off.
-- State at handoff: tickets 01-06, 09, 10, 11, 16, 17, 18 done and checked; `npm test` 284/284, `check.mjs all` PASS. First fix the "Next plot" hang (see the FIRST section of the handoff), then the loader/flight wish, then 07 (tutorial). Ask the developer first about the open 05 points in the handoff (flight length, Juzna POIs).
+- State at handoff (2026-12-09 04:50): S0006 tickets 01-06, 09-11, 16-24 done and checked; `npm test` 327, `check.mjs all` PASS. Round 2 (tickets 19-33, plan section "Round 2") continues with 25 (Terasa site move to the developer's red circle; map image local in the ticket ref folder), then 26/27, 28/29, 30, 31, 32, 33. First ask the developer the retro questions in the handoff.
 - Make sure the dev server runs from this worktree on http://localhost:8005 (node scripts/serve.mjs . 8005).
-- Continue in the handoff's suggested order (07 next, then 08, 13, 15).
+- Then the remaining S0006 tickets: 07 tutorial, 08 story, 13 weather, 15 soundtrack, 14 Christmas, 12 deploy (ask first).
 - Hand each ticket to a fresh skyline-builder (code) or skyline-modeler (Blender models), one builder at a time on the code.
   A modeler may run in parallel with it. Agents stage only their own files.
 - Before you tell the developer a ticket is done, check its result yourself: screenshots, `npm test`, and
