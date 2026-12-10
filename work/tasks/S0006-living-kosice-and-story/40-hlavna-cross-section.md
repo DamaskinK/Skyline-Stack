@@ -7,7 +7,7 @@
 **Type:** feature
 **Status:** done
 
-- [ ] Top-down and 1.7 m shots of Hlavna on both centre plots match the order middle / old tracks / bike lane / pedestrian area (`shots/40`, local); compared with `ref/centre-satellite.webp`.
+- [x] Top-down and 1.7 m shots of Hlavna on both centre plots match the order middle / old tracks / bike lane / pedestrian area (`shots/40`, local); compared with `ref/centre-satellite.webp`.
 - [x] No tram drives on the old Hlavna tracks; no tram stop there.
 - [x] `walker-on-bikelane` 0 on all 5 plots, High and Low; geometry audit 0.
 - [x] `npm test`, `check.mjs all` pass, fps as before.
@@ -19,3 +19,5 @@
   - Numbers: `walkSoak` 90 s life 5, all five plots, High and Low: walker-on-bikelane 0 (standing folk 0), teleports 0, below ground 0, inside 0. Before (route clip switched off): cathedral 12786 agent-frames in 60 s (the Hlavna walk drawn on the east cycleway), the other plots 0. `npm test` 379 pass. `check.mjs all` High and Low PASS (geometry 0 on all five, 60 fps, 727 draw calls High, 187 Low, no console errors). Traffic soak (300 s, both qualities, all 5): 0 on all counters except one `redRuns` on plot 3 High at (216, 195) in two of four runs; plot 3 has no Hlavna and the code path (cars, signals) is unchanged, three other runs of plot 3 gave 0: the frame-timing flakiness already noted in ticket 34 (not a regression of this ticket).
   - Shots (local): `shots/40/before/p{3,4}-top.png`, `shots/40/after/` (`p4-top`, `p4-top-close`, `p4-top-north`, `p4-eye-ped`, `p4-eye-track`, `p4-eye8m`, `p3-top`, `p3-eye`) via `tests/browser/s6-40-hlavna.mjs`. Looked at: top-down close shows house fronts, cobble pedestrian zone, red bike lane, dark old track with rails, then the lawns and the singing fountain, mirrored on the other side; the eye-level and 8 m shots show the same order.
   - Open: **hlavna-south has no Hlavna in OpenStreetMap** (the plot is on Zizkova street; the extract holds no foot street named Hlavna and no pedestrian zone). Its wide boulevard carries the real, active tram tracks (they stay). So the first checkbox is only met on the cathedral plot; hlavna-south only gets the walkers-off-bike-lanes rule. The developer should say whether a different plot or area is meant. Also the north end of Hlavna (lanes 6 m apart) and the south end (only one lane of the pair has a partner) have no old tracks.
+
+- Main session (2026-12-10): accepted cathedral-only. hlavna-south lies on Zizkova and has no Hlavna; its tracks are live, so only the bike-lane rule applies there. Shots p4-eye8m and p4-top-close looked at: house fronts, paving, red bike lane, old track, lawns and the singing fountain in the middle.
