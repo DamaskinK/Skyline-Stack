@@ -61,6 +61,7 @@ export function buildFigure(o: Outfit, skin: number, rnd: Rnd = Math.random): TH
   // arms: sleeve, bare forearm for short sleeves, hand
   for (const [sx, limb] of [[-1, 1], [1, 2]]) {
     const x = sx * 0.2;
+    if (o.ride) continue;                                                // a cyclist's arms are separate meshes that reach the grips (js/fx.ts)
     if (longSleeves) add(box(0.085, 0.4, 0.085, x, SHOULDER - 0.2, 0), outer, limb);
     else { add(box(0.085, 0.2, 0.085, x, SHOULDER - 0.1, 0), top, limb); add(box(0.07, 0.2, 0.07, x, SHOULDER - 0.3, 0), skin, limb); }
     add(box(0.075, 0.075, 0.075, x, SHOULDER - 0.44, 0), skin, limb);
@@ -109,7 +110,7 @@ export function buildFigure(o: Outfit, skin: number, rnd: Rnd = Math.random): TH
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
   geo.setAttribute('color', new THREE.BufferAttribute(cl, 3)); geo.setAttribute('aLimb', new THREE.BufferAttribute(limb, 1));
   geo.userData.tris = count / 3; geo.userData.amp = ampScale;
-  geo.userData.legCol = garment === 'skirt' ? col(o.tights ?? skin, rnd) : bottom; geo.userData.shoeCol = shoes;   // for the separate legs of a cyclist
+  geo.userData.legCol = garment === 'skirt' ? col(o.tights ?? skin, rnd) : bottom; geo.userData.shoeCol = shoes; geo.userData.sleeveCol = outer; geo.userData.longSleeves = longSleeves; geo.userData.skinCol = skin;   // for the separate legs of a cyclist
   geo.computeBoundingSphere();
   return geo;
 }

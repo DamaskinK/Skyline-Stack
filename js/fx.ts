@@ -4,6 +4,7 @@ import { CFG } from './config.js';
 import { scene, mergeColored, traffic, camera } from './world.js';
 import type { ParkedCars } from './cars.js';
 import { Trams } from './trams.js';
+import { armPose, BAR, GRIP_X, gripOf, shoulderOf, UPPER, FORE, HIP as RIDER_HIP, LEAN } from './core/rider-pose.js';
 import { walkerHold } from './core/signals.js';
 import type { Light } from './core/street-detail.js';
 import { puffTex, starTex, canvas2d, toTex } from './textures.js';
@@ -161,7 +162,7 @@ function dress(extra: PersonExtra | null = null) {
   if (cold) o = dressForCold(o, Math.random);
   if (extra?.sit) o = { ...o, sit: true };
   if (extra?.ride) o = { ...o, ride: true };
-  return { geo: buildFigure(o, skins[Math.floor(Math.random() * skins.length)]), scale: o.scale ?? 1 };
+  return { geo: buildFigure(o, skins[Math.floor(Math.random() * skins.length)]), scale: extra?.ride ? 1 : o.scale ?? 1 };   // a rider is always full size, the arms are posed for it
 }
 const umbrellaTexs = ([[0xe74c3c, 0xffffff], [0x3498db, 0xffffff], [0xf1c40f, 0xe67e22], [0x2ecc71, 0xffffff], [0x9b59b6, 0xffd34d]] as [number, number][]).map(([a, b]) => {
   const [c, x] = canvas2d(128, 8);
@@ -208,13 +209,14 @@ function mergeCol(parts: ColGeo[]) {
   const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); o.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); o.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); return o;
 }
 // A bike is several meshes so that parts can turn (S0004 15): frame (static), two wheels (turn with the ground speed), crank arm (turns with the legs).
-const BIKE_R = 0.3, BB: V3 = [0, 0.3, 0.02], CRANK = 0.17, HIP: V3 = [0, 0.78, -0.16], THIGH = 0.42, SHIN = 0.42;
+const BIKE_R = 0.3, BB: V3 = [0, 0.3, 0.02], CRANK = 0.17, HIP: V3 = RIDER_HIP, THIGH = 0.42, SHIN = 0.42;
 const bikeGeos: Record<number, THREE.BufferGeometry> = {};
 function bikeGeo(color: number) {                                    // frame, fork, bars, saddle (no wheels, no crank)
   if (bikeGeos[color]) return bikeGeos[color];
   const P: ColGeo[] = [], R = BIKE_R;
   bar(P, [0, R, -0.46], [0, 0.55, -0.12], 0.022, color); bar(P, [0, 0.55, -0.12], [0, 0.62, 0.34], 0.022, color); bar(P, [0, R, -0.46], [0, 0.62, 0.34], 0.018, color);
-  bar(P, [0, 0.3, 0.02], [0, 0.55, -0.12], 0.022, color); bar(P, [0, R, 0.46], [0, 0.66, 0.36], 0.022, 0x3a3d44); bar(P, [-0.2, 0.7, 0.35], [0.2, 0.7, 0.35], 0.016, 0x3a3d44);
+  bar(P, [0, 0.3, 0.02], [0, 0.55, -0.12], 0.022, color); bar(P, [0, R, 0.46], [0, BAR[1] - 0.02, BAR[2] + 0.01], 0.022, 0x3a3d44); bar(P, [-GRIP_X - 0.05, BAR[1], BAR[2]], [GRIP_X + 0.05, BAR[1], BAR[2]], 0.016, 0x3a3d44);
+  for (const sx of [-1, 1]) bar(P, [sx * (GRIP_X - 0.05), BAR[1], BAR[2]], [sx * (GRIP_X + 0.06), BAR[1], BAR[2]], 0.022, 0x1c1d20);   // rubber grips
   bar(P, [0, 0.3, 0.02], [0, R, -0.46], 0.016, color);
   P.push([new THREE.BoxGeometry(0.1, 0.04, 0.22).translate(0, 0.7, -0.16), 0x2a2a2a]);
   return (bikeGeos[color] = mergeCol(P));
@@ -235,6 +237,22 @@ function legGeo(kind: 'thigh' | 'shin', leg: number, shoe: number) {          //
   const P: ColGeo[] = [[new THREE.BoxGeometry(0.11, 0.11, kind === 'thigh' ? THIGH : SHIN).translate(0, 0, (kind === 'thigh' ? THIGH : SHIN) / 2), leg]];
   if (kind === 'shin') P.push([new THREE.BoxGeometry(0.12, 0.21, 0.07).translate(0, 0.07, SHIN + 0.01), shoe]);
   return (legGeos[key] = mergeCol(P));
+}
+const armGeos: Record<string, THREE.BufferGeometry> = {};
+function armGeo(kind: 'upper' | 'fore', sleeve: number, skin: number, long: boolean) {      // a bone along +z from the joint; the forearm ends in the hand
+  const key = `${kind}${sleeve}-${skin}-${long}`; if (armGeos[key]) return armGeos[key];
+  const len = kind === 'upper' ? UPPER : FORE, P: ColGeo[] = [[new THREE.BoxGeometry(0.085, 0.085, len + 0.02).translate(0, 0, len / 2), kind === 'upper' || long ? sleeve : skin]];
+  if (kind === 'fore') P.push([new THREE.BoxGeometry(0.075, 0.075, 0.075).translate(0, 0, len), skin]);
+  return (armGeos[key] = mergeCol(P));
+}
+const ARM_Z = new THREE.Vector3(0, 0, 1), armQ = new THREE.Quaternion(), armV = new THREE.Vector3();
+function aimBone(m: THREE.Mesh, a: V3, b: V3) { m.position.set(...a); armV.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize(); m.quaternion.copy(armQ.setFromUnitVectors(ARM_Z, armV)); }
+// Both hands on the grips: shoulder -> elbow -> grip, the elbow out and down (S0006 43).
+function poseArms(arms: THREE.Mesh[], scale: number) {
+  for (let k = 0; k < 2; k++) {
+    const side = k ? 1 : -1, s = shoulderOf(side, scale), { elbow, hand } = armPose(s, gripOf(side), [side * 0.5, -1, -0.2]);
+    aimBone(arms[2 * k], s, elbow); aimBone(arms[2 * k + 1], elbow, hand);
+  }
 }
 // Two-bone leg from the hip to the pedal, the knee bending forward; each bone mesh is placed by its start and the angle in the y-z plane.
 function poseLeg(thigh: THREE.Mesh, shin: THREE.Mesh, x: number, ty: number, tz: number) {
@@ -311,7 +329,7 @@ interface Walker {
   p: THREE.Group; dog: THREE.Mesh | null; kind: 'street' | 'plaza'; a: number; r: number; sp: number; ph: number; rt: number; road: number; pos: number; off: number; v: number;
   s?: number; d?: number;                  // place and direction along the route, set when the walker first uses one
 }
-interface Cyclist { g: THREE.Group; rider: THREE.Group; r: Route & { d: number; loop?: boolean }; s: number; dir: 1 | -1; turn: number; v: number; ph: number; wf: THREE.Mesh; wr: THREE.Mesh; crank: THREE.Mesh; legs: THREE.Mesh[] }
+interface Cyclist { g: THREE.Group; rider: THREE.Group; r: Route & { d: number; loop?: boolean }; s: number; dir: 1 | -1; turn: number; v: number; ph: number; wf: THREE.Mesh; wr: THREE.Mesh; crank: THREE.Mesh; legs: THREE.Mesh[]; arms: THREE.Mesh[] }
 interface Musician { x: number; z: number; t: number }
 type WalkRoute = Route & { off: number };
 type WalkList = { p: number[]; off: number }[] & { life?: Life | null };
@@ -356,7 +374,7 @@ export const People = {
   },
   setParked(p: ParkedKit | null | undefined) { this.parked = p || null; this.applyTraffic(); },
   // The city whose clothes people wear (a level id from levels.js); people already walking get new outfits.
-  setCity(id: string) { if (id === city) return; city = id; for (const w of this.walkers) redress(w.p); for (const f of this.folk) redress(f.p); for (const c of this.cyclists) redress(c.rider); },
+  setCity(id: string) { if (id === city) return; city = id; for (const w of this.walkers) redress(w.p); for (const f of this.folk) redress(f.p); for (const c of this.cyclists) { redress(c.rider); const gd = c.rider.userData.body.geometry.userData; c.arms.forEach((a, k) => { a.geometry = armGeo(k % 2 ? 'fore' : 'upper', gd.sleeveCol, gd.skinCol, gd.longSleeves); }); } },
   // People who sit on benches, stand and chat, and cyclists on the bike lanes; counts follow the quality preset.
   buildLife() {
     this.clearLife();
@@ -379,12 +397,15 @@ export const People = {
       const wf = new THREE.Mesh(wheelGeo(), bikeMat), wr = new THREE.Mesh(wheelGeo(), bikeMat), crank = new THREE.Mesh(crankGeo(), bikeMat);
       wf.position.set(0, BIKE_R, 0.46); wr.position.set(0, BIKE_R, -0.46); crank.position.set(...BB); g.add(wf, wr, crank);
       const rider = makePerson(false, { noRobe: true, ride: true }), pivot = new THREE.Group(); rider.scale.setScalar(1); rider.position.set(0, -0.58, 0); rider.userData.body.castShadow = true;
-      rider.userData.u.uAmp.value = 0; pivot.position.set(...HIP); pivot.rotation.x = 0.6; pivot.add(rider); g.add(pivot);
+      rider.userData.u.uAmp.value = 0; pivot.position.set(...HIP); pivot.rotation.x = LEAN; pivot.add(rider); g.add(pivot);
       const gd = rider.userData.body.geometry.userData, legs: THREE.Mesh[] = [];
       for (let k = 0; k < 4; k++) legs.push(new THREE.Mesh(legGeo(k % 2 ? 'shin' : 'thigh', gd.legCol, gd.shoeCol), bikeMat));
       g.add(...legs);
+      const arms: THREE.Mesh[] = [];
+      for (let k = 0; k < 4; k++) arms.push(new THREE.Mesh(armGeo(k % 2 ? 'fore' : 'upper', gd.sleeveCol, gd.skinCol, gd.longSleeves), bikeMat));
+      poseArms(arms, 1); g.add(...arms);
       g.scale.setScalar(1.2); scene.add(g);
-      this.cyclists.push({ g, rider, r, s: nearestS(r, i), dir: 1, turn: 0, v: 3 + (i % 3) * 0.6, ph: Math.random() * 6, wf, wr, crank, legs });
+      this.cyclists.push({ g, rider, r, s: nearestS(r, i), dir: 1, turn: 0, v: 3 + (i % 3) * 0.6, ph: Math.random() * 6, wf, wr, crank, legs, arms });
     }
     this.buildEvents();
   },
