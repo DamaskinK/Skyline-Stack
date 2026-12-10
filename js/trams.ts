@@ -122,10 +122,10 @@ export function buildOldTracks(plan: Plan, group: THREE.Group): void {
   const bed = new Builder(), steel = new Builder(), setts = new Builder();
   for (const p of plan.oldTracks) {
     ribbon(bed, p, BED_W, LAYER.oldtrack, 3);
-    ribbon(setts, p, GAUGE + 0.5, LAYER.oldtrack + 0.002, 3);
+    ribbon(setts, p, GAUGE + 0.5, LAYER.oldtrack + 0.005, 3);
     for (const side of [-1, 1]) {
       const q = offsetLine(p, side * GAUGE / 2);
-      for (let i = 0; i + 3 < q.length; i += 2) stripe(steel, q[i], q[i + 1], q[i + 2], q[i + 3], 0.13, LAYER.oldtrack + 0.003, LAYER.oldtrack + 0.033, OLD_STEEL);
+      for (let i = 0; i + 3 < q.length; i += 2) stripe(steel, q[i], q[i + 1], q[i + 2], q[i + 3], 0.13, LAYER.oldtrack + 0.006, LAYER.oldtrack + 0.036, OLD_STEEL);
     }
   }
   mesh(bed, layerMat(null, 'oldtrack', { color: 0x5d5750, roughness: 1 }), group);
