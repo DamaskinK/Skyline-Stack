@@ -33,6 +33,7 @@ for (const quality of qualities) {
     const flags = ['uturns', 'redRuns', 'overlaps', 'jams', 'walkerOff', 'conflicts', 'sparse'].filter((k) => r[k]); if (flags.length) bad++;
     rows.push({ quality, plot: n, uturns: r.uturns, redRuns: r.redRuns, overlaps: r.overlaps, jams: r.jams, walkerOff: r.walkerOff, conflicts: r.conflicts });
     console.log(`${quality} plot ${n}: uturns ${r.uturns} red ${r.redRuns} overlaps ${r.overlaps} jams ${r.jams} | walker-off-crossing ${r.walkerOff} car-walker-conflict ${r.conflicts} live-streets ${Math.round(r.liveShare * 100)}% of ${r.streetsNear} seen-in-view ${r.inView} within-150m ${r.near150} tram-in-view-samples ${r.tramView} deadlock-recycles ${r.deadlocks} (crossers ${r.crossers}, crossed ${r.crossed}, waiting frames ${r.waited}) | vehicles mean ${r.mean} peak ${r.peak} buses ${r.buses} trams ${r.trams} jumps ${r.jumps} (${((Date.now() - t0) / 1000).toFixed(0)} s)${flags.length ? '  <-- ' + flags.join(',') : ''}`);
+    if (args.includes('--dead')) for (const d of r.deadLog) console.log('   DEAD', d.kind, d.t, d.ids.join(' | '));
     if (verbose || flags.length) for (const s of r.samples) console.log('   ', JSON.stringify(s));
   }
   if (errs.length) console.log('page errors', errs.slice(0, 3));

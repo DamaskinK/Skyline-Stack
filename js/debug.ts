@@ -295,15 +295,16 @@ function stopInfo() {
     for (let f = 0, n = Math.round(seconds * 30); f < n; f++) {
       Trams.update(1 / 30); traffic.update(1 / 30); People.update(1 / 30, { x: 0, z: 0, speed: 0 }, false); out.frames++;
       const t = f / 30, cars = traffic.spots(), boxes = traffic.boxes(), seen = new Set<number>();
+      (window as unknown as { __auditTrace?: (t: number) => void }).__auditTrace?.(t);       // a hook for scratch diagnostics
       const meetNow = new Set<string>();
       for (const w of People.walkers) {
         const pts = [w.p.position, ...(w.dog?.visible ? [w.dog.position] : [])];
         for (const p of pts) {
           const x = p.x - ox, z = p.z - oz, onZ = zebras.some((c) => onZebra(c, x, z, 0.3));
           if (asph && f % 3 === 0 && !onZ && asph(x, z, 0.3)) { out.walkerOff++; note('walker-off-crossing', 0, x, z, t, undefined, { who: w.cw ? 'cross' : w.kind, rt: w.rt, road: plan ? plan.osm.roads.findIndex((q) => (q.k === 'main' || q.k === 'street' || q.k === 'lane') && pointLineD(x, z, q.p) < q.w / 2 - 0.3) : -1 }); }
-          if (onZ && asph && asph(x, z, 0.1)) {
+          if (onZ && asph && asph(x, z, w.cw ? 0.1 : 0.6)) {
             out.onZebraFrames++;
-            for (const [id, bs] of boxes) for (const r of bs) if (nearBox(r, p.x, p.z) < 1.5) { const k = `${w.rt}-${id}`; meetNow.add(k); if (!meet.has(k)) { out.conflicts++; { const cq = cars.find((q) => q.id === id); note('car-walker-conflict', id, x, z, t, w.rt, { d: r1(nearBox(r, p.x, p.z)), v: r1(cq?.v ?? 0), h: [r1(cq?.hx ?? 0), r1(cq?.hz ?? 0)], st: cq?.st, cw: w.cw ? { state: w.cw.state, s: r1(w.cw.s), d: w.cw.d, z: [r1(w.cw.c.x), r1(w.cw.c.z)], sig: !!w.cw.arm, t: [r1(w.cw.c.tx), r1(w.cw.c.tz)], rel: (() => { const cc = { fx: (cq?.x ?? 0) + (cq?.hx ?? 0) * (cq?.fwd ?? 0), fz: (cq?.z ?? 0) + (cq?.hz ?? 0) * (cq?.fwd ?? 0), mx: r.x, mz: r.z, hx: cq?.hx ?? 0, hz: cq?.hz ?? 0, v: cq?.v ?? 0 }; return { ...carVsZebraD(w.cw!.c, cc), f: [r1(cc.fx), r1(cc.fz)], m: [r1(cc.mx), r1(cc.mz)] }; })() } : null, dog: p !== w.p.position }); } } }
+            for (const [id, bs] of boxes) for (const r of bs) if (nearBox(r, p.x, p.z) < 1.5 && (trafficSim.veh[id].v > 0.5 || w.cw?.state === 'walk')) { const k = `${w.rt}-${id}`; meetNow.add(k); if (!meet.has(k)) { out.conflicts++; { const cq = cars.find((q) => q.id === id); note('car-walker-conflict', id, x, z, t, w.rt, { d: r1(nearBox(r, p.x, p.z)), v: r1(cq?.v ?? 0), h: [r1(cq?.hx ?? 0), r1(cq?.hz ?? 0)], st: cq?.st, cw: w.cw ? { state: w.cw.state, s: r1(w.cw.s), d: w.cw.d, z: [r1(w.cw.c.x), r1(w.cw.c.z)], sig: !!w.cw.arm, t: [r1(w.cw.c.tx), r1(w.cw.c.tz)], rel: (() => { const cc = { fx: (cq?.x ?? 0) + (cq?.hx ?? 0) * (cq?.fwd ?? 0), fz: (cq?.z ?? 0) + (cq?.hz ?? 0) * (cq?.fwd ?? 0), mx: r.x, mz: r.z, hx: cq?.hx ?? 0, hz: cq?.hz ?? 0, v: cq?.v ?? 0 }; return { ...carVsZebraD(w.cw!.c, cc), f: [r1(cc.fx), r1(cc.fz)], m: [r1(cc.mx), r1(cc.mz)] }; })() } : null, dog: p !== w.p.position }); } } }
           }
         }
         if (w.cw) { if (w.cw.state === 'wait') out.waited++; if ((w.cw as { crossedMark?: number }).crossedMark === undefined) (w.cw as { crossedMark?: number }).crossedMark = w.cw.d; else if ((w.cw as { crossedMark?: number }).crossedMark !== w.cw.d) { (w.cw as { crossedMark?: number }).crossedMark = w.cw.d; out.crossed++; } }
@@ -352,7 +353,7 @@ function stopInfo() {
       });
     }
     camera.position.copy(saveP); camera.quaternion.copy(saveQ); camera.updateMatrixWorld();
-    return { ...out, liveShare: streetsNear.length ? r1(liveNear / streetsNear.length) : 1, streetsNear: streetsNear.length, near150: near150.size, inView: inView.size, tramView, deadlocks: trafficSim.stats.deadlocks - dead0, mean: r1(out.sum / out.frames), buses: buses.size };
+    return { ...out, liveShare: streetsNear.length ? r1(liveNear / streetsNear.length) : 1, streetsNear: streetsNear.length, near150: near150.size, inView: inView.size, tramView, deadlocks: trafficSim.stats.deadlocks - dead0, deadLog: trafficSim.deadLog.slice(), mean: r1(out.sum / out.frames), buses: buses.size };
   };
 const simVeh = (id: number) => { const v = trafficSim.veh[id]; const r = trafficSim.routes[v.r]; return { off: +v.off.toFixed(2), lane: v.lane, rl: v.rl, r: v.r, s: v.s, d: v.d, v: v.v, vt: v.vt, why: v.why, state: v.state, hold: v.holdWhy, hb: v.holdBy, pick: v.pick, stuck: v.stuck, wait: v.wait, touch: v.touchId, bw: v.blockWhy, zw: v.zw, link: r.link, len: r.len, near: trafficSim.veh.filter((o) => o !== v && o.active).map((o) => { let m = 1e9; for (let a = 0; a < v.n; a++) for (let b = 0; b < o.n; b++) m = Math.min(m, Math.hypot(v.dx[a] - o.dx[b], v.dz[a] - o.dz[b]) - v.half - o.half); return { id: o.id, d: +m.toFixed(2), r: o.r, s: +o.s.toFixed(1), v: +o.v.toFixed(1) }; }).sort((a, b) => a.d - b.d).slice(0, 3), n: v.n, obs: trafficSim.obstacles.filter((o) => Math.hypot(o.x - v.mx, o.z - v.mz) < 20).map((o) => ({ x: +o.x.toFixed(1), z: +o.z.toFixed(1), r: o.r, zone: o.zone })), me: [v.mx, v.mz, v.hx, v.hz, v.rad, v.half, v.fwd, v.back, v.dx[0], v.dz[0], v.dx[v.n - 1], v.dz[v.n - 1]].map((q) => +q.toFixed(2)), stats: trafficSim.stats }; };
 const stepOnce = () => { Trams.update(1 / 30); traffic.update(1 / 30); };

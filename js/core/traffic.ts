@@ -20,8 +20,10 @@ export interface StopMark { s: number; d: number; id: number }
 /** A way off a street at one of its ends (js/core/junctions.ts): `conn` is the index of the connector route, `at` the arc length where a vehicle goes over to it, `bus` when a bus may take it. */
 export interface Exit { conn: number; at: number; bus: boolean; uturn: boolean; turn: boolean; noCar?: boolean; car?: boolean }       // car / bus: a vehicle of that kind may take it (the street it leads into can be driven on to a way out, no U-turn ever)
 /** A connector route (S0006 24): `link` is where its vehicles go on (route index, arc length of the front, direction, lane offset and lane there), `enter` the arc length where they start, `vmax` the speed in its bend. */
+/** A lane of a street that a connector crosses (not the lane it leaves or joins): the stretch [s0, s1] of the street where the paths meet. */
+export interface Through { r: number; d: number; s0: number; s1: number }
 export interface Link { to: number; s: number; d: number; lane: number; rl: number }
-export interface Route { p: number[]; raw: number[]; cum: number[]; len: number; ow: number; w: number; ln: number; turn: number; wide: number; stops: StopMark[]; line?: boolean; dead?: boolean; edgeExit?: boolean; endsHere?: boolean; exits?: [Exit[], Exit[]]; conflicts?: number[]; curve?: [number, number]; trap?: boolean; carTrap?: boolean; busRoute?: boolean; edge?: [boolean, boolean]; link?: Link; enter?: number; vmax?: number; live?: [boolean, boolean]; liveBus?: [boolean, boolean]; rank?: number; bend?: number }   // dead: a one-way street whose exit leads nowhere (a free end inside the extract): nothing drives there, a vehicle that came to its end would stand in view for good   // line: lies on a real bus line (undefined: no bus line data)
+export interface Route { p: number[]; raw: number[]; cum: number[]; len: number; ow: number; w: number; ln: number; turn: number; wide: number; stops: StopMark[]; line?: boolean; dead?: boolean; edgeExit?: boolean; endsHere?: boolean; exits?: [Exit[], Exit[]]; conflicts?: number[]; curve?: [number, number]; trap?: boolean; carTrap?: boolean; busRoute?: boolean; edge?: [boolean, boolean]; link?: Link; enter?: number; vmax?: number; live?: [boolean, boolean]; liveBus?: [boolean, boolean]; rank?: number; bend?: number; through?: Through[]; merge?: number; tail?: { r: number; d: number; at: number } }   // through: the street lanes a connector crosses (S0006 36)   // dead: a one-way street whose exit leads nowhere (a free end inside the extract): nothing drives there, a vehicle that came to its end would stand in view for good   // line: lies on a real bus line (undefined: no bus line data)
 export interface RouteInfo { ow?: number; w?: number; ln?: number; endsHere?: boolean; rank?: number }      // endsHere: set by extendOneWay when no one-way street goes on from the exit
 export type At = { x: number; z: number; tx: number; tz: number };
 
@@ -162,7 +164,7 @@ const PATIENCE = 8;      // seconds after which a vehicle no longer yields to a 
 const LAT_RATE = 1.3;      // m/s: how fast a vehicle moves over to the lane of the street it joined
 const MAX_DISCS = 12, LOOK = 22, STOP = 2.2, BRAKE = 5, ACCEL = 3, HARD = 9;
 export const FOLLOW = { s0: 2, tau: 0.6, b: 3.2 };      // following (S0006 34): the gap a car keeps when it stands, the reaction time and the braking it plans for
-export const LINE_GAP = 1.2, ZEBRA_GAP = 1.6, YIELD_REACH = 45;      // metres before a stop line / a zebra where the front bumper stops
+export const LINE_GAP = 1.2, ZEBRA_GAP = 1.6, YIELD_REACH = 45, SPAWN_ZEBRA = 14;      // metres before a stop line / a zebra where the front bumper stops
 /** The fastest speed (m/s) that still stops within `d` metres behind a leader that goes `vl` m/s (0: a stop line, a standing car): collision free if the leader brakes no harder than `b`, with the reaction time `tau`. */
 export function safeSpeed(d: number, vl = 0, f = FOLLOW): number { const k = f.b * f.tau; return -k + Math.sqrt(k * k + vl * vl + 2 * f.b * Math.max(0, d)); }
 /** Who has the right of way at a junction (S0006 34): with lights, going straight beats turning right beats turning left; without, the higher street (main road) goes, then the one that comes from the
@@ -205,6 +207,8 @@ const v0dx = new Float64Array(0), v0dz = new Float64Array(0);
 export class TrafficSim {
   readonly veh: Veh[] = [];
   obstacles: Obstacle[] = [];
+  deadLog: { kind: string; t: number; ids: string[] }[] = [];       // the last deadlocks taken away (audits): which vehicles stood in which rule
+  private clockT = 0;
   flipLog: { r: number; s: number; d: number; bus: boolean; exits: number; pick: number }[] = [];
   private local: Obstacle[] = []; private inZone = false;
   routes: Route[] = [];
@@ -234,7 +238,7 @@ export class TrafficSim {
   reset(seed = this.seed0): void {
     this.seed = seed; for (const v of this.veh) v.clear();
     const st = this.stats; st.flips = st.spawned = st.spawnedVisible = st.despawned = st.despawnedVisible = st.blocked = st.overlaps = st.waiting = st.active = st.stuckVisible = st.longestStuckVisible = 0; st.minGap = 1e9;
-    this.blockerId = -1; this.leaderV = 0; this.flipLog.length = 0;
+    this.blockerId = -1; this.leaderV = 0; this.flipLog.length = 0; this.deadLog.length = 0; this.clockT = 0;
   }
   private rnd(): number { this.seed = (this.seed * 16807) % 2147483647; return (this.seed - 1) / 2147483646; }
 
@@ -291,15 +295,35 @@ export class TrafficSim {
     }
     return false;
   }
+  private lr = -1; private ld = 0; private ls = 0;
+  /** The street lane vehicle o is on, in this.lr / this.ld / this.ls (street, direction, arc length of its reference point): its own street; on a connector, the street lane it ends in (the head) or leaves (the tail); false in the curve itself. */
+  private laneOf(o: Veh): boolean {
+    const orr = this.routes[o.r];
+    if (!orr.link) { this.lr = o.r; this.ld = o.d; this.ls = o.s; return true; }
+    if (o.s >= (orr.curve?.[1] ?? 1e9)) { const k = orr.link; this.lr = k.to; this.ld = k.d; this.ls = k.s + (o.s - orr.len) * k.d; return true; }
+    if (o.s <= (orr.enter ?? -1e9) && orr.tail) { this.lr = orr.tail.r; this.ld = orr.tail.d; this.ls = orr.tail.at - orr.tail.d * ((orr.enter ?? 0) - o.s); return true; }
+    return false;
+  }
   /** May v take the connector of exit `e` now? 0: yes. 1: a vehicle is in the junction on a path that crosses it. 2: no room to leave it (the lane beyond is taken for the length of v). 3: a vehicle that has the
    *  right of way is about to cross (it comes closer than 4.5 s from its own mark). The junction box rule: nobody enters without room behind it. */
   private holdAt(v: Veh, r: Route, e: Exit): number {
     const R = this.routes, ci = e.conn, c = R[ci], lk = c.link as Link, cf = c.conflicts ?? [], need = v.fwd + v.back + 1.5, tc = Math.min(6, 1.5 + (c.len - (c.enter ?? 0)) / Math.max(4, Math.min(c.vmax ?? 8, v.cruise)));       // tc: seconds to get across and into the lane
     let sig = false; if (this.signals) { routeAt(r, e.at, v.d, 0, this.at); sig = this.signals.signalled(this.at.x, this.at.z); }
     let worst = 0;
+    const mz = Math.max(MERGE_ZONE, c.merge ?? 0);       // metres of the landing lane before its mouth where the connector already runs beside it
     for (const o of this.veh) {
       if (o === v || !o.active || o.ghost) continue;
       const orr = R[o.r];
+      if (c.through?.length) {       // S0006 36: a lane the connector crosses (an oncoming lane of the street it joins, a street that runs straight through): nobody enters while a vehicle stands or drives over the crossing
+        const lr = this.laneOf(o) ? this.lr : -1, ld = this.ld, ls = this.ls;       // the street lane o is on: its own, or (on a connector) the head it ends in / the tail it leaves
+        const t = lr >= 0 && !(o.r === v.r && o.d === v.d) && o.r !== ci ? c.through.find((q) => q.r === lr && q.d === ld) : undefined;
+        if (t) {
+          const a0 = ls + ld * o.fwd, a1 = ls - ld * o.back, lo = Math.min(a0, a1), hi = Math.max(a0, a1), m = v.half + o.half + 0.8;
+          if (hi > t.s0 - m && lo < t.s1 + m) { v.holdBy = o.id; return o.v < 1 ? 2 : 1; }
+          const dist = ld > 0 ? t.s0 - m - a0 : a0 - (t.s1 + m);
+          if (o.v > 1 && dist > 0 && dist < o.v * tc + 3 && (c.rank ?? 1) <= (R[lr].rank ?? 1) && !(v.wait > FAIR && v.wait > o.wait + FAIR / 2)) { worst = 3; v.holdBy = o.id; }
+        }
+      }
       if (orr.link) {
         if (o.r !== ci && cf.includes(o.r) && o.s <= (orr.curve?.[1] ?? 0) + o.back + 1 && o.s >= (orr.curve?.[0] ?? 0) - o.fwd - 1.5) {       // between the start and the end of its curve (the straight tail before it is still street)
          v.holdBy = o.id; return 1; }       // until its tail has left the curve
@@ -311,7 +335,7 @@ export class TrafficSim {
         if (oe && oe.conn === ci) { const dmo = (oe.at - o.s) * o.d, dmv = (e.at - v.s) * v.d; if (dmo < 14 && (dmo < dmv - 0.5 || (Math.abs(dmo - dmv) <= 0.5 && o.id < v.id))) { v.holdBy = o.id; return 1; } }
       }
       if (o.r === lk.to && o.d === lk.d) {
-        const a = (o.s - lk.s) * lk.d; if ((a - o.back < need + (o.v < 1 ? 6 : 0) && a + o.fwd > (o.v < 2 ? -MERGE_ZONE : -1.5)) || (o.v < 0.6 && a > -MERGE_ZONE && a < SPILL)) { v.holdBy = o.id; return 2; }       // a standing or crawling vehicle beside the mouth is in the way; a moving one only when it is on the mouth itself (the gap in a stream is judged by time, below)
+        const a = (o.s - lk.s) * lk.d; if ((a - o.back < need + (o.v < 1 ? 6 : 0) && a + o.fwd > (o.v < 2 ? -mz : -1.5)) || (o.v < 0.6 && a > -mz && a < SPILL)) { v.holdBy = o.id; return 2; }       // a standing or crawling vehicle beside the mouth is in the way; a moving one only when it is on the mouth itself (the gap in a stream is judged by time, below)
         if (a < 0 && a > -150 && (c.rank ?? 1) <= (R[lk.to].rank ?? 1) && -a < o.fwd + 3 + o.v * tc && (v.yieldT < GO_AFTER + (v.id % 4) || o.v > 1) && !orr.link) { worst = 3; v.holdBy = o.id; }       // joining a street: its own traffic goes first, if it would reach the junction before the vehicle has joined
       }
       else if (!orr.link && o.pick >= 0 && orr.exits && (v.yieldT < GO_AFTER + (v.id % 4) || o.v > 1) && !(o.r === v.r && o.d === v.d) && o.waitFor !== v.id && !(o.waitFor >= 0 && this.veh[o.waitFor].waitFor === v.id)) {       // not one that stands behind v (or waits for one that waits for v): it cannot go before v
@@ -364,6 +388,13 @@ export class TrafficSim {
     return LOOK;
   }
 
+  private logDead(kind: string, a: Veh, b: Veh | undefined): void {
+    if (this.deadLog.length >= 60) return;
+    const R = this.routes, d = (v: Veh): string => `#${v.id} r${v.r}${R[v.r].link ? 'L' : ''} s${Math.round(v.s)} d${v.d} v${Math.round(v.v * 10) / 10} ${v.state} hw${v.holdWhy} hb${v.holdBy} bw${v.blockWhy} wf${v.waitFor} st${Math.round(v.stuck)} @${Math.round(v.mx)},${Math.round(v.mz)}`;
+    const ids = [d(a)]; if (b) ids.push(d(b));
+    for (const o of this.veh) if (o.active && o !== a && o !== b && Math.hypot(o.mx - a.mx, o.mz - a.mz) < 25) ids.push(d(o));
+    this.deadLog.push({ kind, t: Math.round(this.clockT * 10) / 10, ids });
+  }
   private hiddenVeh(v: Veh, xs: Float64Array, zs: Float64Array, view: View, margin?: number): boolean {
     for (let k = 0; k < v.n; k++) if (!view.hidden(xs[k], zs[k], v.half, margin)) return false;
     return true;
@@ -397,6 +428,7 @@ export class TrafficSim {
       v.cruise = (9 + this.rnd() * 7) * (v.spec.bus ? 0.7 : 1) * 0.7; v.v = 0;
       this.commit(v);
       if (this.freeAhead(v) < LOOK * 0.6 || this.queuedAhead(v) || (this.signals && this.signals.stopDistance(v.mx + v.hx * v.fwd, v.mz + v.hz * v.fwd, v.hx, v.hz, 0, 45) < Infinity)) { v.active = false; continue; }       // S0006 46: asked with the speed 0 (a vehicle that appears is judged as a creeping one): at 9 m/s an amber arm let it pass, but it appears at 0.6 of its cruise speed and reached the line on red
+      if (this.yieldQuery) { const back = v.fwd + v.back + 3, d = this.yieldQuery(v.mx + v.hx * (v.fwd - back), v.mz + v.hz * (v.fwd - back), v.hx, v.hz, YIELD_REACH + back, (L, out) => { this.ahead(v, R[v.r], v.fwd - back + L, this.at2); out[0] = this.at2.x; out[1] = this.at2.z; }); if (d - back - ZEBRA_GAP < SPAWN_ZEBRA) { v.active = false; continue; } }       // S0006 36: nobody appears on or in front of a zebra that walkers are on (or wait at): it would reach them at its start speed
       v.v = v.cruise * 0.6;
       this.stats.spawned++; if (!this.hiddenVeh(v, v.dx, v.dz, view, 0)) this.stats.spawnedVisible++;
       return true;
@@ -429,7 +461,7 @@ export class TrafficSim {
    *  at the stop line of a signal that shows red (or amber it cannot pass), before a zebra with walkers on it (`setYield`), before the bend of its connector, and, at a junction, before the mark where it leaves
    *  its street while the way is not free (`holdAt`: junction box, room beyond it, right of way). Its state tells which one rules: drive, follow, brake (line, zebra, bus stop), wait, cross (on a connector), dwell. */
   step(dt: number, view: View = NO_VIEW): void {
-    dt = Math.min(dt, 0.1);
+    dt = Math.min(dt, 0.1); this.clockT += dt;
     const R = this.routes, st = this.stats; if (!R.length || dt <= 0) return;
     let live = 0; for (const v of this.veh) if (v.active) live++;
     // too many: take away a hidden one (the most stuck first); too few: let one appear where nobody looks
@@ -499,7 +531,7 @@ export class TrafficSim {
       else { v.r = nr; v.s = ns; v.d = nd; v.off = noff; v.lane = nlane; if (switched) { v.at = -1; v.dwell = 0; v.yieldT = 0; } this.commit(v); }
       if (v.v < 0.1) { v.stuck += dt; waiting++; if (v.state !== 'dwell') v.wait += dt; } else { v.stuck = 0; v.wait = 0; }
       // S0006 47: two vehicles that each would touch the other's box when they moved on (their paths merge and each stands in the other's way) never get free: after MUTUAL_MAX s the one with the higher id is taken away
-      if (v.touchId >= 0 && this.veh[v.touchId].active && ((v.stuck > MUTUAL_MAX && this.veh[v.touchId].stuck > MUTUAL_MAX / 2) || v.stuck > 2 * MUTUAL_MAX)) { const o = this.veh[v.touchId], gone = v.stuck > 2 * MUTUAL_MAX ? o : o.id > v.id ? o : v; this.stats.deadlocks++; const seen = !this.hiddenVeh(gone, gone.dx, gone.dz, view, 0); this.despawn(gone, view); if (seen) this.stats.despawnedVisible--; if (gone === v) continue; }       // a deadlock is counted as such (stats.deadlocks), not as a vehicle that popped out of view by chance
+      if (v.touchId >= 0 && this.veh[v.touchId].active && ((v.stuck > MUTUAL_MAX && this.veh[v.touchId].stuck > MUTUAL_MAX / 2) || v.stuck > 2 * MUTUAL_MAX)) { const o = this.veh[v.touchId], gone = v.stuck > 2 * MUTUAL_MAX ? o : o.id > v.id ? o : v; this.logDead('touch', v, o);this.stats.deadlocks++; const seen = !this.hiddenVeh(gone, gone.dx, gone.dz, view, 0); this.despawn(gone, view); if (seen) this.stats.despawnedVisible--; if (gone === v) continue; }       // a deadlock is counted as such (stats.deadlocks), not as a vehicle that popped out of view by chance
       // S0006 47: a ring of vehicles that each wait for the next (a queue that spilled over the landing of a connector, a crossing nobody can clear): after RING_MAX s the one with the highest id is taken away
       if (v.stuck > RING_MAX) {
         let q = v, hi = v.id, closed = false;
@@ -508,7 +540,7 @@ export class TrafficSim {
           if (nx < 0 || nx >= this.veh.length || !this.veh[nx].active || this.veh[nx].ghost || this.veh[nx].stuck < 2) break;
           q = this.veh[nx]; if (q === v) { closed = true; break; } hi = Math.max(hi, q.id);
         }
-        if (closed) { const gone = this.veh[hi]; this.stats.deadlocks++; const seen = !this.hiddenVeh(gone, gone.dx, gone.dz, view, 0); this.despawn(gone, view); if (seen) this.stats.despawnedVisible--; if (gone === v) continue; }
+        if (closed) { const gone = this.veh[hi]; this.logDead('ring', v, this.veh[v.holdWhy > 0 ? v.holdBy : v.blockWhy > 0 ? v.touchId : v.waitFor]); this.stats.deadlocks++; const seen = !this.hiddenVeh(gone, gone.dx, gone.dz, view, 0); this.despawn(gone, view); if (seen) this.stats.despawnedVisible--; if (gone === v) continue; }
       }
       // jam guard (S0006 01): a vehicle stuck for STUCK_MAX seconds is taken away when nobody sees it; one that is seen stays (never pop in view) and is counted
       if (v.stuck > STUCK_MAX) { if (this.hiddenVeh(v, v.dx, v.dz, view) || (v.stuck > STUCK_FAR && view.dist && view.dist(v.mx, v.mz) > FAR_RECYCLE)) this.despawn(v, view); else { stuckSeen++; st.longestStuckVisible = Math.max(st.longestStuckVisible, v.stuck); } }
