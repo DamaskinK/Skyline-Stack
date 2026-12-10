@@ -15,6 +15,7 @@ import { planGround, pavedField } from './core/ground-plan.js';
 import { addLivingGround, earthMaterial, lawnGeometry, lawnMaterial } from './ground-life.js';
 import { GROUND, PAVED } from './config.js';
 import { settings } from './settings.js';
+import { roofWings } from './core/roof-wings.js';
 import { planNearRing, slabBox, PLAZA_HALF, PAD_HALF, BASIN_MAX, hash, insideRing, polyArea } from './core/placement.js';
 import { LAYER_Y } from './core/layers.js';
 import { offsetLine, offsetMitre, pointLine, ringBox, ringRing, roadLine } from './core/geometry2d.js';
@@ -30,7 +31,7 @@ import { aniso } from './aniso.js';
 
 export { PLAZA_HALF, PAD_HALF, hash, insideRing, polyArea };
 /** A roof of the near ring: `tile` (pitched, with its ridge) or flat (`panel`, `old`, `mid`, with the footprint and its winding sign). */
-export interface RoofSite { kind: 'tile' | 'panel' | 'old' | 'mid'; h: number; dist: number; hv: number; roof?: RoofInfo; color?: THREE.Color; p?: number[]; sign?: number; gable?: boolean }
+export interface RoofSite { kind: 'tile' | 'panel' | 'old' | 'mid'; h: number; dist: number; hv: number; roof?: RoofInfo; color?: THREE.Color; p?: number[]; sign?: number; gable?: boolean; inner?: boolean[] }
 
 export const OLD_PALETTE = [0xefe2c4, 0xe8c9b4, 0xe9d89a, 0xc9ddc6, 0xc3d2de, 0xe4a99a, 0xf0ebe0];   // pastel plaster of the historic centre
 export const PLAIN_PALETTE = [0xe6e1d6, 0xd6d9d2, 0xdcd3c1];
@@ -185,7 +186,7 @@ export function rectAxis(p: number[]): [number, number] | null {
   return Math.abs(polyArea(p)) / Math.max(1, (u1 - u0) * (v1 - v0)) > 0.85 ? ax : null;
 }
 // hip roof over a roughly convex footprint: the ridge runs along the long axis, eave ring at height h
-export function pitchedRoof(b: Builder, p: number[], h: number, color: THREE.Color, rhFixed = 0, eave = 0): RoofInfo {
+export function pitchedRoof(b: Builder, p: number[], h: number, color: THREE.Color, rhFixed = 0, eave = 0, inner?: boolean[]): RoofInfo {   // inner[i]: edge i runs against the next wing of an L / U roof (S0006 41): no eave and no fascia there
   const n = p.length / 2; let cx = 0, cz = 0, sxx = 0, szz = 0, sxz = 0;
   for (let i = 0; i < n; i++) { cx += p[2 * i]; cz += p[2 * i + 1]; } cx /= n; cz /= n;
   for (let i = 0; i < n; i++) { const dx = p[2 * i] - cx, dz = p[2 * i + 1] - cz; sxx += dx * dx; szz += dz * dz; sxz += dx * dz; }
@@ -199,9 +200,9 @@ export function pitchedRoof(b: Builder, p: number[], h: number, color: THREE.Col
     const dx = p[2 * i] - cx, dz = p[2 * i + 1] - cz, u = Math.max(-rl, Math.min(rl, dx * ax[0] + dz * ax[1]));
     let ox = 0, oz = 0, oy = h;
     if (eave) {                                   // eaves: the eave ring is pushed out along the mitred edge normals and dips a little
-      const q = (i + n - 1) % n, j = (i + 1) % n;
-      for (const [a, c] of [[q, i], [i, j]]) { const ex = p[2 * c] - p[2 * a], ez = p[2 * c + 1] - p[2 * a + 1], l = Math.hypot(ex, ez) || 1; ox += ez / l * sg; oz += -ex / l * sg; }
-      const ml = Math.hypot(ox, oz) || 1, k = eave / Math.max(0.55, ml / 2); ox = ox / ml * k; oz = oz / ml * k; oy = h - eave * 0.3;
+      const q = (i + n - 1) % n, j = (i + 1) % n; let m = 0;
+      for (const [a, c] of [[q, i], [i, j]]) { if (inner?.[a]) continue; const ex = p[2 * c] - p[2 * a], ez = p[2 * c + 1] - p[2 * a + 1], l = Math.hypot(ex, ez) || 1; ox += ez / l * sg; oz += -ex / l * sg; m++; }
+      if (m) { const ml = Math.hypot(ox, oz) || 1, k = m === 1 ? eave : eave / Math.max(0.55, ml / 2); ox = ox / ml * k; oz = oz / ml * k; oy = h - eave * 0.3; }
     }
     E.push([p[2 * i] + ox, oy, p[2 * i + 1] + oz]); T.push([cx + ax[0] * u, h + rh, cz + ax[1] * u]);
   }
@@ -215,7 +216,7 @@ export function pitchedRoof(b: Builder, p: number[], h: number, color: THREE.Col
       if (ny < 0) { nx = -nx; ny = -ny; nz = -nz; }
       b.tri(A, B, C, [nx / l, ny / l, nz / l], slopeUv(E[i], ex, ez, [nx / l, ny / l, nz / l]) ?? uvf, color);
     }
-    if (eave) {                                   // fascia board under the eave edge, a shade darker
+    if (eave && !inner?.[i]) {                    // fascia board under the eave edge, a shade darker
       const d = color.clone().multiplyScalar(0.72), ex = E[j][0] - E[i][0], ez = E[j][2] - E[i][2], l = Math.hypot(ex, ez) || 1, nn = [ez / l * sg, 0, -ex / l * sg];
       const lo = (q: Vec): Vec => [q[0], q[1] - 0.28, q[2]];
       b.tri(E[i], E[j], lo(E[j]), nn, uvf, d); b.tri(E[i], lo(E[j]), lo(E[i]), nn, uvf, d);
@@ -514,7 +515,10 @@ export function buildNearRing(osm0: OsmExtract, kit: LevelAssets = {}, hide: Set
     { const kind = modern ?? (old ? 'old' : panel ? 'panel' : 'mid'), d0 = Math.hypot(cx, cz), cur = spots[kind]; if (d0 > 30 && (!cur || d0 < cur.d)) spots[kind] = { x: cx, z: cz, h, storeys, d: d0 }; }
     const v = Math.floor(hv * 1000) % OLD_PALETTE.length;
     const W = old ? wallB('old', bd.k === 'church' ? 99 : v) : wallB('plain', Math.floor(hv * 977) % PLAIN_PALETTE.length);
-    const pitched = (old || modern === 'barracks') && area < 1500 && convexish(p, area) && rectAxis(p) !== null, wk = old ? 'old' : 'plain', dist = Math.hypot(cx, cz);
+    // S0006 41: L-shaped and courtyard footprints of the old town get one hip roof per rectangular wing, a slanted convex one a single hip roof (red tiles, not a flat grey lid)
+    const simple = (old || modern === 'barracks') && area < 1500 && convexish(p, area) && rectAxis(p) !== null;
+    const wings = !simple && old && !modern && !tiny && area < 2200 ? roofWings(p) : null, slanted = !simple && !wings && old && !modern && area < 1500 && convexish(p, area);
+    const pitched = simple || !!wings || slanted, wk = old ? 'old' : 'plain', dist = Math.hypot(cx, cz);
     const shade = 0.93 + 0.13 * hash(cx * 3.1, cz * 1.7), warm = (hash(cz, cx * 2.3) - 0.5) * 0.06;     // slight plaster variation per building
     tint.setRGB(shade * (1 + warm), shade, shade * (1 - warm));
     band.setHex(bd.k === 'church' ? 0xdad3c3 : old ? OLD_PALETTE[v] : PLAIN_PALETTE[Math.floor(hv * 977) % PLAIN_PALETTE.length]).multiplyScalar(1.06 * shade);
@@ -576,7 +580,15 @@ export function buildNearRing(osm0: OsmExtract, kit: LevelAssets = {}, hide: Set
       }
     }
     }
-    if (pitched) {
+    if (wings) {
+      const rc = ROOF_COLORS[Math.floor(hv * 7919) % ROOF_COLORS.length], plasterC = new THREE.Color(OLD_PALETTE[v]).multiply(tint);
+      fillPoly(flats, p, h - 0.06, 8);                        // under the wings: slivers between them never show the sky
+      for (let k = 0; k < wings.length; k++) {
+        const w = wings[k], rcw = rc.clone().multiplyScalar(0.94 + 0.12 * hash(cx + k * 7.1, cz - k * 3.3)), roof = pitchedRoof(tiles, w.r, h, rcw, 0, 0.5, w.inner);
+        if (hk && dist < kitR) addDormers(hk, roof, rcw, plasterC, hv + k * 0.137);
+        roofs.push({ kind: 'tile', h, roof, dist, hv: hv + k * 0.137, color: rcw, p: w.r, sign, inner: w.inner });
+      }
+    } else if (pitched) {
       const rc = modern ? new THREE.Color(BK_ROOF[Math.floor(hv * 7919) % BK_ROOF.length]) : ROOF_COLORS[Math.floor(hv * 7919) % ROOF_COLORS.length], plasterC = new THREE.Color(OLD_PALETTE[v]).multiply(tint);
       const gable = hk && hash(cx * 1.9, cz * 0.7) < 0.4 ? gableRoof(modern ? metal : tiles, fill, p, h, rc, plasterC) : null, roof = gable ?? pitchedRoof(modern ? metal : tiles, p, h, rc, 0, 0.5);
       if (hk && dist < kitR && !modern) addDormers(hk, roof, rc, plasterC, hv);       // the barracks have plain metal roofs

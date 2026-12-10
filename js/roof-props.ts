@@ -125,7 +125,7 @@ function tileProps(r: RoofSite, put: (m: string, i: Inst) => void, low: boolean,
     const ev = R.hv + 0.45 + 0.06, eu = R.hu - 0.2;
     for (const s of [-1, 1]) { const [x0, z0] = W(-eu, s * ev), [x1, z1] = W(eu, s * ev); eaves.push([x0, z0, x1, z1]); }
   } else for (let i = 0; i < n; i++) {
-    const j = (i + 1) % n, ex = p[2 * j] - p[2 * i], ez = p[2 * j + 1] - p[2 * i + 1], l = Math.hypot(ex, ez); if (l < 1.5) continue;
+    const j = (i + 1) % n, ex = p[2 * j] - p[2 * i], ez = p[2 * j + 1] - p[2 * i + 1], l = Math.hypot(ex, ez); if (l < 1.5 || r.inner?.[i]) continue;
     const nx = ez / l * sg * 0.56, nz = -ex / l * sg * 0.56;
     eaves.push([p[2 * i] + nx - ex / l * 0.4, p[2 * i + 1] + nz - ez / l * 0.4, p[2 * j] + nx + ex / l * 0.4, p[2 * j + 1] + nz + ez / l * 0.4]);
   }
