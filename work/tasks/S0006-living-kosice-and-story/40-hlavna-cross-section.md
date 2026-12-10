@@ -5,7 +5,7 @@
 **Blocked by:** 39 (one builder at a time)
 
 **Type:** feature
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Top-down and 1.7 m shots of Hlavna on both centre plots match the order middle / old tracks / bike lane / pedestrian area (`shots/40`, local); compared with `ref/centre-satellite.webp`.
 - [ ] No tram drives on the old Hlavna tracks; no tram stop there.
