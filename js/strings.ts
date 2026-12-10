@@ -103,7 +103,7 @@ export const S = {
 
   // game over and plot result
   gameOver: 'Game Over', levelFailed: (city: string): string => `${city} failed`, playAgain: 'Play again', retry: 'Retry',
-  stat: { score: 'Score', height: 'Height', residents: 'Residents', stars: 'Stars', perfects: 'Perfects', livesLost: 'Lives lost', bonus: 'Bonus', bestHere: 'Best here' },
+  stat: { score: 'Score', height: 'Height', residents: 'Residents', stars: 'Stars', perfects: 'Perfects', livesLost: 'Lives lost', bonus: 'Bonus', bestHere: 'Best here', worstWeather: 'Worst weather' },
   floors: (n: number): string => `${n} floors`,
   none: 'None',
   plotBuilt: (name: string): string => `${name} built`, plotNotCounted: (name: string): string => `${name} not counted`,
@@ -156,7 +156,7 @@ export const S = {
   trendUp: 'Gusting ▲', trendDown: 'Easing ▼', trendSteady: 'Steady',
   nextWeather: (name: string, left: number): string => `${name} in ${left} fl`,
   // the weather card a floor before a change (key = weather kind; ticket 13 adds a line per new kind) and its small line
-  wxAhead: { clear: 'Skies clearing', rain: 'Clouds coming in', snow: 'Snow on the way', storm: 'Storm closing in', fog: 'Fog rolling in', heatHaze: 'Heat building', sandstorm: 'Sandstorm approaching', typhoon: 'Typhoon approaching' } as Record<string, string>,
+  wxAhead: { clear: 'Skies clearing', partly: 'Clouds drifting in', overcast: 'Clouds coming in', drizzle: 'Drizzle starting', rain: 'Rain coming in', snow: 'Snow on the way', storm: 'Storm closing in', fog: 'Fog rolling in', heatHaze: 'Heat building', sandstorm: 'Sandstorm approaching', typhoon: 'Typhoon approaching' } as Record<string, string>,
   wxAheadSub: 'Next floor',
   hintNow: (h: string): string => `Now: ${h}`, hintNext: (h: string): string => `Next: ${h}`,
 

@@ -1,7 +1,7 @@
 // The game adapter: owns one simulation run (js/core/run.js) and turns its events into meshes, effects, sound and UI.
 // The rules live in the core; this file only draws and plays them. It reports to `this.ui`, which main.js connects.
 import * as THREE from 'three';
-import { CFG, DIFFICULTY, BTYPES, ENDLESS_COLORS, WEATHER, phaseAt } from './config.js';
+import { CFG, DIFFICULTY, BTYPES, ENDLESS_COLORS, WEATHER, WEATHER_PROFILES, phaseAt } from './config.js';
 import { Run, CALM_WIND } from './core/run.js';
 import { scene } from './world.js';
 import { BUILDING_TYPES, buildingTypeById } from './building-types.js';
@@ -33,6 +33,8 @@ const DEBRIS_OUT = 5, DEBRIS_LIFE = 1.2;
 interface DebrisSource { mesh: Mesh; p: Vec3; v: Vec3; av: Vec3 }
 
 // What a finished run shows: the core result plus the difficulty it was played on.
+/** A fresh seed for the weather draw of one run; the draw itself is deterministic in the core (S0006 13). */
+const newWeatherSeed = (): number => (Math.random() * 4294967296) >>> 0;
 export interface GameResult extends RunResult { diff: DifficultyId }
 // A plot run adds what the district rules made of it.
 export interface PlotGameResult extends GameResult {
@@ -120,7 +122,7 @@ export class Game {
     this.levelDef = { ...city, target: plot.target, weather: plot.weather, buildingType: plot.buildingType, events: [] };
     this.prevBest = 0; this.state = 'play'; this.paused = false; this.saved = false;
     People.setWalkers(9);
-    this.run = new Run(this.diff, { level: this.levelDef, endless: false, windScale: plot.windScale });
+    this.run = new Run(this.diff, { level: this.levelDef, endless: false, windScale: plot.windScale, weatherProfile: WEATHER_PROFILES[plot.id], weatherSeed: newWeatherSeed() });
     this.objects.push(makeFoundation(0, 0, plot.buildingType, city.city));
     this.ui.showHud();
   }
@@ -133,7 +135,7 @@ export class Game {
     this.state = 'play'; this.paused = false; this.saved = false;
     People.setWalkers(9);
     // Endless runs on the chosen city: its weather segments loop and only its events happen
-    this.run = new Run(this.diff, { level: cityById(levelId), endless: mode !== 'level' });
+    this.run = new Run(this.diff, { level: cityById(levelId), endless: mode !== 'level', weatherProfile: mode !== 'level' ? WEATHER_PROFILES.endless : undefined, weatherSeed: newWeatherSeed() });
     this.objects.push(makeFoundation(0, 0, this.run.buildingType ?? undefined, cityById(levelId)?.city));
     this.ui.showHud();
   }

@@ -2,7 +2,7 @@
 // Input: drop(), useAnchor(), timeScale(realDt, slowMoHeld). Advance with step(dt) at CFG.DT.
 // Output: readable state on this object, and events collected with drain(). Same input, same events.
 import { CFG, BTYPES, specialFor } from '../config.js';
-import { weatherAt, nextWeather } from './weather.js';
+import { weatherAt, nextWeather, drawWeather, worstWeather } from './weather.js';
 import { windAt, hookAt, Tower } from '../physics.js';
 import { starsFor } from './stars.js';
 import { applyTrait } from '../building-types.js';
@@ -26,7 +26,9 @@ export class Run {
   // (Endless on a city: no target, the city's weather segments loop with growing strength). No level at all = plain
   // Endless with the old global weather cycle and its quake every CFG.quakeEvery floors.
   // The level's `events` list decides which events can happen; core emits no other.
-  constructor(diff: Difficulty, { bx = 0, bz = 0, level = null, endless = false, buildingType = null, windScale = 1 }: RunOptions = {}) {
+  constructor(diff: Difficulty, { bx = 0, bz = 0, level = null, endless = false, buildingType = null, windScale = 1, weatherProfile, weatherSeed = 0 }: RunOptions = {}) {
+    // a weather profile replaces the level's fixed segments by a seeded random draw (S0006 13)
+    if (level && weatherProfile) level = { ...level, weather: drawWeather(weatherProfile, weatherSeed) };
     // buildingType (Endless picks one) overrides the level's own; the trait multipliers are folded into the difficulty
     this.buildingType = buildingType || (level && level.buildingType) || null;
     this.diff = applyTrait(diff, this.buildingType); this.level = level; this.windScale = windScale; this.endless = !!(level && endless); this.landings = 0;
@@ -210,7 +212,8 @@ export class Run {
     this.over = true;
     this.result = {
       score: this.score, floors: Math.max(this.bestHeight, this.tower.n), pop: this.pop, perfects: this.perfects,
-      landings: this.landings, completed: false, stars: 0, livesLost: this.diff.lives - this.lives, ...extra,
+      landings: this.landings, completed: false, stars: 0, livesLost: this.diff.lives - this.lives,
+      worstWeather: worstWeather(this.level, Math.max(this.bestHeight, this.tower.n)), ...extra,
     };
     this.emit('over', { result: this.result });
   }

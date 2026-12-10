@@ -1,11 +1,12 @@
 // Entry point: wires the game to the interface and runs the frame loop (fixed 120 Hz simulation, free-running render).
 import * as THREE from 'three';
-import { CFG, camOffset, phaseAt } from './config.js';
+import { updateLook, shownWeather, installWeatherPicker, stormFlash } from './weather-look.js';   // keep this the first game import: it patches the materials before any compiles
+import { CFG, CROWD_SHARE, MUSIC_STORM, camOffset, phaseAt } from './config.js';
 import { renderer, scene, camera, applyQuality, resize, updateWorld, setFlightShadow } from './world.js';
 import { dayAt } from './core/dayarc.js';
 import { shotAt } from './core/flight-path.js';
 import { updateCrane, updateMarker } from './entities.js';
-import { FX, People, updateWeather, updateBolt } from './fx.js';
+import { FX, People, updateWeather, updateBolt, setCrowdShare } from './fx.js';
 import { Sfx } from './audio.js';
 import { Music } from './music.js';
 import { Trams } from './trams.js';
@@ -35,6 +36,7 @@ game.ui = createUI(game);
 Music.bind(game);
 window.__music = Music;   // director state, log and levels for the browser checks
 window.__sfx = Sfx;
+installWeatherPicker();
 window.__game = game; window.__CFG = CFG; window.__scene = scene;   // handles for automated tests
 installDebug({ renderer, scene, camera, loadPlot: (n, city = 'kosice') => game.loadPlot(city, (DISTRICT_CITIES.find((c) => c.id === city)?.district?.plots[n] as { id: string }).id) });
 
@@ -65,6 +67,7 @@ function hideBuilt(on: boolean): void {
   if (game.blockView) game.blockView.mesh.visible = !on;
 }
 
+let stormMix = 0, stormSent = 0;
 function render(rdt: number) {
   clock += rdt;
   // main menu: the live 3D menu (js/menu-world.ts); only if it could not be built the pixel picture stands in and nothing is drawn
@@ -74,7 +77,7 @@ function render(rdt: number) {
   game.syncTower(rdt);
   FreeCam.guard(game);
   const flying = !!game.intro; hideBuilt(flying); setFlightShadow(flying || FreeCam.active);   // the free camera sees far, like a flight: the wide shadow box
-  const n = T ? T.n : 0, ph = flying ? phaseAt(0) : game.state === 'menu' ? game.weather : game.run ? game.run.wx : game.weather;
+  const n = T ? T.n : 0, ph = shownWeather(flying ? phaseAt(0) : game.state === 'menu' ? game.weather : game.run ? game.run.wx : game.weather);
 
   // hanging block pops in and tilts a little with the swing
   if (b && bv && T) {
@@ -142,7 +145,10 @@ function render(rdt: number) {
   game.flashV = Math.max(0, game.flashV - rdt * 2.5);
   $flash.style.opacity = String(Math.min(0.75, game.flashV * 0.8));
   updateBolt(rdt);
-  updateWeather(rdt, ph, flying ? FLIGHT_WIND : game.wind, focus, game.state !== 'menu' && !flying, clock);
+  const look = updateLook(rdt, ph, camera); setCrowdShare(CROWD_SHARE[ph.kind] ?? 1);
+  { const goal = MUSIC_STORM[ph.kind] ?? 0; stormMix += Math.max(-rdt * 0.4, Math.min(rdt * 0.4, goal - stormMix)); if (Math.abs(stormMix - stormSent) > 0.01) { stormSent = stormMix; Music.setStorm(stormMix); } }   // the music closes up in storms over a few seconds
+  if (game.state === 'play' && !game.paused && stormFlash(rdt, look.lightning)) game.flashV = Math.max(game.flashV, 0.9);
+  updateWeather(rdt, look, flying ? FLIGHT_WIND : game.wind, focus, game.state !== 'menu' && !flying, clock);
 
   // the weakest floor blinks red when the tower is close to tipping
   if (T) {

@@ -88,13 +88,24 @@ snow.frustumCulled = false; snow.visible = false; scene.add(snow);
 for (let i = 0; i < RAIN_N; i++) { rainPos[i * 6] = (Math.random() - .5) * 50; rainPos[i * 6 + 1] = Math.random() * 40; rainPos[i * 6 + 2] = (Math.random() - .5) * 50; }
 for (let i = 0; i < SNOW_N; i++) { snowPos[i * 3] = (Math.random() - .5) * 50; snowPos[i * 3 + 1] = Math.random() * 40; snowPos[i * 3 + 2] = (Math.random() - .5) * 50; }
 for (let i = 0; i < STREAK_N; i++) { streakPos[i * 6] = (Math.random() - .5) * 40; streakPos[i * 6 + 1] = Math.random() * 30; streakPos[i * 6 + 2] = (Math.random() - .5) * 30; }
+// leaves blown by the wind (S0006 13): a small pool of brown-green points that drifts with the gusts
+const LEAF_N = 60, leafPos = new Float32Array(LEAF_N * 3);
+const leaves = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(leafPos, 3)), new THREE.PointsMaterial({ color: 0x9c8a3a, size: 0.32, transparent: true, depthWrite: false }));
+leaves.frustumCulled = false; leaves.visible = false; scene.add(leaves);
+for (let i = 0; i < LEAF_N; i++) { leafPos[i * 3] = (Math.random() - .5) * 44; leafPos[i * 3 + 1] = Math.random() * 24 - 8; leafPos[i * 3 + 2] = (Math.random() - .5) * 44; }
 const wrap = (v: number, c: number, half: number) => (v < c - half ? v + half * 2 : v > c + half ? v - half * 2 : v);
 
 let snowNow = false;
-export function updateWeather(dt: number, ph: { rain?: boolean; snow?: boolean }, w: Wind, c: Vec3, active: boolean, clock: number) {
+let crowdKeep = 1;
+/** S0006 13: the share of the walkers who are out (1 = all); set by main.ts from the weather. */
+export function setCrowdShare(k: number): void { crowdKeep = k; }
+// S0006 13: `look` carries how hard rain and snow fall now (0..1, blended over a few seconds, see weather-look.ts): drizzle is a thin curtain, a storm the full pool.
+export function updateWeather(dt: number, look: { rainAmt: number; snowAmt: number }, w: Wind, c: Vec3, active: boolean, clock: number) {
   const lo = settings.quality === 'low';
-  rain.visible = !!ph.rain && active; snow.visible = !!ph.snow && active; snowNow = snow.visible;
-  rain.geometry.setDrawRange(0, (lo ? RAIN_N / 2 : RAIN_N) * 2);
+  rain.visible = look.rainAmt > 0.02 && active; snow.visible = look.snowAmt > 0.02 && active; snowNow = snow.visible;
+  rain.geometry.setDrawRange(0, Math.ceil((lo ? RAIN_N / 2 : RAIN_N) * Math.min(1, look.rainAmt * 1.15)) * 2);
+  rain.material.opacity = 0.18 + 0.4 * Math.min(1, look.rainAmt);
+  snow.geometry.setDrawRange(0, Math.ceil((lo ? SNOW_N / 2 : SNOW_N) * Math.min(1, look.snowAmt * 1.2)));
   if (rain.visible) {
     for (let i = 0; i < RAIN_N; i++) {
       const j = i * 6; rainPos[j + 1] -= 34 * dt; rainPos[j] += w.x * 0.7 * dt; rainPos[j + 2] += w.z * 0.7 * dt;
@@ -109,6 +120,17 @@ export function updateWeather(dt: number, ph: { rain?: boolean; snow?: boolean }
       snowPos[j] = wrap(snowPos[j], c.x, 25); snowPos[j + 1] = wrap(snowPos[j + 1], c.y, 20); snowPos[j + 2] = wrap(snowPos[j + 2], c.z, 25);
     }
     snow.geometry.attributes.position.needsUpdate = true;
+  }
+  leaves.visible = active && w.speed > 3 && !snow.visible;
+  if (leaves.visible) {
+    const lc = lo ? LEAF_N / 2 : LEAF_N; leaves.geometry.setDrawRange(0, lc);
+    leaves.material.opacity = Math.min(0.9, (w.speed - 3) * 0.25);
+    for (let i = 0; i < lc; i++) {
+      const j = i * 3; leafPos[j] += (w.x * 1.1 + Math.sin(i * 1.7 + clock * 2.3) * 1.2) * dt; leafPos[j + 2] += (w.z * 1.1 + Math.cos(i * 2.1 + clock * 1.9) * 1.2) * dt;
+      leafPos[j + 1] += Math.sin(i * 0.9 + clock * 3.1) * 0.9 * dt - 0.25 * dt;
+      leafPos[j] = wrap(leafPos[j], c.x, 22); leafPos[j + 1] = wrap(leafPos[j + 1], c.y - 8, 12); leafPos[j + 2] = wrap(leafPos[j + 2], c.z, 22);
+    }
+    leaves.geometry.attributes.position.needsUpdate = true;
   }
   streaks.visible = active && w.speed > 3.5;
   if (streaks.visible) {
@@ -552,6 +574,7 @@ export const People = {
       }
       const u = w.p.userData.u; u.uPhase.value = w.ph; u.uAmp.value = w.p.userData.baseAmp * (w.cw && w.cw.state !== 'walk' ? 0.12 : 0.6); u.uRaise.value = raining ? 1 : 0;
       w.p.userData.umbrella.visible = raining;
+      if (!w.cw) { const show = crowdKeep >= 1 || ((w.rt * 7 + 3) % 10) / 10 < crowdKeep; w.p.visible = show; if (w.dog && !show) w.dog.visible = false; }   // S0006 13: fewer walkers in bad weather
     }
   },
   updateLife(dt: number, raining: boolean) {
