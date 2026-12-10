@@ -12,7 +12,7 @@ weather can lower the filter a bit in storms.
 **Blocked by:** None (can start immediately).
 
 **Type:** feature
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Six tracks with licences in CREDITS; bpm/root measured; each plot plays its own; crossfade on flight.
 - [ ] Short note per track in Comments why it fits the place.
