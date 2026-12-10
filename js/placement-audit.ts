@@ -153,6 +153,6 @@ export function auditGround(scene: THREE.Object3D, near: THREE.Object3D): Ground
 const HEIGHT_TOL = 0.05;
 const HEIGHT_FREE: Record<string, number> = { manholes: 0.08, drains: 0.08 };      // the slabs of js/street-detail.ts stand on 0 and are 0.03-0.08 tall, so their origin lies under a sidewalk or lane that crosses them
 //      // per kind: how far the origin of an instance (its foot) may be from the layer under it; HEIGHT_TOL otherwise
-const HEIGHT_SKIP = /:|^(roofprop|tram|tl-lens|flower-blooms|hedge|gl-)/;     // house kit modules (name `module:material`, on walls), on roofs, moving along rails, parts of a traffic light head, balls of a bed or a hedge (their centre is up the ball, the ball is embedded in the grass)
+const HEIGHT_SKIP = /:|^(roofprop|tram|tl-lens|signal-|flower-blooms|hedge|gl-)/;     // house kit modules (name `module:material`, on walls), on roofs, moving along rails, parts of a traffic light head, balls of a bed or a hedge (their centre is up the ball, the ball is embedded in the grass)
 export { auditLayers, geometryAudit, countGeo };
 export type { GeoFinding, Layer };

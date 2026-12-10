@@ -113,7 +113,7 @@ export function buildStreetDetail(plan: Plan, group: THREE.Group): DetailHandle 
     heads.forEach((h, hi) => {
       const y = h.y;
       if (h.kind === 'car') {
-        poles.push({ x: h.px, y: 0.05 + (mastOf.has(`${h.light}:${h.arm}`) ? 5.9 : 3.9) / 2, z: h.pz, rot: 0, sx: 0.16, sy: mastOf.has(`${h.light}:${h.arm}`) ? 5.9 : 3.9, sz: 0.16, c: 0x3b4047 });
+        poles.push({ x: h.px, y: 0.05, z: h.pz, rot: 0, sx: 0.16, sy: mastOf.has(`${h.light}:${h.arm}`) ? 5.9 : 3.9, sz: 0.16, c: 0x3b4047 });
         body(h, y, 0.5, 1.22, 0.05, 0.14, 0xe9e1c0); body(h, y, 0.34, 1.05, 0.26, 0.22, 0x1d1f23);
         [0.33, 0, -0.33].forEach((dy, k) => lamps.push({ m: lampM(h, y + dy, 0.375, 0.13, 0.13), head: hi, k }));
       } else if (h.kind === 'mast') {
@@ -123,11 +123,11 @@ export function buildStreetDetail(plan: Plan, group: THREE.Group): DetailHandle 
         body(h, y, 0.5, 1.22, 0.05, -0.1, 0xe9e1c0); body(h, y, 0.34, 1.05, 0.26, 0, 0x1d1f23);
         [0.33, 0, -0.33].forEach((dy, k) => lamps.push({ m: lampM(h, y + dy, 0.15, 0.13, 0.13), head: hi, k }));
       } else if (h.kind === 'ped') {
-        poles.push({ x: h.px, y: 0.05 + 2.7 / 2, z: h.pz, rot: 0, sx: 0.1, sy: 2.7, sz: 0.1, c: 0x3b4047 });
+        poles.push({ x: h.px, y: 0.05, z: h.pz, rot: 0, sx: 0.1, sy: 2.7, sz: 0.1, c: 0x3b4047 });
         body(h, y, 0.36, 0.62, 0.04, 0.12, 0xe9e1c0); body(h, y, 0.26, 0.52, 0.2, 0.2, 0x1d1f23);
         [0.12, -0.12].forEach((dy, k) => lamps.push({ m: lampM(h, y + dy, 0.32, 0.085, 0.085), head: hi, k }));
       } else {
-        poles.push({ x: h.px, y: 0.05 + 2.9 / 2, z: h.pz, rot: 0, sx: 0.12, sy: 2.9, sz: 0.12, c: 0x3b4047 });
+        poles.push({ x: h.px, y: 0.05, z: h.pz, rot: 0, sx: 0.12, sy: 2.9, sz: 0.12, c: 0x3b4047 });
         body(h, y, 0.42, 0.74, 0.04, 0.12, 0xe9e1c0); body(h, y, 0.32, 0.64, 0.2, 0.2, 0x1d1f23);
         bars.push({ m: lampM(h, y + 0.15, 0.32, 0.22, 0.05), head: hi, k: 0 }); bars.push({ m: lampM(h, y - 0.15, 0.32, 0.05, 0.22), head: hi, k: 1 });
       }
@@ -138,7 +138,7 @@ export function buildStreetDetail(plan: Plan, group: THREE.Group): DetailHandle 
       list.forEach((q, i) => { o.position.set(q.x, q.y + 0.0, q.z); o.rotation.set(0, q.rot, 0); o.scale.set(q.sx, q.sy, q.sz); o.updateMatrix(); im.setMatrixAt(i, o.matrix); im.setColorAt(i, col.setHex(q.c)); });
       im.count = list.length; im.castShadow = shadow; im.receiveShadow = true; im.name = name; group.add(im);
     };
-    solid('traffic-lights', new THREE.CylinderGeometry(0.5, 0.6, 1, 6), poles, true); solid('signal-heads', new THREE.BoxGeometry(1, 1, 1), boxes, false);
+    solid('traffic-lights', new THREE.CylinderGeometry(0.5, 0.6, 1, 6).translate(0, 0.5, 0), poles, true); solid('signal-heads', new THREE.BoxGeometry(1, 1, 1), boxes, false);
     // LOD: beyond LOD_M from the camera only the bodies stay (a lamp is a pixel or two there), decided in the vertex shader from the camera that draws, no CPU work
     const LOD_M = settings.quality === 'low' ? 100 : 150, lampMat = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
     lampMat.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>\n if (dot(mvPosition.xyz, mvPosition.xyz) > ${(LOD_M * LOD_M).toFixed(1)}) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);`); };
