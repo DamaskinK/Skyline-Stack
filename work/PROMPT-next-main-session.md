@@ -1,23 +1,72 @@
-You are the main session for the Skyline Stack project (read CLAUDE.md first). Work in the worktree
-/Users/damaskin/Projects/Tower Bloxx Game/.claude/worktrees/game-menu-locations-textures-15d8ce
-on branch s/S0006-living-kosice-and-story.
+You are the main session for the Skyline Stack project (read CLAUDE.md first). Talk to the developer in Russian; write everything in the repo in English.
 
-Start by reading, in this order:
-1. work/HANDOFF-S0006.md (current state, ticket table, developer's wishes incl. the newest ones, rules)
-2. work/plans/S0006-living-kosice-and-story.md and work/plans/S0005-menu-and-kosice-world.md
-3. the open tickets in work/tasks/S0006-living-kosice-and-story/ (07, 08, 12, 13, 14, 15) and the Comments of
-   18 (Terasa by the Magistrat, done) for its open points.
+## Where to work
 
-Then:
-- Run `git status` and `git log --oneline -15`. Something may be
-  uncommitted: check `git status` for leftovers of an agent that was cut off.
-- State at handoff (2026-12-10 19:45 CET): 38, 34, 39, 40, 41, 43, 44, 42, 45, 46, 35 done and checked. See "Night run" in work/HANDOFF-S0006.md. Ticket 36 claimed with UNCOMMITTED work in the worktree (see handoff). Queue: 36, 37, then 27, 29, 31, 32; then 07, 08, 13, 15, 14, 12 (ask before deploy). Night cron stopped (weekly limit 90 %).
-- Make sure the dev server runs from this worktree on http://localhost:8005 (node scripts/serve.mjs . 8005).
-- Then the remaining S0006 tickets: 07 tutorial, 08 story, 13 weather, 15 soundtrack, 14 Christmas, 12 deploy (ask first).
-- Hand each ticket to a fresh skyline-builder (code) or skyline-modeler (Blender models), one builder at a time on the code.
-  A modeler may run in parallel with it. Agents stage only their own files.
-- Before you tell the developer a ticket is done, check its result yourself: screenshots, `npm test`, and
-  `node tests/browser/check.mjs all --app http://localhost:8005`.
-- Watch the plan limit (`get_usage`); at about 85 % of the 5-hour limit stop, update work/HANDOFF-S0006.md and this prompt.
-- Talk to the developer in Russian; write everything in the repo in English.
-- Ask the developer before the Vercel deploy (ticket 12) and before merging into main.
+- Worktree: `/Users/damaskin/Projects/Tower Bloxx Game/.claude/worktrees/game-menu-locations-textures-15d8ce`
+- Branch: `s/S0006-living-kosice-and-story` (all checked work of S0006 is here). Do not work on `main` or `s/S0001-visual-overhaul`.
+- Ticket 36 (pedestrians cross only at zebras) is being finished on its own branch `s/S0006-36-crossings`, in the worktree
+  `/Users/damaskin/Projects/Tower Bloxx Game/.claude/worktrees/agent-a28fc97c8bc6f3843` (branched from
+  `wip/S0006-36-crossings` = the S0006 branch + one unfinished WIP commit 36c109c).
+  - If its ticket file on that branch says `Status: done`: check it yourself (below), then merge it into
+    `s/S0006-living-kosice-and-story` (`git merge refs/heads/s/S0006-36-crossings` from the S0006 worktree).
+  - If it is unfinished: give it to a fresh `skyline-builder` on that branch (it reads the ticket Comments and continues).
+  - After the merge, the branches `wip/S0006-36-crossings` and `s/S0006-36-crossings` can be deleted.
+- Dev server for checks: `node scripts/serve.mjs . 8005` from the S0006 worktree -> http://localhost:8005.
+
+## Read first
+
+1. `work/HANDOFF-S0006.md`: state, every ticket's result, open points, the developer's wishes.
+   Read the sections "Evening run" and "Night run" at the end.
+2. `work/plans/S0006-living-kosice-and-story.md`: Rounds 2-4 hold all decisions.
+3. The open tickets in `work/tasks/S0006-living-kosice-and-story/`. Status is in each file; read the Comments.
+   - Reference photos are in `ref/`; screenshots go to `shots/`. Both are local and must never be committed.
+
+## State (2026-12-10 20:00 CET)
+
+Done and checked by the main session: 25, 26, 28, 30, 33, 38, 34, 39, 40, 41, 43, 44, 42, 45, 46, 35.
+Checks: `npm test` 434 green, `check.mjs all` PASS, 60 fps.
+
+Queue of open tickets, in this order:
+
+| # | Ticket |
+|---|---|
+| 36 | Pedestrians cross only at zebras; cars yield (branch above) |
+| 37 | Stops beside the track, boarding and alighting (+ Hlavna tram-bed patches) |
+| 27 | Juzna moves by Namestie osloboditelov; wire the Aupark and memorial models; site >= 600 m2 |
+| 29 | Themed tower blocks per plot in the game (ticket 28 sets); tune the gold |
+| 31 | City detail along the flight corridors |
+| 32 | Recheck Kulturpark and Business centre against reality |
+| 07 | Tutorial with the foreman |
+| 08 | Story between plots and a finale |
+| 13 | Varied weather |
+| 15 | Own soundtrack per plot |
+| 14 | Christmas Kosice (only if time is left) |
+| 12 | Vercel deploy. ASK THE DEVELOPER FIRST |
+
+## How to work (CLAUDE.md workflow)
+
+- The main session plans, reviews and checks; it does not build.
+  - Each ticket goes to a fresh `skyline-builder` (code) or `skyline-modeler` (Blender models).
+  - Only one builder on the code at a time. A modeler may run in parallel with it.
+- Agents claim the ticket first (Status `claimed`, commit `S0006 NN: claim`).
+  - They commit with `git add <paths>`, never `-A` and never `ref/` or `shots/`.
+  - Commit messages read `S0006 NN: summary`, then a blank line, then `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
+  - They commit after each green step, so that a cut-off agent loses nothing.
+- Before telling the developer a ticket is done, check it yourself:
+  - the FULL `npm test`;
+  - `node tests/browser/check.mjs all --app http://localhost:8005`;
+  - LOOK at the agent's shots.
+  - For traffic changes, also run the seeded soak `node tests/browser/s6-34-traffic-soak.mjs --seed 1` (all counters 0).
+- Note each checked ticket in `work/HANDOFF-S0006.md` and update the State line above.
+- Limits:
+  - Watch the plan limit with `get_usage`. At about 85-90 % of the 5-hour limit, stop and update the handoff and this prompt.
+  - The weekly limit was at 90 % on 2026-12-10 and resets 2026-12-15.
+- No push. Ask the developer before the Vercel deploy (ticket 12) and before merging into `main`.
+  - At the `main` merge, AI tooling, plans and notes stay local (`.gitignore`: `CLAUDE.md`, `.claude/`, `work/`, `docs/`, `GLOSSARY.md`).
+
+Known open points (details in the handoff):
+- The Kulturpark canopy is small in camera 0.
+- The crane mast crosses the cathedral at floor 20.
+- Low depth flicker is 0.94-1.00 % (limit 1 %).
+- 1-4 signal arms per plot have no car head.
+- `tests/browser/plot-run.mjs` has stale upper-case regexes.
