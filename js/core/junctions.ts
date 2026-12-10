@@ -72,7 +72,7 @@ function connector(pl: Plan, solids: Solid[]): Route | null {
   let rmin = 1e9; for (let i = 2; i + 3 < pts.length; i += 2) { const a1 = Math.atan2(pts[i] - pts[i - 2], pts[i + 1] - pts[i - 1]), a2 = Math.atan2(pts[i + 2] - pts[i], pts[i + 3] - pts[i + 1]), dth = Math.abs(Math.atan2(Math.sin(a2 - a1), Math.cos(a2 - a1))), ds = (cum[i / 2 + 1] - cum[i / 2 - 1]) / 2; if (dth > 1e-4) rmin = Math.min(rmin, ds / dth); }
   const vmax = Math.max(V_MIN, Math.min(V_MAX, Math.sqrt(LAT_ACC * rmin)));
   const w = Math.min(a.w, b.w);
-  const c: Route = { p: pts, raw: pts, cum, len: cum[cum.length - 1], ow: 1, w, ln: 1, turn: sharpest(pts, cum, 18), stops: [], vmax, enter: cum[iP0], curve: [cum[iP0], cum[iEnd]], rank: a.rank ?? 1, bend: Math.atan2(P0[2] * P1[3] - P0[3] * P1[2], P0[2] * P1[2] + P0[3] * P1[3]), link: { to: -1, s: sb + db * head, d: db, lane: refLane(b), rl: b.ow ? b.ln - 1 : 0 } };
+  const c: Route = { p: pts, raw: pts, cum, len: cum[cum.length - 1], ow: 1, w, ln: 1, turn: sharpest(pts, cum, 18), wide: 0, stops: [], vmax, enter: cum[iP0], curve: [cum[iP0], cum[iEnd]], rank: a.rank ?? 1, bend: Math.atan2(P0[2] * P1[3] - P0[3] * P1[2], P0[2] * P1[2] + P0[3] * P1[3]), link: { to: -1, s: sb + db * head, d: db, lane: refLane(b), rl: b.ow ? b.ln - 1 : 0 } };
   return c;
 }
 

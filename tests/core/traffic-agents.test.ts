@@ -72,6 +72,24 @@ describe('the junction box and no U-turns', () => {
   });
 });
 
+describe('streets that turn a vehicle round (S0006 46)', () => {
+  it('a U made of two corners 20 m apart is not driven; a plain 90 degree corner is', () => {
+    const u = makeRoute([0, 0, 0, 30, -20, 30, -20, -10], { w: 6 }), l = makeRoute([0, 0, 0, 40, 40, 40], { w: 6 });
+    expect(u.wide).toBeGreaterThan(2.6); expect(l.wide).toBeLessThan(2);
+    const sim = new TrafficSim(specs(2)); sim.setRoutes([u, l, makeRoute([-80, 60, 80, 60], { w: 7 })]);
+    expect(sim.routes.includes(u)).toBe(false); expect(sim.routes.includes(l)).toBe(true);
+  });
+});
+
+describe('spawning (S0006 46)', () => {
+  it('nothing appears in front of an arm that would stop a creeping vehicle, even if it lets a fast one through (amber)', () => {
+    const sim = new TrafficSim(specs(6)); sim.setRoutes(T()); sim.setTarget(6);
+    sim.setSignals({ stopDistance: (_x, _z, _hx, _hz, v) => v > 2.5 ? Infinity : 10, signalled: () => false });
+    for (let i = 0; i < 100; i++) sim.step(0.1, hidden);
+    expect(sim.stats.spawned).toBe(0);
+  });
+});
+
 describe('determinism and hooks', () => {
   const run = (): string => {
     const sim = new TrafficSim(specs(12)); sim.setRoutes(T()); sim.setTarget(12);

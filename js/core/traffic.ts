@@ -21,7 +21,7 @@ export interface StopMark { s: number; d: number; id: number }
 export interface Exit { conn: number; at: number; bus: boolean; uturn: boolean; turn: boolean; noCar?: boolean; car?: boolean }       // car / bus: a vehicle of that kind may take it (the street it leads into can be driven on to a way out, no U-turn ever)
 /** A connector route (S0006 24): `link` is where its vehicles go on (route index, arc length of the front, direction, lane offset and lane there), `enter` the arc length where they start, `vmax` the speed in its bend. */
 export interface Link { to: number; s: number; d: number; lane: number; rl: number }
-export interface Route { p: number[]; raw: number[]; cum: number[]; len: number; ow: number; w: number; ln: number; turn: number; stops: StopMark[]; line?: boolean; dead?: boolean; edgeExit?: boolean; endsHere?: boolean; exits?: [Exit[], Exit[]]; conflicts?: number[]; curve?: [number, number]; trap?: boolean; carTrap?: boolean; busRoute?: boolean; edge?: [boolean, boolean]; link?: Link; enter?: number; vmax?: number; live?: [boolean, boolean]; liveBus?: [boolean, boolean]; rank?: number; bend?: number }   // dead: a one-way street whose exit leads nowhere (a free end inside the extract): nothing drives there, a vehicle that came to its end would stand in view for good   // line: lies on a real bus line (undefined: no bus line data)
+export interface Route { p: number[]; raw: number[]; cum: number[]; len: number; ow: number; w: number; ln: number; turn: number; wide: number; stops: StopMark[]; line?: boolean; dead?: boolean; edgeExit?: boolean; endsHere?: boolean; exits?: [Exit[], Exit[]]; conflicts?: number[]; curve?: [number, number]; trap?: boolean; carTrap?: boolean; busRoute?: boolean; edge?: [boolean, boolean]; link?: Link; enter?: number; vmax?: number; live?: [boolean, boolean]; liveBus?: [boolean, boolean]; rank?: number; bend?: number }   // dead: a one-way street whose exit leads nowhere (a free end inside the extract): nothing drives there, a vehicle that came to its end would stand in view for good   // line: lies on a real bus line (undefined: no bus line data)
 export interface RouteInfo { ow?: number; w?: number; ln?: number; endsHere?: boolean; rank?: number }      // endsHere: set by extendOneWay when no one-way street goes on from the exit
 export type At = { x: number; z: number; tx: number; tz: number };
 
@@ -30,6 +30,7 @@ export const STUCK_FAR = 38, FAR_RECYCLE = 190;      // a gridlock breaker for t
 export const STUCK_MAX = 20;      // seconds after which a standing vehicle that nobody sees is recycled
 export const RUN_ON = 400;      // metres a vehicle may drive on past the exit of a one-way street at the edge of the extract
 export const HAIRPIN = 1.95;     // radians within 18 m (112 degrees): a street that bends harder than this turns the vehicle round on its own (a loop, a turning head); such streets are not driven (S0006 34: no U-turns anywhere)
+export const WIDE_WIN = 36, WIDE_TURN = 2.6;     // a street that turns a vehicle by more than 149 degrees within 36 m (a U made of two corners, a loop road) turns it round in about 3 s at cruising speed: not driven either (S0006 46)
 export const ROUTE_END = 4;     // metres kept free at both ends of a route (the tower's pad, the edge of the extract)
 
 export { smoothLine };
@@ -38,7 +39,7 @@ export function makeRoute(raw: number[], info: RouteInfo = {}): Route {
   const w = info.w || 7, ln = info.ln || 2, ow = info.ow || 0;
   const p = smoothLine(raw, carriageDev(w));
   const cum = [0]; for (let i = 2; i < p.length; i += 2) cum.push(cum[cum.length - 1] + Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]));
-  return { p, raw, cum, len: cum[cum.length - 1], ow, w, ln, turn: sharpestTurn(p, cum, 18), stops: [], endsHere: info.endsHere, rank: info.rank ?? 1 };
+  return { p, raw, cum, len: cum[cum.length - 1], ow, w, ln, turn: sharpestTurn(p, cum, 18), wide: sharpestTurn(p, cum, WIDE_WIN), stops: [], endsHere: info.endsHere, rank: info.rank ?? 1 };
 }
 /** The biggest change of heading (radians) between two points of the path less than `win` metres apart: what a bus as long as `win` has to get round. */
 function sharpestTurn(p: number[], cum: number[], win: number): number {
@@ -232,7 +233,7 @@ export class TrafficSim {
     if (on) linkRoutes(R, this.solids);
     markDeadEnds(R); for (const v of this.veh) v.active = false;
   }
-  setRoutes(routes: Route[], solids: Solid[] = []): void { for (let i = routes.length - 1; i >= 0; i--) if (!routes[i].link && routes[i].turn > HAIRPIN) routes.splice(i, 1); this.routes = routes; this.solids = solids; if (this.junctions) linkRoutes(routes, solids); markDeadEnds(routes); this.reset(); }
+  setRoutes(routes: Route[], solids: Solid[] = []): void { for (let i = routes.length - 1; i >= 0; i--) if (!routes[i].link && (routes[i].turn > HAIRPIN || routes[i].wide > WIDE_TURN)) routes.splice(i, 1); this.routes = routes; this.solids = solids; if (this.junctions) linkRoutes(routes, solids); markDeadEnds(routes); this.reset(); }
   setTarget(n: number): void { this.target = n; }
   setObstacles(list: Obstacle[]): void { this.obstacles = list; }
 
@@ -377,10 +378,11 @@ export class TrafficSim {
       const mx = (this.tx[0] + this.tx[v.n - 1]) / 2, mz = (this.tz[0] + this.tz[v.n - 1]) / 2, rad = Math.hypot(this.tx[0] - mx, this.tz[0] - mz) + v.half;
       if (this.overlaps(v, this.tx, this.tz, 6, mx, mz, rad)) continue;
       if (this.obstacles.some((o) => { for (let b = 0; b < v.n; b++) if (Math.hypot(o.x - this.tx[b], o.z - this.tz[b]) < o.r + v.half + 1) return true; return false; })) continue;       // S0006 39: never appear inside a tram or its sweep
-      Object.assign(v, { r: k, s, d, rl, off, lane: off, pick: -1, stuck: 0, age: 0, active: true, dwell: 0, dur: 0, at: -1, served: -1, wait: 0, state: 'drive' });
+      v.clear();       // S0006 46: nothing of the vehicle's earlier trip stays (a stale yieldT made it skip the yield, a stale waitFor/holdBy confused the others)
+      Object.assign(v, { r: k, s, d, rl, off, lane: off, active: true });
       v.cruise = (9 + this.rnd() * 7) * (v.spec.bus ? 0.7 : 1) * 0.7; v.v = 0;
       this.commit(v);
-      if (this.freeAhead(v) < LOOK * 0.6 || this.queuedAhead(v) || (this.signals && this.signals.stopDistance(v.mx + v.hx * v.fwd, v.mz + v.hz * v.fwd, v.hx, v.hz, 9, 45) < Infinity)) { v.active = false; continue; }
+      if (this.freeAhead(v) < LOOK * 0.6 || this.queuedAhead(v) || (this.signals && this.signals.stopDistance(v.mx + v.hx * v.fwd, v.mz + v.hz * v.fwd, v.hx, v.hz, 0, 45) < Infinity)) { v.active = false; continue; }       // S0006 46: asked with the speed 0 (a vehicle that appears is judged as a creeping one): at 9 m/s an amber arm let it pass, but it appears at 0.6 of its cruise speed and reached the line on red
       v.v = v.cruise * 0.6;
       this.stats.spawned++; if (!this.hiddenVeh(v, v.dx, v.dz, view, 0)) this.stats.spawnedVisible++;
       return true;
