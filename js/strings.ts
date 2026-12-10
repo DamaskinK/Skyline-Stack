@@ -172,6 +172,22 @@ export const S = {
   },
 };
 
+/** The invented shop and cafe names of the old town (S0006 45), by kind (the kinds of js/core/shopfronts.ts). No real brand, no real shop. Each kind has at least three names; the
+ *  sign of a shop front takes `names[sign % names.length]`. `label` is the short word on the hanging blade signs. */
+export const SHOP_NAMES: Record<string, { label: string; names: string[] }> = {
+  cafe: { label: 'Cafe', names: ['Cafe Linden', 'The Copper Kettle', 'Blue Cup Cafe', 'Little Bean', 'Maple & Moon'] },
+  restaurant: { label: 'Bistro', names: ['Bistro Mill Street', 'The Salt Cellar', 'Three Pears Kitchen'] },
+  bakery: { label: 'Bakery', names: ['Golden Crust Bakery', 'Oak Oven Bread', 'Sugar & Rye'] },
+  gelato: { label: 'Gelato', names: ['Gelato Meadow', 'Cold Spoon', 'Lemon Cart Ice Cream'] },
+  books: { label: 'Books', names: ['Paper Lantern Books', 'The Quiet Shelf', 'Ink & Page'] },
+  flowers: { label: 'Flowers', names: ['Poppy Lane Flowers', 'Green Thumb Florist', 'Petal House'] },
+  boutique: { label: 'Fashion', names: ['Atelier Heron', 'Thread & Thimble', 'Velvet Door'] },
+  gifts: { label: 'Gifts', names: ['The Gift Garden', 'Little Treasures', 'Wren & Willow'] },
+  jeweller: { label: 'Jewels', names: ['Amber Hour Jewellers', 'Silver Moth', 'Clockwork Rings'] },
+  pharmacy: { label: 'Pharmacy', names: ['Pharmacy at the Linden', 'Old Town Pharmacy', 'Fennel Pharmacy'] },
+  wine: { label: 'Wine', names: ['Three Grapes Wine Bar', 'The Cork & Barrel', 'Vine Cellar'] },
+};
+
 /** Fills every [data-t] (inner HTML) and [data-t-aria] (aria-label) element of the page. */
 export function applyStrings(root: ParentNode = document): void {
   for (const el of root.querySelectorAll<HTMLElement>('[data-t]')) { const v = UI[el.dataset.t as string]; if (v != null) el.innerHTML = v; }

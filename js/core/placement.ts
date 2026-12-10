@@ -19,6 +19,10 @@ import type { Detail } from './street-detail.js';
 import type { OsmBuilding, OsmExtract, OsmPoly, OsmRoad, Site as MapSite } from '../types.js';
 import { fitSiteOutline, PAD_MARGIN } from './site-outline.js';
 import { clipRoutes, planHlavna } from './hlavna.js';
+import { carvePassages, planAlleys } from './passages.js';
+import type { Alley } from './passages.js';
+import { FEW_SHOPS, frontageWays, isCentre, planShopfronts } from './shopfronts.js';
+import type { Shopfront } from './shopfronts.js';
 
 export const PLAZA_HALF = 14;            // paved square around the tower
 export const PAD_HALF = PLAZA_HALF + 2;  // the default pad: a square nothing of the street network enters (the foundation stands on bare plaza); `planPad` fits it to the free ground (S0006 21)
@@ -288,7 +292,7 @@ export function hits(site: Site, o: Placed): string[] {
 // ── footprints of the things we place ──
 const OBB: Record<string, [number, number]> = {          // half length (local x), half depth (local z), metres
   bench: [1.0, 0.35], bin: [0.3, 0.3], bollard: [0.12, 0.12], rack: [0.8, 0.9], planter: [0.6, 0.6], kiosk: [1.2, 1.0], stop: [2.3, 0.9], sign: [0.15, 0.15],
-  shop: [1.7, 0.3], terrace: [1.5, 1.0], busker: [0.8, 0.4], carStreet: [0.95, 2.2], carLot: [0.95, 2.2],
+  shop: [1.7, 0.3], terrace: [1.7, 1.3], busker: [0.8, 0.4], carStreet: [0.95, 2.2], carLot: [0.95, 2.2],
 };
 export const footprint = (kind: Kind, x: number, z: number, rot = 0): Ring => {
   if (kind === 'tree') return circleRing(x, z, 0.5, 8);
@@ -310,7 +314,7 @@ export interface Plan {
   trees: [number, number, number, number][]; hedges: [number, number, number, number][]; beds: [number, number, number, number, number][]; bushes: [number, number][];
   lamps: number[][]; cars: number[][]; carKinds: ('street' | 'lot')[];
   bikeLanes: { p: Line; w: number; cycleway: boolean }[]; walks: { p: Line; w: number }[]; bikeRoutes: { p: Line; len: number; d: number; loop?: boolean }[];
-  items: Record<string, number[][]>; benches: number[][]; shops: { x: number; z: number; rot: number; d: number }[]; terraces: { x: number; z: number; rot: number }[]; musicians: { x: number; z: number; rot: number }[];
+  items: Record<string, number[][]>; benches: number[][]; shops: Shopfront[]; terraces: { x: number; z: number; rot: number; unit: number }[]; alleys: Alley[]; centre: boolean; musicians: { x: number; z: number; rot: number }[];
   sit: { x: number; z: number; rot: number }[]; stand: { x: number; z: number; rot: number; mate: boolean }[];
   tramLines: Route[]; tramBeds: { p: Line; paved: boolean }[];
   oldTracks: Line[]; hlavnaWalks: Line[];             // S0006 40: the old tram tracks of Hlavna set in the paving (no tram, no stop) and its pedestrian lanes beyond the bike lanes (js/core/hlavna.ts)
@@ -356,13 +360,13 @@ export function trimCorners(osm: OsmExtract, pts: number[]): OsmExtract {
   }) };
 }
 
-export function planNearRing(osm00: OsmExtract, opts: { towers?: Circle[]; landmarks?: Ring[]; modelParks?: Ring[]; paved?: Ring[]; trims?: number[]; woods?: Ring[] } = {}): Plan {
-  const osm0 = trimCorners(evenWidths(osm00), opts.trims || []), towers = opts.towers || [], lms = opts.landmarks || [], kept = keptBuildings(osm0, towers, lms), pad = planPad(osm0, kept, towers, lms);
+export function planNearRing(osm00: OsmExtract, opts: { towers?: Circle[]; landmarks?: Ring[]; modelParks?: Ring[]; paved?: Ring[]; trims?: number[]; woods?: Ring[]; hide?: Set<string> | null } = {}): Plan {
+  const osm0 = carvePassages(trimCorners(evenWidths(osm00), opts.trims || [])).osm, towers = opts.towers || [], lms = opts.landmarks || [], kept = keptBuildings(osm0, towers, lms), pad = planPad(osm0, kept, towers, lms);
   const osm = clipNetwork(trimNetwork(osm0, towers, pad), kept, towers, lms), site = { ...makeSite(osm, kept, towers, lms, opts.modelParks || [], opts.paved || [], opts.woods || []), pad };
   const plan: Plan = {
     source: { roads: osm0.roads, rails: osm0.rails || [] },
     osm, site, trees: [], hedges: [], beds: [], bushes: [], lamps: [], cars: [], carKinds: [], bikeLanes: [], walks: [], bikeRoutes: [], items: { bin: [], bollard: [], rack: [], planter: [], kiosk: [], stop: [], sign: [] }, benches: [],
-    shops: [], terraces: [], musicians: [], sit: [], stand: [], tramLines: [], tramBeds: [], oldTracks: [], hlavnaWalks: [], poles: [], platforms: [], busStops: [], paths: [], fills: [], detail: null as unknown as Detail, placed: [], routes: { car: [], carInfo: [], walk: [], bike: [] }, dropped: {},
+    shops: [], terraces: [], alleys: [], centre: false, musicians: [], sit: [], stand: [], tramLines: [], tramBeds: [], oldTracks: [], hlavnaWalks: [], poles: [], platforms: [], busStops: [], paths: [], fills: [], detail: null as unknown as Detail, placed: [], routes: { car: [], carInfo: [], walk: [], bike: [] }, dropped: {},
   };
   const bbIn = (x: number, z: number, m = 0): boolean => Math.abs(x) < osm.half - m && Math.abs(z) < osm.half - m;
   const clearPlaza = (x: number, z: number): boolean => x > pad[0] - 2 && x < pad[2] + 2 && z > pad[1] - 2 && z < pad[3] + 2;
@@ -400,6 +404,7 @@ export function planNearRing(osm00: OsmExtract, opts: { towers?: Circle[]; landm
   planMarkings(osm, dctx, plan.detail);
   applyFills(plan, bbIn, clearPlaza);
   planPaths(plan);
+  plan.alleys = planAlleys(osm.roads, site.buildings.map((b) => ({ r: b.r, box: b.box })));      // S0006 45: narrow ways between house walls
 
   // ── vegetation in the parks ──
   for (const g of osm.parks) {
@@ -490,7 +495,7 @@ export function planNearRing(osm00: OsmExtract, opts: { towers?: Circle[]; landm
   const order = plan.cars.map((_, i) => i).sort((a, b) => Math.hypot(plan.cars[a][0], plan.cars[a][2]) - Math.hypot(plan.cars[b][0], plan.cars[b][2]));
   plan.cars = order.map((i) => plan.cars[i]); plan.carKinds = order.map((i) => plan.carKinds[i]);
 
-  planStreetLife(osm, plan, bbIn, clearPlaza, solidFree);
+  planStreetLife(osm, plan, bbIn, clearPlaza, solidFree, opts.hide);
   planRoutes(osm, plan);
   return plan;
 }
@@ -695,7 +700,7 @@ function planTram(osm: OsmExtract, plan: Plan, bbIn: (x: number, z: number, m?: 
 
 // ── street furniture, shops, cafe terraces, musicians ──
 function planStreetLife(osm: OsmExtract, plan: Plan, bbIn: (x: number, z: number, m?: number) => boolean, clearPlaza: (x: number, z: number) => boolean,
-  free: (kind: Kind, x: number, z: number, rot?: number, own?: number, ring?: Ring) => boolean): void {
+  free: (kind: Kind, x: number, z: number, rot?: number, own?: number, ring?: Ring) => boolean, hide?: Set<string> | null): void {
   const { site } = plan;
   const Y = 0.05;
   const walks = osm.roads.filter((r) => (r.k === 'walk' || r.k === 'path') && !r.bike).map((r) => ({ r, d: dOf(r.p), len: lineLen(r.p) })).filter((o) => o.len > 25 && o.d < 200).sort((a, b) => a.d - b.d);
@@ -782,29 +787,10 @@ function planStreetLife(osm: OsmExtract, plan: Plan, bbIn: (x: number, z: number
   // shopfronts on the walls beside the streets (a street's side where a wall is within 9 m), cafe terraces in front of them (as on Hlavna in summer) and a street musician
   const taken = [...Object.values(items).flat(), ...benches].map((q) => [q[0], q[2]]);
   const clearOf = (x: number, z: number, m: number): boolean => taken.every(([a, b]) => Math.hypot(a - x, b - z) > m);
-  const shopSpots: { x: number; z: number; rot: number; d: number }[] = [];
-  const spotRoads = osm.roads.filter((r) => r.k !== 'main' && r.k !== 'rail' && lineLen(r.p) > 20).map((r) => ({ r, d: dOf(r.p) })).filter((q) => q.d < 170).sort((a, b) => a.d - b.d);
-  for (const { r } of spotRoads) {
-    for (let i = 0; i + 3 < r.p.length; i += 2) {
-      const x0 = r.p[i], z0 = r.p[i + 1], dx = r.p[i + 2] - x0, dz = r.p[i + 3] - z0, l = Math.hypot(dx, dz); if (l < 8) continue;
-      const tx = dx / l, tz = dz / l;
-      for (let s = 4 + hash(x0, z0) * 6; s < l - 3; s += 11 + hash(s, z0) * 5) for (const side of [1, -1]) {
-        const nx = -tz * side, nz = tx * side, px = x0 + tx * s, pz = z0 + tz * s;
-        for (let t = r.w / 2 + 1.2; t < r.w / 2 + 9; t += 0.6) {
-          const wx = px + nx * t, wz = pz + nz * t; if (!bbIn(wx, wz, 12)) break;
-          if (clearPlaza(wx, wz)) break;
-          if (site.buildings.some((b) => boxHit([wx, wz, wx, wz], b.box) && pointInRing(b.r, wx, wz))) {
-            const fx = px + nx * (t - 0.35), fz = pz + nz * (t - 0.35), rot = Math.atan2(-nx, -nz);
-            if (t > r.w / 2 + 1.8 && shopSpots.every((q) => Math.hypot(q.x - fx, q.z - fz) > 9) && free('shop', fx, fz, rot)) shopSpots.push({ x: fx, z: fz, rot, d: Math.hypot(fx, fz) });
-            break;
-          }
-        }
-      }
-    }
-  }
-  shopSpots.sort((a, b) => a.d - b.d); shopSpots.length = Math.min(shopSpots.length, 16); plan.shops = shopSpots;
-  // the plan keeps only the shops that are shown at most; the others never stand in the scene, so they are not audited
-  plan.placed = plan.placed.filter((o) => o.kind !== 'shop' || shopSpots.some((q) => q.x === o.x && q.z === o.z));
+  // S0006 45: shop fronts on the ground floors of the old houses that face a street or a pedestrian way (invented names and signs are drawn by js/shopfronts.ts)
+  plan.centre = isCentre(osm);
+  plan.shops = planShopfronts(osm, site, frontageWays(osm, plan.hlavnaWalks), (o) => hits(site, o), plan.centre ? undefined : FEW_SHOPS, hide);
+  for (const sh of plan.shops) plan.placed.push({ kind: 'shop', x: sh.x + sh.nx * 0.3, z: sh.z + sh.nz * 0.3, rot: sh.rot, ring: boxRing(sh.x + sh.nx * 0.3, sh.z + sh.nz * 0.3, sh.w / 2, 0.12, sh.rot) });
   const cand: { x: number; z: number; rot: number; d: number }[] = [];
   const probe = (x: number, z: number): boolean => bbIn(x, z, 10) && !clearPlaza(x, z) && !hits(site, { kind: 'terrace', x, z, ring: circleRing(x, z, 0.3, 6) }).length;
   for (const { r } of walks) {
@@ -825,18 +811,25 @@ function planStreetLife(osm: OsmExtract, plan: Plan, bbIn: (x: number, z: number
   const fits = (q: { x: number; z: number }): boolean => !hits(site, { kind: 'sitter', x: q.x, z: q.z, ring: footprint('sitter', q.x, q.z) }).length;
   plan.sit = plan.sit.filter(fits);
   for (const q of plan.sit) plan.placed.push({ kind: 'sitter', x: q.x, z: q.z, ring: footprint('sitter', q.x, q.z) });
+  // cafe terraces (S0006 45): a table group with a parasol and planters on the pedestrian ground in front of a cafe, restaurant, ice-cream or wine shop (the awning reaches 1.1 m,
+  // the terrace sits 3.1 m out); never on a bike lane, an old track or a road (the site rules); the walking routes are kept clear later, in `planRoutes`
+  plan.shops.forEach((sh, i) => {
+    if (plan.terraces.length >= (plan.centre ? 26 : 8) || sh.w < 4.4 || !(sh.kind === 'cafe' || sh.kind === 'restaurant' || sh.kind === 'gelato' || sh.kind === 'wine')) return;
+    const x = sh.x + sh.nx * 3.1, z = sh.z + sh.nz * 3.1;
+    if (Math.hypot(x, z) > 13 && clearOf(x, z, 2.8) && free('terrace', x, z, sh.rot)) plan.terraces.push({ x, z, rot: sh.rot, unit: i });
+  });
+  // people who stand at the shops: a pair chatting beside a door, somebody looking into a window (they go through the same test as the other standing people)
+  plan.shops.forEach((sh) => {
+    const h = hash(sh.x * 0.77, sh.z * 1.31);
+    if (h < 0.16) { const x = sh.x + sh.nx * 1.5 + sh.tx * sh.door * sh.w * 0.2, z = sh.z + sh.nz * 1.5 + sh.tz * sh.door * sh.w * 0.2; plan.stand.push({ x, z, rot: Math.atan2(sh.tx, sh.tz), mate: true }); }
+    else if (h > 0.9) plan.stand.push({ x: sh.x + sh.nx * 1.15 - sh.tx * 0.9, z: sh.z + sh.nz * 1.15 - sh.tz * 0.9, rot: Math.atan2(-sh.nx, -sh.nz), mate: false });
+  });
   // standing people go through the same test as furniture (clear of benches, bins, kiosks, trees); a chatting mate 0.9 m ahead must fit too
   plan.stand = plan.stand.filter((q) => {
     if (!free('person', q.x, q.z, q.rot)) return false;
     if (q.mate && !free('person', q.x + Math.sin(q.rot) * 0.9, q.z + Math.cos(q.rot) * 0.9, q.rot)) q.mate = false;
     return true;
   });
-  // cafe terraces: a table group with a parasol on the footway in front of a shopfront (the shop faces the street, so the terrace sits 3 m out: parasol radius 1.5 m, awning reach 1.2 m)
-  for (const s of shopSpots) {
-    if (plan.terraces.length >= 8) break;
-    const x = s.x + Math.sin(s.rot) * 3.0, z = s.z + Math.cos(s.rot) * 3.0;      // the 1.5 m parasol clears the 1.2 m awning
-    if (clearOf(x, z, 2.5) && free('terrace', x, z, s.rot)) plan.terraces.push({ x, z, rot: s.rot });
-  }
   for (const q of musicians) { if (free('busker', q.x, q.z, q.rot)) plan.musicians.push(q); }
 }
 
@@ -857,7 +850,17 @@ function planRoutes(osm: OsmExtract, plan: Plan): void {
   plan.routes.carInfo = cars.map(({ r }) => ({ ow: r.ow || 0, w: r.w, ln: r.ln || Math.max(1, Math.round(r.w / 3.4)), rank: r.k === 'main' ? 2 : r.k === 'street' ? 1 : 0 }));       // rank: who has the right of way at a junction without lights (S0006 34)
   // walkers never use a bike lane (S0006 40): the footways of the extract are cut where they run on one (a footway drawn along a cycleway is the cycleway), and the pedestrian lanes of Hlavna are added
   const footways = clipRoutes([...osm.roads.filter((r) => r.k === 'walk' || r.k === 'path').map((r) => r.p), ...plan.hlavnaWalks], plan.bikeLanes, 30);
-  plan.routes.walk = footways.map((p) => ({ p, len: lineLen(p), d: dOf(p) })).filter((r) => r.len > 30 && r.d > 18 && r.d < 160).sort((a, b) => a.d - b.d).slice(0, 24).map((r) => r.p);
+  // S0006 45: the short footways that are alleys are routes too (walkers use the alleys), the others need 30 m
+  const alleyWays = clipRoutes(plan.alleys.filter((a) => a.walk && a.way && lineLen(a.way) < 30).map((a) => a.way as Line), plan.bikeLanes, 10);
+  const mk = (p: Line) => ({ p, len: lineLen(p), d: dOf(p) });
+  plan.routes.walk = [...alleyWays.map(mk).filter((r) => r.len > 10 && r.d > 18 && r.d < 160), ...footways.map(mk).filter((r) => r.len > 30 && r.d > 18 && r.d < 160)].sort((a, b) => a.d - b.d).slice(0, 30).map((r) => r.p);
+  // the cafe terraces keep clear of the walking routes (the tables stand beside the way, not in it)
+  const route = plan.routes.walk, tooNear = (x: number, z: number): boolean => route.some((p) => pointLine(x, z, p) < 1.7 + 0.45);
+  const keep = plan.terraces.filter((t) => !tooNear(t.x, t.z));
+  if (keep.length !== plan.terraces.length) {
+    const gone = plan.terraces.filter((t) => !keep.includes(t)); plan.placed = plan.placed.filter((o) => !(o.kind === 'terrace' && gone.some((t) => t.x === o.x && t.z === o.z))); plan.terraces = keep;
+    plan.dropped['terrace-route'] = gone.length;
+  }
   plan.routes.bike = plan.bikeRoutes.map((r) => r.p);
 }
 

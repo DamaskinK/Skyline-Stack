@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { glowMats } from './world.js';
 import { Builder, LAYER, layerMat, mergeParts, mesh, instanceKit } from './near-ring.js';
+import { buildShopfronts } from './shopfronts.js';
 import type { Plan } from './core/placement.js';
 import { offsetLine, offsetMitre } from './core/geometry2d.js';
 import type { LevelAssets, OsmExtract } from './types.js';
@@ -39,11 +40,9 @@ const SHAPES: Record<string, () => Part[]> = {
   sign: () => [[box(0.07, 2.6, 0.07, 0, 1.3, 0), 0x4a4d52]]   // the name plate is drawn by js/street-detail.ts,
 };
 // ── life that grows with the district (S0002 06): shopfronts, cafe terraces, a street musician ──
-const SHOP_FRAME = (): Part[] => [[box(0.22, 3.3, 0.3, -1.85, 1.65, 0.1), 0x4a4d52], [box(0.22, 3.3, 0.3, 1.85, 1.65, 0.1), 0x4a4d52], [box(4.0, 0.5, 0.22, 0, 3.05, 0.12), 0x2b2f36], [box(3.5, 0.12, 0.34, -0.6, 0.45, 0.16), 0x8a8478], [box(1.2, 2.3, 0.1, 1.1, 1.15, 0.04), 0x3a3d44]];
-const SHOP_AWNING = (): Part[] => [[new THREE.BoxGeometry(3.8, 0.08, 1.2).rotateX(0.28).translate(0, 2.6, 0.62), 0xffffff], [box(3.8, 0.3, 0.06, 0, 2.38, 1.17), 0xffffff]];
-const SHOP_GLASS = (): Part[] => [[box(2.2, 1.6, 0.05, -0.6, 1.4, 0.12), 0xffffff], [box(0.9, 1.95, 0.05, 1.1, 1.08, 0.12), 0xffffff]];
-// A cafe terrace as on Hlavna in summer: two round tables, four chairs (seat 0.5 m) and one big parasol; local +z faces the street
-const TERRACE_SET = (): Part[] => [[cyl(0.04, 0.04, 2.45, 1.22, 6), 0xd8d2c0],
+// A cafe terrace as on Hlavna in summer: two round tables, four chairs (seat 0.5 m), one big parasol and a planter at each street-side corner (S0006 45); local +z faces the street
+const PLANTER = (x: number, z: number): Part[] => [[box(0.5, 0.42, 0.5, x, 0.21, z), 0xb4ac9a], [new THREE.IcosahedronGeometry(0.3, 0).scale(1, 0.9, 1).translate(x, 0.62, z), 0x4f9a48], [new THREE.IcosahedronGeometry(0.16, 0).translate(x + 0.1, 0.84, z), 0xe86a8a]];
+const TERRACE_SET = (): Part[] => [[cyl(0.04, 0.04, 2.45, 1.22, 6), 0xd8d2c0], ...PLANTER(-1.45, 1.0), ...PLANTER(1.45, 1.0),
   ...[-0.8, 0.8].flatMap((x): Part[] => [[cyl(0.36, 0.36, 0.04, 0.74, 10), 0x3a3d44], [cyl(0.04, 0.04, 0.72, 0.37, 6), 0x2b2f36],
     ...[-0.62, 0.62].flatMap((z): Part[] => [[box(0.4, 0.05, 0.4, x, 0.47, z), 0x6b4f32], [box(0.4, 0.45, 0.05, x, 0.72, z + Math.sign(z) * 0.18), 0x6b4f32],
       ...[[-0.17, -0.17], [0.17, -0.17], [-0.17, 0.17], [0.17, 0.17]].map(([dx, dz]): Part => [box(0.04, 0.45, 0.04, x + dx, 0.225, z + dz), 0x2b2f36])]),
@@ -54,7 +53,8 @@ const AWNING_COLORS = [0xc6483c, 0x2f6fb0, 0x3f8f4a, 0xe0a52a, 0x8a4aa8, 0xe8e4d
 const glassMat = new THREE.MeshStandardMaterial({ color: 0x6f8ea0, emissive: 0xffc468, emissiveIntensity: 0, roughness: 0.25, metalness: 0.1 });
 glowMats.push(glassMat);               // world.js lights these windows as night falls, like the shop windows of the procedural city
 // What is out at each count of finished plots (index = plots, 0..5), as shares of what the scene could hold
-export const LIFE_STEPS = { shops: [0, 3, 6, 10, 13, 16], terraces: [0, 0, 2, 4, 6, 8], musicians: [0, 0, 0, 0, 1, 1] };
+// shares of what the plot could hold (S0006 45: the shop fronts are part of the street, a half of them is open from the start; the cafe terraces and the musician come with the district)
+export const LIFE_STEPS = { shops: [0.5, 0.6, 0.72, 0.86, 1, 1], terraces: [0, 0.12, 0.3, 0.55, 0.8, 1], musicians: [0, 0, 0, 0, 1, 1] };
 const furnitureMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, flatShading: true });
 
 function dashes(b: Builder, p: number[], y: number, every = 3, len = 1.3, w = 0.12): void {
@@ -100,7 +100,7 @@ export function buildStreetLife(osm: OsmExtract, kit: LevelAssets, { group, plan
 
   // ── furniture along the footways, seats and standing spots ──
   const { items, benches } = plan, sit: Spot[] = plan.sit.map((q) => ({ ...q, y: Y })), stand: Spot[] = plan.stand;
-  const shopSpots = plan.shops, terraces: Spot[] = plan.terraces, musicians: Spot[] = plan.musicians;
+  const terraces: Spot[] = plan.terraces, musicians: Spot[] = plan.musicians;
   const batch = (name: string, parts: () => Part[], list: Spot[], tint: boolean, shadow = false): THREE.InstancedMesh | null => {
     if (!list.length) return null;
     const im = new THREE.InstancedMesh(mergeParts(parts()), name.includes('glass') ? glassMat : furnitureMat, list.length), c = new THREE.Color();
@@ -108,7 +108,7 @@ export function buildStreetLife(osm: OsmExtract, kit: LevelAssets, { group, plan
     im.castShadow = shadow; im.receiveShadow = true; im.name = name; im.frustumCulled = false; group.add(im); return im;
   };
   const o = new THREE.Object3D();
-  const shopIm = [batch('shop-frame', SHOP_FRAME, shopSpots, false), batch('shop-awning', SHOP_AWNING, shopSpots, true), batch('shop-glass', SHOP_GLASS, shopSpots, false)].filter((m): m is THREE.InstancedMesh => !!m);
+  const shopRow = buildShopfronts(plan.shops, group);
   const terraceIm = [batch('terrace-set', TERRACE_SET, terraces, false, true), batch('terrace-parasol', TERRACE_PARASOL, terraces, true, true)].filter((m): m is THREE.InstancedMesh => !!m);
   const buskIm = [batch('busker-props', BUSK_CASE, musicians, false)].filter((m): m is THREE.InstancedMesh => !!m);
   const life = {
@@ -117,7 +117,7 @@ export function buildStreetLife(osm: OsmExtract, kit: LevelAssets, { group, plan
     setProgress(this: { shown: { shops: number; terraces: number; musicians: number } }, n: number) {
       const k = Math.max(0, Math.min(5, Math.round(n)));
       const set = (ims: THREE.InstancedMesh[], want: number, have: number): number => { const c = Math.min(want, have); for (const im of ims) im.count = c; return c; };
-      this.shown.shops = set(shopIm, LIFE_STEPS.shops[k], shopSpots.length); this.shown.terraces = set(terraceIm, LIFE_STEPS.terraces[k], terraces.length); this.shown.musicians = set(buskIm, LIFE_STEPS.musicians[k], musicians.length);
+      this.shown.shops = shopRow.setShare(LIFE_STEPS.shops[k]); this.shown.terraces = set(terraceIm, Math.ceil(LIFE_STEPS.terraces[k] * terraces.length), terraces.length); this.shown.musicians = set(buskIm, Math.ceil(LIFE_STEPS.musicians[k] * musicians.length), musicians.length);
       return this.shown;
     },
   };
@@ -128,5 +128,5 @@ export function buildStreetLife(osm: OsmExtract, kit: LevelAssets, { group, plan
     im.castShadow = true; im.receiveShadow = true; im.name = 'furniture-' + name; group.add(im);
   }
   instanceKit(kit.bench, benches, 0, group, { lengthFit: 2.0 });
-  return { sit, stand, bikeRoutes, basins, events: life, counts: { benches: benches.length, ...Object.fromEntries(Object.entries(items).map(([k, v]) => [k, v.length])), lanes: plan.bikeLanes.filter((l) => !l.cycleway).length, shops: shopSpots.length, terraces: terraces.length, musicians: musicians.length } };
+  return { sit, stand, bikeRoutes, basins, events: life, crowd: plan.centre ? 1 : 0, counts: { benches: benches.length, ...Object.fromEntries(Object.entries(items).map(([k, v]) => [k, v.length])), lanes: plan.bikeLanes.filter((l) => !l.cycleway).length, shops: shopRow.units, terraces: terraces.length, musicians: musicians.length } };
 }

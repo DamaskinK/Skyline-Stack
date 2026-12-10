@@ -118,7 +118,7 @@ export function buildFigure(o: Outfit, skin: number, rnd: Rnd = Math.random): TH
 // swing: sin(uPhase) * uAmp radians about the hip or shoulder; uRaise lifts the right arm (holding an umbrella)
 const SWING = `
   float limb = aLimb, ang = 0.0, pv = limb < 2.5 ? ${SHOULDER.toFixed(2)} : ${HIP.toFixed(2)};
-  if (limb > 0.5) { float s = sin(uPhase) * uAmp; ang = limb < 1.5 ? s : limb < 2.5 ? (uRaise > 0.5 ? 3.0 : -s) : limb < 3.5 ? -s : s; }
+  if (limb > 0.5) { float s = sin(uPhase) * uAmp; ang = limb < 1.5 ? s : limb < 2.5 ? (uRaise > 1.5 ? -1.45 * smoothstep(0.35, 0.8, sin(uPhase)) : uRaise > 0.5 ? 3.0 : -s) : limb < 3.5 ? -s : s; }       // uRaise 2: a seated guest lifts a cup to the mouth now and then (S0006 45)
   mat2 limbR = mat2(cos(ang), sin(ang), -sin(ang), cos(ang));`;
 export function makeFigureMaterial() {
   const u = { uPhase: { value: 0 }, uAmp: { value: 0 }, uRaise: { value: 0 } };

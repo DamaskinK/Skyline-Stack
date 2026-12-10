@@ -312,8 +312,10 @@ const MAX_LIFE: Record<string, Record<LifeKind, number>> = {     // walkers, sea
   high: { walkers: 36, sit: 8, stand: 7, bikes: 7, dogs: 3, cars: 90, parked: 70, trams: 3 },
 };
 const LIFE_SHARE = [0.3, 0.45, 0.62, 0.78, 0.9, 1];     // share of the maximum at 0..5 finished plots
-export function lifeCount(kind: LifeKind, plots: number, quality: string = settings.quality) {
-  const max = (MAX_LIFE[quality] || MAX_LIFE.high)[kind], share = LIFE_SHARE[Math.max(0, Math.min(5, Math.round(plots)))];
+// S0006 45: the centre plots (js/core/shopfronts.ts CENTRE_PLOTS) have about twice the people on foot on High; the other presets stay inside their own budget
+const CROWD: Record<string, number> = { low: 1.5, medium: 1.8, high: 2 };
+export function lifeCount(kind: LifeKind, plots: number, quality: string = settings.quality, crowd = false) {
+  const q = (MAX_LIFE[quality] || MAX_LIFE.high)[kind], max = crowd && (kind === 'walkers' || kind === 'sit' || kind === 'stand') ? Math.round(q * (CROWD[quality] ?? 2)) : q, share = LIFE_SHARE[Math.max(0, Math.min(5, Math.round(plots)))];
   return Math.max(kind === 'dogs' ? (plots >= 2 ? 1 : 0) : 1, Math.round(max * share));
 }
 
@@ -335,7 +337,7 @@ type WalkRoute = Route & { off: number };
 type WalkList = { p: number[]; off: number }[] & { life?: Life | null };
 type ParkedKit = ParkedCars;
 export const People = {
-  flyers: [] as Flyer[], walkers: [] as Walker[], parked: null as ParkedKit | null, side: 1, routes: [] as WalkRoute[], life: null as Life | null, folk: [] as { p: THREE.Group }[],
+  flyers: [] as Flyer[], walkers: [] as Walker[], parked: null as ParkedKit | null, side: 1, routes: [] as WalkRoute[], life: null as Life | null, folk: [] as { p: THREE.Group; idle?: { rate: number; ph: number; sip: boolean } }[],
   site: null as SiteOutline | null, siteStats: { frames: 0, frames_with: 0, worst: 0, now: 0 },     // S0006 02: the outline of the construction site (builders only inside) and the count of everybody else seen inside it
   cyclists: [] as Cyclist[], blockers: [] as Blocker[], signals: null as { lights: Light[]; time(): number } | null, waiting: 0, progress: 2, musicians: [] as Musician[], notes: 0,
   // OpenStreetMap levels: street walkers follow the real streets and footpaths (items { p: flat [x, z, ...], off: metres from the centre line }) instead of the procedural grid.
@@ -385,10 +387,11 @@ export const People = {
       p.position.set(spot.x, (spot.y ?? 0.05) + (sit ? SIT_DROP : 0), spot.z); p.rotation.y = spot.rot; this.folk.push({ p }); return p;
     };
     L.events?.setProgress(n);
-    for (const s of pick(L.sit, lifeCount('sit', n))) place(s, true);
-    for (const s of pick(L.stand, lifeCount('stand', n))) {
-      place({ ...s, y: 0.05 }, false);
-      if (s.mate) { const q = place({ x: s.x + Math.sin(s.rot) * 0.9, z: s.z + Math.cos(s.rot) * 0.9, rot: s.rot + Math.PI, y: 0.05 }, false); q.rotation.y += (Math.random() - 0.5) * 0.5; }
+    for (const s of pick(L.sit, lifeCount('sit', n, undefined, !!L.crowd))) place(s, true);
+    for (const s of pick(L.stand, lifeCount('stand', n, undefined, !!L.crowd))) {
+      const a = place({ ...s, y: 0.05 }, false); if (s.mate) this.folk[this.folk.length - 1].idle = { rate: 1.1 + Math.random() * 0.5, ph: Math.random() * 6, sip: false };
+      if (s.mate) { const q = place({ x: s.x + Math.sin(s.rot) * 0.9, z: s.z + Math.cos(s.rot) * 0.9, rot: s.rot + Math.PI, y: 0.05 }, false); q.rotation.y += (Math.random() - 0.5) * 0.5; this.folk[this.folk.length - 1].idle = { rate: 1.3 + Math.random() * 0.5, ph: Math.random() * 6, sip: false }; }
+      void a;
     }
     const routes = L.bikeRoutes.map((r) => ({ ...polyRoute(r.p), d: r.d, loop: r.loop })).filter((r) => r.len > 20 && r.d < 150).sort((a, b) => a.d - b.d);
     const nb = lifeCount('bikes', n);
@@ -417,7 +420,7 @@ export const People = {
       const seats: [number, number][] = [[-0.8, 0.62], [0.8, -0.62], [-0.8, -0.62], [0.8, 0.62]];
       for (const [lx, lz] of seats.slice(0, 2 + (i % 3))) {              // two to four guests, facing their table
         const p = makePerson(false, { sit: true }); p.userData.u.uAmp.value = 0; p.userData.u.uPhase.value = 0;
-        p.position.set(t.x + c * lx + sn * lz, 0.05 + SIT_DROP, t.z - sn * lx + c * lz); p.rotation.y = t.rot + (lz > 0 ? Math.PI : 0); this.folk.push({ p });
+        p.position.set(t.x + c * lx + sn * lz, 0.05 + SIT_DROP, t.z - sn * lx + c * lz); p.rotation.y = t.rot + (lz > 0 ? Math.PI : 0); this.folk.push({ p, idle: { rate: 0.55 + Math.random() * 0.35, ph: Math.random() * 6.28, sip: true } });         // a guest lifts the cup now and then
       }
     });
     this.musicians = E.musicians.slice(0, E.shown.musicians).map((m, i) => {
@@ -446,7 +449,7 @@ export const People = {
     for (const w of this.walkers) { removePerson(w.p); if (w.dog) scene.remove(w.dog); }
     this.walkers = []; let dogs = 0;
     this.buildLife(); this.applyTraffic();
-    const n = lifeCount('walkers', this.progress);
+    const n = lifeCount('walkers', this.progress, undefined, !!this.life?.crowd);
     for (let i = 0; i < n; i++) {
       const p = makePerson(false);
       const kind = i % 3 === 0 || (this.site && this.routes.length) ? 'street' : 'plaza';       // with a site the walkers of the square stay on the streets and footways: the square is the builders' ground
@@ -525,7 +528,13 @@ export const People = {
     for (const m of this.musicians) {                  // a few notes drift up from the musician now and then
       m.t -= dt; if (m.t <= 0) { m.t = 1.1 + Math.random() * 0.8; FX.emit(starTex, { x: m.x, y: 1.9, z: m.z }, { n: 1, colors: [0xffd34d, 0xffffff, 0x9ad4ff], size: 0.32, grow: 0.3, life: 1.6, speed: 0.3, up: 0.9, spread: 0.3, add: true }); }
     }
-    for (const f of this.folk) f.p.userData.umbrella.visible = raining && !f.p.userData.extra?.sit;
+    for (const f of this.folk) {
+      f.p.userData.umbrella.visible = raining && !f.p.userData.extra?.sit;
+      if (f.idle) {        // seated guests lift a cup, standing pairs gesture a little (S0006 45)
+        const u = f.p.userData.u; f.idle.ph += dt * f.idle.rate; u.uPhase.value = f.idle.ph;
+        if (f.idle.sip) { u.uRaise.value = 2; u.uAmp.value = 0; } else { u.uRaise.value = 0; u.uAmp.value = 0.14; }
+      }
+    }
     for (const c of this.cyclists) {
       // S0006 21: a closed route is ridden round; at the end of an open one the cyclist stops, turns on the spot (U_TURN s) and rides back: nobody shrinks away and appears at the start
       const L = c.r.len;
