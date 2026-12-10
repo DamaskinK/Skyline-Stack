@@ -29,6 +29,11 @@ export function stopAhead(lights: Light[], t: number, x: number, z: number, hx: 
 export function carLimit(lights: Light[], t: number, x: number, z: number, hx: number, hz: number): number {
   const d = stopAhead(lights, t, x, z, hx, hz, 14); return d === Infinity ? 1 : Math.max(0, Math.min(1, (d - 2.6) / 5));
 }
+/** Walkers may start across the zebra of arm `a` (the "walk" lamp of its pedestrian signals): its cars stand at red and red lasts at least WALK_TIME more seconds. */
+export function walkOpen(l: Light, a: LightArm, t: number): boolean {
+  const u = (((t + l.offset + a.group * PHASE.period / 2) % PHASE.period) + PHASE.period) % PHASE.period;
+  return lightState(l, a.group, t) === 2 && PHASE.period - u >= WALK_TIME;
+}
 /** The arm and light a walker has to wait for when stepping from (x0, z0) to (x1, z1) into the zebra of a signalled arm whose cars may go; null when free. */
 export function walkerHold(lights: Light[], t: number, x0: number, z0: number, x1: number, z1: number): { l: Light; a: LightArm } | null {
   for (const l of lights) {
@@ -37,8 +42,7 @@ export function walkerHold(lights: Light[], t: number, x0: number, z0: number, x
       if (a.zx === undefined || a.zz === undefined || a.zw === undefined) continue;
       const inside = (x: number, z: number): boolean => { const dx = x - (a.zx as number), dz = z - (a.zz as number); return Math.abs(dx * a.tx + dz * a.tz) < 2.4 && Math.abs(dx * -a.tz + dz * a.tx) < (a.zw as number) + 0.3; };
       if (inside(x0, z0) || !inside(x1, z1)) continue;           // already on the crossing, or not entering it
-      const u = (((t + l.offset + a.group * PHASE.period / 2) % PHASE.period) + PHASE.period) % PHASE.period;
-      if (lightState(l, a.group, t) !== 2 || PHASE.period - u < WALK_TIME) return { l, a };       // the cars of this arm may go (or soon will): walkers cross while they stand
+      if (!walkOpen(l, a, t)) return { l, a };       // the cars of this arm may go (or soon will): walkers cross while they stand
     }
   }
   return null;

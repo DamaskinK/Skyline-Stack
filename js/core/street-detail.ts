@@ -15,7 +15,11 @@ export interface Arm { x: number; z: number; tx: number; tz: number; w: number; 
 export interface Junction { x: number; z: number; arms: Arm[]; clear: number }                 // clear: metres from the centre to where the arms start to be plain street
 // pole position, facing, direction away from the junction, stop line distance; zx, zz, zw: the zebra of this arm (walkers cross on the arm's red);
 // bare: no pole (the plan found no room: the arm still obeys the cycle); tram: a tram line crossing the road (no pole, trams obey it)
-export interface LightArm { x: number; z: number; rot: number; tx: number; tz: number; group: 0 | 1; stop: number; zx?: number; zz?: number; zw?: number; bare?: boolean; tram?: boolean }
+export interface PedPost { x: number; z: number; rot: number }       // a pedestrian signal pole at one end of a zebra; rot: facing across the zebra
+/** One approach of a signalled junction. x, z: the pole (or the stop line when `bare`); rot: facing the approaching traffic; tx, tz: unit direction away from the junction;
+ *  stop: metres from the junction to the stop line; zx, zz, zw: the zebra of the arm; mx: the lane centre seen from the pole (metres toward the traffic's right, for the mast head);
+ *  peds: the pedestrian signal poles of the zebra; post: the pole of a tram priority signal beside the track (`tram` arms). */
+export interface LightArm { x: number; z: number; rot: number; tx: number; tz: number; group: 0 | 1; stop: number; zx?: number; zz?: number; zw?: number; bare?: boolean; tram?: boolean; mx?: number; peds?: PedPost[]; post?: PedPost }
 export interface Light { x: number; z: number; arms: LightArm[]; offset: number }
 export interface Detail {
   kerbs: number[][];                                   // x0, z0, x1, z1 (straight pieces of about 3 m)
@@ -106,11 +110,24 @@ export function planCrossings(osm: OsmExtract, ctx: Ctx): Detail {
           const sd = j.clear + used + 2.8, sx = a.x + tx * sd, sz = a.z + tz * sd;
           d.stopLines.push({ x: sx, z: sz, rot, w: Math.max(1.2, a.w / 2 - 1.9) });      // stops short of the bike lane at the kerb
           const side = tx * first.tz - tz * first.tx >= 0 ? 1 : -1;      // tie-break only: both sides are tried
-          for (const sgn of [side, -side]) {
-            const px = a.x + tx * (sd - 0.4) - tz * sgn * (a.w / 2 + 0.9), pz = a.z + tz * (sd - 0.4) + tx * sgn * (a.w / 2 + 0.9);
-            if (ctx.place('tlight', px, pz, rot, undefined, circleRing(px, pz, 0.25, 6), true)) { lightArms.push({ x: px, z: pz, rot, tx, tz, group: 0, stop: sd, zx: cx, zz: cz, zw: a.w / 2 - 0.35 }); poled = true; break; }
+          let pole: LightArm | null = null;
+          // (S0006 35 tried more spots for the 1-4 bare arms per plot: each one landed on a bike lane in some plot, so they stay without a pole)
+          for (const [dAlong, dLat] of [[-0.4, 0.9]]) {
+            for (const sgn of [side, -side]) {
+              const lat = a.w / 2 + dLat, px = a.x + tx * (sd + dAlong) - tz * sgn * lat, pz = a.z + tz * (sd + dAlong) + tx * sgn * lat;
+              if (ctx.place('tlight', px, pz, rot, undefined, circleRing(px, pz, 0.25, 6), true)) { pole = { x: px, z: pz, rot, tx, tz, group: 0, stop: sd, zx: cx, zz: cz, zw: a.w / 2 - 0.35, mx: a.w / 4 + sgn * lat }; poled = true; break; }
+            }
+            if (poled) break;
           }
-          if (!poled) lightArms.push({ x: a.x + tx * sd, z: a.z + tz * sd, rot, tx, tz, group: 0, stop: sd, zx: cx, zz: cz, zw: a.w / 2 - 0.35, bare: true });
+          if (pole) lightArms.push(pole);
+          // pedestrian signals at both ends of the zebra, facing the walkers who wait at the other end
+          const peds: PedPost[] = [];
+          for (const s of [1, -1]) for (const dAlong of [0, 1.2, -1.2]) {
+            const lat = a.w / 2 + 0.8, px = cx - tz * s * lat + tx * dAlong, pz = cz + tx * s * lat + tz * dAlong;
+            if (ctx.place('tlight', px, pz, rot, undefined, circleRing(px, pz, 0.2, 6), true)) { peds.push({ x: px, z: pz, rot: Math.atan2(tz * s, -tx * s) }); break; }
+          }
+          if (pole) pole.peds = peds;
+          if (!poled) lightArms.push({ x: a.x + tx * sd, z: a.z + tz * sd, rot, tx, tz, group: 0, stop: sd, zx: cx, zz: cz, zw: a.w / 2 - 0.35, bare: true, peds });
         }
       }
     }
@@ -162,7 +179,12 @@ export function planTramSignals(osm: OsmExtract, ctx: Ctx, d: Detail): void {
           }
           if (!poled) arms.push({ x: cx + tx * roadStop, z: cz + tz * roadStop, rot, tx, tz, group: 0, stop: roadStop, bare: true });
         }
-        for (const sg of [1, -1]) arms.push({ x: cx + rtx * sg * tramStop, z: cz + rtz * sg * tramStop, rot: Math.atan2(rtx * sg, rtz * sg), tx: rtx * sg, tz: rtz * sg, group: 1, stop: tramStop, bare: true, tram: true });
+        for (const sg of [1, -1]) {
+          // S0006 35: a priority signal (white bars) on a post beside the track, facing the approaching tram
+          const ax = cx + rtx * sg * tramStop, az = cz + rtz * sg * tramStop, arm: LightArm = { x: ax, z: az, rot: Math.atan2(rtx * sg, rtz * sg), tx: rtx * sg, tz: rtz * sg, group: 1, stop: tramStop, bare: true, tram: true };
+          for (const side of [1, -1]) { const px = ax - rtz * side * (BED_HALF + 0.9), pz = az + rtx * side * (BED_HALF + 0.9); if (ctx.place('tlight', px, pz, arm.rot, undefined, circleRing(px, pz, 0.25, 6), true)) { arm.post = { x: px, z: pz, rot: arm.rot }; break; } }
+          arms.push(arm);
+        }
         d.lights.push({ x: cx, z: cz, arms, offset: Math.floor(hash(cx, cz) * PHASE.period) }); n++;
       }
     }

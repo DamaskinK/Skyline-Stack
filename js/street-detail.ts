@@ -4,7 +4,9 @@
 import * as THREE from 'three';
 import { Builder, LAYER, layerMat, mesh, mergeParts } from './near-ring.js';
 import { canvas2d } from './textures.js';
-import { lightState } from './core/street-detail.js';
+import { planHeads, litLamp } from './core/signal-heads.js';
+import type { Head } from './core/signal-heads.js';
+import { settings } from './settings.js';
 import type { Detail, Light } from './core/street-detail.js';
 import type { Plan } from './core/placement.js';
 import { aniso } from './aniso.js';
@@ -50,9 +52,6 @@ const BIKE = (): [THREE.BufferGeometry, number][] => {
     [box(0.08, 0.04, 0.2, 0, 0.8, -0.3), W], [box(0.5, 0.03, 0.03, 0, 0.8, 0.4), W],
   ];
 };
-// traffic light: pole, arm, head with three dark lenses; the lit lens is an instanced disc on top
-const TL_POLE = (): [THREE.BufferGeometry, number][] => [[cyl(0.07, 0.09, 3.4, 1.7, 6), 0x3b4047], [box(0.34, 1.0, 0.3, 0, 3.55, 0.08), 0x1d1f23], [box(0.46, 1.12, 0.04, 0, 3.55, -0.1), 0xe8e4d8]];
-const LENS_Y = [3.88, 3.55, 3.22];     // red, amber, green
 
 // Street name plates (white on blue, as on Slovak street signs): one atlas, one draw call.
 const ROW = 64, ATLAS_W = 256;
@@ -70,7 +69,7 @@ function plateAtlas(names: string[]): { tex: THREE.CanvasTexture; rows: Map<stri
   return { tex, rows, h: c.height };
 }
 
-export interface LightsHandle { lights: Light[]; update(dt: number): void; time(): number; reset(): void }
+export interface LightsHandle { lights: Light[]; heads: Head[]; update(dt: number): void; time(): number; reset(): void }
 export interface DetailHandle { lights: LightsHandle | null; counts: Record<string, number> }
 
 export function buildStreetDetail(plan: Plan, group: THREE.Group): DetailHandle {
@@ -100,30 +99,77 @@ export function buildStreetDetail(plan: Plan, group: THREE.Group): DetailHandle 
   inst('drains', [[box(0.7, 0.05, 0.4, 0, 0.055, 0), 0x2d2e31], ...[-0.24, -0.08, 0.08, 0.24].map((x): [THREE.BufferGeometry, number] => [box(0.05, 0.052, 0.3, x, 0.056, 0), 0x6a6c70])], d.drains);
   counts.kerbs = d.kerbs.length; counts.zebras = d.zebras.length; counts.dashes = d.dashes.length; counts.manholes = d.manholes.length; counts.drains = d.drains.length;
 
-  // traffic lights
+  // traffic lights (S0006 35): one InstancedMesh each for bodies (boxes), poles (cylinders), round lamps and bar lamps, so every head of the plot costs four draw calls in all.
+  // The lamps are unlit (they read in rain and at dusk) and take their colour per instance: lit or dark, from litLamp() of js/core/signal-heads.ts.
   let handle: LightsHandle | null = null;
-  const heads = d.lights.flatMap((l) => l.arms.filter((a) => !a.bare).map((a) => ({ l, a })));
+  const heads = planHeads(d.lights, { mast: settings.quality !== 'low' }), mastOf = new Set(heads.filter((h) => h.kind === 'mast').map((h) => `${h.light}:${h.arm}`));
   if (heads.length) {
-    const poles = new THREE.InstancedMesh(mergeParts(TL_POLE()), furnitureMat, heads.length);
-    const lens = LENS_Y.map((y) => { const im = new THREE.InstancedMesh(new THREE.CircleGeometry(0.115, 10).translate(0, y, 0.235), new THREE.MeshBasicMaterial({ color: 0xffffff }), heads.length); im.name = 'tl-lens'; return im; });
-    heads.forEach(({ a }, i) => {
-      o.position.set(a.x, 0.05, a.z); o.rotation.set(0, a.rot, 0); o.scale.setScalar(1); o.updateMatrix(); poles.setMatrixAt(i, o.matrix); for (const im of lens) im.setMatrixAt(i, o.matrix);
+    interface Part { x: number; y: number; z: number; rot: number; sx: number; sy: number; sz: number; c: number }
+    const boxes: Part[] = [], poles: Part[] = [], lamps: { m: THREE.Matrix4; head: number; k: number }[] = [], bars: { m: THREE.Matrix4; head: number; k: number }[] = [];
+    const fwd = (h: { x: number; z: number; rot: number }, f: number, side = 0): [number, number] => [h.x + Math.sin(h.rot) * f + Math.cos(h.rot) * side, h.z + Math.cos(h.rot) * f - Math.sin(h.rot) * side];
+    const body = (h: { x: number; z: number; rot: number }, y: number, w: number, hh: number, dd: number, f: number, c: number): void => { const [x, z] = fwd(h, f); boxes.push({ x, y, z, rot: h.rot, sx: w, sy: hh, sz: dd, c }); };
+    const mk = new THREE.Object3D();
+    const lampM = (h: { x: number; z: number; rot: number }, y: number, f: number, sx: number, sy: number): THREE.Matrix4 => { const [x, z] = fwd(h, f); mk.position.set(x, y, z); mk.rotation.set(0, h.rot, 0); mk.scale.set(sx, sy, 1); mk.updateMatrix(); return mk.matrix.clone(); };
+    heads.forEach((h, hi) => {
+      const y = h.y;
+      if (h.kind === 'car') {
+        poles.push({ x: h.px, y: 0.05 + (mastOf.has(`${h.light}:${h.arm}`) ? 5.9 : 3.9) / 2, z: h.pz, rot: 0, sx: 0.16, sy: mastOf.has(`${h.light}:${h.arm}`) ? 5.9 : 3.9, sz: 0.16, c: 0x3b4047 });
+        body(h, y, 0.5, 1.22, 0.05, 0.14, 0xe9e1c0); body(h, y, 0.34, 1.05, 0.26, 0.22, 0x1d1f23);
+        [0.33, 0, -0.33].forEach((dy, k) => lamps.push({ m: lampM(h, y + dy, 0.375, 0.13, 0.13), head: hi, k }));
+      } else if (h.kind === 'mast') {
+        const dx = h.x - h.px, dz = h.z - h.pz, len = Math.hypot(dx, dz), ang = Math.atan2(dx, dz);
+        boxes.push({ x: (h.x + h.px) / 2, y: 5.78, z: (h.z + h.pz) / 2, rot: ang, sx: 0.09, sy: 0.09, sz: len, c: 0x3b4047 });
+        boxes.push({ x: h.x, y: 5.62, z: h.z, rot: h.rot, sx: 0.07, sy: 0.3, sz: 0.07, c: 0x3b4047 });
+        body(h, y, 0.5, 1.22, 0.05, -0.1, 0xe9e1c0); body(h, y, 0.34, 1.05, 0.26, 0, 0x1d1f23);
+        [0.33, 0, -0.33].forEach((dy, k) => lamps.push({ m: lampM(h, y + dy, 0.15, 0.13, 0.13), head: hi, k }));
+      } else if (h.kind === 'ped') {
+        poles.push({ x: h.px, y: 0.05 + 2.7 / 2, z: h.pz, rot: 0, sx: 0.1, sy: 2.7, sz: 0.1, c: 0x3b4047 });
+        body(h, y, 0.36, 0.62, 0.04, 0.12, 0xe9e1c0); body(h, y, 0.26, 0.52, 0.2, 0.2, 0x1d1f23);
+        [0.12, -0.12].forEach((dy, k) => lamps.push({ m: lampM(h, y + dy, 0.32, 0.085, 0.085), head: hi, k }));
+      } else {
+        poles.push({ x: h.px, y: 0.05 + 2.9 / 2, z: h.pz, rot: 0, sx: 0.12, sy: 2.9, sz: 0.12, c: 0x3b4047 });
+        body(h, y, 0.42, 0.74, 0.04, 0.12, 0xe9e1c0); body(h, y, 0.32, 0.64, 0.2, 0.2, 0x1d1f23);
+        bars.push({ m: lampM(h, y + 0.15, 0.32, 0.22, 0.05), head: hi, k: 0 }); bars.push({ m: lampM(h, y - 0.15, 0.32, 0.05, 0.22), head: hi, k: 1 });
+      }
     });
-    poles.castShadow = true; poles.receiveShadow = true; poles.name = 'traffic-lights'; group.add(poles, ...lens);
-    const ON = [new THREE.Color(0xff3b30), new THREE.Color(0xffb020), new THREE.Color(0x3cff7a)], OFF = [new THREE.Color(0x2a0d0c), new THREE.Color(0x2a1d08), new THREE.Color(0x0c2214)];
-    const last: number[] = heads.map(() => -1);
-    const paintLights = (t: number): void => {
-      heads.forEach(({ l, a }, i) => {
-        const st = lightState(l, a.group, t); if (last[i] === st) return; last[i] = st;
-        // state 0 green, 1 amber, 2 red; lens 0 red, 1 amber, 2 green
-        lens[0].setColorAt(i, st === 2 ? ON[0] : OFF[0]); lens[1].setColorAt(i, st === 1 ? ON[1] : OFF[1]); lens[2].setColorAt(i, st === 0 ? ON[2] : OFF[2]);
-      });
-      for (const im of lens) if (im.instanceColor) im.instanceColor.needsUpdate = true;
+    const stdMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, flatShading: true });
+    const solid = (name: string, geo: THREE.BufferGeometry, list: Part[], shadow: boolean): void => {
+      const im = new THREE.InstancedMesh(geo, stdMat, Math.max(1, list.length)); const col = new THREE.Color();
+      list.forEach((q, i) => { o.position.set(q.x, q.y + 0.0, q.z); o.rotation.set(0, q.rot, 0); o.scale.set(q.sx, q.sy, q.sz); o.updateMatrix(); im.setMatrixAt(i, o.matrix); im.setColorAt(i, col.setHex(q.c)); });
+      im.count = list.length; im.castShadow = shadow; im.receiveShadow = true; im.name = name; group.add(im);
     };
-    for (const im of lens) im.setColorAt(0, OFF[0]);
+    solid('traffic-lights', new THREE.CylinderGeometry(0.5, 0.6, 1, 6), poles, true); solid('signal-heads', new THREE.BoxGeometry(1, 1, 1), boxes, false);
+    // LOD: beyond LOD_M from the camera only the bodies stay (a lamp is a pixel or two there), decided in the vertex shader from the camera that draws, no CPU work
+    const LOD_M = settings.quality === 'low' ? 100 : 150, lampMat = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
+    lampMat.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>\n if (dot(mvPosition.xyz, mvPosition.xyz) > ${(LOD_M * LOD_M).toFixed(1)}) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);`); };
+    lampMat.customProgramCacheKey = () => `signal-lamps-${LOD_M}`;
+    const lampMesh = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 10), lampMat, Math.max(1, lamps.length)), barMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), lampMat, Math.max(1, bars.length));
+    lampMesh.name = 'signal-lamps'; barMesh.name = 'signal-bars'; lampMesh.count = lamps.length; barMesh.count = bars.length;
+    for (const im of [lampMesh, barMesh]) im.frustumCulled = false;
+    group.add(lampMesh, barMesh);
+    const ON = [[0xff3b30, 0xffb020, 0x3cff7a], [0xff3b30, 0x3cff7a]].map((l) => l.map((c) => new THREE.Color(c))), OFF = [[0x2a0d0c, 0x2a1d08, 0x0c2214], [0x2a0d0c, 0x0c2214]].map((l) => l.map((c) => new THREE.Color(c)));
+    const BAR_ON = new THREE.Color(0xf6f2dc), BAR_OFF = new THREE.Color(0x232323);
+    const mine = heads.map(() => ({ lamps: [] as { q: (typeof lamps)[number]; i: number }[], bars: [] as { q: (typeof bars)[number]; i: number }[] }));
+    lamps.forEach((q, i) => mine[q.head].lamps.push({ q, i })); bars.forEach((q, i) => mine[q.head].bars.push({ q, i }));
+    const last: number[] = heads.map(() => -1);
+    lamps.forEach((q, i) => lampMesh.setMatrixAt(i, q.m)); bars.forEach((q, i) => barMesh.setMatrixAt(i, q.m));
+    const paintLights = (t: number): void => {
+      let ci = false;
+      heads.forEach((h, hi) => {
+        const l = d.lights[h.light], a = l.arms[h.arm], lit = litLamp(h.kind, l, a, t); if (last[hi] === lit) return; last[hi] = lit; ci = true;
+        const set = h.kind === 'ped' ? 1 : 0;
+        for (const e of mine[hi].lamps) lampMesh.setColorAt(e.i, (e.q.k === lit ? ON : OFF)[set][e.q.k]);
+        for (const e of mine[hi].bars) barMesh.setColorAt(e.i, e.q.k === lit ? BAR_ON : BAR_OFF);
+      });
+      if (ci) { if (lampMesh.instanceColor) lampMesh.instanceColor.needsUpdate = true; if (barMesh.instanceColor) barMesh.instanceColor.needsUpdate = true; }
+    };
+    lampMesh.setColorAt(0, OFF[0][0]); barMesh.setColorAt(0, BAR_OFF);
     let clock = 0; paintLights(0);
-    handle = { lights: d.lights, update(dt: number) { clock += dt; paintLights(clock); }, time: () => clock, reset() { clock = 0; paintLights(0); } };
-    
+    handle = {
+      lights: d.lights, heads, time: () => clock, reset() { clock = 0; paintLights(0); },
+      update(dt: number) { clock += dt; paintLights(clock); },
+    };
+    counts.heads = heads.length; counts.lamps = lamps.length + bars.length;
   }
   counts.lights = d.lights.length;
 

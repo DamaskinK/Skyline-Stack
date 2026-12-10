@@ -138,7 +138,7 @@ export function installDebug({ renderer, scene, camera, loadPlot = null }: Debug
       x: l.x + (off?.x ?? 0), z: l.z + (off?.z ?? 0), arms: l.arms.map((a) => {
         const st = lightState(l as never, a.group, t);
         const queue = cars.filter((c) => { const rx = c.x - (off?.x ?? 0) - l.x, rz = c.z - (off?.z ?? 0) - l.z, along = rx * a.tx + rz * a.tz - a.stop, side = rx * -a.tz + rz * a.tx; return a.tx * c.hx + a.tz * c.hz < -0.85 && Math.abs(side) < 4.5 && along > -1 && along < 40 && c.v < 0.5; }).length;
-        return { state: st, queue, tram: !!a.tram, bare: !!a.bare, group: a.group, sx: l.x + (off?.x ?? 0) + a.tx * a.stop, sz: l.z + (off?.z ?? 0) + a.tz * a.stop, tx: a.tx, tz: a.tz };
+        return { state: st, queue, tram: !!a.tram, bare: !!a.bare, group: a.group, stop: a.stop, sx: l.x + (off?.x ?? 0) + a.tx * a.stop, sz: l.z + (off?.z ?? 0) + a.tz * a.stop, tx: a.tx, tz: a.tz };
       }),
     }));
     return { lights, walkersWaiting: People.waiting, trams: Trams.line?.trams ?? 0, time: t };
