@@ -13,13 +13,9 @@ import { settings } from './settings.js';
 import type { Game } from './game.js';
 import type { RunEventType } from './types.js';
 import type { Run } from './core/run.js';
+import { TRACKS, OWN_TRACKS, FALLBACK_TRACK } from './core/music-tracks.js';
 
-// Tempo (bpm) and tonic (0 = C) per track, estimated from the audio; they set the tension layer.
-export interface TrackInfo { bpm: number; root: number }
-export const TRACKS: Record<string, TrackInfo> = {
-  menu: { bpm: 73, root: 5 }, kosice: { bpm: 98, root: 2 }, prague: { bpm: 115, root: 9 },
-  tokyo: { bpm: 160, root: 1 }, newtown: { bpm: 168, root: 5 },
-};
+export { TRACKS, OWN_TRACKS };
 export type MusicState = 'menu' | 'calm' | 'streak' | 'danger' | 'dropout' | 'win';
 export const STATES: Record<MusicState, { g: number; lp: number; tension: number }> = {
   menu:    { g: 0.8,  lp: 12000, tension: 0 },
@@ -74,6 +70,7 @@ class MusicDirector {
   game: Game | null = null; raw: Record<string, ArrayBuffer> = {}; buf: Record<string, AudioBuffer> = {};
   cur: FileTrack | ChipTrack | null = null; old: FileTrack[] = []; danger = false; won = false; dropUntil = 0; runRef: Run | null = null;
   tens = { next: 0, step: 0 }; want: MusicState = 'menu';
+  decoding = new Set<string>(); fetching = new Set<string>(); failed = new Set<string>(); storm = 0; forced: string | null = null;
   // Nodes made by setup(), which runs once the AudioContext exists.
   pre!: GainNode; lp!: BiquadFilterNode; duck!: GainNode; tensG!: GainNode; meter!: AnalyserNode;
 
@@ -83,10 +80,28 @@ class MusicDirector {
   async decodePending() {
     if (!Sfx.ctx) return;
     for (const id of Object.keys(this.raw)) {
-      const raw = this.raw[id]; delete this.raw[id];
-      const b = await Sfx.decode(raw); if (b) this.buf[id] = b;
+      if (this.decoding.has(id)) continue;
+      this.decoding.add(id);
+      const b = await Sfx.decode(this.raw[id]); if (b) this.buf[id] = b;
+      delete this.raw[id]; this.decoding.delete(id);
     }
   }
+  // Track file of a Kosice plot: fetched on first need. While it loads the music director keeps the current track playing.
+  fetchTrack(id: string): void {
+    if (!OWN_TRACKS.includes(id) || this.buf[id] || this.raw[id] || this.fetching.has(id) || this.failed.has(id)) return;
+    this.fetching.add(id);
+    fetch(`assets/audio/music/${id}.mp3`).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.arrayBuffer(); })
+      .then((b) => { this.fetching.delete(id); this.provide(id, b); }, () => { this.fetching.delete(id); this.failed.add(id); });
+  }
+  // The track a run or flight plays: the plot's own for Kosice, the city's file otherwise.
+  trackFor(cityId: string | null, plotId: string | null): string {
+    if (cityId === 'kosice' || !cityId) return OWN_TRACKS.includes(plotId || '') ? (plotId as string) : FALLBACK_TRACK;
+    return cityId;
+  }
+  // Weather (ticket 13): 0 = clear, 1 = worst storm. Closes the low-pass a little; the director keeps its own states.
+  setStorm(amount: number): void { this.storm = Math.max(0, Math.min(1, amount)); this.apply(); }
+  // Story or credits screen: play the finale track whatever the game is doing, until finale(false).
+  finale(on: boolean): void { this.forced = on ? 'finale' : null; }
   setup(): void {
     const c = Sfx.ctx as AudioContext;
     this.pre = c.createGain();                         // tracks and the chiptune enter here
@@ -127,9 +142,12 @@ class MusicDirector {
     const run = g.run;
     if (run !== this.runRef) { this.runRef = run; this.danger = false; this.won = false; this.dropUntil = 0; }
     let want: MusicState, id: string;
-    if (g.state === 'menu' || !run) { want = 'menu'; id = 'menu'; }
-    else {
-      id = g.cityId || 'kosice';
+    if (g.state === 'menu' || !run) {
+      want = 'menu'; id = 'menu';
+      // the flight to a plot: its own track fades in while the camera flies, the menu state (open filter) stays until play starts
+      if (g.intro && g.loadedPlotId && g.levelId) { id = this.trackFor(g.levelId, g.loadedPlotId); this.fetchTrack(id); }
+    } else {
+      id = this.trackFor(g.cityId, g.plotId);
       const T = g.tower, stab = T && T.n ? 1 - T.dyn.r : 1;
       if (stab < DANGER_IN) this.danger = true; else if (stab > DANGER_OUT) this.danger = false;
       if (g.state === 'over') want = this.won ? 'win' : 'dropout';
@@ -137,9 +155,12 @@ class MusicDirector {
       else if (now() < this.dropUntil) want = 'dropout';
       else if (this.danger) want = 'danger';
       else want = g.combo >= 2 ? 'streak' : 'calm';
+      if (g.state === 'over' && this.won && g.plotId === 'cathedral') id = 'finale';   // the last plot is won: the finale carries the result screen
     }
+    if (this.forced) id = this.forced;
     this.want = want;
-    if (id !== this.trackId) this.playTrack(id);
+    if (id !== 'menu') this.fetchTrack(id);
+    if (id !== this.trackId && !this.fetching.has(id) && this.raw[id] === undefined) this.playTrack(id);   // a track still loading or decoding: the current one plays on
     if (want !== this.state) {
       this.log.push({ t: +now().toFixed(2), from: this.state, to: want, stability: g.tower && g.tower.n ? +(1 - g.tower.dyn.r).toFixed(2) : null, track: id });
       if (this.log.length > 300) this.log.shift();
@@ -151,7 +172,7 @@ class MusicDirector {
     const c = Sfx.ctx; if (!c || !this.duck) return;
     const s = STATES[this.state], t = c.currentTime, tau = this.state === 'dropout' ? 0.06 : FADE_S;
     this.duck.gain.setTargetAtTime(s.g, t, tau);
-    this.lp.frequency.setTargetAtTime(s.lp, t, tau);
+    this.lp.frequency.setTargetAtTime(s.lp * (1 - 0.6 * this.storm), t, tau);
     this.tensG.gain.setTargetAtTime(s.tension * 0.9, t, this.state === 'danger' ? 0.4 : 0.25);
   }
 
@@ -178,7 +199,7 @@ class MusicDirector {
 
   // Heartbeat, drone and ticks in the track's tempo and key, only while the danger state is on.
   tension(): void {
-    const c = Sfx.ctx as AudioContext, tn = this.tens, info = TRACKS[this.trackId as string] || TRACKS.kosice, out = this.tensG;
+    const c = Sfx.ctx as AudioContext, tn = this.tens, info = TRACKS[this.trackId as string] || TRACKS.cathedral, out = this.tensG;
     if (tn.next < c.currentTime) { tn.next = c.currentTime + 0.05; tn.step = 0; }
     const beat = 60 / info.bpm, eighth = beat / 2, f0 = 65.41 * Math.pow(2, info.root / 12);
     while (tn.next < c.currentTime + 0.4) {

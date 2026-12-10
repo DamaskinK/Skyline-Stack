@@ -15,7 +15,12 @@ Every external file used by the game, with its source and licence. Add a row whe
 | Land cover and streets of the far ring of Kosice (`assets/levels/kosice/land.bin`: parks, woods, fields, allotments, cemeteries, industrial and residential land, water, pitches, streets, tram lines within 9 km) (c) OpenStreetMap contributors, built by `scripts/build-far-land.mjs` | OpenStreetMap contributors | https://www.openstreetmap.org/copyright | ODbL 1.0, attribution |
 | KayKit City Builder Bits 1.0: streetlight, bush | Kay Lousberg | https://github.com/KayKit-Game-Assets/KayKit-City-Builder-Bits-1.0 | CC0 | Kosice near ring props (`assets/kits/kaykit-city/`) |
 | Music "Calm Ambient 1 (Synthwave 4k)" | cynicmusic | https://opengameart.org/node/97098 | CC0 (author asks for credit, not required: "The Cynic Project / cynicmusic.com / pixelsphere.org") | menu track (`assets/audio/music/menu.mp3`) |
-| Music "Folk Round" | Kevin MacLeod | https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100357 | CC-BY 4.0 | Kosice track (`assets/audio/music/kosice.mp3`) |
+| Music "Lofi Hip Hop Loop" | omfgdude | https://opengameart.org/content/lofi-hip-hop-loop | CC0 | Terasa track (`assets/audio/music/terasa.mp3`) |
+| Music "Midnight Cruiser" | Zane Little Music | https://opengameart.org/content/midnight-cruiser | CC0 | Juzna trieda track (`assets/audio/music/juzna.mp3`) |
+| Music "AlphaTron" | DST | https://opengameart.org/content/alphatron | CC0 | Kulturpark track (`assets/audio/music/kulturpark.mp3`) |
+| Music "Space City" | MintoDog | https://opengameart.org/content/space-city | CC0 | Business centre track (`assets/audio/music/hlavna-south.mp3`) |
+| Music "Medieval: Minstrel Dance" | RandomMind | https://opengameart.org/content/medieval-minstrel-dance | CC0 | Cathedral square and old town track (`assets/audio/music/cathedral.mp3`) |
+| Music "the town where i got the magic bottle" | Ragnar Random | https://opengameart.org/content/orchestral-and-world-music-pack | CC0 | finale / credits and the won cathedral run track (`assets/audio/music/finale.mp3`) |
 | Music "Dvorak Polka" | Kevin MacLeod | https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100249 | CC-BY 4.0 | Prague track (`prague.mp3`, not wired yet) |
 | Music "Empacotatron" | Fupi | https://opengameart.org/node/180427 | CC0 | Newtown track (`assets/audio/music/newtown.mp3`, the OGG original mixed down to MP3 for Safari) |
 | Music "Neon Laser Horizon" | Kevin MacLeod | https://incompetech.com/music/royalty-free/index.html?isrc=USUAN2000023 | CC-BY 4.0 | Tokyo track (`tokyo.mp3`, not wired yet) |
@@ -52,10 +57,6 @@ Every external file used by the game, with its source and licence. Add a row whe
 Exact text required by the authors. Show all of them in the game's credits screen.
 
 ```
-"Folk Round" Kevin MacLeod (incompetech.com)
-Licensed under Creative Commons: By Attribution 4.0 License
-http://creativecommons.org/licenses/by/4.0/
-
 "Dvorak Polka" Kevin MacLeod (incompetech.com)
 Licensed under Creative Commons: By Attribution 4.0 License
 http://creativecommons.org/licenses/by/4.0/
