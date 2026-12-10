@@ -10,7 +10,7 @@ import type { Plan } from './core/placement.js';
 import { pointInRing, pointLine as pointLineD } from './core/geometry2d.js';
 import { onBikeLane } from './core/hlavna.js';
 import { asphaltTester } from './core/path-clip.js';
-import { onZebra, carVsZebra as carVsZebraD } from './core/crossings.js';
+import { onZebra, walkerOn, carVsZebra as carVsZebraD } from './core/crossings.js';
 import { StopLife } from './stop-life.js';
 import { Trams } from './trams.js';
 const JAM_S = 45;       // seconds standing that make a jam: one full signal cycle (30 s) and a margin; waiting through one red is not a jam
@@ -304,7 +304,7 @@ function stopInfo() {
           if (asph && f % 3 === 0 && !onZ && asph(x, z, 0.3)) { out.walkerOff++; note('walker-off-crossing', 0, x, z, t, undefined, { who: w.cw ? 'cross' : w.kind, rt: w.rt, road: plan ? plan.osm.roads.findIndex((q) => (q.k === 'main' || q.k === 'street' || q.k === 'lane') && pointLineD(x, z, q.p) < q.w / 2 - 0.3) : -1 }); }
           if (onZ && asph && asph(x, z, w.cw ? 0.1 : 0.6)) {
             out.onZebraFrames++;
-            for (const [id, bs] of boxes) for (const r of bs) if (nearBox(r, p.x, p.z) < 1.5 && (trafficSim.veh[id].v > 0.5 || w.cw?.state === 'walk')) { const k = `${w.rt}-${id}`; meetNow.add(k); if (!meet.has(k)) { out.conflicts++; { const cq = cars.find((q) => q.id === id); note('car-walker-conflict', id, x, z, t, w.rt, { d: r1(nearBox(r, p.x, p.z)), v: r1(cq?.v ?? 0), h: [r1(cq?.hx ?? 0), r1(cq?.hz ?? 0)], st: cq?.st, cw: w.cw ? { state: w.cw.state, s: r1(w.cw.s), d: w.cw.d, z: [r1(w.cw.c.x), r1(w.cw.c.z)], sig: !!w.cw.arm, t: [r1(w.cw.c.tx), r1(w.cw.c.tz)], rel: (() => { const cc = { fx: (cq?.x ?? 0) + (cq?.hx ?? 0) * (cq?.fwd ?? 0), fz: (cq?.z ?? 0) + (cq?.hz ?? 0) * (cq?.fwd ?? 0), mx: r.x, mz: r.z, hx: cq?.hx ?? 0, hz: cq?.hz ?? 0, v: cq?.v ?? 0 }; return { ...carVsZebraD(w.cw!.c, cc), f: [r1(cc.fx), r1(cc.fz)], m: [r1(cc.mx), r1(cc.mz)] }; })() } : null, dog: p !== w.p.position }); } } }
+            for (const [id, bs] of boxes) for (const r of bs) if (nearBox(r, p.x, p.z) < 1.5 && (w.cw ? walkerOn(w.cw) : false)) { const k = `${w.rt}-${id}`; meetNow.add(k); if (!meet.has(k)) { out.conflicts++; { const cq = cars.find((q) => q.id === id); note('car-walker-conflict', id, x, z, t, w.rt, { d: r1(nearBox(r, p.x, p.z)), v: r1(cq?.v ?? 0), h: [r1(cq?.hx ?? 0), r1(cq?.hz ?? 0)], st: cq?.st, cw: w.cw ? { state: w.cw.state, s: r1(w.cw.s), d: w.cw.d, z: [r1(w.cw.c.x), r1(w.cw.c.z)], sig: !!w.cw.arm, t: [r1(w.cw.c.tx), r1(w.cw.c.tz)], rel: (() => { const cc = { fx: (cq?.x ?? 0) + (cq?.hx ?? 0) * (cq?.fwd ?? 0), fz: (cq?.z ?? 0) + (cq?.hz ?? 0) * (cq?.fwd ?? 0), mx: r.x, mz: r.z, hx: cq?.hx ?? 0, hz: cq?.hz ?? 0, v: cq?.v ?? 0 }; return { ...carVsZebraD(w.cw!.c, cc), f: [r1(cc.fx), r1(cc.fz)], m: [r1(cc.mx), r1(cc.mz)] }; })() } : null, dog: p !== w.p.position }); } } }
           }
         }
         if (w.cw) { if (w.cw.state === 'wait') out.waited++; if ((w.cw as { crossedMark?: number }).crossedMark === undefined) (w.cw as { crossedMark?: number }).crossedMark = w.cw.d; else if ((w.cw as { crossedMark?: number }).crossedMark !== w.cw.d) { (w.cw as { crossedMark?: number }).crossedMark = w.cw.d; out.crossed++; } }

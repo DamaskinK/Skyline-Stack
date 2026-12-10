@@ -310,6 +310,7 @@ export class TrafficSim {
     const R = this.routes, ci = e.conn, c = R[ci], lk = c.link as Link, cf = c.conflicts ?? [], need = v.fwd + v.back + 1.5, tc = Math.min(6, 1.5 + (c.len - (c.enter ?? 0)) / Math.max(4, Math.min(c.vmax ?? 8, v.cruise)));       // tc: seconds to get across and into the lane
     let sig = false; if (this.signals) { routeAt(r, e.at, v.d, 0, this.at); sig = this.signals.signalled(this.at.x, this.at.z); }
     let worst = 0;
+    const rest = lk.d > 0 ? R[lk.to].len - lk.s : lk.s, spill = Math.min(SPILL, Math.max(need + 10, rest * 0.55));       // the queue-free stretch beyond the mouth: 45 m, but on a short street (a queue at its own junction is always near) about half of what is left of it, never less than the vehicle and 10 m
     const mz = Math.max(MERGE_ZONE, c.merge ?? 0);       // metres of the landing lane before its mouth where the connector already runs beside it
     for (const o of this.veh) {
       if (o === v || !o.active || o.ghost) continue;
@@ -335,7 +336,7 @@ export class TrafficSim {
         if (oe && oe.conn === ci) { const dmo = (oe.at - o.s) * o.d, dmv = (e.at - v.s) * v.d; if (dmo < 14 && (dmo < dmv - 0.5 || (Math.abs(dmo - dmv) <= 0.5 && o.id < v.id))) { v.holdBy = o.id; return 1; } }
       }
       if (o.r === lk.to && o.d === lk.d) {
-        const a = (o.s - lk.s) * lk.d; if ((a - o.back < need + (o.v < 1 ? 6 : 0) && a + o.fwd > (o.v < 2 ? -mz : -1.5)) || (o.v < 0.6 && a > -mz && a < SPILL)) { v.holdBy = o.id; return 2; }       // a standing or crawling vehicle beside the mouth is in the way; a moving one only when it is on the mouth itself (the gap in a stream is judged by time, below)
+        const a = (o.s - lk.s) * lk.d; if ((a - o.back < need + (o.v < 1 ? 6 : 0) && a + o.fwd > (o.v < 2 ? -mz : -1.5)) || (o.v < 0.6 && a > -mz && a < spill)) { v.holdBy = o.id; return 2; }       // a standing or crawling vehicle beside the mouth is in the way; a moving one only when it is on the mouth itself (the gap in a stream is judged by time, below)
         if (a < 0 && a > -150 && (c.rank ?? 1) <= (R[lk.to].rank ?? 1) && -a < o.fwd + 3 + o.v * tc && (v.yieldT < GO_AFTER + (v.id % 4) || o.v > 1) && !orr.link) { worst = 3; v.holdBy = o.id; }       // joining a street: its own traffic goes first, if it would reach the junction before the vehicle has joined
       }
       else if (!orr.link && o.pick >= 0 && orr.exits && (v.yieldT < GO_AFTER + (v.id % 4) || o.v > 1) && !(o.r === v.r && o.d === v.d) && o.waitFor !== v.id && !(o.waitFor >= 0 && this.veh[o.waitFor].waitFor === v.id)) {       // not one that stands behind v (or waits for one that waits for v): it cannot go before v
@@ -428,7 +429,7 @@ export class TrafficSim {
       v.cruise = (9 + this.rnd() * 7) * (v.spec.bus ? 0.7 : 1) * 0.7; v.v = 0;
       this.commit(v);
       if (this.freeAhead(v) < LOOK * 0.6 || this.queuedAhead(v) || (this.signals && this.signals.stopDistance(v.mx + v.hx * v.fwd, v.mz + v.hz * v.fwd, v.hx, v.hz, 0, 45) < Infinity)) { v.active = false; continue; }       // S0006 46: asked with the speed 0 (a vehicle that appears is judged as a creeping one): at 9 m/s an amber arm let it pass, but it appears at 0.6 of its cruise speed and reached the line on red
-      if (this.yieldQuery) { const back = v.fwd + v.back + 3, d = this.yieldQuery(v.mx + v.hx * (v.fwd - back), v.mz + v.hz * (v.fwd - back), v.hx, v.hz, YIELD_REACH + back, (L, out) => { this.ahead(v, R[v.r], v.fwd - back + L, this.at2); out[0] = this.at2.x; out[1] = this.at2.z; }); if (d - back - ZEBRA_GAP < SPAWN_ZEBRA) { v.active = false; continue; } }       // S0006 36: nobody appears on or in front of a zebra that walkers are on (or wait at): it would reach them at its start speed
+      if (this.yieldQuery) { const back = v.fwd + v.back + 8, d = this.yieldQuery(v.mx + v.hx * (v.fwd - back), v.mz + v.hz * (v.fwd - back), v.hx, v.hz, YIELD_REACH + back, (L, out) => { this.ahead(v, R[v.r], v.fwd - back + L, this.at2); out[0] = this.at2.x; out[1] = this.at2.z; }); if (d - back - ZEBRA_GAP < SPAWN_ZEBRA) { v.active = false; continue; } }       // S0006 36: nobody appears on or in front of a zebra that walkers are on (or wait at): it would reach them at its start speed
       v.v = v.cruise * 0.6;
       this.stats.spawned++; if (!this.hiddenVeh(v, v.dx, v.dz, view, 0)) this.stats.spawnedVisible++;
       return true;
@@ -527,7 +528,8 @@ export class TrafficSim {
       }
       this.discs(v, R[nr], ns, nd, noff, this.tx, this.tz);
       const mx = (this.tx[0] + this.tx[v.n - 1]) / 2, mz = (this.tz[0] + this.tz[v.n - 1]) / 2, rad = Math.hypot(this.tx[0] - mx, this.tz[0] - mz) + v.half;
-      if (this.overlaps(v, this.tx, this.tz, 0, mx, mz, rad)) { st.blocked++; v.v = 0; v.blockWhy = 1; v.zw = 3; } else if (this.touches(v, this.tx, this.tz, mx, mz, rad)) { st.blocked++; v.v = 0; v.blockWhy = 2; v.zw = 4; }
+      const ghostNext = !R[nr].link && (ns > R[nr].len + 1 || ns < -1);       // S0006 36: a vehicle that has run on past its street end (out of the loaded city) takes part in nothing: it is not blocked by the vehicles it passes (they do not see it either)
+      if (!ghostNext && this.overlaps(v, this.tx, this.tz, 0, mx, mz, rad)) { st.blocked++; v.v = 0; v.blockWhy = 1; v.zw = 3; } else if (!ghostNext && this.touches(v, this.tx, this.tz, mx, mz, rad)) { st.blocked++; v.v = 0; v.blockWhy = 2; v.zw = 4; }
       else { v.r = nr; v.s = ns; v.d = nd; v.off = noff; v.lane = nlane; if (switched) { v.at = -1; v.dwell = 0; v.yieldT = 0; } this.commit(v); }
       if (v.v < 0.1) { v.stuck += dt; waiting++; if (v.state !== 'dwell') v.wait += dt; } else { v.stuck = 0; v.wait = 0; }
       // S0006 47: two vehicles that each would touch the other's box when they moved on (their paths merge and each stands in the other's way) never get free: after MUTUAL_MAX s the one with the higher id is taken away
