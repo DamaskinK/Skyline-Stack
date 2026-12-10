@@ -5,7 +5,7 @@
 **Blocked by:** None (one builder at a time)
 
 **Type:** bugfix
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Two full five-plot soaks with the same seed give identical counters.
 - [ ] Cathedral High 0 on all counters in 5 full five-plot runs; other plots still 0; `npm test`, `check.mjs all` pass.
