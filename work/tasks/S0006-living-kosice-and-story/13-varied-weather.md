@@ -14,7 +14,7 @@ reached. Deterministic: same seed, same weather. Weather picker in the debug pan
 **Blocked by:** None (can start immediately).
 
 **Type:** feature
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Core test: floors 0-9 always clear; weighted draw matches the weights over 10 000 seeds within 1 %; harder level gives more bad weather; same seed, same sequence.
 - [ ] Screenshots of every weather kind on two plots; Low still 60 fps in rain and snow.
