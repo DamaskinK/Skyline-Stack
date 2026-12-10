@@ -5,7 +5,7 @@
 **Blocked by:** None (modeler part may run in parallel with 40)
 
 **Type:** feature
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] A top-down shot of the centre plot reads mostly red like the satellite (`shots/41`, local).
 - [ ] Low preset stays within budget (draw calls and fps as before ±10 %).
