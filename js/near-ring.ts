@@ -44,7 +44,7 @@ export const ROOF_COLORS = [0xb4573c, 0xa84c36, 0x9a5a44, 0x8a4a3a, 0xc0623f, 0x
 
 // ground heights: every layer a real step above the one below, plus a depth bias for the far distance
 export const LAYER = { ...LAYER_Y, plaza: GROUND_Y.walk };   // bike lanes and their paint sit above roads and footway
-export const BIAS = { urban: 1, park: 2, square: 3.5, water: 3, road: 4, lot: 4.5, bed: 5, path: 5.2, plaza: 7, basin: 9, bike: 6, mark: 8, oldtrack: 6.6 };   // the plaza top always wins over the flat layers around it
+export const BIAS = { urban: 1, park: 2, square: 3.8, water: 3, road: 4, lot: 4.5, bed: 5, path: 5.2, plaza: 7, basin: 9, bike: 6, mark: 8, oldtrack: 6.6 };   // the plaza top always wins over the flat layers around it
 const CURB_COLOR = new THREE.Color(0xb9b4a8), RIM_COLOR = new THREE.Color(0xa8a498);
 
 // ── tiny geometry builder (non-indexed, world-space uv) ──

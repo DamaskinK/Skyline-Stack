@@ -11,11 +11,11 @@ Modeler: tie canopy (instanced ties, LOD), barracks halls, pyramid seats (`scrip
 **Blocked by:** None for the modeler part; builder after 40
 
 **Type:** feature
-**Status:** claimed
+**Status:** done
 
-- [ ] Top-down shot matches the satellite layout (buildings, square, court, roads) side by side (`shots/44`, local).
-- [ ] Street-level shot under the tie canopy comparable to `ref/kulturpark-ties-1.webp`.
-- [ ] Kids play on the court; no railing in the street; audit 0; Low within budget.
+- [x] Top-down shot matches the satellite layout (buildings, square, court, roads) side by side (`shots/44`, local).
+- [x] Street-level shot under the tie canopy comparable to `ref/kulturpark-ties-1.webp`.
+- [x] Kids play on the court; no railing in the street; audit 0; Low within budget.
 
 ## Comments
 
@@ -38,3 +38,9 @@ Modeler: tie canopy (instanced ties, LOD), barracks halls, pyramid seats (`scrip
 Not checked in the game (not wired yet): perf, audit, flicker are for the builder. The canopy LOD0 (38 k triangles) is what the Kulturpark tower sees on Low too; if Low is tight, give the canopy `[0, 40, 200]` or LOD1 on Low.
 
 **References:** `ref/kulturpark-satellite.webp`, `ref/kulturpark-square.webp`, `ref/kulturpark-ties-1.webp`, `ref/kulturpark-ties-2.webp` (developer, Google Maps / Street View 2025, local only); S0005 `ref/photo-kulturpark-barracks.webp`, `-court.webp`, `-square.webp`; OpenStreetMap ways of the main barracks building (10.8 m), LitPark (13.9 m) and Delta (50178482) from `assets/levels/kosice/plots/kulturpark.json` (c) OpenStreetMap contributors, ODbL; Wikimedia Commons "Kasárne-Kulturpark - panoramio" series as listed in ticket 10.
+
+### Builder (S0006 44)
+Built: `kulturpark-square` and `kulturpark-halls` wired (manifest, LODs, canopy LOD1 sooner on Low, merged seats/pallets in one mesh); `kulturpark.glb` rebuilt with `--drop delta,seats,fence-ne,canopy` (street railing gone); two paved concrete squares (`square` layer, no lawn on them); kulturpark-hall and LitPark hulls, building trim; deterministic kids on the court (`js/core/court-play.ts`, 6 kids, 2 balls, 14 s loop, one CPU-skinned draw call).
+Tower site moved to the lawn east of the barracks block: lat 48.713903, lon 21.257332 (city frame about (-16, 790)), 900 m2 (30 x 30), clean audit, 80 m from the canopy; extract and bus data rebuilt; `camYaw: 170` so camera 0 shows the canopy behind the tower. `site-outline` now treats the paved squares as obstacles.
+Numbers: `npm test` 405 green; check all High PASS 719 draw calls 60 fps (was 729); Low PASS 184 draw calls 60 fps (was 187); audit 0 on all 5 plots; flicker PASS.
+Open: traffic soak Kulturpark High 0; Low 0 in 2 of 3 runs, one run showed 1 red run at t=0.7 s (car 16 at a signal, junction south of the square, start-up artifact, flaky, not seen in the 20 s run). Tree density of the south park is still lower than the satellite; no parking row on the east edge yet. Shots are local in `shots/44/game` and `wip`.

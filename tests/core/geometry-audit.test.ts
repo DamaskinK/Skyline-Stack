@@ -7,7 +7,7 @@ import { auditFootprints, auditKerbs, auditLayers, auditRoadOverlap, countGeo, g
 import { cutLoops, offsetLine, ringLine, roadLine } from '../../js/core/geometry2d.js';
 import { boxRing } from '../../js/core/geometry2d.js';
 import { cityById } from '../../js/levels.js';
-import { landmarkRings } from '../../js/core/landmark-sites.js';
+import { landmarkRings, modelParkRings, pavedRings, buildingTrims } from '../../js/core/landmark-sites.js';
 import type { OsmExtract } from '../../js/types.js';
 
 const nodeFs = 'node:fs';
@@ -20,7 +20,7 @@ const offsetOf = (id: string): { x: number; z: number } => {
 const extract = (id: string): OsmExtract => JSON.parse(fs.readFileSync(`assets/levels/kosice/plots/${id}.json`, 'utf8')) as OsmExtract;
 const planOf = (id: string): { plan: Plan; rings: number[][] } => {
   const osm = extract(id), rings = landmarkRings('kosice', offsetOf(id));
-  return { plan: planNearRing(osm, { towers: towerCircles(kosice?.site, plots, id, osm.half), landmarks: rings }), rings };
+  return { plan: planNearRing(osm, { towers: towerCircles(kosice?.site, plots, id, osm.half), landmarks: rings, modelParks: modelParkRings('kosice', offsetOf(id)), paved: pavedRings('kosice', offsetOf(id)), trims: buildingTrims('kosice', offsetOf(id)) }), rings };
 };
 const clone = (plan: Plan): Plan => ({ ...plan, osm: { ...plan.osm, roads: plan.osm.roads.slice() }, site: { ...plan.site, buildings: plan.site.buildings.slice() }, detail: { ...plan.detail, kerbs: plan.detail.kerbs.slice() }, placed: plan.placed.slice() });
 

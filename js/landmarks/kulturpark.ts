@@ -14,6 +14,7 @@ import type { LevelAssets } from '../types.js';
 import { settings } from '../settings.js';
 import { buildFigure } from '../people/figure.js';
 import { ballsAt, kidsAt, type Kid } from '../core/court-play.js';
+import { KULTURPARK_CANOPY } from '../core/landmark-sites.js';
 
 export const ORIGIN = { x: -100, z: 760 };
 const HEIGHT: Record<string, number> = { 'kulturpark-charlie': 23, 'kulturpark-delta': 7.5, 'kulturpark-november': 7.5, 'kulturpark-uniform': 4.5, 'kulturpark-court': 3.3, 'kulturpark-hall': 8.6, 'kulturpark-litpark': 14.3 };
@@ -47,7 +48,7 @@ export function buildKulturpark(assets: LevelAssets | undefined, model: Model): 
 // ── placements, from the satellite (ref/kulturpark-satellite) registered on the OSM main building; see work/tasks/S0006-living-kosice-and-story/44-kulturpark-rebuild.md ──
 interface At { x: number; z: number; rot: number }
 const deg = (d: number): number => d * Math.PI / 180;
-export const CANOPY: At = { x: -80.6, z: 733.7, rot: deg(10.7) };
+export const CANOPY: At = KULTURPARK_CANOPY;
 const HALLS: { id: string; node: string; at: At; dist: number[] }[] = [
   { id: 'kulturpark-hall', node: 'kp_hall', at: { x: -78.0, z: 768.3, rot: deg(10.9) }, dist: [0, 130, 340] },
   { id: 'kulturpark-streets', node: 'kp_streets', at: { x: -131.2, z: 766.4, rot: deg(10.7) }, dist: [0, 110, 300] },

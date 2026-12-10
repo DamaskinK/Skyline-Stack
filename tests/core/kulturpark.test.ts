@@ -2,7 +2,8 @@
 // (the model carries them) and the grass out of the hulls.
 import { describe, expect, it } from 'vitest';
 import { cityById } from '../../js/levels.js';
-import { KOSICE_LANDMARKS, KULTURPARK_OUTLINE, landmarkRings, modelParkRings } from '../../js/core/landmark-sites.js';
+import { KOSICE_LANDMARKS, KULTURPARK_OUTLINE, KULTURPARK_CANOPY, landmarkRings, modelParkRings, pavedRings, buildingTrims } from '../../js/core/landmark-sites.js';
+import { fitSiteOutline, outlineRing } from '../../js/core/site-outline.js';
 import { boxRing, pointInRing, ringRing } from '../../js/core/geometry2d.js';
 import { MODEL_OWNED, auditObjects, planNearRing, towerCircles } from '../../js/core/placement.js';
 import { geometryAudit, countGeo } from '../../js/core/geometry-audit.js';
@@ -18,12 +19,12 @@ const offsetOf = (id: string): { x: number; z: number } => {
   return { x: (p.lon - c.lon) * 111320 * Math.cos(c.lat * Math.PI / 180), z: -(p.lat - c.lat) * 111320 };
 };
 const off = offsetOf('kulturpark');
-const NAMES = ['kulturpark-charlie', 'kulturpark-delta', 'kulturpark-november', 'kulturpark-uniform', 'kulturpark-court'];
+const NAMES = ['kulturpark-charlie', 'kulturpark-delta', 'kulturpark-november', 'kulturpark-uniform', 'kulturpark-court', 'kulturpark-hall', 'kulturpark-litpark'];
 const ringOf = (n: string): number[] => landmarkRings('kosice', off)[Object.keys(KOSICE_LANDMARKS).indexOf(n)];
 const extract = (id: string): OsmExtract => JSON.parse(fs.readFileSync(`assets/levels/kosice/plots/${id}.json`, 'utf8')) as OsmExtract;
 const planOf = (modelParks = true) => {
   const osm = extract('kulturpark');
-  return planNearRing(osm, { towers: towerCircles(city.site, plots, 'kulturpark', osm.half), landmarks: landmarkRings('kosice', off), modelParks: modelParks ? modelParkRings('kosice', off) : [] });
+  return planNearRing(osm, { towers: towerCircles(city.site, plots, 'kulturpark', osm.half), landmarks: landmarkRings('kosice', off), modelParks: modelParks ? modelParkRings('kosice', off) : [], paved: pavedRings('kosice', off), trims: buildingTrims('kosice', off) });
 };
 
 describe('Kulturpark hulls', () => {
@@ -43,7 +44,7 @@ describe('Kulturpark hulls', () => {
   it('lies inside the park outline of the plot', () => {
     const outline = modelParkRings('kosice', off)[0];
     expect(outline.length).toBe(KULTURPARK_OUTLINE.length);
-    for (const n of NAMES) { const r = ringOf(n); for (let i = 0; i < r.length; i += 2) expect(pointInRing(outline, r[i], r[i + 1]), n).toBe(true); }
+    for (const n of NAMES.filter((k) => k !== 'kulturpark-litpark')) { const r = ringOf(n); for (let i = 0; i < r.length; i += 2) expect(pointInRing(outline, r[i], r[i + 1]), n).toBe(true); }       // LitPark stands on the edge of the outline (the street fence line)
   });
   it('is also in the hulls of the neighbour plots at their offsets (Business centre reaches the north end)', () => {
     const r = landmarkRings('kosice', offsetOf('hlavna-south'))[Object.keys(KOSICE_LANDMARKS).indexOf('kulturpark-charlie')];
@@ -72,3 +73,36 @@ describe('nothing procedural inside the park', () => {
     for (const n of NAMES) { const h = ringOf(n); for (const c of g.clumps) expect(pointInRing(h, c[0], c[1]), n).toBe(false); }
   });
 });
+
+// S0006 44: the rebuilt park: halls on their footprints, the paved squares, the tie canopy, and the site on the lawn east of the barracks block
+describe('Kulturpark rebuilt from the satellite (S0006 44)', () => {
+  const plan = planOf(), osm = extract('kulturpark');
+  it('keeps the main barracks block, trimmed of the hall strip, and drops the OSM LitPark under its model', () => {
+    const area = (p: number[]): number => Math.abs(polyAreaOf(p));
+    const block = plan.osm.buildings.filter((b) => b.p.length >= 6 && (b as { m?: string }).m === 'barracks' && area(b.p) > 2000 - 1);
+    const hall = ringOf('kulturpark-hall');
+    for (const b of plan.site.buildings) expect(ringRing(b.r, hall), `building ${b.i} touches the hall`).toBeGreaterThan(0.3);
+    const lit = ringOf('kulturpark-litpark');
+    expect(plan.site.buildings.some((b) => ringRing(b.r, lit) === 0)).toBe(false);
+    expect(block.length).toBeGreaterThan(0);
+    expect(osm.buildings.some((b) => Math.abs(polyAreaOf(b.p)) > 2500)).toBe(true);
+    expect(plan.osm.buildings.some((b) => Math.abs(polyAreaOf(b.p)) > 2500)).toBe(false);          // the 2 836 m2 way lost the hall strip
+  });
+  it('has two paved squares inside the park outline of the model, with no grass on them', () => {
+    const paved = pavedRings('kosice', off); expect(paved.length).toBe(2); expect(plan.site.paved?.length).toBe(2);
+    const g = planGround(plan, GROUND.high);
+    for (const r of paved) for (const c of g.clumps) expect(pointInRing(r, c[0], c[1])).toBe(false);
+  });
+  it('puts the tower site on free lawn: 600 m2 or more, clear of the squares and the canopy', () => {
+    const o = fitSiteOutline(plan), ring = outlineRing(o);
+    expect(o.area).toBeGreaterThanOrEqual(600);
+    for (const r of plan.site.paved ?? []) expect(ringRing(ring, r.r)).toBeGreaterThan(5);
+    const c = { x: KULTURPARK_CANOPY.x - off.x, z: KULTURPARK_CANOPY.z - off.z };
+    expect(Math.hypot(c.x, c.z)).toBeGreaterThan(60); expect(Math.hypot(c.x, c.z)).toBeLessThan(110);       // far enough to stand beside the canopy, near enough to see it from camera 0
+  });
+  it('audits clean: no object on the squares, nothing over the roads', () => {
+    expect(auditObjects(plan.site, plan.placed).length).toBe(0);
+    expect(countGeo(geometryAudit(plan, landmarkRings('kosice', off)))).toEqual({});
+  });
+});
+const polyAreaOf = (p: number[]): number => { let a = 0; for (let i = 0; i < p.length; i += 2) { const j = (i + 2) % p.length; a += p[i] * p[j + 1] - p[j] * p[i + 1]; } return a / 2; };

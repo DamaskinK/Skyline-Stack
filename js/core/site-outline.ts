@@ -26,7 +26,7 @@ export function siteObstacles(plan: Pick<Plan, 'site' | 'osm'>): { strips: Strip
   const s = plan.site, strips = [...s.carriage, ...s.foot, ...s.bikes, ...s.tram];
   const rings: { r: Ring; gap: number }[] = [];
   for (const o of s.buildings) rings.push({ r: o.r, gap: 1.0 });
-  for (const o of [...s.basins, ...s.river, ...s.landmarks]) rings.push({ r: o.r, gap: 0.8 });
+  for (const o of [...s.basins, ...s.river, ...s.landmarks, ...(s.paved ?? [])]) rings.push({ r: o.r, gap: 0.8 });       // S0006 44: the paved squares of Kulturpark are no ground for a site
   for (const g of plan.osm.parking || []) if (!onTheLot(g.p)) rings.push({ r: g.p, gap: 0.4 });
   for (const t of s.towers) rings.push({ r: boxRing(t.x, t.z, t.r, t.r, 0), gap: 1.0 });
   return { strips, rings };

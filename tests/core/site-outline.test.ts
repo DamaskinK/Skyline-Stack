@@ -4,7 +4,7 @@ import { planNearRing, towerCircles, padBox, isHardWay } from '../../js/core/pla
 import { auditSite, countGeo, geometryAudit } from '../../js/core/geometry-audit.js';
 import { fitSiteOutline, onTheLot, outlineRing, siteClearance, SITE_PAD, SITE_MAX } from '../../js/core/site-outline.js';
 import { ringLine, ringRing, pointInRing } from '../../js/core/geometry2d.js';
-import { landmarkRings } from '../../js/core/landmark-sites.js';
+import { landmarkRings, modelParkRings, pavedRings, buildingTrims } from '../../js/core/landmark-sites.js';
 import { cityById } from '../../js/levels.js';
 import type { OsmExtract } from '../../js/types.js';
 
@@ -15,7 +15,7 @@ const offsetOf = (id: string): { x: number; z: number } => {
   const c = kosice?.site as { lat: number; lon: number }, p = plots.find((q) => q.id === id)?.site as { lat: number; lon: number };
   return { x: (p.lon - c.lon) * 111320 * Math.cos(c.lat * Math.PI / 180), z: -(p.lat - c.lat) * 111320 };
 };
-const planOf = (id: string) => { const osm = JSON.parse(fs.readFileSync(`assets/levels/kosice/plots/${id}.json`, 'utf8')) as OsmExtract; return planNearRing(osm, { towers: towerCircles(kosice?.site, plots, id, osm.half), landmarks: landmarkRings('kosice', offsetOf(id)) }); };
+const planOf = (id: string) => { const osm = JSON.parse(fs.readFileSync(`assets/levels/kosice/plots/${id}.json`, 'utf8')) as OsmExtract; return planNearRing(osm, { towers: towerCircles(kosice?.site, plots, id, osm.half), landmarks: landmarkRings('kosice', offsetOf(id)), modelParks: modelParkRings('kosice', offsetOf(id)), paved: pavedRings('kosice', offsetOf(id)), trims: buildingTrims('kosice', offsetOf(id)) }); };
 
 describe('the planned construction site', () => {
   it('has five plots to fit', () => { expect(plots.length).toBe(5); });
@@ -49,8 +49,8 @@ describe('the site and the source network', () => {
     expect(found, JSON.stringify(found.slice(0, 4))).toEqual([]);
     for (const k of Object.keys(countGeo(geometryAudit(plan)))) expect(k.startsWith('site-') || k === 'source-cut').toBe(false);
   });
-  it('seeded bad case: the old fixed square pad (16 m) cuts Zizkova, Mlynarska and the cycleway of the cathedral square, and the audit says so', () => {
-    const want: Record<string, string> = { juzna: 'Žižkova', kulturpark: 'Mlynárska', cathedral: 'cycleway' };
+  it('seeded bad case: the old fixed square pad (16 m) cuts Zizkova and the cycleway of the cathedral square, and the audit says so', () => {
+    const want: Record<string, string> = { juzna: 'Žižkova', cathedral: 'cycleway' };       // (S0006 44: the Kulturpark site moved off the street, the fixed pad no longer cuts Mlynárska)
     for (const [id, name] of Object.entries(want)) {
       const plan = planOf(id), bad = auditSite(plan, fitSiteOutline(plan), padBox(undefined)).filter((f) => f.cat === 'source-cut');
       expect(bad.some((f) => (f.with ?? '').includes(name)), `${id}: ${JSON.stringify(bad)}`).toBe(true);
