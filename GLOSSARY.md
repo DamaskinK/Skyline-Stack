@@ -35,3 +35,12 @@ typhoon). It changes friction, wind and visibility.
 **Tension layer**: the extra music layer that fades in when the tower is close to falling.
 
 **Endless**: the mode without a target height, on any opened city.
+
+**Shop front**: the ground floor of an old house in the centre cut into shop units (fascia sign with an invented name, window, door,
+awning, often a hanging blade sign). Planned in `js/core/shopfronts.ts`, drawn by `js/shopfronts.ts`. Names are invented, never real brands.
+
+**Terrace**: cafe tables, chairs, a parasol and planters on the pedestrian ground in front of a cafe-like shop front, with seated guests.
+Never on a bike lane, an old track or a road, and clear of the walking routes.
+
+**Alley**: a street or footway stretch with a house wall within a few metres on both sides (`js/core/passages.ts`). Its ground is darker, a long
+narrow one has a stone arch over its mouth, and the footway is a walking route. A **passage** is an alley cut through a house where OpenStreetMap draws a footway through it.

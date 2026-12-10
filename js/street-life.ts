@@ -82,6 +82,22 @@ function strip(b: Builder, p: number[], w: number, y: number, color: number): vo
   }
 }
 
+/** A stone arch over the mouth of an alley: a beam 1.1 m deep from wall to wall with a shallow arch under it (spring 2.85 m, rise 0.5 m, top 3.7 m); the underside is darker. */
+function archOver(b: Builder, a: { x: number; z: number; ux: number; uz: number; span: number }): void {
+  const STONE = new THREE.Color(0xd9cdb4), UNDER = new THREE.Color(0x6a6257), px = -a.uz, pz = a.ux, half = a.span / 2 + 0.2, D = 0.55, YS = 2.85, RISE = 0.5, YT = 3.7, K = 8;
+  const P = (u: number, y: number, w: number): number[] => [a.x + px * u + a.uz * 0 + a.ux * w, y, a.z + pz * u + a.uz * w];
+  const under = (u: number): number => YS + RISE * Math.max(0, 1 - (u / (a.span / 2)) ** 2);
+  const uvf = (): [number, number] => [0, 0];
+  for (let i = 0; i < K; i++) {
+    const u0 = -a.span / 2 + a.span * i / K, u1 = -a.span / 2 + a.span * (i + 1) / K, y0 = under(u0), y1 = under(u1);
+    for (const w of [-D, D]) { const n = [a.ux * Math.sign(w), 0, a.uz * Math.sign(w)]; b.tri(P(u0, y0, w), P(u1, y1, w), P(u1, YT, w), n, uvf, STONE); b.tri(P(u0, y0, w), P(u1, YT, w), P(u0, YT, w), n, uvf, STONE); }
+    b.tri(P(u0, y0, -D), P(u1, y1, -D), P(u1, y1, D), [0, -1, 0], uvf, UNDER); b.tri(P(u0, y0, -D), P(u1, y1, D), P(u0, y0, D), [0, -1, 0], uvf, UNDER);
+  }
+  // the ends reach 0.2 m into the walls; the top is a plain slab
+  for (const w of [-D, D]) for (const sgn of [-1, 1]) { const u = sgn * a.span / 2, n = [a.ux * Math.sign(w), 0, a.uz * Math.sign(w)]; b.tri(P(u, YS, w), P(u + sgn * 0.2, YS, w), P(u + sgn * 0.2, YT, w), n, uvf, STONE); b.tri(P(u, YS, w), P(u + sgn * 0.2, YT, w), P(u, YT, w), n, uvf, STONE); }
+  b.tri(P(-half, YT, -D), P(half, YT, -D), P(half, YT, D), [0, 1, 0], uvf, STONE); b.tri(P(-half, YT, -D), P(half, YT, D), P(-half, YT, D), [0, 1, 0], uvf, STONE);
+}
+
 // What the near ring hands to the street life: where to add, and the plan (js/core/placement.ts) that says where everything stands.
 export interface LifeHost { group: THREE.Group; plan: Plan }
 export interface Spot { x: number; z: number; rot: number; y?: number; mate?: boolean }
@@ -97,6 +113,19 @@ export function buildStreetLife(osm: OsmExtract, kit: LevelAssets, { group, plan
   const bikeRoutes: LifeRoute[] = plan.bikeRoutes;
   if (!bikeB.empty) { const m = mesh(bikeB, layerMat(null, 'bike', { vertexColors: true, roughness: 0.95 }), group); (m as THREE.Mesh).name = 'bike-lanes'; }
   if (!markB.empty) mesh(markB, layerMat(null, 'mark', { vertexColors: true, roughness: 0.9 }), group);
+
+  // ── alleys (S0006 45): the ground between the house walls is darker, a long narrow one has a stone arch over its mouth ──
+  const shadeB = new Builder(), archB = new Builder(), SHADE = new THREE.Color(0x0d0f13);
+  for (const a of plan.alleys) {
+    const f = a.floor;
+    for (let i = 0; i + 7 < f.length; i += 4) {
+      const A = [f[i], LAYER.mark, f[i + 1]], B = [f[i + 2], LAYER.mark, f[i + 3]], C = [f[i + 6], LAYER.mark, f[i + 7]], D = [f[i + 4], LAYER.mark, f[i + 5]];
+      shadeB.tri(A, B, C, [0, 1, 0], () => [0, 0], SHADE); shadeB.tri(A, C, D, [0, 1, 0], () => [0, 0], SHADE);
+    }
+    if (a.arch) archOver(archB, a.arch);
+  }
+  if (!shadeB.empty) { const m = mesh(shadeB, layerMat(null, 'mark', { vertexColors: true, roughness: 1, transparent: true, opacity: 0.45, depthWrite: false }), group); if (m) m.name = 'alley-shade'; }
+  if (!archB.empty) { const m = mesh(archB, layerMat(null, 'mark', { vertexColors: true, roughness: 0.9, flatShading: true }), group, true); if (m) { m.name = 'alley-arches'; const mm = m.material as THREE.MeshStandardMaterial; mm.polygonOffset = false; } }
 
   // ── furniture along the footways, seats and standing spots ──
   const { items, benches } = plan, sit: Spot[] = plan.sit.map((q) => ({ ...q, y: Y })), stand: Spot[] = plan.stand;

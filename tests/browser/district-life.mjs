@@ -30,7 +30,7 @@ for (const n of steps) {
     const sc = window.__scene, find = (nm) => { let r = null; sc.traverse((o) => { if (o.name === nm) r = o; }); return r; };
     const cnt = (nm) => find(nm)?.count ?? 0;
     return { progress: People.progress, walkers: People.walkers.length, folk: People.folk.length, cyclists: People.cyclists.length, musicians: People.musicians.length, cars: traffic.count,
-      shops: cnt('shop-frame'), terraces: cnt('terrace-set'), busk: cnt('busker-props'), farTowers: cnt('far-towers'), realTowers: sc.getObjectByName('district-towers').children.filter((c) => c.isGroup).length, calls: 0 };
+      shops: find('shopfront-body')?.userData.shown ?? 0, terraces: cnt('terrace-set'), busk: cnt('busker-props'), farTowers: cnt('far-towers'), realTowers: sc.getObjectByName('district-towers').children.filter((c) => c.isGroup).length, calls: 0 };
   });
   const perf = await page.evaluate(() => new Promise((res) => { const t = []; let last = performance.now(), k = 0; const f = (now) => { t.push(now - last); last = now; if (++k < 150) requestAnimationFrame(f); else { t.sort((a, b) => a - b); res({ p50: t[75], p90: t[135] }); } }; requestAnimationFrame(f); }));
   const info = await page.evaluate(() => window.__debug.info());

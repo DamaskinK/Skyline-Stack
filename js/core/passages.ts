@@ -120,7 +120,11 @@ export const ALLEY = {
   archMaxSpan: 5.6,    // m: widest gap that gets an arch
   archMinLen: 9,       // m: shortest alley that gets an arch
 };
-export interface Alley { p: number[]; w: number; walk: boolean; way?: number[]; arch: { x: number; z: number; ux: number; uz: number; span: number } | null }
+export interface Alley {
+  p: number[]; w: number; walk: boolean; way?: number[];        // the way through the stretch (every metre), its mean clear width (wall to wall) and, for footways, the whole footway
+  floor: number[];                                              // wall to wall at every sample: x, z of the left wall point, x, z of the right one (the ground between the walls)
+  arch: { x: number; z: number; ux: number; uz: number; span: number } | null;      // the middle of the gap, the direction along the alley, the wall to wall width
+}
 
 /** Distance from (x, z) along the unit direction (dx, dz) to the first edge of a ring, `max` when none within it. */
 function rayRing(r: Ring, x: number, z: number, dx: number, dz: number, max: number): number {
@@ -136,34 +140,34 @@ function rayRing(r: Ring, x: number, z: number, dx: number, dz: number, max: num
  *  The clear width is measured wall to wall; a long, narrow one gets an arch at the end that is nearer to the tower. */
 export function planAlleys(roads: OsmRoad[], houses: { r: Ring; box: Box4 }[]): Alley[] {
   const out: Alley[] = [];
+  type Smp = { x: number; z: number; w: number; lx: number; lz: number; rx: number; rz: number; cx: number; cz: number };
   const near = (x: number, z: number, m: number): { r: Ring; box: Box4 }[] => houses.filter((o) => o.box[0] - m < x && x < o.box[2] + m && o.box[1] - m < z && z < o.box[3] + m);
   const inside = (x: number, z: number): boolean => houses.some((o) => o.box[0] < x && x < o.box[2] && o.box[1] < z && z < o.box[3] && pointInRing(o.r, x, z));
   for (const r of roads) {
     if (r.k === 'main' || r.k === 'rail' || r.bike || r.w > ALLEY.maxW || r.p.length < 4) continue;
-    const walk = r.k === 'walk' || r.k === 'path';
-    const pts: { x: number; z: number; w: number }[] = [];
-    let run: { x: number; z: number; w: number }[] = [];
+    const walk = r.k === 'walk' || r.k === 'path', s = sample(r.p, 1), n = s.length / 2;
+    let run: Smp[] = [];
     const flush = (): void => {
       if (run.length >= ALLEY.minLen) {
-        const p: number[] = []; let wsum = 0; for (const q of run) { p.push(q.x, q.z); wsum += q.w; }
-        const l = run.length - 1, ux = (run[l].x - run[0].x) / (l || 1), uz = (run[l].z - run[0].z) / (l || 1), ul = Math.hypot(ux, uz) || 1;
-        const a: Alley = { p, w: wsum / run.length, walk, way: walk ? r.p : undefined, arch: null };
+        const p: number[] = [], floor: number[] = []; let wsum = 0;
+        for (const q of run) { p.push(q.x, q.z); floor.push(q.lx, q.lz, q.rx, q.rz); wsum += q.w; }
+        const l = run.length - 1, ux = run[l].x - run[0].x, uz = run[l].z - run[0].z, ul = Math.hypot(ux, uz) || 1;
+        const a: Alley = { p, w: wsum / run.length, walk, way: walk ? r.p : undefined, floor, arch: null };
         if (run.length >= ALLEY.archMinLen) {
-          const atStart = Math.hypot(run[0].x, run[0].z) <= Math.hypot(run[l].x, run[l].z), k = atStart ? 1 : l - 1, q = run[k], dirx = (atStart ? 1 : -1) * ux / ul, dirz = (atStart ? 1 : -1) * uz / ul;
-          if (q.w <= ALLEY.archMaxSpan) a.arch = { x: q.x, z: q.z, ux: dirx, uz: dirz, span: q.w };
+          const atStart = Math.hypot(run[0].x, run[0].z) <= Math.hypot(run[l].x, run[l].z), k = atStart ? 2 : l - 2, q = run[k];
+          if (q.w <= ALLEY.archMaxSpan) a.arch = { x: q.cx, z: q.cz, ux: (atStart ? 1 : -1) * ux / ul, uz: (atStart ? 1 : -1) * uz / ul, span: q.w };
         }
         out.push(a);
       }
       run = [];
     };
-    const s = sample(r.p, 1); for (let i = 0; i < s.length; i += 2) pts.push({ x: s[i], z: s[i + 1], w: 0 });
-    for (let i = 0; i < pts.length; i++) {
-      const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], l = Math.hypot(b.x - a.x, b.z - a.z) || 1, nx = -(b.z - a.z) / l, nz = (b.x - a.x) / l;
-      const p = pts[i];
-      if (inside(p.x, p.z)) { flush(); continue; }
-      const hs = near(p.x, p.z, ALLEY.probe + 1);
-      const dl = hs.length ? Math.min(...hs.map((o) => rayRing(o.r, p.x, p.z, nx, nz, ALLEY.probe))) : ALLEY.probe, dr = hs.length ? Math.min(...hs.map((o) => rayRing(o.r, p.x, p.z, -nx, -nz, ALLEY.probe))) : ALLEY.probe;
-      if (dl < ALLEY.probe && dr < ALLEY.probe) { p.w = dl + dr; run.push(p); } else flush();
+    for (let i = 0; i < n; i++) {
+      const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1), x = s[2 * i], z = s[2 * i + 1], l = Math.hypot(s[2 * b] - s[2 * a], s[2 * b + 1] - s[2 * a + 1]) || 1, nx = -(s[2 * b + 1] - s[2 * a + 1]) / l, nz = (s[2 * b] - s[2 * a]) / l;
+      if (inside(x, z)) { flush(); continue; }
+      const hs = near(x, z, ALLEY.probe + 1);
+      const dl = hs.length ? Math.min(...hs.map((o) => rayRing(o.r, x, z, nx, nz, ALLEY.probe))) : ALLEY.probe, dr = hs.length ? Math.min(...hs.map((o) => rayRing(o.r, x, z, -nx, -nz, ALLEY.probe))) : ALLEY.probe;
+      if (dl < ALLEY.probe && dr < ALLEY.probe) run.push({ x, z, w: dl + dr, lx: x + nx * dl, lz: z + nz * dl, rx: x - nx * dr, rz: z - nz * dr, cx: x + nx * (dl - dr) / 2, cz: z + nz * (dl - dr) / 2 });
+      else flush();
     }
     flush();
   }
