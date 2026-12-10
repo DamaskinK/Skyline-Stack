@@ -270,6 +270,9 @@ function stopInfo() {
     const near = scene.getObjectByName('near-ring'), off = near?.position, ox = off?.x ?? 0, oz = off?.z ?? 0;
     const sig = near?.userData.streetLights as { lights: { x: number; z: number; offset: number; arms: { x: number; z: number; tx: number; tz: number; stop: number; group: 0 | 1; tram?: boolean }[] }[]; time(): number } | undefined;
     const r1 = (n: number) => Math.round(n * 10) / 10;
+    const frustum = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)), _fs = new THREE.Vector3(), near150 = new Set<number>(), inView = new Set<number>();
+    let tramView = 0; const dead0 = trafficSim.stats.deadlocks;
+    const streetsNear = traffic.routes.filter((r) => !r.link && r.p.some((v, k) => k % 2 === 0 && Math.hypot(v, r.p[k + 1]) < 150)), liveNear = streetsNear.filter((r) => r.live && (r.live[0] || r.live[1])).length;
     const plan = near?.userData.plan as Plan | undefined, asph = plan ? asphaltTester(plan.osm.roads, plan.fills, plan.tramBeds) : null, zebras = plan?.crossings ?? [];
     const out = { seconds, frames: 0, uturns: 0, redRuns: 0, overlaps: 0, jams: 0, peak: 0, sum: 0, buses: 0, trams: 0, tramUturns: 0, tramRedRuns: 0, jumps: 0, walkerOff: 0, conflicts: 0, crossers: 0, crossed: 0, waited: 0, onZebraFrames: 0, samples: [] as { what: string; id: number; x: number; z: number; t: number; extra?: number }[] };
     const note = (what: string, id: number, x: number, z: number, t: number, extra?: number, more?: Record<string, unknown>) => { if (out.samples.filter((q) => q.what === what).length < 5) out.samples.push({ what, id, x: r1(x), z: r1(z), t: r1(t), extra, ...more }); };
@@ -306,6 +309,7 @@ function stopInfo() {
         if (w.cw) { if (w.cw.state === 'wait') out.waited++; if ((w.cw as { crossedMark?: number }).crossedMark === undefined) (w.cw as { crossedMark?: number }).crossedMark = w.cw.d; else if ((w.cw as { crossedMark?: number }).crossedMark !== w.cw.d) { (w.cw as { crossedMark?: number }).crossedMark = w.cw.d; out.crossed++; } }
       }
       meet = meetNow;
+      if (f % 6 === 0) for (const c of cars) { const x = c.x - ox, z = c.z - oz; if (Math.hypot(x, z) < 150) near150.add(c.id); _fs.set(c.x, 1, c.z); if (frustum.containsPoint(_fs)) inView.add(c.id); }
       out.peak = Math.max(out.peak, cars.length); out.sum += cars.length;
       for (const c of cars) {
         seen.add(c.id); if (c.bus) buses.add(c.id);
@@ -325,7 +329,7 @@ function stopInfo() {
       }
       for (const id of [...hist.keys()]) if (!seen.has(id)) hist.delete(id);
       // overlaps: every pair of boxes, plus the tram sections against the vehicles
-      const ids = [...boxes.keys()], now = new Set<string>(), tr = Trams.line?.rects().map((q) => ({ ...q, x: q.x + ox, z: q.z + oz })) ?? [];
+      const ids = [...boxes.keys()].filter((id) => !trafficSim.veh[id].ghost), now = new Set<string>(), tr = Trams.line?.rects().map((q) => ({ ...q, x: q.x + ox, z: q.z + oz })) ?? [];
       for (let i = 0; i < ids.length; i++) {
         const A = boxes.get(ids[i]) as Rect[];
         for (let j = i + 1; j < ids.length; j++) {
@@ -339,6 +343,7 @@ function stopInfo() {
       overlapNow.clear(); for (const k of now) overlapNow.add(k);
       // trams: turned round, ran a red light
       const tw = Trams.line?.where() ?? []; out.trams = Math.max(out.trams, tw.length);
+      if (f % 6 === 0) tw.forEach((q) => { _fs.set(q.x + ox, 2, q.z + oz); if (frustum.containsPoint(_fs)) tramView++; });
       tw.forEach((q, i) => {
         const nx = q.x + ox + q.hx * 9.4, nz = q.z + oz + q.hz * 9.4, hs = (thist[i] ??= []), pv = tprev[i];
         if (q.moving) { hs.push({ age: 0, hx: q.hx, hz: q.hz, t, v: 1 }); while (hs.length && t - hs[0].t > 3) hs.shift(); if (hs.some((u) => u.hx * q.hx + u.hz * q.hz < -0.866)) { hs.length = 0; out.tramUturns++; out.uturns++; note('tram-uturn', i, q.x, q.z, t); } } else hs.length = 0;
@@ -347,7 +352,7 @@ function stopInfo() {
       });
     }
     camera.position.copy(saveP); camera.quaternion.copy(saveQ); camera.updateMatrixWorld();
-    return { ...out, mean: r1(out.sum / out.frames), buses: buses.size };
+    return { ...out, liveShare: streetsNear.length ? r1(liveNear / streetsNear.length) : 1, streetsNear: streetsNear.length, near150: near150.size, inView: inView.size, tramView, deadlocks: trafficSim.stats.deadlocks - dead0, mean: r1(out.sum / out.frames), buses: buses.size };
   };
 const simVeh = (id: number) => { const v = trafficSim.veh[id]; const r = trafficSim.routes[v.r]; return { off: +v.off.toFixed(2), lane: v.lane, rl: v.rl, r: v.r, s: v.s, d: v.d, v: v.v, vt: v.vt, why: v.why, state: v.state, hold: v.holdWhy, hb: v.holdBy, pick: v.pick, stuck: v.stuck, wait: v.wait, touch: v.touchId, bw: v.blockWhy, zw: v.zw, link: r.link, len: r.len, near: trafficSim.veh.filter((o) => o !== v && o.active).map((o) => { let m = 1e9; for (let a = 0; a < v.n; a++) for (let b = 0; b < o.n; b++) m = Math.min(m, Math.hypot(v.dx[a] - o.dx[b], v.dz[a] - o.dz[b]) - v.half - o.half); return { id: o.id, d: +m.toFixed(2), r: o.r, s: +o.s.toFixed(1), v: +o.v.toFixed(1) }; }).sort((a, b) => a.d - b.d).slice(0, 3), n: v.n, obs: trafficSim.obstacles.filter((o) => Math.hypot(o.x - v.mx, o.z - v.mz) < 20).map((o) => ({ x: +o.x.toFixed(1), z: +o.z.toFixed(1), r: o.r, zone: o.zone })), me: [v.mx, v.mz, v.hx, v.hz, v.rad, v.half, v.fwd, v.back, v.dx[0], v.dz[0], v.dx[v.n - 1], v.dz[v.n - 1]].map((q) => +q.toFixed(2)), stats: trafficSim.stats }; };
 const stepOnce = () => { Trams.update(1 / 30); traffic.update(1 / 30); };

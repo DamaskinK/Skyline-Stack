@@ -21,7 +21,7 @@ const planOf = (id: string) => { const osm = JSON.parse(fs.readFileSync(`assets/
 const A: At = { x: 0, z: 0, tx: 0, tz: 1 }, B: At = { x: 0, z: 0, tx: 0, tz: 1 };
 
 // a T: the main street runs west-east 300 m, the side street runs north-south and ends on it; x in [-150, 150], the side street at x = 0 from z = -120 (free end) to z = 0
-const T = (): Route[] => [makeRoute([-150, 0, 150, 0], { w: 7 }), makeRoute([0, -120, 0, 0], { w: 7 }), makeRoute([-100, 80, 100, 80], { w: 7 }), makeRoute([-400, -300, -300, -300], { w: 7 })];       // the last one only widens the extract, so that no end of the T is at its edge
+const T = (free = 120): Route[] => [makeRoute([-150, 0, 150, 0], { w: 7 }), makeRoute([0, -free, 0, 0], { w: 7 }), makeRoute([-100, 80, 100, 80], { w: 7 }), makeRoute([-400, -300, -300, -300], { w: 7 })];       // the last one only widens the extract, so that no end of the T is at its edge
 
 describe('connectors', () => {
   it('a street that goes on into another (one road cut in two) is driven straight on in both directions; both ends of the connector sit exactly on the streets', () => {
@@ -45,7 +45,7 @@ describe('connectors', () => {
     expect(list.filter((x) => !x.turn && !x.uturn).length).toBe(0);
   });
   it('a free end of a two-way street has no U-turn: it is a dead end that nobody drives towards', () => {
-    const R = T(); linkRoutes(R);
+    const R = T(60); linkRoutes(R);       // 60 m from the tower: inside EDGE_RADIUS, so not the end of the loaded city
     expect(R[1].exits?.[0].length ?? 0).toBe(0);
     expect(R.some((r) => r.link && r.len > 0 && (r.vmax ?? 99) <= 3.2)).toBe(false);       // no slow half circle
     expect(R[1].live?.[0]).toBe(false);                                                    // the direction into it is not driven
@@ -104,6 +104,28 @@ describe('driving through junctions', () => {
       }
       expect(sim.stats.overlaps, id).toBe(0); expect(sim.stats.flips, `${id}: turned round on the spot`).toBe(0);
       expect(worst, `${id}: jump`).toBeLessThan(2.2);
+    }
+  });
+});
+
+describe('the streets near the tower are driven (S0006 47)', () => {
+  it('a free end beyond EDGE_RADIUS with no connector is the end of the loaded city: the street is live, vehicles run on there', () => {
+    const R = T(120); linkRoutes(R);
+    expect(R[1].edge?.[0]).toBe(true); expect(R[1].live?.[0]).toBe(true);
+    const near = T(60); linkRoutes(near);
+    expect(near[1].edge?.[0]).toBe(false); expect(near[1].live?.[0]).toBe(false);
+  });
+  it('on every Kosice plot at least 80 % of the streets within 150 m of the tower are live, and vehicles are met within 150 m', () => {
+    for (const id of plots.map((q) => q.id)) {
+      const plan = planOf(id), routes = plan.routes.car.map((p, k) => makeRoute(p, plan.routes.carInfo[k])).filter((r) => r.len > 40);
+      const sim = new TrafficSim(Array.from({ length: 40 }, (_, i) => ({ bus: i % 9 === 0, art: i % 18 === 0, len: 4.4, wid: 1.8 })));
+      sim.setRoutes(routes, [...plan.site.buildings, ...plan.site.landmarks] as never); sim.setTarget(40);
+      const nearest = (r: Route): number => { let m = 1e9; for (let i = 0; i < r.p.length; i += 2) m = Math.min(m, Math.hypot(r.p[i], r.p[i + 1])); return m; };
+      const near = sim.routes.filter((r) => !r.link && nearest(r) < 150), live = near.filter((r) => r.live && (r.live[0] || r.live[1]));
+      expect(live.length / near.length, `${id}: live share of ${near.length} near streets`).toBeGreaterThanOrEqual(0.8);
+      const view: View = { hidden: (x, z, r, m = 10) => Math.hypot(x, z) > 160 + r + m };
+      let seen = 0; for (let i = 0; i < 1200; i++) { sim.step(0.1, view); if (i % 10 === 0) for (const v of sim.veh) if (v.active && Math.hypot(v.mx, v.mz) < 150) seen++; }
+      expect(seen, `${id}: vehicle samples within 150 m in 2 minutes`).toBeGreaterThan(10);
     }
   });
 });

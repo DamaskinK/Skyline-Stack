@@ -29,9 +29,10 @@ for (const quality of qualities) {
     const pos = [c[0], camY + c[1], c[2]], look = [0, camY + 4.5, 0];
     const t0 = Date.now();
     const r = await page.evaluate(({ secs, pos, look, count, seed }) => window.__debug.trafficAudit(secs, pos, look, count, seed), { secs, pos, look, count, seed: +opt('seed', 20260524) });
-    const flags = ['uturns', 'redRuns', 'overlaps', 'jams', 'walkerOff', 'conflicts'].filter((k) => r[k]); if (flags.length) bad++;
+    r.sparse = r.liveShare < 0.8 || r.inView / (secs / 60) < (quality === 'low' ? 1.5 : 4) || (r.trams > 0 && secs >= 120 && !r.tramView) ? 1 : 0;       // S0006 47: most streets near the tower can be driven, and vehicles pass through the game camera view
+    const flags = ['uturns', 'redRuns', 'overlaps', 'jams', 'walkerOff', 'conflicts', 'sparse'].filter((k) => r[k]); if (flags.length) bad++;
     rows.push({ quality, plot: n, uturns: r.uturns, redRuns: r.redRuns, overlaps: r.overlaps, jams: r.jams, walkerOff: r.walkerOff, conflicts: r.conflicts });
-    console.log(`${quality} plot ${n}: uturns ${r.uturns} red ${r.redRuns} overlaps ${r.overlaps} jams ${r.jams} | walker-off-crossing ${r.walkerOff} car-walker-conflict ${r.conflicts} (crossers ${r.crossers}, crossed ${r.crossed}, waiting frames ${r.waited}) | vehicles mean ${r.mean} peak ${r.peak} buses ${r.buses} trams ${r.trams} jumps ${r.jumps} (${((Date.now() - t0) / 1000).toFixed(0)} s)${flags.length ? '  <-- ' + flags.join(',') : ''}`);
+    console.log(`${quality} plot ${n}: uturns ${r.uturns} red ${r.redRuns} overlaps ${r.overlaps} jams ${r.jams} | walker-off-crossing ${r.walkerOff} car-walker-conflict ${r.conflicts} live-streets ${Math.round(r.liveShare * 100)}% of ${r.streetsNear} seen-in-view ${r.inView} within-150m ${r.near150} tram-in-view-samples ${r.tramView} deadlock-recycles ${r.deadlocks} (crossers ${r.crossers}, crossed ${r.crossed}, waiting frames ${r.waited}) | vehicles mean ${r.mean} peak ${r.peak} buses ${r.buses} trams ${r.trams} jumps ${r.jumps} (${((Date.now() - t0) / 1000).toFixed(0)} s)${flags.length ? '  <-- ' + flags.join(',') : ''}`);
     if (verbose || flags.length) for (const s of r.samples) console.log('   ', JSON.stringify(s));
   }
   if (errs.length) console.log('page errors', errs.slice(0, 3));
