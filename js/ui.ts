@@ -30,6 +30,7 @@ import { clearDemo } from './game.js';
 import type { Game, GameUi, GameMode } from './game.js';
 import type { AssetError } from './assets.js';
 import type { Run } from './core/run.js';
+import { shownWeather } from './weather-look.js';
 import { pixelIcon, heartIcon, starIcon, weatherIcon, weatherIconNames, muteIcon, compassIcon } from './pixel-icons.js';
 import type { Level, DifficultyId, District, Plot, QualityId, Settings } from './types.js';
 import type { Gfx } from './core/gfx.js';
@@ -480,7 +481,7 @@ export function createUI(game: Game): GameUi {
       if (wxTimer > 0) { wxTimer -= rdt; if (wxTimer <= 0) $('#wxCard').hidden = true; }
       if (bannerT > 0) { bannerT -= rdt; setText('banner', bannerText); } else setText('banner', '');
       if ($('#hud').hidden) return;
-      const T = game.tower, n = T ? T.n : 0, ph = game.weather, w = game.wind;
+      const T = game.tower, n = T ? T.n : 0, ph = shownWeather(game.weather), w = game.wind;
       setText('hTarget', game.levelDef ? S.hudTarget(n, game.levelDef.target) : '');
       const pd = game.plotDef, rr = game.run as Run;   // a plot run always has its run
       setText('hReq', !pd ? '' : [pd.require.maxLivesLost != null ? S.hudLivesMax(pd.require.maxLivesLost, rr.diff.lives - rr.lives) : '',

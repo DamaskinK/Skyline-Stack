@@ -24,7 +24,7 @@ if (uSnow + uWet > 0.001) {
 }
 #endif`;
 const ROUGH = `#include <roughnessmap_fragment>
-roughnessFactor = mix(roughnessFactor, 0.07, wxPud); roughnessFactor *= 1.0 - 0.25 * uWet * wxUp;`;
+roughnessFactor = mix(roughnessFactor, 0.38, wxPud); roughnessFactor *= 1.0 - 0.25 * uWet * wxUp;`;
 const patched = new WeakMap<object, (s: unknown, r: unknown) => void>();
 function patch(shader: { fragmentShader: string; uniforms: Record<string, { value: unknown }> }): void {
   const f = shader.fragmentShader;

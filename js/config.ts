@@ -54,7 +54,7 @@ export const PHASES: Weather[] = [
     sunDir: [0.35, 0.45, -0.82], text: 'Calm air. Learn the swing.' },
   { kind: 'rain', name: 'Rain', mu: 0.5, base: 3, gust: 3, top: 0x46566f, bot: 0x95a3b5, cover: 0.85, cloud: 0x8c95a5, sun: 0.6, sunCol: 0xdfe6ff, hemi: 0.8, night: 0.35, fog: [60, 200], rain: true, precip: 0.8, wet: 0.8,
     sunDir: [0.35, 0.45, -0.82], text: 'Wet roofs: blocks slide the way they move.' },
-  { kind: 'snow', name: 'Snow', mu: 0.3, base: 5, gust: 4, top: 0x7f97b4, bot: 0xe6eef7, cover: 0.7, cloud: 0xe9eef5, sun: 0.9, sunCol: 0xffffff, hemi: 1.0, night: 0.15, fog: [45, 170], snow: true, precip: 0.8, snowy: 1,
+  { kind: 'snow', name: 'Snow', mu: 0.3, base: 5, gust: 4, top: 0x7f97b4, bot: 0xe6eef7, cover: 0.8, cloud: 0xe9eef5, sun: 0.9, sunCol: 0xffffff, hemi: 1.0, night: 0.15, fog: [45, 170], snow: true, precip: 0.8, snowy: 1,
     sunDir: [0.35, 0.35, -0.82], text: 'Ice: even more sliding, stronger wind.' },
   { kind: 'storm', name: 'Storm', mu: 0.5, base: 7.5, gust: 7, top: 0x0b0f1c, bot: 0x2a3247, cover: 0.95, cloud: 0x2c3242, sun: 0.25, sunCol: 0x9fb2ff, hemi: 0.45, night: 1, fog: [45, 180], rain: true, lightning: true, precip: 1, wet: 1,
     sunDir: [-0.4, 0.5, -0.7], text: 'Thunderstorm. Lightning, heavy rain and gusts.' },
@@ -67,7 +67,7 @@ export const PHASE_LEN = 15;   // global cycle only (Endless without a level)
 // nearest classic look until the city tickets add their own: heat haze looks like clear, sandstorm like a warm fog,
 // typhoon like the storm. `gustEvent`: the level event 'sandstormGust' may fire in it. `lightning`: 'lightning' may.
 const EXTRA_WEATHER: Weather[] = [
-  { kind: 'partly', name: 'Partly cloudy', mu: 0.9, base: 1.5, gust: 1.3, top: 0x3a88da, bot: 0xc4dff5, cover: 0.55, cloud: 0xf4f6f9, sun: 1.5, sunCol: 0xfff0d6, hemi: 1.0, night: 0, fog: [100, 300],
+  { kind: 'partly', name: 'Partly cloudy', mu: 0.9, base: 1.5, gust: 1.3, top: 0x3a88da, bot: 0xc4dff5, cover: 0.68, cloud: 0xf4f6f9, sun: 1.3, sunCol: 0xfff0d6, hemi: 1.0, night: 0, fog: [100, 300],
     sunDir: [0.35, 0.45, -0.82], text: 'Sun and clouds. A light breeze.' },
   { kind: 'overcast', name: 'Overcast', mu: 0.85, base: 2, gust: 2, top: 0x6e7c8e, bot: 0xb4bec8, cover: 0.9, cloud: 0xaab2bd, sun: 0.8, sunCol: 0xeaf0ff, hemi: 0.95, night: 0.12, fog: [80, 250],
     sunDir: [0.35, 0.45, -0.82], text: 'Grey sky, flat light. The wind picks up.' },

@@ -659,7 +659,7 @@ export function updateWorld(dt: number, ph: Weather, wind: { x: number; z: numbe
   clock += dt;
   const k = Math.min(1, dt * 1.2);
   timeOfDay(day.hour);
-  const o = Math.min(1, Math.max(0, (ph.cover - 0.35) / 0.55));   // how overcast the weather is
+  const o = Math.min(1, Math.max(0, (ph.cover - 0.6) / 0.3));   // how overcast the weather is
   const bright = 1 - 0.85 * base.night;                           // how much daylight is left to be grey
   const grey = (c: THREE.Color, w: THREE.Color, col: THREE.Color, lightK: number) => { c.copy(w).multiplyScalar(lightK); return c.lerp(col, 0.22); };
   wx.top.setHex(ph.top); wx.bot.setHex(ph.bot); wx.cloud.setHex(ph.cloud);
@@ -667,8 +667,10 @@ export function updateWorld(dt: number, ph: Weather, wind: { x: number; z: numbe
   tgt.bot.copy(tk.bot).lerp(grey(tc, wx.bot, tk.bot, 0.35 + 0.65 * bright), 0.85 * o);
   tgt.cloud.copy(tk.cloud).lerp(grey(tc, wx.cloud, tk.cloud, 0.3 + 0.7 * bright), 0.9 * o);
   tgt.sunCol.copy(tk.sunCol); if (ph.sunCol !== undefined) tgt.sunCol.lerp(tc.setHex(ph.sunCol), 0.35 * o);
-  tgt.sunI = base.sun * Math.min(1.2, Math.max(0.15, ph.sun / 1.7)); tgt.hemiI = base.hemi * ph.hemi;
+  tgt.sunI = base.sun * Math.min(1.2, Math.max(0.15, ph.sun / 1.7)) * (1 - 0.8 * o) * (1 - Math.min(1, Math.max(0, (ph.cover - 0.35) / 0.3)) * (1 - o) * (0.15 + 0.4 * (0.5 + 0.5 * Math.sin(clock * 0.45))));   // overcast, rain, storm and fog hide the sun; partly cloudy dims it a little
+  tgt.hemiI = base.hemi * ph.hemi;
   tgt.night = Math.max(base.night, ph.night); tgt.dusk = base.dusk * (1 - 0.5 * o);
+  if (ph.kind === 'fog') { const fl = 0.6 + 0.4 * bright; tgt.top.setHex(ph.top).multiplyScalar(fl); tgt.bot.setHex(ph.bot).multiplyScalar(fl); tgt.cloud.setHex(ph.cloud).multiplyScalar(fl); }   // fog is always grey-white, whatever the hour
   atm.top.lerp(tgt.top, k); atm.bot.lerp(tgt.bot, k); atm.sunCol.lerp(tgt.sunCol, k); atm.cloud.lerp(tgt.cloud, k);
   atm.sunDir.lerp(sunLight, k * 0.5).normalize(); atm.skySun.lerp(sunTrue, k * 0.5).normalize();
   atm.night += (tgt.night - atm.night) * k; atm.sunI += (tgt.sunI - atm.sunI) * k; atm.hemiI += (tgt.hemiI - atm.hemiI) * k; atm.cover += (ph.cover - atm.cover) * k;
@@ -706,7 +708,7 @@ export function updateWorld(dt: number, ph: Weather, wind: { x: number; z: numbe
     if (c.p.z > 230) c.p.z -= 460; if (c.p.z < -230) c.p.z += 460;
   }
   clouds.forEach((c, i) => c.puffs.forEach((p, j) => {
-    o3.position.set(c.p.x + p.x, c.p.y + p.y, c.p.z + p.z); o3.rotation.set(0, 0, 0); o3.scale.set(p.s, p.s * 0.72, p.s); o3.updateMatrix();
+    o3.position.set(c.p.x + p.x, c.p.y + p.y, c.p.z + p.z); o3.rotation.set(0, 0, 0); const cv = Math.min(1, Math.max(0, (atm.cover - 0.1) * 1.3 * clouds.length - i)); o3.scale.set(p.s * cv, p.s * 0.72 * cv, p.s * cv);   // more cover, more clouds (S0006 13) o3.updateMatrix();
     cloudMesh.setMatrixAt(i * PUFFS + j, o3.matrix);
   }));
   cloudMesh.instanceMatrix.needsUpdate = true;
