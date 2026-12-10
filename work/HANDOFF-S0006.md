@@ -130,3 +130,11 @@ Open from 34 (do first next session, small builder task):
 - hlavna-south and cathedral have no trams (their lines end within 240 m of the tower). Fine for now; revisit in 37 if boarding needs them.
 - A vehicle stuck > 38 s and > 190 m from the camera is recycled out of sight (never in view). Jam threshold 45 s.
 Next: Kulturpark fix, then 35 (visible lights), 36 (pedestrians cross), 37 (stops and boarding, plus the Hlavna tram-bed patches), then 27, 29, 31, 32 (incl. Kulturpark railing, modeler), then 07, 08, 13, 15, 14, 12 (ask before deploy).
+
+## Night run 2026-12-09/10 (Round 4, scheduled hourly at :23)
+| # | Result |
+|---|---|
+| 44 (models) | `kulturpark-square.glb` (tie canopy 20 pillars, ~9000 ties, LOD0/1/2; pyramid seats, pallets) and `kulturpark-halls.glb` (Kulturpark hall, mirror pavilion, LitPark). Previews looked at: canopy matches the developer's photo. Not wired; positions in the 44 Comments; the canopy covers the current tower site, so 44 moves the site. 082d94b |
+| 41 (note) | No modelling needed: roofs are built in `js/near-ring.ts`; centre roofs are flat because the pitched rule rejects L-shaped and courtyard footprints (41 Comments). |
+| 39 | Kulturpark jams fixed (connector mouth rule `SAME_MOUTH` 14 m, linked T signals `LINKED_M` 10 m, bent-lane red-run fix, no car spawn inside a tram). Kulturpark High/Low 0 three runs in a row. Checked: `npm test` 367, `check.mjs all` PASS 60 fps. 11d997d |
+New: 46 (cathedral jam near (155, -15) after plots 0-3 in one page; soak not reproducible). Queued after 45.
