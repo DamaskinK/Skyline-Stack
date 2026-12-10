@@ -3,6 +3,8 @@
 //   uturns   heading turned by more than 150 degrees within 3 s while moving
 //   redRuns  a vehicle front crossed the stop line of a signal arm that showed red
 //   overlaps pairs of vehicle bounding boxes (or a tram section and a vehicle) that intersect
+//   walkerOff  (S0006 36, walkers step too) frames a walker or dog stood on asphalt outside every zebra
+//   conflicts  (S0006 36) meetings of a car box with a walker on the carriageway closer than 1.5 m
 //   jams     vehicles that stood still for more than 45 s (one full signal cycle and a margin), not at a bus stop with the doors open
 // All four must be 0 on all 5 plots, High and Low. Exit code 1 when one is not.
 // Usage: node tests/browser/s6-34-traffic-soak.mjs [--app http://localhost:8005] [--plots 0,1,2,3,4] [--secs 300] [--quality high|low|both] [--count N] [--seed N] [--yaw DEG] [--v]
@@ -27,9 +29,9 @@ for (const quality of qualities) {
     const pos = [c[0], camY + c[1], c[2]], look = [0, camY + 4.5, 0];
     const t0 = Date.now();
     const r = await page.evaluate(({ secs, pos, look, count, seed }) => window.__debug.trafficAudit(secs, pos, look, count, seed), { secs, pos, look, count, seed: +opt('seed', 20260524) });
-    const flags = ['uturns', 'redRuns', 'overlaps', 'jams'].filter((k) => r[k]); if (flags.length) bad++;
-    rows.push({ quality, plot: n, uturns: r.uturns, redRuns: r.redRuns, overlaps: r.overlaps, jams: r.jams });
-    console.log(`${quality} plot ${n}: uturns ${r.uturns} red ${r.redRuns} overlaps ${r.overlaps} jams ${r.jams} | vehicles mean ${r.mean} peak ${r.peak} buses ${r.buses} trams ${r.trams} jumps ${r.jumps} (${((Date.now() - t0) / 1000).toFixed(0)} s)${flags.length ? '  <-- ' + flags.join(',') : ''}`);
+    const flags = ['uturns', 'redRuns', 'overlaps', 'jams', 'walkerOff', 'conflicts'].filter((k) => r[k]); if (flags.length) bad++;
+    rows.push({ quality, plot: n, uturns: r.uturns, redRuns: r.redRuns, overlaps: r.overlaps, jams: r.jams, walkerOff: r.walkerOff, conflicts: r.conflicts });
+    console.log(`${quality} plot ${n}: uturns ${r.uturns} red ${r.redRuns} overlaps ${r.overlaps} jams ${r.jams} | walker-off-crossing ${r.walkerOff} car-walker-conflict ${r.conflicts} (crossers ${r.crossers}, crossed ${r.crossed}, waiting frames ${r.waited}) | vehicles mean ${r.mean} peak ${r.peak} buses ${r.buses} trams ${r.trams} jumps ${r.jumps} (${((Date.now() - t0) / 1000).toFixed(0)} s)${flags.length ? '  <-- ' + flags.join(',') : ''}`);
     if (verbose || flags.length) for (const s of r.samples) console.log('   ', JSON.stringify(s));
   }
   if (errs.length) console.log('page errors', errs.slice(0, 3));

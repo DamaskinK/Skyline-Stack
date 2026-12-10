@@ -159,7 +159,7 @@ const PATIENCE = 8;      // seconds after which a vehicle no longer yields to a 
 const LAT_RATE = 1.3;      // m/s: how fast a vehicle moves over to the lane of the street it joined
 const MAX_DISCS = 12, LOOK = 22, STOP = 2.2, BRAKE = 5, ACCEL = 3, HARD = 9;
 export const FOLLOW = { s0: 2, tau: 0.6, b: 3.2 };      // following (S0006 34): the gap a car keeps when it stands, the reaction time and the braking it plans for
-export const LINE_GAP = 1.2, ZEBRA_GAP = 1.6;      // metres before a stop line / a zebra where the front bumper stops
+export const LINE_GAP = 1.2, ZEBRA_GAP = 1.6, YIELD_REACH = 45;      // metres before a stop line / a zebra where the front bumper stops
 /** The fastest speed (m/s) that still stops within `d` metres behind a leader that goes `vl` m/s (0: a stop line, a standing car): collision free if the leader brakes no harder than `b`, with the reaction time `tau`. */
 export function safeSpeed(d: number, vl = 0, f = FOLLOW): number { const k = f.b * f.tau; return -k + Math.sqrt(k * k + vl * vl + 2 * f.b * Math.max(0, d)); }
 /** Who has the right of way at a junction (S0006 34): with lights, going straight beats turning right beats turning left; without, the higher street (main road) goes, then the one that comes from the
@@ -211,6 +211,14 @@ export class TrafficSim {
   setSignals(s: Signals | null): void { this.signals = s; }
   /** Ticket 36: where walkers stand on a zebra ahead of a vehicle; the vehicle stops before it. */
   setYield(q: YieldQuery | null): void { this.yieldQuery = q; }
+  /** Every driving vehicle within `r` m of (x, z) (S0006 36: the walkers at a zebra look at the cars): front bumper, centre, heading, speed. The object is reused between calls. */
+  scan(x: number, z: number, r: number, visit: (c: { fx: number; fz: number; mx: number; mz: number; hx: number; hz: number; v: number }) => void): void {
+    const o = { fx: 0, fz: 0, mx: 0, mz: 0, hx: 0, hz: 0, v: 0 };
+    for (const v of this.veh) {
+      if (!v.active || Math.abs(v.mx - x) > r + 10 || Math.abs(v.mz - z) > r + 10) continue;
+      o.fx = v.dx[0] + v.hx * v.half; o.fz = v.dz[0] + v.hz * v.half; o.mx = v.mx; o.mz = v.mz; o.hx = v.hx; o.hz = v.hz; o.v = v.v; visit(o);
+    }
+  }
   /** Which vehicle vehicle i is waiting for right now (-1: none); for the checks. */
   blocker(i: number): number { this.freeAhead(this.veh[i]); return this.blockerId; }
   private at: At = { x: 0, z: 0, tx: 0, tz: 1 };
@@ -432,7 +440,7 @@ export class TrafficSim {
       let vt = v.cruise, why: AgentState = 'drive';
       const lead = safeSpeed(L + 0.15 - FOLLOW.s0, this.leaderV); if (lead < vt) { vt = lead; why = 'follow'; }
       if (this.signals) { const d = this.signals.stopDistance(bx, bz, bhx, bhz, v.v, 45); if (d < Infinity) { const q = safeSpeed(d - LINE_GAP); if (q < vt) { vt = q; why = 'brake'; } } }
-      if (this.yieldQuery) { const d = this.yieldQuery(bx, bz, bhx, bhz, 30); if (d < Infinity) { const q = safeSpeed(d - ZEBRA_GAP); if (q < vt) { vt = q; why = 'brake'; } } }
+      if (this.yieldQuery) { const d = this.yieldQuery(bx, bz, bhx, bhz, YIELD_REACH); if (d < Infinity) { const q = safeSpeed(d - ZEBRA_GAP); if (q < vt) { vt = q; why = 'brake'; } } }
       if (r.vmax) vt = Math.min(vt, r.vmax);
       else if (v.pick >= 0 && r.exits) { const e = r.exits[v.d > 0 ? 1 : 0][v.pick], cv = e && R[e.conn].vmax; if (cv) vt = Math.min(vt, Math.sqrt(cv * cv + 2 * BRAKE * Math.max(0, (e.at - v.s) * v.d))); }       // slow down before the bend of the connector
       let hold = false;       // the junction is not free: wait before the connector

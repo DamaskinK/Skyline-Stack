@@ -668,6 +668,7 @@ export function buildNearRing(osm0: OsmExtract, kit: LevelAssets = {}, hide: Set
   // moving traffic: the streets nearest to the tower first, so the cars are where the camera looks
   group.userData.carRoutes = plan.routes.car; group.userData.carInfo = plan.routes.carInfo;
   group.userData.walkRoutes = plan.routes.walk.map((p) => ({ p, off: 0.5, d: routeD(p), len: lineLen(p) }));
+  group.userData.walkRoutes.crossings = plan.crossings;      // S0006 36: the zebras walkers cross on
   group.userData.walkRoutes.life = life;      // People.setRoutes picks the life data (seats, bike routes, basins) up from here
   return group;
 }

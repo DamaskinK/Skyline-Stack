@@ -1,12 +1,14 @@
 // Particle effects, weather particles, lightning, and the residents who move into each new floor.
 import * as THREE from 'three';
 import { CFG } from './config.js';
-import { scene, mergeColored, traffic, camera } from './world.js';
+import { scene, mergeColored, traffic, trafficSim, camera } from './world.js';
 import type { ParkedCars } from './cars.js';
 import { Trams } from './trams.js';
 import { armPose, BAR, GRIP_X, gripOf, shoulderOf, UPPER, FORE, HIP as RIDER_HIP, LEAN } from './core/rider-pose.js';
 import { walkerHold } from './core/signals.js';
 import type { Light } from './core/street-detail.js';
+import { armOf, crossPoint, newCrossWalker, stepCrossWalker, walkerOn, zebraYield } from './core/crossings.js';
+import type { CrossWalker, Crossing, ZebraState } from './core/crossings.js';
 import { puffTex, starTex, canvas2d, toTex } from './textures.js';
 import { settings } from './settings.js';
 import { inSite, type SiteOutline } from './core/site-outline.js';
@@ -323,23 +325,25 @@ function place2(P: { folk: { p: THREE.Group }[] }, spot: { x: number; z: number;
   const p = makePerson(false); p.userData.u.uAmp.value = 0; p.userData.u.uPhase.value = 0;
   p.position.set(spot.x, 0.05, spot.z); p.rotation.set(spot.tilt || 0, spot.rot, 0); P.folk.push({ p }); return p;
 }
-const _right = new THREE.Vector3(), _p = new THREE.Vector3();
+const _right = new THREE.Vector3(), _p = new THREE.Vector3(), _q = [0, 0];
+const scanCars = (x: number, z: number, r: number, visit: (c: { fx: number; fz: number; mx: number; mz: number; hx: number; hz: number; v: number }) => void): void => trafficSim.scan(x, z, r, visit);      // the cars as the walkers at a zebra see them
 const U_TURN = 0.8;      // s: a cyclist at the end of a bike lane turns round on the spot (S0006 21)
 type Spot = { x: number; z: number; rot: number; y?: number; mate?: boolean };
 interface Flyer { p: THREE.Group; target: THREE.Object3D; s: number; right: THREE.Vector3; start: THREE.Vector3; delay: number; t: number; dur: number; oy: number; done: number }
 interface Walker {
-  p: THREE.Group; dog: THREE.Mesh | null; kind: 'street' | 'plaza'; a: number; r: number; sp: number; ph: number; rt: number; road: number; pos: number; off: number; v: number;
+  p: THREE.Group; dog: THREE.Mesh | null; kind: 'street' | 'plaza' | 'cross'; a: number; r: number; sp: number; ph: number; rt: number; road: number; pos: number; off: number; v: number;
   s?: number; d?: number;                  // place and direction along the route, set when the walker first uses one
+  cw?: CrossWalker; slot?: number;         // S0006 36: a walker of a zebra (js/core/crossings.ts) and its place in the group at the kerb
 }
 interface Cyclist { g: THREE.Group; rider: THREE.Group; r: Route & { d: number; loop?: boolean }; s: number; dir: 1 | -1; turn: number; v: number; ph: number; wf: THREE.Mesh; wr: THREE.Mesh; crank: THREE.Mesh; legs: THREE.Mesh[]; arms: THREE.Mesh[] }
 interface Musician { x: number; z: number; t: number }
 type WalkRoute = Route & { off: number };
-type WalkList = { p: number[]; off: number }[] & { life?: Life | null };
+type WalkList = { p: number[]; off: number }[] & { life?: Life | null; crossings?: Crossing[] };
 type ParkedKit = ParkedCars;
 export const People = {
   flyers: [] as Flyer[], walkers: [] as Walker[], parked: null as ParkedKit | null, side: 1, routes: [] as WalkRoute[], life: null as Life | null, folk: [] as { p: THREE.Group; idle?: { rate: number; ph: number; sip: boolean } }[],
   site: null as SiteOutline | null, siteStats: { frames: 0, frames_with: 0, worst: 0, now: 0 },     // S0006 02: the outline of the construction site (builders only inside) and the count of everybody else seen inside it
-  cyclists: [] as Cyclist[], blockers: [] as Blocker[], signals: null as { lights: Light[]; time(): number } | null, waiting: 0, progress: 2, musicians: [] as Musician[], notes: 0,
+  zebras: [] as ZebraState[], armsFor: null as unknown, crossSeed: 20260524, cyclists: [] as Cyclist[], blockers: [] as Blocker[], signals: null as { lights: Light[]; time(): number } | null, waiting: 0, progress: 2, musicians: [] as Musician[], notes: 0,
   // OpenStreetMap levels: street walkers follow the real streets and footpaths (items { p: flat [x, z, ...], off: metres from the centre line }) instead of the procedural grid.
   heights: null as WalkHeight | null,       // S0006 33: kerb tops and model decks the feet of walkers and dogs stand on (js/walk-height.ts)
   setSite(o: SiteOutline | null) { this.site = o; this.siteStats = { frames: 0, frames_with: 0, worst: 0, now: 0 }; },
@@ -356,6 +360,10 @@ export const People = {
     this.life = list.life || null;          // seats, standing spots, bike routes and basins from the near ring (street-life.js)
     this.blockers = (this.life?.basins || []).map((p): Blocker => { let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (let i = 0; i < p.length; i += 2) { x0 = Math.min(x0, p[i]); x1 = Math.max(x1, p[i]); z0 = Math.min(z0, p[i + 1]); z1 = Math.max(z1, p[i + 1]); } return { p, x0: x0 - 1.3, x1: x1 + 1.3, z0: z0 - 1.3, z1: z1 + 1.3 }; });
     if (this.site) { const o = this.site, m = 0.3; this.blockers.push({ p: [o.x0 - m, o.z0 - m, o.x1 + m, o.z0 - m, o.x1 + m, o.z1 + m, o.x0 - m, o.z1 + m], x0: o.x0 - 1.6, x1: o.x1 + 1.6, z0: o.z0 - 1.6, z1: o.z1 + 1.6 }); }   // nobody walks into the site: the rim rule of the basins, 1.2 m round the hoarding
+    // S0006 36: the zebras walkers cross on (outside the site), and the cars yield to them
+    const site = this.site, free = (c: Crossing): boolean => !site || ![0, 0.25, 0.5, 0.75, 1].some((k) => { const q = crossPoint(c, k * (c.lead0 + 2 * c.half + c.lead1), 0, [0, 0]); return inSite(site, q[0], q[1]); });
+    this.zebras = (list.crossings ?? []).filter(free).map((c): ZebraState => ({ c, on: 0, want: 0, sig: false })); this.armsFor = null;
+    trafficSim.setYield(this.zebras.length ? (x, z, hx, hz, reach) => zebraYield(this.zebras, x, z, hx, hz, reach) : null);
     this.buildLife();
     this.routes = list.map(({ p, off }): WalkRoute => {
       const cum = [0]; for (let i = 2; i < p.length; i += 2) cum.push(cum[cum.length - 1] + Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]));
@@ -450,16 +458,29 @@ export const People = {
     this.walkers = []; let dogs = 0;
     this.buildLife(); this.applyTraffic();
     const n = lifeCount('walkers', this.progress, undefined, !!this.life?.crowd);
+    const crossers = this.zebras.length ? Math.min(this.zebras.length * 3, Math.round(n * 0.4)) : 0, used = Math.min(this.zebras.length, Math.max(1, Math.ceil(crossers / 2.5)));      // groups of two or three at the nearest zebras
+    let ck = 0;
     for (let i = 0; i < n; i++) {
       const p = makePerson(false);
+      if (crossers && ck < crossers && i % 5 % 2 === 1) {
+        const zb = this.zebras[ck % used], slot = Math.floor(ck / used);
+        this.walkers.push({ p, dog: null, kind: 'cross', a: 0, r: 0, sp: 0, ph: Math.random() * 6, rt: i, road: 0, pos: 0, off: 0, v: 1, slot, cw: newCrossWalker(zb.c, slot, this.crossSeed * 131 + i) }); ck++; continue;
+      }
       const kind = i % 3 === 0 || (this.site && this.routes.length) ? 'street' : 'plaza';       // with a site the walkers of the square stay on the streets and footways: the square is the builders' ground
       const dogW = kind === 'street' && this.routes.length && dogs < lifeCount('dogs', this.progress) ? (dogs++, dog()) : null;
       this.walkers.push({ p, dog: dogW, kind, a: Math.random() * Math.PI * 2, r: radius + Math.random() * 4, sp: (0.15 + Math.random() * 0.2) * (i % 2 ? 1 : -1), ph: Math.random() * 6,
         rt: i, road: i % 4, pos: (Math.random() - 0.5) * 200, off: (i % 2 ? 1 : -1) * 6, v: (1.2 + Math.random()) * (i % 2 ? 1 : -1) });
     }
   },
+  /** S0006 36: every walker of a zebra back to the seeded start (the soaks); `seed` also decides the next time they are built. */
+  reseedCross(seed: number) {
+    this.crossSeed = seed; this.armsFor = null;
+    for (const w of this.walkers) if (w.cw) w.cw = newCrossWalker(w.cw.c, w.slot ?? 0, seed * 131 + w.rt);
+    for (const z of this.zebras) { z.on = 0; z.want = 0; }
+  },
   update(dt: number, wind: Wind, raining: boolean) {
     this.waiting = 0;
+    if (this.armsFor !== this.signals) { this.armsFor = this.signals; for (const z of this.zebras) z.sig = !!armOf(this.signals?.lights, z.c); for (const w of this.walkers) if (w.cw) w.cw.arm = armOf(this.signals?.lights, w.cw.c); }
     if (this.site && dt > 0) { const n = this.siteScan(), st = this.siteStats; st.frames++; st.now = n; if (n) st.frames_with++; if (n > st.worst) st.worst = n; }
     if (snowNow !== cold) { cold = snowNow; for (const w of this.walkers) redress(w.p); }
     this.flyers = this.flyers.filter((f) => {
@@ -485,9 +506,19 @@ export const People = {
       return true;
     });
     this.updateLife(dt, raining);
+    for (const z of this.zebras) { z.on = 0; z.want = 0; }
+    const clock = this.signals?.time() ?? 0;
     for (const w of this.walkers) {
       w.ph += dt * 8;
-      if (w.kind === 'plaza') {
+      if (w.cw) {
+        // S0006 36: crossing a zebra: wait at the kerb for the walk lamp (or for the cars to stand), cross, rest, come back
+        const cw = w.cw; if (dt > 0) stepCrossWalker(cw, dt, clock, scanCars);
+        const q = crossPoint(cw.c, cw.s, cw.lat, _q), dir = cw.d;
+        w.p.position.set(q[0], footY(this.heights, q[0], q[1], 0.06) + (cw.state === 'walk' ? Math.abs(Math.sin(w.ph)) * 0.06 : 0), q[1]);
+        w.p.rotation.y = Math.atan2(cw.c.ux * dir, cw.c.uz * dir);
+        if (cw.state === 'wait') this.waiting++;
+        const zs = this.zebras.find((z) => z.c === cw.c); if (zs) { if (walkerOn(cw)) zs.on++; else if (cw.state === 'wait') zs.want++; }
+      } else if (w.kind === 'plaza') {
         let na = w.a + w.sp * dt * 0.5;
         if (this.blockers.length && inBasin(this.blockers, Math.cos(w.a) * w.r, Math.sin(w.a) * w.r)) { for (let k = 0; k < 80 && inBasin(this.blockers, Math.cos(w.a) * w.r, Math.sin(w.a) * w.r); k++) w.a += Math.sign(w.sp) * 0.03; na = w.a; }   // started inside a basin: step out
         else if (this.blockers.length && inBasin(this.blockers, Math.cos(na) * w.r, Math.sin(na) * w.r) && !inBasin(this.blockers, Math.cos(w.a) * w.r, Math.sin(w.a) * w.r)) w.sp = -w.sp;   // never walk into a basin: turn around
@@ -519,7 +550,7 @@ export const People = {
         else { w.p.position.set(base, 0.05, w.pos); w.p.rotation.y = w.v > 0 ? 0 : Math.PI; }
         w.p.position.y += Math.abs(Math.sin(w.ph)) * 0.06;
       }
-      const u = w.p.userData.u; u.uPhase.value = w.ph; u.uAmp.value = w.p.userData.baseAmp * 0.6; u.uRaise.value = raining ? 1 : 0;
+      const u = w.p.userData.u; u.uPhase.value = w.ph; u.uAmp.value = w.p.userData.baseAmp * (w.cw && w.cw.state !== 'walk' ? 0.12 : 0.6); u.uRaise.value = raining ? 1 : 0;
       w.p.userData.umbrella.visible = raining;
     }
   },

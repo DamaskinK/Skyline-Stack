@@ -1,5 +1,6 @@
 // What a level's loaded assets add to the scene: the sky HDRI as image-based light, kit props next to the lobby.
 // Everything here is replaced when the level changes.
+import { crossPoint, pathLength } from './core/crossings.js';
 import { landmarkRings, modelParkRings, pavedRings, buildingTrims, woodRings } from './core/landmark-sites.js';
 import * as THREE from 'three';
 import { CFG, TRAFFIC_CAP } from './config.js';
@@ -95,7 +96,7 @@ export function applyLevelAssets(id: string, assets: LevelAssets, plot: Plot | n
     const site = buildConstructionSite(assets as Record<string, unknown>, near); if (site) group.add(site);
     People.setSite((site?.userData.outline as SiteOutline | undefined) ?? null);                // only builders inside the hoarding: walkers, cyclists and dog walkers keep out   // S0005 11: fence, cabins, machines round the tower
     traffic.cap = (plot && TRAFFIC_CAP[plot.id]) || 999;
-    traffic.setLights(near.userData.streetLights || null); traffic.setRoutes(near.userData.carRoutes, near.userData.carInfo); People.setRoutes(near.userData.walkRoutes); People.heights = bakeWalkHeights(People.routes, [near, lm]); People.signals = near.userData.streetLights || null;
+    traffic.setLights(near.userData.streetLights || null); traffic.setRoutes(near.userData.carRoutes, near.userData.carInfo); People.setRoutes(near.userData.walkRoutes); People.heights = bakeWalkHeights([...People.routes, ...People.zebras.map((z) => ({ p: [...crossPoint(z.c, 0), ...crossPoint(z.c, pathLength(z.c))] }))], [near, lm]); People.signals = near.userData.streetLights || null;
     Trams.use(near.userData.tram); People.setParked(near.userData.parked);
   }
   // Newtown: the procedural city is the scene; the whole city moves so the plot's site sits at the world origin

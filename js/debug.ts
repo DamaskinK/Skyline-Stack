@@ -7,8 +7,10 @@ import { windClock } from './vegetation.js';
 import { auditScene, auditMiddle, auditGround, geometryAudit, countGeo } from './placement-audit.js';
 import { LAYER, BIAS } from './near-ring.js';
 import type { Plan } from './core/placement.js';
-import { pointInRing } from './core/geometry2d.js';
+import { pointInRing, pointLine as pointLineD } from './core/geometry2d.js';
 import { onBikeLane } from './core/hlavna.js';
+import { asphaltTester } from './core/path-clip.js';
+import { onZebra, carVsZebra as carVsZebraD } from './core/crossings.js';
 import { StopLife } from './stop-life.js';
 import { Trams } from './trams.js';
 const JAM_S = 45;       // seconds standing that make a jam: one full signal cycle (30 s) and a margin; waiting through one red is not a jam
@@ -257,16 +259,19 @@ function stopInfo() {
   //  redRuns: a vehicle front (a tram's nose) crossed the stop line of a signal arm that showed red;
   //  overlaps: pairs of vehicle boxes (or a tram section and a vehicle) that intersect, each pair once per meeting;
   //  jams: vehicles that stood for more than 45 s (one full signal cycle of 30 s and a margin; waiting through one red is not a jam), not at a bus stop with the doors open.
-  const trafficAudit = (seconds = 300, pos: V3 | null = null, look: V3 | null = null, count = 0, seed = 20260524) => {
-    if (count) traffic.setCount(count);
-    traffic.resetSim(seed); Trams.reset();       // S0006 46: the run starts from the seeded state of a fresh plot, whatever frames ran before it
+  //  S0006 36, walkers and cars together (`life` finished plots set the crowd, People steps too): walkerOff: frames a walker or dog stood on asphalt (deeper than 0.3 m) outside every zebra;
+  //  conflicts: meetings of a car box with a walker on the carriageway closer than 1.5 m; crossed: walkers that went from one kerb to the other; waited: frames a walker stood at a kerb waiting.
+  const trafficAudit = (seconds = 300, pos: V3 | null = null, look: V3 | null = null, count = 0, seed = 20260524, life = 5) => {
+    People.setDistrictLife(life); if (count) traffic.setCount(count);
+    traffic.resetSim(seed); Trams.reset(); People.reseedCross(seed);       // S0006 46: the run starts from the seeded state of a fresh plot, whatever frames ran before it
     const saveP = camera.position.clone(), saveQ = camera.quaternion.clone();
     if (pos && look) { camera.position.set(...pos); camera.lookAt(...look); }
     camera.updateMatrixWorld();
     const near = scene.getObjectByName('near-ring'), off = near?.position, ox = off?.x ?? 0, oz = off?.z ?? 0;
     const sig = near?.userData.streetLights as { lights: { x: number; z: number; offset: number; arms: { x: number; z: number; tx: number; tz: number; stop: number; group: 0 | 1; tram?: boolean }[] }[]; time(): number } | undefined;
     const r1 = (n: number) => Math.round(n * 10) / 10;
-    const out = { seconds, frames: 0, uturns: 0, redRuns: 0, overlaps: 0, jams: 0, peak: 0, sum: 0, buses: 0, trams: 0, tramUturns: 0, tramRedRuns: 0, jumps: 0, samples: [] as { what: string; id: number; x: number; z: number; t: number; extra?: number }[] };
+    const plan = near?.userData.plan as Plan | undefined, asph = plan ? asphaltTester(plan.osm.roads, plan.fills, plan.tramBeds) : null, zebras = plan?.crossings ?? [];
+    const out = { seconds, frames: 0, uturns: 0, redRuns: 0, overlaps: 0, jams: 0, peak: 0, sum: 0, buses: 0, trams: 0, tramUturns: 0, tramRedRuns: 0, jumps: 0, walkerOff: 0, conflicts: 0, crossers: 0, crossed: 0, waited: 0, onZebraFrames: 0, samples: [] as { what: string; id: number; x: number; z: number; t: number; extra?: number }[] };
     const note = (what: string, id: number, x: number, z: number, t: number, extra?: number, more?: Record<string, unknown>) => { if (out.samples.filter((q) => q.what === what).length < 5) out.samples.push({ what, id, x: r1(x), z: r1(z), t: r1(t), extra, ...more }); };
     type Hist = { age: number; hx: number; hz: number; t: number; v: number }[];
     const hist = new Map<number, { age: number; h: Hist; fx: number; fz: number; still: number; flagged: boolean; jam: boolean; x: number; z: number }>();
@@ -281,10 +286,26 @@ function stopInfo() {
       }
       return false;
     };
-    traffic.update(0);
+    traffic.update(0); People.update(0, { x: 0, z: 0, speed: 0 }, false);
+    let meet = new Set<string>(); const nearBox = (r: Rect, x: number, z: number): number => { const dx = x - r.x, dz = z - r.z, a = Math.abs(dx * r.ux + dz * r.uz) - r.a, b = Math.abs(-dx * r.uz + dz * r.ux) - r.b; return Math.hypot(Math.max(a, 0), Math.max(b, 0)); };
+    out.crossers = People.walkers.filter((w) => w.cw).length;
     for (let f = 0, n = Math.round(seconds * 30); f < n; f++) {
-      Trams.update(1 / 30); traffic.update(1 / 30); out.frames++;
+      Trams.update(1 / 30); traffic.update(1 / 30); People.update(1 / 30, { x: 0, z: 0, speed: 0 }, false); out.frames++;
       const t = f / 30, cars = traffic.spots(), boxes = traffic.boxes(), seen = new Set<number>();
+      const meetNow = new Set<string>();
+      for (const w of People.walkers) {
+        const pts = [w.p.position, ...(w.dog?.visible ? [w.dog.position] : [])];
+        for (const p of pts) {
+          const x = p.x - ox, z = p.z - oz, onZ = zebras.some((c) => onZebra(c, x, z, 0.3));
+          if (asph && f % 3 === 0 && !onZ && asph(x, z, 0.3)) { out.walkerOff++; note('walker-off-crossing', 0, x, z, t, undefined, { who: w.cw ? 'cross' : w.kind, rt: w.rt, road: plan ? plan.osm.roads.findIndex((q) => (q.k === 'main' || q.k === 'street' || q.k === 'lane') && pointLineD(x, z, q.p) < q.w / 2 - 0.3) : -1 }); }
+          if (onZ && asph && asph(x, z, 0.1)) {
+            out.onZebraFrames++;
+            for (const [id, bs] of boxes) for (const r of bs) if (nearBox(r, p.x, p.z) < 1.5) { const k = `${w.rt}-${id}`; meetNow.add(k); if (!meet.has(k)) { out.conflicts++; { const cq = cars.find((q) => q.id === id); note('car-walker-conflict', id, x, z, t, w.rt, { d: r1(nearBox(r, p.x, p.z)), v: r1(cq?.v ?? 0), h: [r1(cq?.hx ?? 0), r1(cq?.hz ?? 0)], st: cq?.st, cw: w.cw ? { state: w.cw.state, s: r1(w.cw.s), d: w.cw.d, z: [r1(w.cw.c.x), r1(w.cw.c.z)], sig: !!w.cw.arm, t: [r1(w.cw.c.tx), r1(w.cw.c.tz)], rel: (() => { const cc = { fx: (cq?.x ?? 0) + (cq?.hx ?? 0) * (cq?.fwd ?? 0), fz: (cq?.z ?? 0) + (cq?.hz ?? 0) * (cq?.fwd ?? 0), mx: r.x, mz: r.z, hx: cq?.hx ?? 0, hz: cq?.hz ?? 0, v: cq?.v ?? 0 }; return { ...carVsZebraD(w.cw!.c, cc), f: [r1(cc.fx), r1(cc.fz)], m: [r1(cc.mx), r1(cc.mz)] }; })() } : null, dog: p !== w.p.position }); } } }
+          }
+        }
+        if (w.cw) { if (w.cw.state === 'wait') out.waited++; if ((w.cw as { crossedMark?: number }).crossedMark === undefined) (w.cw as { crossedMark?: number }).crossedMark = w.cw.d; else if ((w.cw as { crossedMark?: number }).crossedMark !== w.cw.d) { (w.cw as { crossedMark?: number }).crossedMark = w.cw.d; out.crossed++; } }
+      }
+      meet = meetNow;
       out.peak = Math.max(out.peak, cars.length); out.sum += cars.length;
       for (const c of cars) {
         seen.add(c.id); if (c.bus) buses.add(c.id);
