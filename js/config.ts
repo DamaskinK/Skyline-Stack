@@ -1,5 +1,5 @@
 // All balance numbers live here. Difficulty presets scale a few of them at runtime.
-import type { BlockKind, BlockType, Difficulty, DifficultyId, Weather, WeatherKind, WeatherCycle } from './types.js';
+import type { DrawKind, WeatherProfile, BlockKind, BlockType, Difficulty, DifficultyId, Weather, WeatherKind, WeatherCycle } from './types.js';
 
 // Default camera offsets from the tower top, by camera mode (shared by the camera and the far-ring view clearing)
 export const CAM_OFFSETS: [number, number, number][] = [[-22, 8, -19], [24, 5, 10], [0, 21, 10]];
@@ -52,14 +52,14 @@ export const TRAFFIC_CAP: Record<string, number> = { kulturpark: 30 };
 export const PHASES: Weather[] = [
   { kind: 'clear', name: 'Clear', mu: 0.9, base: 1, gust: 1, top: 0x2f86e0, bot: 0xc4e6ff, cover: 0.35, cloud: 0xffffff, sun: 1.7, sunCol: 0xfff3dc, hemi: 1.0, night: 0, fog: [110, 320],
     sunDir: [0.35, 0.45, -0.82], text: 'Calm air. Learn the swing.' },
-  { kind: 'rain', name: 'Rain', mu: 0.5, base: 3, gust: 3, top: 0x46566f, bot: 0x95a3b5, cover: 0.85, cloud: 0x8c95a5, sun: 0.6, sunCol: 0xdfe6ff, hemi: 0.8, night: 0.35, fog: [60, 200], rain: true,
+  { kind: 'rain', name: 'Rain', mu: 0.5, base: 3, gust: 3, top: 0x46566f, bot: 0x95a3b5, cover: 0.85, cloud: 0x8c95a5, sun: 0.6, sunCol: 0xdfe6ff, hemi: 0.8, night: 0.35, fog: [60, 200], rain: true, precip: 0.8, wet: 0.8,
     sunDir: [0.35, 0.45, -0.82], text: 'Wet roofs: blocks slide the way they move.' },
-  { kind: 'snow', name: 'Snow', mu: 0.3, base: 5, gust: 4, top: 0x7f97b4, bot: 0xe6eef7, cover: 0.7, cloud: 0xe9eef5, sun: 0.9, sunCol: 0xffffff, hemi: 1.0, night: 0.15, fog: [45, 170], snow: true,
+  { kind: 'snow', name: 'Snow', mu: 0.3, base: 5, gust: 4, top: 0x7f97b4, bot: 0xe6eef7, cover: 0.7, cloud: 0xe9eef5, sun: 0.9, sunCol: 0xffffff, hemi: 1.0, night: 0.15, fog: [45, 170], snow: true, precip: 0.8, snowy: 1,
     sunDir: [0.35, 0.35, -0.82], text: 'Ice: even more sliding, stronger wind.' },
-  { kind: 'storm', name: 'Storm', mu: 0.5, base: 7.5, gust: 7, top: 0x0b0f1c, bot: 0x2a3247, cover: 0.95, cloud: 0x2c3242, sun: 0.25, sunCol: 0x9fb2ff, hemi: 0.45, night: 1, fog: [45, 180], rain: true, lightning: true,
-    sunDir: [-0.4, 0.5, -0.7], text: 'Night storm. Lightning shakes the tower.' },
-  { kind: 'fog', name: 'Fog', mu: 0.7, base: 4, gust: 3, top: 0x5a4f86, bot: 0xf2a87a, cover: 0.55, cloud: 0xf5c6b0, sun: 0.8, sunCol: 0xffb07a, hemi: 0.8, night: 0.7, fog: [10, 48],
-    sunDir: [0.6, 0.08, -0.8], text: 'Dusk fog. Watch the shadow on the roof.' },
+  { kind: 'storm', name: 'Storm', mu: 0.5, base: 7.5, gust: 7, top: 0x0b0f1c, bot: 0x2a3247, cover: 0.95, cloud: 0x2c3242, sun: 0.25, sunCol: 0x9fb2ff, hemi: 0.45, night: 1, fog: [45, 180], rain: true, lightning: true, precip: 1, wet: 1,
+    sunDir: [-0.4, 0.5, -0.7], text: 'Thunderstorm. Lightning, heavy rain and gusts.' },
+  { kind: 'fog', name: 'Fog', mu: 0.7, base: 4, gust: 3, top: 0x8a96a3, bot: 0xc3cad1, cover: 0.55, cloud: 0xdde1e6, sun: 0.7, sunCol: 0xe8eef2, hemi: 0.85, night: 0.4, fog: [8, 60], wet: 0.2,
+    sunDir: [0.5, 0.3, -0.8], text: 'Thick fog from the river. The street lamps stay lit.' },
 ];
 export const PHASE_LEN = 15;   // global cycle only (Endless without a level)
 
@@ -67,6 +67,12 @@ export const PHASE_LEN = 15;   // global cycle only (Endless without a level)
 // nearest classic look until the city tickets add their own: heat haze looks like clear, sandstorm like a warm fog,
 // typhoon like the storm. `gustEvent`: the level event 'sandstormGust' may fire in it. `lightning`: 'lightning' may.
 const EXTRA_WEATHER: Weather[] = [
+  { kind: 'partly', name: 'Partly cloudy', mu: 0.9, base: 1.5, gust: 1.3, top: 0x3a88da, bot: 0xc4dff5, cover: 0.55, cloud: 0xf4f6f9, sun: 1.5, sunCol: 0xfff0d6, hemi: 1.0, night: 0, fog: [100, 300],
+    sunDir: [0.35, 0.45, -0.82], text: 'Sun and clouds. A light breeze.' },
+  { kind: 'overcast', name: 'Overcast', mu: 0.85, base: 2, gust: 2, top: 0x6e7c8e, bot: 0xb4bec8, cover: 0.9, cloud: 0xaab2bd, sun: 0.8, sunCol: 0xeaf0ff, hemi: 0.95, night: 0.12, fog: [80, 250],
+    sunDir: [0.35, 0.45, -0.82], text: 'Grey sky, flat light. The wind picks up.' },
+  { kind: 'drizzle', name: 'Drizzle', mu: 0.65, base: 2.5, gust: 2.5, top: 0x5f6e82, bot: 0xa6b2bf, cover: 0.85, cloud: 0x98a1ae, sun: 0.65, sunCol: 0xdfe6ff, hemi: 0.85, night: 0.25, fog: [50, 190], rain: true, precip: 0.3, wet: 0.5,
+    sunDir: [0.35, 0.45, -0.82], text: 'Fine rain: roofs get slick.' },
   { kind: 'heatHaze', name: 'Heat haze', mu: 0.9, base: 1.5, gust: 1, top: 0x3d8fe0, bot: 0xf3e2b8, cover: 0.15, cloud: 0xfff4d8, sun: 2.0, sunCol: 0xffe7b0, hemi: 1.0, night: 0, fog: [90, 280],
     sunDir: [0.35, 0.6, -0.8], text: 'Hot, bright air. Light wind, glare off the glass.' },
   { kind: 'sandstorm', name: 'Sandstorm', mu: 0.6, base: 6, gust: 6, top: 0x9a6b3c, bot: 0xd8a468, cover: 0.8, cloud: 0xc99a62, sun: 0.7, sunCol: 0xffc27a, hemi: 0.8, night: 0.2, fog: [12, 70], gustEvent: true,
@@ -76,7 +82,19 @@ const EXTRA_WEATHER: Weather[] = [
 ];
 // Every weather kind by id, as a level's weather segments name it.
 export const WEATHER = Object.fromEntries([...PHASES, ...EXTRA_WEATHER].map((w) => [w.kind, w])) as Record<WeatherKind, Weather>;
-export const SEGMENT_LEN = 15;   // floors a level's last weather segment lasts when Endless loops the segments
+export const SEGMENT_LEN = 15;
+// Severity of each kind for the weather draw (S0006 13): the draw only stays or moves to the same or a higher number (plus a small chance to clear up).
+export const SEVERITY: Record<DrawKind, number> = { clear: 0, partly: 1, overcast: 2, fog: 3, drizzle: 3, snow: 3, rain: 4, storm: 5 };
+export const WEATHER_DRAW = { clearFloors: 10, minLen: 3, maxLen: 5, clearUp: 0.12, horizon: 300, warnFloors: 1 };   // floors 0-9 always clear; a new draw every 3-5 floors; 12 % to clear up when it is bad; 300 floors drawn ahead
+// Weights in percent per plot (the five Kosice plots rise from Terasa to the Cathedral) and for Endless; `growth` adds weight per floor to fog, drizzle, snow, rain and storm.
+export const WEATHER_PROFILES: Record<string, WeatherProfile> = {
+  terasa:         { growth: 0, weights: { clear: 30, partly: 26, overcast: 18, fog: 7, drizzle: 8, snow: 4, rain: 5, storm: 2 } },
+  juzna:          { growth: 0, weights: { clear: 24, partly: 24, overcast: 18, fog: 8, drizzle: 9, snow: 5, rain: 8, storm: 4 } },
+  kulturpark:     { growth: 0, weights: { clear: 20, partly: 22, overcast: 19, fog: 9, drizzle: 10, snow: 6, rain: 10, storm: 4 } },
+  'hlavna-south': { growth: 0, weights: { clear: 16, partly: 18, overcast: 18, fog: 10, drizzle: 11, snow: 7, rain: 13, storm: 7 } },
+  cathedral:      { growth: 0, weights: { clear: 10, partly: 12, overcast: 18, fog: 10, drizzle: 12, snow: 8, rain: 15, storm: 15 } },
+  endless:        { growth: 0.04, weights: { clear: 22, partly: 22, overcast: 19, fog: 8, drizzle: 9, snow: 5, rain: 10, storm: 5 } },
+};   // floors a level's last weather segment lasts when Endless loops the segments
 
 export const BTYPES: Record<BlockKind, BlockType> = {
   normal: { m: 1, color: 0x4f7cff, label: 'Normal', hint: '' },

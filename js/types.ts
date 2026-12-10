@@ -2,7 +2,7 @@
 // Later batches import from here: `import type { Level, Plot } from './types.js'`.
 
 // ---- Weather ----
-export type WeatherKind = 'clear' | 'rain' | 'snow' | 'storm' | 'fog' | 'heatHaze' | 'sandstorm' | 'typhoon';
+export type WeatherKind = 'clear' | 'partly' | 'overcast' | 'drizzle' | 'rain' | 'snow' | 'storm' | 'fog' | 'heatHaze' | 'sandstorm' | 'typhoon';
 
 // One row of the weather table (config.js): physics numbers, sky look and the hint text.
 export interface Weather {
@@ -12,10 +12,16 @@ export interface Weather {
   sun: number; sunCol: number; hemi: number; night: number;  // light strength and colour, hemisphere light, how lit the windows are
   fog: [number, number]; sunDir: [number, number, number]; text: string;
   rain?: boolean; snow?: boolean; lightning?: boolean; gustEvent?: boolean;
+  precip?: number;   // how hard it falls, 0..1 (S0006 13): drizzle 0.3, rain 0.8, storm 1; scales the particle count and the wet look
+  wet?: number;      // how wet the ground looks (puddles), 0..1
+  snowy?: number;    // how white the ground and roofs go, 0..1
 }
 // The weather at a floor: a table row plus idx, mult (strength) and seg (unique number per segment run).
 export interface WeatherCycle extends Weather { idx: number; mult: number }
 export interface WeatherPhase extends WeatherCycle { seg: number }
+// The kinds a weather draw may pick, with their weights (percent): S0006 13.
+export type DrawKind = 'clear' | 'partly' | 'overcast' | 'fog' | 'drizzle' | 'snow' | 'rain' | 'storm';
+export interface WeatherProfile { weights: Record<DrawKind, number>; growth: number }   // growth: extra weight per floor above the first draw on the kinds of severity 3 and up
 export interface WeatherSegment { fromFloor: number; kind: WeatherKind }
 // The next weather change after a floor.
 export interface NextWeather { at: number; left: number; wx: WeatherCycle }
@@ -71,12 +77,13 @@ export interface Block {
   x: number; y: number; z: number; vx: number; vy: number; vz: number; lastVrx: number; lastVrz: number; bounced?: boolean;
 }
 export interface Vec3 { x: number; y: number; z: number }
-export interface RunOptions { bx?: number; bz?: number; level?: Level | null; endless?: boolean; buildingType?: BuildingTypeId | null; windScale?: number }
+export interface RunOptions { weatherProfile?: WeatherProfile; weatherSeed?: number; bx?: number; bz?: number; level?: Level | null; endless?: boolean; buildingType?: BuildingTypeId | null; windScale?: number }
 
 // The result of a finished run (Run.end).
 export interface RunResult {
   score: number; floors: number; pop: number; perfects: number; landings: number;
   completed: boolean; stars: number; livesLost: number;
+  worstWeather?: WeatherKind;   // the worst weather kind the run reached (S0006 13)
 }
 // The shape the district rules read from a finished attempt.
 export interface PlotResult { height: number; reached: boolean; livesLost: number; perfects: number; landings: number }
