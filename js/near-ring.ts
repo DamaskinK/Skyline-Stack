@@ -44,7 +44,7 @@ export const ROOF_COLORS = [0xb4573c, 0xa84c36, 0x9a5a44, 0x8a4a3a, 0xc0623f, 0x
 
 // ground heights: every layer a real step above the one below, plus a depth bias for the far distance
 export const LAYER = { ...LAYER_Y, plaza: GROUND_Y.walk };   // bike lanes and their paint sit above roads and footway
-export const BIAS = { urban: 1, park: 2, water: 3, road: 4, lot: 4.5, bed: 5, path: 5.2, plaza: 7, basin: 9, bike: 6, mark: 8, oldtrack: 6.6 };   // the plaza top always wins over the flat layers around it
+export const BIAS = { urban: 1, park: 2, square: 3.5, water: 3, road: 4, lot: 4.5, bed: 5, path: 5.2, plaza: 7, basin: 9, bike: 6, mark: 8, oldtrack: 6.6 };   // the plaza top always wins over the flat layers around it
 const CURB_COLOR = new THREE.Color(0xb9b4a8), RIM_COLOR = new THREE.Color(0xa8a498);
 
 // ── tiny geometry builder (non-indexed, world-space uv) ──
@@ -115,6 +115,17 @@ export function stripe(b: Builder, x0: number, z0: number, x1: number, z1: numbe
 export function material(map: THREE.Texture | null, o: THREE.MeshStandardMaterialParameters = {}): THREE.MeshStandardMaterial { const m = new THREE.MeshStandardMaterial({ map, roughness: 1, ...o }); return m; }
 export function layerMat(map: THREE.Texture | null, key: keyof typeof BIAS, o: THREE.MeshStandardMaterialParameters = {}): THREE.MeshStandardMaterial {
   const m = material(map, o); m.polygonOffset = true; m.polygonOffsetFactor = -BIAS[key]; m.polygonOffsetUnits = -BIAS[key]; return m;
+}
+const distSeg = (px: number, pz: number, ax: number, az: number, bx: number, bz: number): number => { const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / l2)); return Math.hypot(px - ax - t * dx, pz - az - t * dz); };
+/** Concrete slabs of 2 m with joints and a little wear (the uv of the paved squares run 4 m to a tile); made on first use, always the same. */
+let squareMap: THREE.Texture | null = null;
+function squareTex(): THREE.Texture {
+  if (squareMap) return squareMap;
+  const [c, x] = canvas2d(128, 128); x.fillStyle = '#cfccc4'; x.fillRect(0, 0, 128, 128);
+  let s = 11; const r = (): number => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296;
+  for (let i = 0; i < 400; i++) { x.fillStyle = `rgba(${r() < 0.5 ? '0,0,0' : '255,255,255'},${0.02 + r() * 0.04})`; x.fillRect(r() * 128, r() * 128, 2 + r() * 6, 2 + r() * 6); }
+  x.strokeStyle = 'rgba(70,65,58,.4)'; x.lineWidth = 1.5; x.strokeRect(0, 0, 128, 128); x.beginPath(); x.moveTo(64, 0); x.lineTo(64, 128); x.moveTo(0, 64); x.lineTo(128, 64); x.stroke();
+  return (squareMap = toTex(c, true));
 }
 export const tile = (t: THREE.Texture, rep = 1): THREE.Texture => { const c = t.clone(); c.repeat.set(rep, rep); c.needsUpdate = true; return c; };
 export function mesh(b: Builder, mat: THREE.Material, group: THREE.Object3D, shadow = false): THREE.Mesh | null {
@@ -372,8 +383,8 @@ const WIN = {
 // `towers`: circles round the sites of the finished towers of the other plots inside this extract (towerCircles in js/core/placement.ts).
 // Every placement rule (what may stand where) lives in js/core/placement.ts; this file only draws the plan. The plan is on `group.userData.plan`
 // so the browser audit can compare it with the objects of the scene.
-export function buildNearRing(osm0: OsmExtract, kit: LevelAssets = {}, hide: Set<string> | null = null, towers: Circle[] = [], landmarks: number[][] = [], modelParks: number[][] = []): THREE.Group {
-  const plan = planNearRing(osm0, { towers, landmarks, modelParks }), osm = plan.osm;
+export function buildNearRing(osm0: OsmExtract, kit: LevelAssets = {}, hide: Set<string> | null = null, towers: Circle[] = [], landmarks: number[][] = [], modelParks: number[][] = [], extras: { paved?: number[][]; trims?: number[] } = {}): THREE.Group {
+  const plan = planNearRing(osm0, { towers, landmarks, modelParks, paved: extras.paved, trims: extras.trims }), osm = plan.osm;
   const group = new THREE.Group(); group.name = 'near-ring'; group.userData.plan = plan;
 
   // ── ground ──
@@ -408,7 +419,14 @@ export function buildNearRing(osm0: OsmExtract, kit: LevelAssets = {}, hide: Set
     if (r.k !== 'walk' && r.k !== 'path') ribbon(road, roadLine(r.p, r.w), r.w, LAYER.road, 9);
   }
   for (const f of plan.fills) fillPoly(road, f, LAYER.road, 9);   // S0006 38: rounded junction corners and width tapers, on the carriageway layer
-  for (const q of plan.paths) ribbon(path, q.p, q.w, LAYER.path, 3);       // S0006 38: footways and sidewalks, cut off the asphalt   // S0004 18: the sidewalk of each main road and street, beyond kerb and bike lane
+  // S0006 44: a footway that lies wholly inside a paved square (1.5 m in from its edge) is not drawn on it: the square is open (people still walk it)
+  const inSquare = (p: number[]): boolean => (plan.site.paved ?? []).some((g) => { for (let i = 0; i < p.length; i += 2) { if (!insideRing(g.r, p[i], p[i + 1])) return false; for (let k = 0; k < g.r.length; k += 2) { const j = (k + 2) % g.r.length; if (distSeg(p[i], p[i + 1], g.r[k], g.r[k + 1], g.r[j], g.r[j + 1]) < 1.5) return false; } } return true; });
+  for (const q of plan.paths) { if (inSquare(q.p)) continue; ribbon(path, q.p, q.w, LAYER.path, 3); }       // S0006 38: footways and sidewalks, cut off the asphalt   // S0004 18: the sidewalk of each main road and street, beyond kerb and bike lane
+  // S0006 44: the paved squares of Kulturpark (concrete slabs, 2 m), under every road, path and car park that crosses them
+  if (plan.site.paved?.length) {
+    const sq = new Builder(); for (const g of plan.site.paved) fillPoly(sq, g.r, LAYER.square, 4);
+    mesh(sq, layerMat(squareTex(), 'square', { color: 0xffffff, ...surface('plaster', 4, 0.35) }), group);
+  }
   // car parks: asphalt a few cm above the streets, so a lot that overlaps a street or a park never shares its plane
   const lot = new Builder();
   for (const g of osm.parking || []) if (Math.abs(polyArea(g.p)) > 40) fillPoly(lot, g.p, LAYER.lot, 9, UP, 0.04);

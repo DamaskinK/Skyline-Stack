@@ -154,6 +154,7 @@ export function planGround(plan: Plan, cfg: GroundCfg): GroundPlan {
   for (const s of site.foot) stampLine(s.walk ? solid : foot, s.p, s.w / 2 + 0.2);
   for (const b of site.buildings) stampRing(solid, b.r, 0.3, b.box);
   for (const b of [...site.basins, ...site.river, ...site.landmarks]) stampRing(solid, b.r, 0.9, b.box);
+  for (const b of site.paved ?? []) stampRing(solid, b.r, 0.3, b.box);       // S0006 44: the paved squares of Kulturpark
   for (const g of osm.parking || []) stampRing(solid, g.p, 0.4);
   for (const t of site.towers) stampDisc(solid, t.x, t.z, t.r + 1.5);
   { const P = padBox(site.pad); stampRing(solid, boxRing((P[0] + P[2]) / 2, (P[1] + P[3]) / 2, (P[2] - P[0]) / 2 + 1, (P[3] - P[1]) / 2 + 1, 0), 0.2); }

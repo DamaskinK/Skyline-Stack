@@ -101,7 +101,19 @@
       "id": "kulturpark",
       "type": "gltf",
       "url": "assets/levels/kosice/kulturpark.glb",
-      "bytes": 2505940
+      "bytes": 2396992
+    },
+    {
+      "id": "kulturpark-square",
+      "type": "gltf",
+      "url": "assets/levels/kosice/kulturpark-square.glb",
+      "bytes": 1008948
+    },
+    {
+      "id": "kulturpark-halls",
+      "type": "gltf",
+      "url": "assets/levels/kosice/kulturpark-halls.glb",
+      "bytes": 2326608
     },
     {
       "id": "bench",

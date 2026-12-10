@@ -1,9 +1,10 @@
 """Kasarne Kulturpark, Kosice (S0006 10, brief S0005 12): the renovated barracks park round the Kulturpark plot, one Draco GLB with three LODs:
 
-    Blender -b --factory-startup -P scripts/blender/kulturpark.py -- assets/levels/kosice/kulturpark.glb [--stage geom] [--previews <dir>] [--lods] [--drop delta,november,seats]
+    Blender -b --factory-startup -P scripts/blender/kulturpark.py -- assets/levels/kosice/kulturpark.glb [--stage geom] [--previews <dir>] [--lods] [--drop delta,november,seats,fence-ne,canopy]
 
 --drop leaves out parts that S0006 44 rebuilds as separate pieces (kulturpark-halls.py: kp_streets is the real Delta, a mirror pavilion;
-kulturpark-square.py: the pyramid seats); the default build is unchanged.
+kulturpark-square.py: the pyramid seats and the tie canopy): `seats` the seat blocks, `canopy` the benches and young trees that stand under the tie canopy,
+`fence-ne` the low street fence along Mlynarska (it ran over the carriageway; the real square is open to that street). The default build is unchanged.
 
 Frame: the city frame of js/landmarks (x east, z south, metres from the Kosice site 48.72100 N, 21.25755 E). The GLB origin is ORIGIN and it has
 no rotation; everything stands on y = 0 (the ground round a plot is flat). Layout from OpenStreetMap (data (c) OpenStreetMap contributors, ODbL):
@@ -742,13 +743,19 @@ for i, (x, z) in enumerate(SEATS if 'seats' not in DROP else []):
     if math.hypot(x - PAD[0], z - PAD[1]) < 26 or any(math.hypot(x - tx, z - tz) < 3.5 for tx, tz in YOUNG): continue
     p = L((x, z)); arms = [3, 4, 4, 5, 3, 4][i % 6]
     with fb.detail(1): seat_group(p[0], p[1], TH + gr.uniform(0, 2 * PI / arms), arms, big=(i % 4 == 1))
+def _under_canopy(p, m=2.5):                                                   # the tie canopy of kulturpark-square.glb: centre (-80.6, 733.7), turned 10.7 degrees, 34 x 28 m
+    c, s_ = math.cos(TH), math.sin(TH); dx, dz = p[0] + 80.6, p[1] - 733.7
+    return abs(dx * c - dz * s_) < 17 + m and abs(dx * s_ + dz * c) < 14 + m
 for p in BENCHES:                                                             # benches standing on a stage sit on its boards
+    if 'canopy' in DROP and p[0] > -100 and abs(p[1] - 733.7) < 30 and _under_canopy(p): continue
     q = L(p); on_deck = any(_inpoly(Q, *p) for Q in DECKS.values())
     with fb.at(0, 0.42 if on_deck else 0.0, 0, 0): bench(q[0], q[1], bench_pose(p))
 for i, p in enumerate(YOUNG):
+    if 'canopy' in DROP and _under_canopy(p): continue
     q = L(p)
     with fb.detail(2): young_tree(q[0], q[1], 40 + i)
-for line, gaps in PERIM: low_fence(line, gaps)
+for i, (line, gaps) in enumerate(PERIM):
+    if not (i == 1 and 'fence-ne' in DROP): low_fence(line, gaps)
 for line, h, gates in FENCES: bar_fence(line, h, gates)
 
 # ------------------------------------------------------------------ textures

@@ -7,7 +7,7 @@ import { glowMats } from '../world.js';
 import { fountainJets } from './fountain-jets.js';
 import { buildSturova, clearance as sturovaClear } from './sturova.js';
 import { buildGaleria, clearance as galeriaClear } from './galeria.js';
-import { buildKulturpark, clearance as kulturparkClear } from './kulturpark.js';
+import { buildKulturpark, buildKulturparkExtras, clearance as kulturparkClear } from './kulturpark.js';
 import { Parts, landmarkMaterials, lathe, box, cyl, extrude, archShape, roundArch, gableRoof, shedRoof, stretchUV } from './style.js';
 
 // OSM names of the footprints the models replace
@@ -202,7 +202,7 @@ export function build(assets?: LevelAssets) {
   model('immaculata', 'immaculata', plagueColumn);
   if (!procedural) root.add(buildSturova(assets, blenderModel));      // S0005 13: the business district round Sturova (js/landmarks/sturova.ts)
   if (!procedural) for (const c of [...buildGaleria(assets, blenderModel).children]) root.add(c);   // S0006 09 / 18: Galeria, Trade Center, police and the Magistrat (js/landmarks/galeria.ts), one group each so the camera pass finds them by name
-  if (!procedural) { const kp = buildKulturpark(assets, blenderModel); if (kp) root.add(kp); }     // S0006 10: Kulturpark, the barracks, halls, court and park furniture (js/landmarks/kulturpark.ts)
+  if (!procedural) { const kp = buildKulturpark(assets, blenderModel); if (kp) root.add(kp); for (const c of buildKulturparkExtras(assets, blenderModel)) root.add(c); }     // S0006 10 / 44: Kulturpark, the barracks, halls, tie canopy, court with its kids and park furniture (js/landmarks/kulturpark.ts)
   root.userData.stats = { cathedral: cat.userData.tris, theatre: th.userData.tris };
   return root;
 }

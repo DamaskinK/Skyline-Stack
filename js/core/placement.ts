@@ -51,6 +51,7 @@ export interface Site {
   towers: Circle[];                                    // finished towers of other plots inside this extract
   landmarks: Obs[];                                    // footprints of the hand-built landmark models (js/core/landmark-sites.ts): fountain rim, column base, cathedral ...
   pad?: Box4;                                          // the hole in the street network round the construction site (x0, z0, x1, z1; `planPad`); the square PAD_HALF when absent
+  paved?: Obs[];                                       // paved squares drawn under the roads (Kulturpark, S0006 44): no lawn grows on them
   modelParks?: Obs[];                                  // parks whose trees, benches and props are part of a model (Kulturpark, S0006 10): MODEL_OWNED kinds are not placed inside
 }
 
@@ -192,7 +193,7 @@ export function towerCircles(city: MapSite | undefined, plots: { id: string; sit
   return out;
 }
 
-export function makeSite(osm: OsmExtract, kept: number[] = keptBuildings(osm), towers: Circle[] = [], landmarks: Ring[] = [], modelParks: Ring[] = []): Site {
+export function makeSite(osm: OsmExtract, kept: number[] = keptBuildings(osm), towers: Circle[] = [], landmarks: Ring[] = [], modelParks: Ring[] = [], paved: Ring[] = []): Site {
   const roads = osm.roads;
   return {
     half: osm.half,
@@ -201,7 +202,7 @@ export function makeSite(osm: OsmExtract, kept: number[] = keptBuildings(osm), t
     foot: roads.map((r, id) => ({ r, id })).filter(({ r }) => r.k === 'walk' || r.k === 'path').map(({ r, id }) => strip(r.p, r.w, id)),
     basins: osm.water.filter((g) => Math.abs(polyArea(g.p)) < BASIN_MAX).map((g) => obs(g.p)),
     river: osm.water.filter((g) => Math.abs(polyArea(g.p)) >= BASIN_MAX).map((g) => obs(g.p)),
-    bikes: [], tram: [], towers, landmarks: landmarks.map(obs), modelParks: modelParks.map(obs),
+    bikes: [], tram: [], towers, landmarks: landmarks.map(obs), modelParks: modelParks.map(obs), paved: paved.map(obs),
   };
 }
 
@@ -344,9 +345,19 @@ export function planPad(osm0: OsmExtract, kept: number[], towers: Circle[] = [],
   return [o.x0 - PAD_MARGIN, o.z0 - PAD_MARGIN, o.x1 + PAD_MARGIN, o.z1 + PAD_MARGIN];
 }
 
-export function planNearRing(osm00: OsmExtract, opts: { towers?: Circle[]; landmarks?: Ring[]; modelParks?: Ring[] } = {}): Plan {
-  const osm0 = evenWidths(osm00), towers = opts.towers || [], lms = opts.landmarks || [], kept = keptBuildings(osm0, towers, lms), pad = planPad(osm0, kept, towers, lms);
-  const osm = clipNetwork(trimNetwork(osm0, towers, pad), kept, towers, lms), site = { ...makeSite(osm, kept, towers, lms, opts.modelParks || []), pad };
+/** Drops the vertices of the buildings that lie within 0.35 m of one of the points `[x, z, x, z ...]` (a model replaces that corner: S0006 44, the Kulturpark hall out of the main barracks way). */
+export function trimCorners(osm: OsmExtract, pts: number[]): OsmExtract {
+  if (!pts.length) return osm;
+  const near = (x: number, z: number): boolean => { for (let k = 0; k < pts.length; k += 2) if (Math.hypot(x - pts[k], z - pts[k + 1]) < 0.35) return true; return false; };
+  return { ...osm, buildings: osm.buildings.map((b) => {
+    const q: number[] = []; for (let i = 0; i < b.p.length; i += 2) if (!near(b.p[i], b.p[i + 1])) q.push(b.p[i], b.p[i + 1]);
+    return q.length === b.p.length || q.length < 6 ? b : { ...b, p: q };
+  }) };
+}
+
+export function planNearRing(osm00: OsmExtract, opts: { towers?: Circle[]; landmarks?: Ring[]; modelParks?: Ring[]; paved?: Ring[]; trims?: number[] } = {}): Plan {
+  const osm0 = trimCorners(evenWidths(osm00), opts.trims || []), towers = opts.towers || [], lms = opts.landmarks || [], kept = keptBuildings(osm0, towers, lms), pad = planPad(osm0, kept, towers, lms);
+  const osm = clipNetwork(trimNetwork(osm0, towers, pad), kept, towers, lms), site = { ...makeSite(osm, kept, towers, lms, opts.modelParks || [], opts.paved || []), pad };
   const plan: Plan = {
     source: { roads: osm0.roads, rails: osm0.rails || [] },
     osm, site, trees: [], hedges: [], beds: [], bushes: [], lamps: [], cars: [], carKinds: [], bikeLanes: [], walks: [], bikeRoutes: [], items: { bin: [], bollard: [], rack: [], planter: [], kiosk: [], stop: [], sign: [] }, benches: [],
