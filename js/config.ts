@@ -58,7 +58,7 @@ export const PHASES: Weather[] = [
     sunDir: [0.35, 0.35, -0.82], text: 'Ice: even more sliding, stronger wind.' },
   { kind: 'storm', name: 'Storm', mu: 0.5, base: 7.5, gust: 7, top: 0x0b0f1c, bot: 0x2a3247, cover: 0.95, cloud: 0x2c3242, sun: 0.25, sunCol: 0x9fb2ff, hemi: 0.45, night: 1, fog: [45, 180], rain: true, lightning: true, precip: 1, wet: 1,
     sunDir: [-0.4, 0.5, -0.7], text: 'Thunderstorm. Lightning, heavy rain and gusts.' },
-  { kind: 'fog', name: 'Fog', mu: 0.7, base: 4, gust: 3, top: 0x8a96a3, bot: 0xc3cad1, cover: 0.55, cloud: 0xdde1e6, sun: 0.7, sunCol: 0xe8eef2, hemi: 0.85, night: 0.4, fog: [8, 60], wet: 0.2,
+  { kind: 'fog', name: 'Fog', mu: 0.7, base: 4, gust: 3, top: 0x8a96a3, bot: 0xc3cad1, cover: 0.9, cloud: 0xdde1e6, sun: 0.7, sunCol: 0xe8eef2, hemi: 0.85, night: 0.4, fog: [16, 120], wet: 0.2,
     sunDir: [0.5, 0.3, -0.8], text: 'Thick fog from the river. The street lamps stay lit.' },
 ];
 export const PHASE_LEN = 15;   // global cycle only (Endless without a level)
@@ -82,6 +82,8 @@ const EXTRA_WEATHER: Weather[] = [
 ];
 // Every weather kind by id, as a level's weather segments name it.
 export const WEATHER = Object.fromEntries([...PHASES, ...EXTRA_WEATHER].map((w) => [w.kind, w])) as Record<WeatherKind, Weather>;
+/** Share of the walkers who stay out in a weather kind (S0006 13): fewer people in a storm; missing = all. Crossing walkers always stay (cars wait for them). */
+export const CROWD_SHARE: Partial<Record<WeatherKind, number>> = { rain: 0.7, snow: 0.8, storm: 0.35, typhoon: 0.3, fog: 0.85 };
 export const SEGMENT_LEN = 15;
 // Severity of each kind for the weather draw (S0006 13): the draw only stays or moves to the same or a higher number (plus a small chance to clear up).
 export const SEVERITY: Record<DrawKind, number> = { clear: 0, partly: 1, overcast: 2, fog: 3, drizzle: 3, snow: 3, rain: 4, storm: 5 };

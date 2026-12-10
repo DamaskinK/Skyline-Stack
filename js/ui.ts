@@ -448,7 +448,8 @@ export function createUI(game: Game): GameUi {
       const bon = [r.bonuses.view ? S.bonusView : '', r.bonuses.skyline ? S.bonusSkyline : ''].filter(Boolean).join(' · ');
       const st = (label: string, v: string): string => `<div><span class="lbl">${label}</span><b>${v}</b></div>`;
       $('#plotStats').innerHTML = st(S.stat.height, S.floorsShort(r.floors)) + st(S.stat.perfects, `${p.perfects}/${p.landings}`) + st(S.stat.livesLost, String(p.livesLost))
-        + (r.counts ? st(S.stat.residents, String(r.residents)) + st(S.stat.bonus, bon || S.none) : st(S.stat.bestHere, S.floorsShort(r.best)));
+        + (r.counts ? st(S.stat.residents, String(r.residents)) + st(S.stat.bonus, bon || S.none) : st(S.stat.bestHere, S.floorsShort(r.best)))
+        + (r.worstWeather ? st(S.stat.worstWeather, WEATHER[r.worstWeather].name) : '');
       const t = r.totals, pct = Math.min(100, Math.round(t.residents / t.goal * 100));
       $('#plotDistrict').innerHTML = `<div class="lbl">${S.districtLine(esc(city.city), t.residents, t.goal)}</div>`
         + `<div class="bar res" role="progressbar" aria-label="${S.residentsProgress}" aria-valuemin="0" aria-valuemax="${t.goal}" aria-valuenow="${t.residents}"><i style="width:${pct}%"></i></div>`
@@ -468,7 +469,7 @@ export function createUI(game: Game): GameUi {
       $('#btnAgain').textContent = lv ? S.retry : S.playAgain;
       const st = (label: string, v: string): string => `<div><span class="lbl">${label}</span><b>${v}</b></div>`;
       $('#overStats').innerHTML = lv ? st(S.stat.height, S.floorsShort(r.floors)) + st(S.stat.stars, '0 / 3')
-        : st(S.stat.score, String(r.score)) + st(S.stat.height, S.floorsShort(r.floors)) + st(S.stat.residents, String(r.pop));
+        : st(S.stat.score, String(r.score)) + st(S.stat.height, S.floorsShort(r.floors)) + st(S.stat.residents, String(r.pop)) + (r.worstWeather ? st(S.stat.worstWeather, WEATHER[r.worstWeather].name) : '');
       $<HTMLButtonElement>('#btnSave').disabled = false; $('#btnSave').textContent = UI['over.save'];
       try { $<HTMLInputElement>('#name').value = localStorage.getItem(NAME_KEY) || S.defaultName; } catch { /* storage blocked */ }
       if (!lv) renderScores($('#overHs'), game.cityId as string);

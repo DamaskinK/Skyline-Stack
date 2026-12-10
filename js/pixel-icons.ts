@@ -32,6 +32,9 @@ const ICONS: Record<string, Bitmap> = {
   arrow: bm(['......k......', '......kk.....', 'kkkkkkkckk...', 'kccccccccck..', 'kkkkkkkckk...', '......kk.....', '......k......'], { c: '#52d9ff' }),
   sun: bm(['.......oo.......', '.......oo.......', '...o..kkkk..o...', '....okyyyyko....', '....kyyyyyyk....', 'oo.kyyyyyyyyk.oo', 'oo.kyyyyyyyyk.oo', '...kyyyyyyyyk...', '....kyyyyyyk....', '....okyyyyko....', '...o..kkkk..o...', '.......oo.......', '.......oo.......']),
   haze: bm(['......kkkk......', '.....kyyyyk.....', '....kyyyyyyk....', '....kyyyyyyk....', '.....kyyyyk.....', '......kkkk......', '................', '..oo..oo..oo..oo', '.oo..oo..oo..oo.', 'oo..oo..oo..oo..', '................', '..oo..oo..oo..oo', '.oo..oo..oo..oo.', 'oo..oo..oo..oo..']),
+  partly: bm(['.....oo.........', '..o..oo..o......', '...o.kkkk.o.....', '.....kyyyyk.....', '..oo.kyyyyyk....', '....kkcccccckk..', '...kccccccccck..', '..kccccccccccck.', '..kcccccccccccck', '...kccccccccccck', '....kkkkkkkkkk..'], { c: '#f4f6f9' }),
+  overcast: SKY(['................', '.kkkkkkkkkkk....', '.kcccccccccck...', '..kkkkkkkkkk....'], '#aab2bd'),
+  drizzle: SKY(['................', '..b.....b.......', '.....b.....b....', '.b.....b........'], '#b4bcc9'),
   rain: SKY(['................', '..b...b...b.....', '.b...b...b......', '..b...b...b.....', '.b...b...b......'], '#c8d2e2'),
   snow: SKY(['................', '..w...w...w.....', '....w...w...w...', '..w...w...w.....', '....w...w...w...'], '#eef3fa'),
   storm: SKY(['.......yy.......', '......yy........', '.....yyyy.......', '.......yy.......', '......yy........', '......y.........'], '#5a6378'),
@@ -39,7 +42,7 @@ const ICONS: Record<string, Bitmap> = {
   sand: bm(['................', '.ssssssssss.ss..', '............s...', 'ssssssssssssss..', '..............s.', '.ssssssssss.ss..', '................']),
   fog: bm(['................', '..ffffffffff....', '................', '....ffffffffff..', '................', '.ffffffffffff...', '................', '...ffffffffff...']),
 };
-const WX_KEY: Record<string, string> = { Clear: 'sun', Rain: 'rain', Snow: 'snow', Storm: 'storm', 'Heat haze': 'haze', Sandstorm: 'sand', Typhoon: 'typhoon', Fog: 'fog' };
+const WX_KEY: Record<string, string> = { Clear: 'sun', 'Partly cloudy': 'partly', Overcast: 'overcast', Drizzle: 'drizzle', Rain: 'rain', Snow: 'snow', Storm: 'storm', 'Heat haze': 'haze', Sandstorm: 'sand', Typhoon: 'typhoon', Fog: 'fog' };
 
 // The SVG of a bitmap, centred on a square canvas. `cls` goes to the <svg>.
 function pieces(b: Bitmap, square: boolean): { paths: string; n: number } {
