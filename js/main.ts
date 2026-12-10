@@ -1,7 +1,7 @@
 // Entry point: wires the game to the interface and runs the frame loop (fixed 120 Hz simulation, free-running render).
 import * as THREE from 'three';
 import { updateLook, shownWeather, installWeatherPicker, stormFlash } from './weather-look.js';   // keep this the first game import: it patches the materials before any compiles
-import { CFG, CROWD_SHARE, camOffset, phaseAt } from './config.js';
+import { CFG, CROWD_SHARE, MUSIC_STORM, camOffset, phaseAt } from './config.js';
 import { renderer, scene, camera, applyQuality, resize, updateWorld, setFlightShadow } from './world.js';
 import { dayAt } from './core/dayarc.js';
 import { shotAt } from './core/flight-path.js';
@@ -67,6 +67,7 @@ function hideBuilt(on: boolean): void {
   if (game.blockView) game.blockView.mesh.visible = !on;
 }
 
+let stormMix = 0, stormSent = 0;
 function render(rdt: number) {
   clock += rdt;
   // main menu: the live 3D menu (js/menu-world.ts); only if it could not be built the pixel picture stands in and nothing is drawn
@@ -145,6 +146,7 @@ function render(rdt: number) {
   $flash.style.opacity = String(Math.min(0.75, game.flashV * 0.8));
   updateBolt(rdt);
   const look = updateLook(rdt, ph, camera); setCrowdShare(CROWD_SHARE[ph.kind] ?? 1);
+  { const goal = MUSIC_STORM[ph.kind] ?? 0; stormMix += Math.max(-rdt * 0.4, Math.min(rdt * 0.4, goal - stormMix)); if (Math.abs(stormMix - stormSent) > 0.01) { stormSent = stormMix; Music.setStorm(stormMix); } }   // the music closes up in storms over a few seconds
   if (game.state === 'play' && !game.paused && stormFlash(rdt, look.lightning)) game.flashV = Math.max(game.flashV, 0.9);
   updateWeather(rdt, look, flying ? FLIGHT_WIND : game.wind, focus, game.state !== 'menu' && !flying, clock);
 
