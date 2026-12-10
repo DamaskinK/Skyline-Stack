@@ -11,7 +11,7 @@ Modeler: tie canopy (instanced ties, LOD), barracks halls, pyramid seats (`scrip
 **Blocked by:** None for the modeler part; builder after 40
 
 **Type:** feature
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Top-down shot matches the satellite layout (buildings, square, court, roads) side by side (`shots/44`, local).
 - [ ] Street-level shot under the tie canopy comparable to `ref/kulturpark-ties-1.webp`.
