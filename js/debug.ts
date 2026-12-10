@@ -257,8 +257,9 @@ function stopInfo() {
   //  redRuns: a vehicle front (a tram's nose) crossed the stop line of a signal arm that showed red;
   //  overlaps: pairs of vehicle boxes (or a tram section and a vehicle) that intersect, each pair once per meeting;
   //  jams: vehicles that stood for more than 45 s (one full signal cycle of 30 s and a margin; waiting through one red is not a jam), not at a bus stop with the doors open.
-  const trafficAudit = (seconds = 300, pos: V3 | null = null, look: V3 | null = null, count = 0) => {
+  const trafficAudit = (seconds = 300, pos: V3 | null = null, look: V3 | null = null, count = 0, seed = 20260524) => {
     if (count) traffic.setCount(count);
+    traffic.resetSim(seed); Trams.reset();       // S0006 46: the run starts from the seeded state of a fresh plot, whatever frames ran before it
     const saveP = camera.position.clone(), saveQ = camera.quaternion.clone();
     if (pos && look) { camera.position.set(...pos); camera.lookAt(...look); }
     camera.updateMatrixWorld();

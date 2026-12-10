@@ -79,6 +79,14 @@ describe('determinism and hooks', () => {
     return sim.veh.map((v) => `${v.r}:${v.s.toFixed(3)}:${v.v.toFixed(3)}`).join(',');
   };
   it('the same input gives the same result', () => { expect(run()).toBe(run()); });
+  it('reset (S0006 46): a sim that ran before gives the same result as a new one, so nothing leaks from one plot to the next', () => {
+    const fresh = run(), sim = new TrafficSim(specs(12)); sim.setRoutes(T()); sim.setTarget(12);
+    for (let i = 0; i < 700; i++) sim.step(0.1, hidden);       // an earlier plot
+    sim.setRoutes(T()); sim.setTarget(12);
+    for (let i = 0; i < 1500; i++) sim.step(0.1, hidden);
+    expect(sim.veh.map((v) => `${v.r}:${v.s.toFixed(3)}:${v.v.toFixed(3)}`).join(',')).toBe(fresh);
+    expect(sim.stats.spawned).toBeGreaterThan(0);
+  });
   it('a walker on a zebra stops the cars before it (the yield query), and they go on when it is clear', () => {
     const sim = new TrafficSim(specs(2)); sim.setRoutes([makeRoute([0, 0, 300, 0], { w: 7, ow: 1 })]); sim.setTarget(2);
     let busy = true; sim.setYield((x, z, hx) => busy && hx > 0 && x < 150 ? 150 - x : Infinity);

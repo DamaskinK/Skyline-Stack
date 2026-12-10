@@ -5,7 +5,8 @@
 //   overlaps pairs of vehicle bounding boxes (or a tram section and a vehicle) that intersect
 //   jams     vehicles that stood still for more than 45 s (one full signal cycle and a margin), not at a bus stop with the doors open
 // All four must be 0 on all 5 plots, High and Low. Exit code 1 when one is not.
-// Usage: node tests/browser/s6-34-traffic-soak.mjs [--app http://localhost:8005] [--plots 0,1,2,3,4] [--secs 300] [--quality high|low|both] [--count N] [--v]
+// Usage: node tests/browser/s6-34-traffic-soak.mjs [--app http://localhost:8005] [--plots 0,1,2,3,4] [--secs 300] [--quality high|low|both] [--count N] [--seed N] [--yaw DEG] [--v]
+// The run starts from a fresh simulation state (seeded, clocks at 0, 1/30 s steps), so two runs with the same --seed give identical counters. --yaw overrides the camera yaw of every plot.
 import { chromium } from 'playwright';
 const args = process.argv.slice(2), opt = (k, d) => { const i = args.indexOf(`--${k}`); return i >= 0 ? args[i + 1] : d; };
 const secs = +opt('secs', 300), qualities = opt('quality', 'both') === 'both' ? ['high', 'low'] : [opt('quality', 'high')], verbose = args.includes('--v'), plots = opt('plots', '0,1,2,3,4').split(',').map(Number);
@@ -21,11 +22,11 @@ for (const quality of qualities) {
   const count = +opt('count', quality === 'low' ? 24 : 90);       // the most the preset lets out (js/fx.ts MAX_LIFE)
   for (const n of plots) {
     await page.evaluate((n) => window.__debug.loadPlot(n, 'kosice'), n); await page.waitForTimeout(2500);
-    const yawDeg = await page.evaluate(async (k) => (await import('/js/levels.js')).LEVELS[0].district.plots[k].camYaw ?? 0, n), yaw = yawDeg * Math.PI / 180;
+    const yawDeg = args.includes('--yaw') ? +opt('yaw', 0) : await page.evaluate(async (k) => (await import('/js/levels.js')).LEVELS[0].district.plots[k].camYaw ?? 0, n), yaw = yawDeg * Math.PI / 180;
     const camY = 2.4 + 4.5, c = [CAM[0] * Math.cos(yaw) - CAM[2] * Math.sin(yaw), CAM[1], CAM[0] * Math.sin(yaw) + CAM[2] * Math.cos(yaw)];
     const pos = [c[0], camY + c[1], c[2]], look = [0, camY + 4.5, 0];
     const t0 = Date.now();
-    const r = await page.evaluate(({ secs, pos, look, count }) => window.__debug.trafficAudit(secs, pos, look, count), { secs, pos, look, count });
+    const r = await page.evaluate(({ secs, pos, look, count, seed }) => window.__debug.trafficAudit(secs, pos, look, count, seed), { secs, pos, look, count, seed: +opt('seed', 20260524) });
     const flags = ['uturns', 'redRuns', 'overlaps', 'jams'].filter((k) => r[k]); if (flags.length) bad++;
     rows.push({ quality, plot: n, uturns: r.uturns, redRuns: r.redRuns, overlaps: r.overlaps, jams: r.jams });
     console.log(`${quality} plot ${n}: uturns ${r.uturns} red ${r.redRuns} overlaps ${r.overlaps} jams ${r.jams} | vehicles mean ${r.mean} peak ${r.peak} buses ${r.buses} trams ${r.trams} jumps ${r.jumps} (${((Date.now() - t0) / 1000).toFixed(0)} s)${flags.length ? '  <-- ' + flags.join(',') : ''}`);

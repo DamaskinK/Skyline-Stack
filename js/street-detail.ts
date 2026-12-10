@@ -70,7 +70,7 @@ function plateAtlas(names: string[]): { tex: THREE.CanvasTexture; rows: Map<stri
   return { tex, rows, h: c.height };
 }
 
-export interface LightsHandle { lights: Light[]; update(dt: number): void; time(): number }
+export interface LightsHandle { lights: Light[]; update(dt: number): void; time(): number; reset(): void }
 export interface DetailHandle { lights: LightsHandle | null; counts: Record<string, number> }
 
 export function buildStreetDetail(plan: Plan, group: THREE.Group): DetailHandle {
@@ -122,7 +122,7 @@ export function buildStreetDetail(plan: Plan, group: THREE.Group): DetailHandle 
     };
     for (const im of lens) im.setColorAt(0, OFF[0]);
     let clock = 0; paintLights(0);
-    handle = { lights: d.lights, update(dt: number) { clock += dt; paintLights(clock); }, time: () => clock };
+    handle = { lights: d.lights, update(dt: number) { clock += dt; paintLights(clock); }, time: () => clock, reset() { clock = 0; paintLights(0); } };
     
   }
   counts.lights = d.lights.length;

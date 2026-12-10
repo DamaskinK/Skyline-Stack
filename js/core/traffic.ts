@@ -180,6 +180,12 @@ class Veh {
   state: AgentState = 'drive'; leaderV = 0; wait = 0; holdWhy = 0; blockWhy = 0; zw = 0; holdBy = -1; yieldT = 0; touchId = -1; vt = 0; why = '';       // state: what the agent does now (js/core/traffic.ts header); wait: seconds it has stood still in a row at a junction
   dwell = 0; dur = 0; at = -1; served = -1;                  // bus at a stop: seconds left and total, the stop it stands at (id), the stop it served last (-1: none)
   readonly fwd: number; readonly back: number; readonly half: number; readonly n: number;
+  /** Back to the state of a vehicle that was never spawned (S0006 46: nothing of an earlier plot or run may stay behind). */
+  clear(): void {
+    this.waitFor = -1; this.active = false; this.r = 0; this.s = 0; this.d = 1; this.rl = 0; this.off = 2; this.lane = 2; this.pick = -1; this.v = 0; this.cruise = 8; this.stuck = 0; this.age = 0;
+    this.state = 'drive'; this.leaderV = 0; this.wait = 0; this.holdWhy = 0; this.blockWhy = 0; this.zw = 0; this.holdBy = -1; this.yieldT = 0; this.touchId = -1; this.vt = 0; this.why = '';
+    this.dwell = 0; this.dur = 0; this.at = -1; this.served = -1; this.boxes = []; this.hx = 0; this.hz = 1; this.mx = 0; this.mz = 0; this.rad = 0; this.dx.fill(0); this.dz.fill(0);
+  }
   boxes: Rect[] = [];       // the oriented boxes of the body (js/core/boxes.ts): what the last-resort overlap test compares
   hx = 0; hz = 1; mx = 0; mz = 0; rad = 0;                 // heading of the front, centre and bounding radius of the discs
   dx = new Float64Array(MAX_DISCS); dz = new Float64Array(MAX_DISCS);
@@ -198,7 +204,7 @@ export class TrafficSim {
   routes: Route[] = [];
   target = 0;
   readonly stats: Stats = { flips: 0, spawned: 0, spawnedVisible: 0, despawned: 0, despawnedVisible: 0, blocked: 0, overlaps: 0, minGap: 1e9, waiting: 0, active: 0, stuckVisible: 0, longestStuckVisible: 0 };
-  private seed: number; blockerId = -1; leaderV = 0;
+  private seed: number; private readonly seed0: number; blockerId = -1; leaderV = 0;
   signals: Signals | null = null; yieldQuery: YieldQuery | null = null;
   /** The lights the agents obey (js/core/signals.ts signalHook), or null. */
   setSignals(s: Signals | null): void { this.signals = s; }
@@ -209,7 +215,13 @@ export class TrafficSim {
   private at: At = { x: 0, z: 0, tx: 0, tz: 1 };
   private tx = new Float64Array(MAX_DISCS); private tz = new Float64Array(MAX_DISCS);
 
-  constructor(specs: Spec[], seed = 20260524) { this.seed = seed; specs.forEach((s, i) => this.veh.push(new Veh(i, s))); }
+  constructor(specs: Spec[], seed = 20260524) { this.seed = this.seed0 = seed; specs.forEach((s, i) => this.veh.push(new Veh(i, s))); }
+  /** The simulation as it was built (S0006 46): every vehicle gone, the random stream back at `seed`, the statistics at zero. Called on every plot load and at the start of a soak, so a run depends on nothing that came before it. */
+  reset(seed = this.seed0): void {
+    this.seed = seed; for (const v of this.veh) v.clear();
+    const st = this.stats; st.flips = st.spawned = st.spawnedVisible = st.despawned = st.despawnedVisible = st.blocked = st.overlaps = st.waiting = st.active = st.stuckVisible = st.longestStuckVisible = 0; st.minGap = 1e9;
+    this.blockerId = -1; this.leaderV = 0; this.flipLog.length = 0;
+  }
   private rnd(): number { this.seed = (this.seed * 16807) % 2147483647; return (this.seed - 1) / 2147483646; }
 
   junctions = true; private solids: Solid[] = [];
@@ -220,7 +232,7 @@ export class TrafficSim {
     if (on) linkRoutes(R, this.solids);
     markDeadEnds(R); for (const v of this.veh) v.active = false;
   }
-  setRoutes(routes: Route[], solids: Solid[] = []): void { for (let i = routes.length - 1; i >= 0; i--) if (!routes[i].link && routes[i].turn > HAIRPIN) routes.splice(i, 1); this.routes = routes; this.solids = solids; if (this.junctions) linkRoutes(routes, solids); markDeadEnds(routes); for (const v of this.veh) v.active = false; }
+  setRoutes(routes: Route[], solids: Solid[] = []): void { for (let i = routes.length - 1; i >= 0; i--) if (!routes[i].link && routes[i].turn > HAIRPIN) routes.splice(i, 1); this.routes = routes; this.solids = solids; if (this.junctions) linkRoutes(routes, solids); markDeadEnds(routes); this.reset(); }
   setTarget(n: number): void { this.target = n; }
   setObstacles(list: Obstacle[]): void { this.obstacles = list; }
 

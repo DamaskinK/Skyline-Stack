@@ -143,7 +143,7 @@ export interface TramLine {
   /** The boxes of every section of every running tram (world frame of the group), for the audits. */
   rects(): { x: number; z: number; ux: number; uz: number; a: number; b: number }[];
   /** Trams standing at a stop: the centre of each of their sections (x, z), the heading along the track and the seconds since they stopped. */
-  stopped(): { x: number; z: number; hx: number; hz: number; t: number }[]; setCount(n: number): void; update(dt: number): void;
+  stopped(): { x: number; z: number; hx: number; hz: number; t: number }[]; setCount(n: number): void; update(dt: number): void; reset(): void;
   /** The signals of the street detail: the trams stop at the line on red (their timetables are played forward with the light cycle). */
   setSignals(lights: Light[] | null): void;
 }
@@ -272,14 +272,16 @@ export function buildTramLine(osm: OsmExtract, { group, plan, model }: TramHost)
       for (const t of trams) if (t.visible && !t.at?.moving) t.sections.forEach((m) => { const a = m.rotation.y; out.push({ x: m.position.x, z: m.position.z, hx: Math.sin(a), hz: Math.cos(a), t: t.still }); });
       return out;
     },
+    reset() { clock = 0; for (const t of trams) t.still = 0; trams.forEach((t) => { if (t.visible) place(t); }); flush(); },
     update(dt) { clock += dt; trams.forEach((t) => { if (t.visible) { place(t); t.still = t.at?.moving ? 0 : t.still + dt; } }); flush(); },
   };
 }
 
 // The tram line of the scene in view; People.applyTraffic sets how many run, main.js advances the clock.
-export const Trams: { line: TramLine | null; want: number; use(line: TramLine | null | undefined): void; setCount(n: number): void; update(dt: number): void } = {
+export const Trams: { line: TramLine | null; want: number; use(line: TramLine | null | undefined): void; setCount(n: number): void; update(dt: number): void; reset(): void } = {
   line: null, want: 1,
   use(line) { this.line = line || null; this.setCount(this.want); },
   setCount(n) { this.want = n; this.line?.setCount(n); },
   update(dt) { this.line?.update(dt); },
+  reset() { this.line?.reset(); },
 };
