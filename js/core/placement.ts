@@ -51,6 +51,7 @@ export interface Site {
   towers: Circle[];                                    // finished towers of other plots inside this extract
   landmarks: Obs[];                                    // footprints of the hand-built landmark models (js/core/landmark-sites.ts): fountain rim, column base, cathedral ...
   pad?: Box4;                                          // the hole in the street network round the construction site (x0, z0, x1, z1; `planPad`); the square PAD_HALF when absent
+  woods?: Obs[];                                       // inside the model park, trees are planned here all the same (Kulturpark, S0006 44)
   paved?: Obs[];                                       // paved squares drawn under the roads (Kulturpark, S0006 44): no lawn grows on them
   modelParks?: Obs[];                                  // parks whose trees, benches and props are part of a model (Kulturpark, S0006 10): MODEL_OWNED kinds are not placed inside
 }
@@ -193,7 +194,7 @@ export function towerCircles(city: MapSite | undefined, plots: { id: string; sit
   return out;
 }
 
-export function makeSite(osm: OsmExtract, kept: number[] = keptBuildings(osm), towers: Circle[] = [], landmarks: Ring[] = [], modelParks: Ring[] = [], paved: Ring[] = []): Site {
+export function makeSite(osm: OsmExtract, kept: number[] = keptBuildings(osm), towers: Circle[] = [], landmarks: Ring[] = [], modelParks: Ring[] = [], paved: Ring[] = [], woods: Ring[] = []): Site {
   const roads = osm.roads;
   return {
     half: osm.half,
@@ -202,7 +203,7 @@ export function makeSite(osm: OsmExtract, kept: number[] = keptBuildings(osm), t
     foot: roads.map((r, id) => ({ r, id })).filter(({ r }) => r.k === 'walk' || r.k === 'path').map(({ r, id }) => strip(r.p, r.w, id)),
     basins: osm.water.filter((g) => Math.abs(polyArea(g.p)) < BASIN_MAX).map((g) => obs(g.p)),
     river: osm.water.filter((g) => Math.abs(polyArea(g.p)) >= BASIN_MAX).map((g) => obs(g.p)),
-    bikes: [], tram: [], towers, landmarks: landmarks.map(obs), modelParks: modelParks.map(obs), paved: paved.map(obs),
+    bikes: [], tram: [], towers, landmarks: landmarks.map(obs), modelParks: modelParks.map(obs), paved: paved.map(obs), woods: woods.map(obs),
   };
 }
 
@@ -259,7 +260,7 @@ const CAR_PAD_GAP = 3;   // S0004 18: a parked car stands at least 3 m from the 
 // What an object would run into: the list of obstacle categories it overlaps or comes too close to ([] = free).
 export function hits(site: Site, o: Placed): string[] {
   const rule = RULES[o.kind], ring = o.ring, box = ringBox(ring), out: string[] = [];
-  if (site.modelParks?.length && MODEL_OWNED.has(o.kind)) for (const g of site.modelParks) { if (pointInRing(g.r, o.x, o.z)) { out.push('model-park'); break; } }
+  if (site.modelParks?.length && MODEL_OWNED.has(o.kind)) for (const g of site.modelParks) { if (pointInRing(g.r, o.x, o.z) && !(o.kind === 'tree' && site.woods?.some((w) => pointInRing(w.r, o.x, o.z)))) { out.push('model-park'); break; } }
   if (rule.b !== undefined) for (const b of site.buildings) { if (boxHit(box, b.box, rule.b) && ringRing(ring, b.r) < rule.b) { out.push('building'); break; } }
   if (rule.b !== undefined) {              // the finished tower of the next plot stands 6 m from the Singing Fountain of Cathedral square (real geometry): its circle may come within 0.5 m of a landmark
     const lb = o.kind === 'tower' ? Math.min(rule.b, 0.5) : rule.b;
@@ -355,9 +356,9 @@ export function trimCorners(osm: OsmExtract, pts: number[]): OsmExtract {
   }) };
 }
 
-export function planNearRing(osm00: OsmExtract, opts: { towers?: Circle[]; landmarks?: Ring[]; modelParks?: Ring[]; paved?: Ring[]; trims?: number[] } = {}): Plan {
+export function planNearRing(osm00: OsmExtract, opts: { towers?: Circle[]; landmarks?: Ring[]; modelParks?: Ring[]; paved?: Ring[]; trims?: number[]; woods?: Ring[] } = {}): Plan {
   const osm0 = trimCorners(evenWidths(osm00), opts.trims || []), towers = opts.towers || [], lms = opts.landmarks || [], kept = keptBuildings(osm0, towers, lms), pad = planPad(osm0, kept, towers, lms);
-  const osm = clipNetwork(trimNetwork(osm0, towers, pad), kept, towers, lms), site = { ...makeSite(osm, kept, towers, lms, opts.modelParks || [], opts.paved || []), pad };
+  const osm = clipNetwork(trimNetwork(osm0, towers, pad), kept, towers, lms), site = { ...makeSite(osm, kept, towers, lms, opts.modelParks || [], opts.paved || [], opts.woods || []), pad };
   const plan: Plan = {
     source: { roads: osm0.roads, rails: osm0.rails || [] },
     osm, site, trees: [], hedges: [], beds: [], bushes: [], lamps: [], cars: [], carKinds: [], bikeLanes: [], walks: [], bikeRoutes: [], items: { bin: [], bollard: [], rack: [], planter: [], kiosk: [], stop: [], sign: [] }, benches: [],
@@ -410,6 +411,15 @@ export function planNearRing(osm00: OsmExtract, opts: { towers?: Circle[]; landm
       if (solidFree('tree', jx, jz)) plan.trees.push([jx, jz, 0.8 + hash(jx, jz) * 0.7, Math.floor(hash(jz, jx) * 3)]);
     }
     for (let i = 0; i < g.p.length; i += 12) if (plan.bushes.length < 70 && bbIn(g.p[i], g.p[i + 1], 10) && !clearPlaza(g.p[i], g.p[i + 1])) { if (solidFree('bush', g.p[i], g.p[i + 1])) plan.bushes.push([g.p[i], g.p[i + 1]]); }
+  }
+  // S0006 44: the wooded part of Kulturpark (dense crowns between the halls on the satellite)
+  for (const w of site.woods ?? []) {
+    const [x0, z0, x1, z1] = w.box, step = 6;
+    for (let x = x0; x < x1; x += step) for (let z = z0; z < z1; z += step) {
+      const jx = x + (hash(x, z) - 0.5) * step * 0.9, jz = z + (hash(z, x) - 0.5) * step * 0.9;
+      if (hash(jx, jz) < 0.18 || !bbIn(jx, jz, 10) || clearPlaza(jx, jz) || !pointInRing(w.r, jx, jz)) continue;
+      if (solidFree('tree', jx, jz)) plan.trees.push([jx, jz, 0.9 + hash(jx, jz) * 0.8, Math.floor(hash(jz, jx) * 3)]);
+    }
   }
   // hedge rows: lumps 1.3 m apart, half a metre inside the kerb, on about every second long edge of the bigger parks
   for (const g of osm.parks) {

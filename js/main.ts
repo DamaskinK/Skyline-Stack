@@ -118,7 +118,7 @@ function render(rdt: number) {
   } else {
     const targetY = T ? T.topY() + 4.5 : 8;
     camY += (targetY - camY) * Math.min(1, rdt * 2.5);
-    const off = !T ? tmpOff.set(30, 34, 44) : tmpOff.set(...camOffset(game.camMode, game.plotDef?.camYaw ?? 0));
+    const off = !T ? tmpOff.set(30, 34, 44) : tmpOff.set(...camOffset(game.camMode, game.plotDef?.camYaw ?? 0, game.plotDef?.camScale ?? 1));
     camPos.lerp(tmpTarget.set(cx, camY, cz).add(off), Math.min(1, rdt * 3));
     // low tower: look a little higher and open the field of view, so the skyline and the cathedral spire are not cut off at floor 0
     const low = T && game.camMode < 2 ? Math.max(0, 1 - T.n / 10) : 0;

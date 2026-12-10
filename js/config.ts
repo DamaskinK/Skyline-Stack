@@ -4,9 +4,9 @@ import type { BlockKind, BlockType, Difficulty, DifficultyId, Weather, WeatherKi
 // Default camera offsets from the tower top, by camera mode (shared by the camera and the far-ring view clearing)
 export const CAM_OFFSETS: [number, number, number][] = [[-22, 8, -19], [24, 5, 10], [0, 21, 10]];
 /** A gameplay camera offset turned about the tower by the plot's `camYaw` (degrees, clockwise seen from above: the bearing the cameras look along grows by it). */
-export const camOffset = (mode: number, yawDeg = 0): [number, number, number] => {
+export const camOffset = (mode: number, yawDeg = 0, scale = 1): [number, number, number] => {
   const [x, y, z] = CAM_OFFSETS[mode], a = yawDeg * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
-  return [x * c - z * s, y, x * s + z * c];
+  return [(x * c - z * s) * scale, y * scale, (x * s + z * c) * scale];
 };
 
 export const CFG = {

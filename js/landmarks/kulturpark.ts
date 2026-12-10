@@ -147,6 +147,22 @@ function kidsMesh(): THREE.LOD {
   return lod;
 }
 
+/** The tie canopy seen from far or from above: the hanging ties are edge-on from a bird's-eye view, so beyond 55 m (40 m on Low) a thin multicoloured roof at the height of the cables
+ *  shows its colour, its top face only (from below the real ties show). Deterministic canvas texture: neckties as strips, one gap in eight. */
+function canopyRoof(low: boolean): THREE.Group {
+  const N = 192, cv = document.createElement('canvas'); cv.width = cv.height = N; const g = cv.getContext('2d') as CanvasRenderingContext2D;
+  let seed = 7; const rnd = (): number => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  const pal = ['#2f4a73', '#8a2f3a', '#cfd3d8', '#4f6d8f', '#1f2a3a', '#b8864a', '#6b7b8c', '#a9b4c2', '#7a3b4f', '#3e5c4a'];
+  g.clearRect(0, 0, N, N);
+  for (let x = 0; x < N; x += 3) { const col = pal[Math.floor(rnd() * pal.length)]; for (let y = 0; y < N; y += 1 + Math.floor(rnd() * 3) * 12) { if (rnd() < 0.12) continue; g.fillStyle = col; g.fillRect(x, y, 2, 14 + Math.floor(rnd() * 26)); } }
+  const tex = new THREE.CanvasTexture(cv); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(7, 6); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  const mat = new THREE.MeshLambertMaterial({ map: tex, alphaTest: 0.5, side: THREE.FrontSide });
+  const roof = new THREE.Mesh(new THREE.PlaneGeometry(33, 27), mat); roof.rotation.x = -Math.PI / 2; roof.position.y = 8.5; roof.castShadow = false; roof.receiveShadow = false;
+  const lod = new THREE.LOD(); lod.addLevel(new THREE.Object3D(), 0); lod.addLevel(roof, low ? 40 : 55);
+  const grp = new THREE.Group(); grp.name = 'kulturpark-canopy-roof'; grp.position.set(CANOPY.x, 0, CANOPY.z); grp.rotation.y = CANOPY.rot; grp.add(lod); grp.userData.tris = 2;
+  return grp;
+}
+
 /** Everything of the rebuilt Kulturpark except the main model: one group per piece in the city frame (the camera pass, audits and hull reader look at the children of the landmark root). */
 export function buildKulturparkExtras(assets: LevelAssets | undefined, model: Model): THREE.Group[] {
   const out: THREE.Group[] = [], low = settings.quality === 'low';
@@ -155,6 +171,7 @@ export function buildKulturparkExtras(assets: LevelAssets | undefined, model: Mo
   if (halls) for (const h of HALLS) place(h.id, h.at, model(halls, h.node, h.dist));
   if (square) {
     place('kulturpark-canopy', CANOPY, model(square, 'kp_canopy', low ? [0, 45, 190] : [0, 120, 300]));        // LOD0 is 38 k triangles: Low drops to the 8.7 k LOD1 at 45 m
+    out.push(canopyRoof(low));
     const f = furniture(square, model); if (f) out.push(f);
   }
   const kids = kidsMesh(); const g = new THREE.Group(); g.name = 'kulturpark-court-kids'; g.position.set(COURT.x, 0, COURT.z); g.rotation.y = COURT.rot; g.add(kids); out.push(g);

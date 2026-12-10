@@ -19,6 +19,7 @@ const off = (id: string) => {
   return { x: (b.lon - a.lon) * 111320 * Math.cos(a.lat * Math.PI / 180), z: -(b.lat - a.lat) * 111320 };
 };
 const yawOf = (id: string) => plots.find((p) => p.id === id)!.camYaw ?? 0;
+const scaleOf = (id: string) => plots.find((p) => p.id === id)!.camScale ?? 1;
 const extract = (id: string) => JSON.parse(readFileSync(`assets/levels/kosice/plots/${id}.json`, 'utf8'));
 const boxesOf = (id: string): Box[] => { const o = off(id); return plotBoxes(extract(id).buildings, Object.values(KOSICE_LANDMARKS).map((r) => r.map((v, i) => v - (i % 2 ? o.z : o.x)))); };
 // every building of all five extracts in the frame of plot `id` (a route crosses the extracts of other plots)
@@ -42,7 +43,7 @@ const routeOf = (a: string | null, b: string) => { const o = off(b); return flig
 // the camera of the menu of plot `a` at the moment of leaving (end of its first shot), in the frame of plot `b`
 const leaving = (a: string, b: string): Pose => { const q = menuPose(menuShots(a)[0], MENU_PATH_SECONDS * 0.9, MENU_PATH_SECONDS); return departFrom(toFrame({ p: q.p, l: q.l }, off(a), off(b)), [off(a).x - off(b).x, 0, off(a).z - off(b).z], routeOf(a, b).length ? [routeOf(a, b)[0].x, 0, routeOf(a, b)[0].z] : [0, 0, 0]); };
 export const flightOf = (a: string | null, b: string): { flight: Flight; start: Pose; end: Pose } => {
-  const { start, route } = chooseStart(a ? leaving(a, b) : null, off(b), routeOf(a, b)), end = settlePose(0, yawOf(b));
+  const { start, route } = chooseStart(a ? leaving(a, b) : null, off(b), routeOf(a, b)), end = settlePose(0, yawOf(b), scaleOf(b));
   start.p[1] = Math.max(start.p[1], 45);
   return { start, end, flight: buildFlight({ start, end, route, pois: spotsOf(b), ground: groundOf(b), boxes: boxesOf(b) }) };
 };

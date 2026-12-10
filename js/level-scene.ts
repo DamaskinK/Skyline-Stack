@@ -1,6 +1,6 @@
 // What a level's loaded assets add to the scene: the sky HDRI as image-based light, kit props next to the lobby.
 // Everything here is replaced when the level changes.
-import { landmarkRings, modelParkRings, pavedRings, buildingTrims } from './core/landmark-sites.js';
+import { landmarkRings, modelParkRings, pavedRings, buildingTrims, woodRings } from './core/landmark-sites.js';
 import * as THREE from 'three';
 import { CFG, TRAFFIC_CAP } from './config.js';
 import { scene, camera, renderer, setEnvironment, setLevelFar, setNearProcedural, setCarModel, setProcOffset, GROUND_Y } from './world.js';
@@ -85,7 +85,7 @@ export function applyLevelAssets(id: string, assets: LevelAssets, plot: Plot | n
     const off = plot && plotOsm ? plotOffset(id, plot) : { x: 0, z: 0 };
     // the finished towers of the other plots that stand inside this extract keep their site free (js/core/placement.ts)
     const city = cityById(id), towers = plot && plotOsm && city?.district ? towerCircles(city.site, city.district.plots, plot.id, osm.half) : [];
-    const near = buildNearRing(osm, assets, landmarkHide(id), towers, landmarkRings(id, off), modelParkRings(id, off), { paved: pavedRings(id, off), trims: buildingTrims(id, off) });
+    const near = buildNearRing(osm, assets, landmarkHide(id), towers, landmarkRings(id, off), modelParkRings(id, off), { paved: pavedRings(id, off), trims: buildingTrims(id, off), woods: woodRings(id, off) });
     setDem(assets.dem as ArrayBuffer | undefined, assets.demMeta as DemMeta | undefined, assets.dem2 as ArrayBuffer | undefined, assets.dem2Meta as Dem2Meta | undefined);
     setFarCity(assets.far as ArrayBuffer | undefined); setRiver(assets.river as RiverData | undefined); setLand(assets.land as ArrayBuffer | undefined);
     setLevelFar(30000);                           // the outer relief reaches 20 km

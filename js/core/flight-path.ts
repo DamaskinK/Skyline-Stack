@@ -59,8 +59,8 @@ export function chooseStart(prev: Pose | null, offTo: Spot, route: RoutePoint[])
   return { start: { p: [a.x, 105, a.z], l: [b.x, 45, b.z] }, route: route.slice(k + 1) };
 }
 /** The pose the gameplay camera takes on the empty site of a plot (floor 0), as js/main.ts places it: the camera offset turned by the plot's `camYaw`, the look-at point just over the foundation. */
-export function settlePose(camMode: number, camYaw: number): Pose {
-  const o = camOffset(camMode, camYaw), y = CFG.FOUND_H + 4.5;   // the camera rides 4.5 m over the top of the tower
+export function settlePose(camMode: number, camYaw: number, camScale = 1): Pose {
+  const o = camOffset(camMode, camYaw, camScale), y = CFG.FOUND_H + 4.5;   // the camera rides 4.5 m over the top of the tower
   return { p: [o[0], y + o[1], o[2]], l: [0, y - 0.5 + 5, 0] };   // + 5: the low-tower lift of js/main.ts at floor 0
 }
 

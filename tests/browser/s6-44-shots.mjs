@@ -25,6 +25,8 @@ const shot = async (tag, pos, look) => {
   }, { pos, look, w: W, h: H });
   writeFileSync(join(out, `${tag}.png`), Buffer.from(url.split(',')[1], 'base64'));
 };
+const hide = opt('hide', null);
+if (hide) await page.evaluate((names) => { window.__debug.scene.traverse((o) => { if (names.includes(o.name)) o.visible = false; }); }, hide.split(','));
 const spec = opt('spec', null);
 for (const s of spec.split(';')) { const [n, p, l] = s.split(':'); await shot(n, p.split(',').map(Number), l.split(',').map(Number)); console.log('shot', n); }
 await browser.close();

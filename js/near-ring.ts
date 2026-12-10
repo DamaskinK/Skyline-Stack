@@ -383,8 +383,8 @@ const WIN = {
 // `towers`: circles round the sites of the finished towers of the other plots inside this extract (towerCircles in js/core/placement.ts).
 // Every placement rule (what may stand where) lives in js/core/placement.ts; this file only draws the plan. The plan is on `group.userData.plan`
 // so the browser audit can compare it with the objects of the scene.
-export function buildNearRing(osm0: OsmExtract, kit: LevelAssets = {}, hide: Set<string> | null = null, towers: Circle[] = [], landmarks: number[][] = [], modelParks: number[][] = [], extras: { paved?: number[][]; trims?: number[] } = {}): THREE.Group {
-  const plan = planNearRing(osm0, { towers, landmarks, modelParks, paved: extras.paved, trims: extras.trims }), osm = plan.osm;
+export function buildNearRing(osm0: OsmExtract, kit: LevelAssets = {}, hide: Set<string> | null = null, towers: Circle[] = [], landmarks: number[][] = [], modelParks: number[][] = [], extras: { paved?: number[][]; woods?: number[][]; trims?: number[] } = {}): THREE.Group {
+  const plan = planNearRing(osm0, { towers, landmarks, modelParks, paved: extras.paved, trims: extras.trims, woods: extras.woods }), osm = plan.osm;
   const group = new THREE.Group(); group.name = 'near-ring'; group.userData.plan = plan;
 
   // ── ground ──
@@ -446,7 +446,7 @@ export function buildNearRing(osm0: OsmExtract, kit: LevelAssets = {}, hide: Set
   // S0006 04: the lawn (grass texture, relief, mowed strips) and what grows on it, from the seeded ground plan (js/core/ground-plan.ts)
   const ground = planGround(plan, GROUND[settings.quality]);
   group.userData.ground = ground;
-  const lawn = new THREE.Mesh(lawnGeometry(ground, LAYER.park, GROUND[settings.quality].edge), lawnMaterial(BIAS.park)); lawn.name = 'lawn'; lawn.receiveShadow = true; lawn.userData.groundLayer = LAYER.park; group.add(lawn);
+  const lawn = new THREE.Mesh(lawnGeometry(ground, LAYER.park, GROUND[settings.quality].edge, 0.05, plan.site.paved?.length ? (x, z) => plan.site.paved!.some((g) => insideRing(g.r, x, z)) : undefined), lawnMaterial(BIAS.park)); lawn.name = 'lawn'; lawn.receiveShadow = true; lawn.userData.groundLayer = LAYER.park; group.add(lawn);
   mesh(water, layerMat(null, 'water', { color: 0x3b79a8, roughness: 0.15, metalness: 0.1 }), group);
   mesh(road, layerMat(null, 'road', { color: 0x2b2d31, ...surface('asphalt', 3, 0.9) }), group);
   mesh(lot, layerMat(null, 'lot', { color: 0x3d3f44, ...surface('asphalt', 3, 0.9) }), group);

@@ -2,7 +2,7 @@
 // (the model carries them) and the grass out of the hulls.
 import { describe, expect, it } from 'vitest';
 import { cityById } from '../../js/levels.js';
-import { KOSICE_LANDMARKS, KULTURPARK_OUTLINE, KULTURPARK_CANOPY, landmarkRings, modelParkRings, pavedRings, buildingTrims } from '../../js/core/landmark-sites.js';
+import { KOSICE_LANDMARKS, KULTURPARK_OUTLINE, KULTURPARK_CANOPY, landmarkRings, modelParkRings, pavedRings, buildingTrims, woodRings } from '../../js/core/landmark-sites.js';
 import { fitSiteOutline, outlineRing } from '../../js/core/site-outline.js';
 import { boxRing, pointInRing, ringRing } from '../../js/core/geometry2d.js';
 import { MODEL_OWNED, auditObjects, planNearRing, towerCircles } from '../../js/core/placement.js';
@@ -24,7 +24,7 @@ const ringOf = (n: string): number[] => landmarkRings('kosice', off)[Object.keys
 const extract = (id: string): OsmExtract => JSON.parse(fs.readFileSync(`assets/levels/kosice/plots/${id}.json`, 'utf8')) as OsmExtract;
 const planOf = (modelParks = true) => {
   const osm = extract('kulturpark');
-  return planNearRing(osm, { towers: towerCircles(city.site, plots, 'kulturpark', osm.half), landmarks: landmarkRings('kosice', off), modelParks: modelParks ? modelParkRings('kosice', off) : [], paved: pavedRings('kosice', off), trims: buildingTrims('kosice', off) });
+  return planNearRing(osm, { towers: towerCircles(city.site, plots, 'kulturpark', osm.half), landmarks: landmarkRings('kosice', off), modelParks: modelParks ? modelParkRings('kosice', off) : [], paved: pavedRings('kosice', off), trims: buildingTrims('kosice', off), woods: woodRings('kosice', off) });
 };
 
 describe('Kulturpark hulls', () => {
@@ -56,14 +56,16 @@ describe('nothing procedural inside the park', () => {
   const outline = modelParkRings('kosice', off)[0];
   const plan = planOf();
   it('places no tree, hedge, bed, bush, bench or furniture inside the outline, and no house or tree on a hull', () => {
-    for (const o of plan.placed) if (MODEL_OWNED.has(o.kind)) expect(pointInRing(outline, o.x, o.z), `${o.kind} at ${o.x.toFixed(0)},${o.z.toFixed(0)}`).toBe(false);
-    expect(plan.trees.filter((t) => pointInRing(outline, t[0], t[1])).length).toBe(0);
+    const woods = woodRings('kosice', off), inWoods = (x: number, z: number): boolean => woods.some((w) => pointInRing(w, x, z));       // S0006 44: trees only, in the wooded part
+    for (const o of plan.placed) if (MODEL_OWNED.has(o.kind)) expect(pointInRing(outline, o.x, o.z) && !(o.kind === 'tree' && inWoods(o.x, o.z)), `${o.kind} at ${o.x.toFixed(0)},${o.z.toFixed(0)}`).toBe(false);
+    expect(plan.trees.filter((t) => pointInRing(outline, t[0], t[1]) && !inWoods(t[0], t[1])).length).toBe(0);
+    expect(plan.trees.filter((t) => inWoods(t[0], t[1])).length).toBeGreaterThan(150);
     expect(plan.benches.filter((b) => pointInRing(outline, b[0], b[2])).length).toBe(0);
     for (const n of NAMES) { const h = ringOf(n); for (const t of plan.trees) expect(pointInRing(h, t[0], t[1])).toBe(false); }
     expect(plan.site.landmarks.length).toBeGreaterThanOrEqual(NAMES.length);
   });
   it('still plans trees and benches in the same park when the model owns none (so the rule is what removed them)', () => {
-    const bare = planOf(false), n = (p: typeof plan) => p.trees.filter((t) => pointInRing(outline, t[0], t[1])).length + p.benches.filter((b) => pointInRing(outline, b[0], b[2])).length;
+    const woods = woodRings('kosice', off), bare = planOf(false), n = (p: typeof plan) => p.trees.filter((t) => pointInRing(outline, t[0], t[1]) && !woods.some((w) => pointInRing(w, t[0], t[1]))).length + p.benches.filter((b) => pointInRing(outline, b[0], b[2])).length;
     expect(n(bare)).toBeGreaterThan(0); expect(n(plan)).toBe(0);
   });
   it('audits clean: objects, geometry, and no grass inside the hulls', () => {

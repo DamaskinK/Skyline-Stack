@@ -76,7 +76,7 @@ export function earthMaterial<M extends THREE.MeshStandardMaterial>(m: M, paved?
 
 /** The lawn of every park as one mesh. Each polygon is triangulated, then every edge longer than `edge` is cut at its middle (the rule only looks at the
  *  edge, so two triangles sharing one always cut it the same way and the mesh stays closed), and the vertices ride up the relief of the lawn field. */
-export function lawnGeometry(ground: GroundPlan, y0: number, edge: number, grow = 0.05): THREE.BufferGeometry {
+export function lawnGeometry(ground: GroundPlan, y0: number, edge: number, grow = 0.05, skip?: (x: number, z: number) => boolean): THREE.BufferGeometry {   // skip: ground that is paved over (S0006 44), no lawn under the paving
   const lawn: Lawn = ground.lawn, pos: number[] = [], nor: number[] = [], uv: number[] = [], mow: number[] = [], L2 = edge * edge, n3: [number, number, number] = [0, 1, 0];
   let curMow = 0;
   const vert = (x: number, z: number): void => {
@@ -85,7 +85,13 @@ export function lawnGeometry(ground: GroundPlan, y0: number, edge: number, grow 
   };
   const d2 = (ax: number, az: number, bx: number, bz: number): number => (ax - bx) * (ax - bx) + (az - bz) * (az - bz);
   const emit = (ax: number, az: number, bx: number, bz: number, cx: number, cz: number, depth: number): void => {
-    const e0 = d2(ax, az, bx, bz) > L2, e1 = d2(bx, bz, cx, cz) > L2, e2 = d2(cx, cz, ax, az) > L2, k = +e0 + +e1 + +e2;
+    let force = false;
+    if (skip) {
+      const sa = skip(ax, az), sb = skip(bx, bz), sc = skip(cx, cz), sm = skip((ax + bx + cx) / 3, (az + bz + cz) / 3);
+      if (sa && sb && sc && sm) return;
+      force = (sa || sb || sc || sm) && depth < 4;
+    }
+    const e0 = force || d2(ax, az, bx, bz) > L2, e1 = force || d2(bx, bz, cx, cz) > L2, e2 = force || d2(cx, cz, ax, az) > L2, k = +e0 + +e1 + +e2;
     if (k === 0) {
       if ((bx - ax) * (cz - az) - (bz - az) * (cx - ax) > 0) { vert(ax, az); vert(cx, cz); vert(bx, bz); } else { vert(ax, az); vert(bx, bz); vert(cx, cz); }       // face up
       return;

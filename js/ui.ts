@@ -198,7 +198,7 @@ export function createUI(game: Game): GameUi {
     const real = !('x' in plot.site), ground = real ? (x: number, z: number): number => terrainY(x + off.x, z + off.z) : undefined;
     let boxes: ReturnType<typeof plotBoxes> = [];
     if (real) try { boxes = plotBoxes(((await loadPlotExtract(cityId, plot.id)) as { buildings: { p: number[]; h?: number; lv?: number }[] }).buildings, landmarkRings(cityId, off)); } catch { /* no extract: the keys are not checked against buildings */ }
-    const flight = buildFlight({ start, end: settlePose(game.camMode, plot.camYaw ?? 0), route, pois, ground, boxes });
+    const flight = buildFlight({ start, end: settlePose(game.camMode, plot.camYaw ?? 0, plot.camScale ?? 1), route, pois, ground, boxes });
     return new Promise((resolve) => {
       const done = (): void => { if (!game.intro) return; game.intro = null; $('#introPoi').classList.remove('on'); Stills.request(plot.id); resolve(); };   // the last frame of the flight is the still of the plot for the next loader
       const poiBar = $('#introPoi');

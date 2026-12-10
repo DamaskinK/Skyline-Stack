@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { WalkHeight, footY, TOP_CELL } from '../../js/core/walk-height.js';
 import { planNearRing, towerCircles } from '../../js/core/placement.js';
 import { fitSiteOutline } from '../../js/core/site-outline.js';
-import { landmarkRings, pavedRings, buildingTrims } from '../../js/core/landmark-sites.js';
+import { landmarkRings, pavedRings, buildingTrims, woodRings } from '../../js/core/landmark-sites.js';
 import { cityById } from '../../js/levels.js';
 import type { OsmExtract } from '../../js/types.js';
 
@@ -35,7 +35,7 @@ describe('the sites of the cathedral and the Kulturpark are full size', () => {
   };
   it.each(['cathedral', 'kulturpark', 'terasa', 'hlavna-south'])('%s: the site holds at least 600 m2', (id) => {
     const osm = JSON.parse(fs.readFileSync(`assets/levels/kosice/plots/${id}.json`, 'utf8')) as OsmExtract;
-    const o = fitSiteOutline(planNearRing(osm, { towers: towerCircles(kosice?.site, plots, id, osm.half), landmarks: landmarkRings('kosice', offsetOf(id)), paved: pavedRings('kosice', offsetOf(id)), trims: buildingTrims('kosice', offsetOf(id)) }));
+    const o = fitSiteOutline(planNearRing(osm, { towers: towerCircles(kosice?.site, plots, id, osm.half), landmarks: landmarkRings('kosice', offsetOf(id)), paved: pavedRings('kosice', offsetOf(id)), trims: buildingTrims('kosice', offsetOf(id)), woods: woodRings('kosice', offsetOf(id)) }));
     expect(o.area).toBeGreaterThanOrEqual(600);
   });
 });
