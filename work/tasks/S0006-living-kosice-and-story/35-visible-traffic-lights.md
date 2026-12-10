@@ -5,7 +5,7 @@
 **Blocked by:** 34
 
 **Type:** feature
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Screenshots of lights changing with cars waiting; draw calls within budget.
 
