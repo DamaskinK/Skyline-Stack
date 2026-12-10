@@ -40,5 +40,9 @@ describe('plot camera yaw', () => {
     const [x, , z] = camOffset(2, 90);                         // camera 2 sits 10 m south of the tower (+z); 90 degrees clockwise from above puts it 10 m west
     expect(x).toBeCloseTo(-10, 9); expect(z).toBeCloseTo(0, 9);
   });
-  it('is set on Terasa and Kulturpark only', () => { expect(terasa.camYaw).toBe(-95); expect(plots.find((p) => p.id === 'kulturpark')?.camYaw).toBe(140); expect(plots.filter((p) => p.camYaw !== undefined).map((p) => p.id)).toEqual(['terasa', 'kulturpark']); });
+  it('is set per plot on the landmark in view; the cathedral plot keeps the standard cameras', () => {
+    const yaw = (id: string) => plots.find((p) => p.id === id)?.camYaw;
+    expect(terasa.camYaw).toBe(-95); expect(yaw('juzna')).toBe(185); expect(yaw('kulturpark')).toBe(140); expect(yaw('hlavna-south')).toBe(195); expect(yaw('cathedral')).toBeUndefined();
+    expect(plots.filter((p) => p.camYaw !== undefined).map((p) => p.id)).toEqual(['terasa', 'juzna', 'kulturpark', 'hlavna-south']);
+  });
 });
