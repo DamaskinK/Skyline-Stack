@@ -5,7 +5,7 @@
 **Blocked by:** 40, 44 (for centre and Kulturpark framing)
 
 **Type:** feature
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Start shot per plot with the landmark named in Comments (`shots/42`, local).
 - [ ] Tower still fully visible up to the top floor in camera 0.
