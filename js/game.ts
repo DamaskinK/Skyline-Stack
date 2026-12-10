@@ -69,6 +69,7 @@ export class Game {
   ui = null as unknown as GameUi; camera: THREE.PerspectiveCamera | null = null;
   run: Run | null = null; floorMeshes: Mesh[] = []; floorViews: FloorView[] = []; blockView: BlockView | null = null;
   cityId: string | null = null; plotId: string | null = null; plotDef: Plot | null = null; levelDef: Level | null = null;
+  onEvent: ((ev: RunEvent) => void) | null = null;   // a listener for every core event (the tutorial, S0006 07)
   prevBest = 0; saved = false; lastResult: GameResult | PlotGameResult | null = null;
 
   // Read-only views of the run, used by the frame loop and the HUD.
@@ -160,7 +161,7 @@ export class Game {
 
   // One core event -> what the player sees and hears.
   handle(ev: RunEvent): void {
-    Music.event(ev.type);
+    Music.event(ev.type); this.onEvent?.(ev);
     switch (ev.type) {
       case 'spawn': {
         const bt = BTYPES[ev.block];

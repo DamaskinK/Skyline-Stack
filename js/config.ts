@@ -180,7 +180,7 @@ export const FREECAM = {
 export const TUTORIAL = {
   cityId: 'kosice', plotId: 'terasa',
   patience: { perfect: 3, combo: 4 }, comboNeeded: 2,
-  foremanDist: 7.5, foremanTurn: 38, foremanFace: 0.55,   // metres from the tower base, degrees round it from the camera line, how far he turns from the camera toward the tower (0..1)
+  foremanDist: 5.5, foremanTurn: -62, foremanTurnTall: 100, foremanScale: 1.6, foremanFace: 0.45,   // metres from the tower base, degrees round it from the camera line (and on a tall phone screen, where the view is narrow), how far he turns from the camera toward the tower (0..1)
   lodNear: 25,                                              // metres from the camera: the full figure within, the light one beyond
   ringMin: 46, ringPad: 8, blockRing: 1.9,                  // pixels: smallest pulse ring, padding round a HUD element; the world ring is this many block widths wide
   fade: 0.25,                                               // seconds the foreman needs to cross-fade between clips

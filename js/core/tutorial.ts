@@ -7,12 +7,12 @@ import { TUTORIAL } from '../config.js';
 export type StepId = 'welcome' | 'drop' | 'timing' | 'perfect' | 'combo' | 'wind' | 'population' | 'lives' | 'done';
 export type Wait = 'tap' | 'land' | 'perfect' | 'combo';
 /** What a step highlights: a world object (the hanging block, the landing marker) or an element of the HUD. */
-export type Target = 'none' | 'block' | 'marker' | 'combo' | 'wind' | 'residents' | 'lives';
+export type Target = 'none' | 'foreman' | 'block' | 'marker' | 'combo' | 'wind' | 'residents' | 'lives';
 export type Clip = 'idle' | 'talk' | 'point' | 'wave' | 'cheer' | 'facepalm';
 export interface StepDef { id: StepId; wait: Wait; target: Target; clip: Clip; patience: number }
 
 export const STEPS: readonly StepDef[] = [
-  { id: 'welcome', wait: 'tap', target: 'none', clip: 'wave', patience: 0 },
+  { id: 'welcome', wait: 'tap', target: 'foreman', clip: 'wave', patience: 0 },
   { id: 'drop', wait: 'land', target: 'block', clip: 'point', patience: 0 },
   { id: 'timing', wait: 'land', target: 'marker', clip: 'talk', patience: 0 },
   { id: 'perfect', wait: 'perfect', target: 'marker', clip: 'point', patience: TUTORIAL.patience.perfect },
