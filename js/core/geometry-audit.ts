@@ -11,6 +11,7 @@ import type { Box4, Line, Ring } from './geometry2d.js';
 import { pointAt } from './tram-route.js';
 import { asphaltTester } from './path-clip.js';
 import { junctionFills } from './junction-fill.js';
+import { onBikeLane } from './hlavna.js';
 import { continuations, padBox, slabBox, slabRing, type Plan } from './placement.js';
 import { kerbEdge, kerbPieces } from './street-detail.js';
 import type { OsmRoad } from '../types.js';
@@ -290,6 +291,23 @@ export function auditPaths(plan: Plan, paths = plan.paths): GeoFinding[] {
   return out;
 }
 
+/** `walker-on-bikelane` (S0006 40): the walking routes (`plan.routes.walk`) with the walker's 0.5 m side of the line and its body (0.3 m) must not touch a bike lane: sampled every metre on both
+ *  sides of every route. A walker crosses a lane only where the lane is cut for a marked crossing (the planner cuts every lane there), so any contact is a finding. */
+export const WALKER_BODY = 0.3;
+export function auditWalkers(plan: Plan, routes = plan.routes.walk, lanes = plan.bikeLanes): GeoFinding[] {
+  const out: GeoFinding[] = [];
+  routes.forEach((p, ri) => {
+    for (let i = 0; i + 3 < p.length; i += 2) {
+      const x0 = p[i], z0 = p[i + 1], dx = p[i + 2] - x0, dz = p[i + 3] - z0, l = Math.hypot(dx, dz) || 1, k = Math.max(1, Math.ceil(l));
+      for (let s = 0; s <= k; s++) for (const side of [-0.5, 0, 0.5]) {
+        const x = x0 + dx * s / k - dz / l * side, z = z0 + dz * s / k + dx / l * side;
+        if (onBikeLane(lanes, x, z, WALKER_BODY) >= 0) { out.push({ cat: 'walker-on-bikelane', x, z, with: `route ${ri}` }); return; }
+      }
+    }
+  });
+  return out;
+}
+
 // ── carriageways laid over each other ──
 /** Two carriageways that run side by side over a stretch longer than `roadOverlap` with their ribbons overlapping by more than a metre and nearly the same direction (the same street twice,
  *  a lane drawn beside its own street): drawn twice, kerbs, centre lines and crossings double up. Streets that cross or meet at a junction do not count. */
@@ -330,5 +348,5 @@ export function auditLayers(layers: Record<string, Layer>): GeoFinding[] {
   return out;
 }
 
-export const geometryAudit = (plan: Plan, landmarks: Ring[] = [], layers: Record<string, Layer> = {}): GeoFinding[] => [...auditKerbs(plan), ...auditFootprints(plan, landmarks), ...auditRoadOverlap(plan), ...auditSite(plan), ...auditWidthSteps(plan), ...auditPlatforms(plan), ...auditPaths(plan), ...auditNotches(plan), ...auditMarkings(plan), ...(layers.road && layers.lot && layers.bed && layers.path && layers.bike ? auditLevel(plan, { road: layers.road.y, lot: layers.lot.y, bed: layers.bed.y, path: layers.path.y, bike: layers.bike.y }) : []), ...auditLayers(layers)];
+export const geometryAudit = (plan: Plan, landmarks: Ring[] = [], layers: Record<string, Layer> = {}): GeoFinding[] => [...auditKerbs(plan), ...auditFootprints(plan, landmarks), ...auditRoadOverlap(plan), ...auditSite(plan), ...auditWidthSteps(plan), ...auditPlatforms(plan), ...auditPaths(plan), ...auditWalkers(plan), ...auditNotches(plan), ...auditMarkings(plan), ...(layers.road && layers.lot && layers.bed && layers.path && layers.bike ? auditLevel(plan, { road: layers.road.y, lot: layers.lot.y, bed: layers.bed.y, path: layers.path.y, bike: layers.bike.y }) : []), ...auditLayers(layers)];
 export const countGeo = (f: GeoFinding[]): Record<string, number> => { const o: Record<string, number> = {}; for (const x of f) o[x.cat] = (o[x.cat] || 0) + 1; return o; };

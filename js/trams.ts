@@ -17,7 +17,7 @@ import type { Plan } from './core/placement.js';
 import { aniso } from './aniso.js';
 
 const GAUGE = 1.435, RAIL_Y0 = LAYER.bed, RAIL_Y1 = LAYER.bed + 0.09, WIRE_HI = 5.9, SAG = 0.32, SPAN = 36;
-const STEEL = new THREE.Color(0x8a8d92), PLATFORM = new THREE.Color(0xb4b1a8), TACTILE = new THREE.Color(0xa8483c), SHELTER = new THREE.Color(0x6e8a99), POST = new THREE.Color(0x4a4d52), POLE = 0xc9a424;
+const OLD_STEEL = new THREE.Color(0x7d6652), STEEL = new THREE.Color(0x8a8d92), PLATFORM = new THREE.Color(0xb4b1a8), TACTILE = new THREE.Color(0xa8483c), SHELTER = new THREE.Color(0x6e8a99), POST = new THREE.Color(0x4a4d52), POLE = 0xc9a424;
 const DPMK_BLUE = new THREE.Color(0x1f5fae), DPMK_WHITE = new THREE.Color(0xeeeeea);
 // Vario LF2+ (scripts/blender/tram.py): distances from the nose. Each section hangs on the chord between its two pivots (bogie or joint).
 const LEN = 26.6, PIVOTS: [number, number][] = [[3.0, 15.8], [15.8, 24.4]], PAN_D = 6.3, PAN_HEAD = 0.55, ROOF_Y = 3.47, PAN_TOP = 2.42, BODY_Y = 0.04;
@@ -114,6 +114,23 @@ function tramParts(model: THREE.Object3D): TramParts | null {
   if (!f || !r || !p) return null;
   const parts = { sections: [f, r], pan: p }; partsByLod.set(lod, parts);
   return parts;
+}
+
+/** The old tram tracks of Hlavna (S0006 40): a paving bed set flush in the ground and two rails 3 cm proud, never a tram, a pole, a wire or a platform. */
+export function buildOldTracks(plan: Plan, group: THREE.Group): void {
+  if (!plan.oldTracks.length) return;
+  const bed = new Builder(), steel = new Builder(), setts = new Builder();
+  for (const p of plan.oldTracks) {
+    ribbon(bed, p, BED_W, LAYER.oldtrack, 3);
+    ribbon(setts, p, GAUGE + 0.5, LAYER.oldtrack + 0.002, 3);
+    for (const side of [-1, 1]) {
+      const q = offsetLine(p, side * GAUGE / 2);
+      for (let i = 0; i + 3 < q.length; i += 2) stripe(steel, q[i], q[i + 1], q[i + 2], q[i + 3], 0.13, LAYER.oldtrack + 0.003, LAYER.oldtrack + 0.033, OLD_STEEL);
+    }
+  }
+  mesh(bed, layerMat(null, 'oldtrack', { color: 0x5d5750, roughness: 1 }), group);
+  mesh(setts, layerMat(null, 'oldtrack', { color: 0x716a61, roughness: 1 }), group);
+  mesh(steel, material(null, { vertexColors: true, roughness: 0.7, metalness: 0.3 }), group);
 }
 
 export interface TramHost { group: THREE.Group; plan: Plan; model?: THREE.Object3D | null }

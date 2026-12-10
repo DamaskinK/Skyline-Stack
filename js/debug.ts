@@ -8,6 +8,7 @@ import { auditScene, auditMiddle, auditGround, geometryAudit, countGeo } from '.
 import { LAYER, BIAS } from './near-ring.js';
 import type { Plan } from './core/placement.js';
 import { pointInRing } from './core/geometry2d.js';
+import { onBikeLane } from './core/hlavna.js';
 import { StopLife } from './stop-life.js';
 import { Trams } from './trams.js';
 const JAM_S = 45;       // seconds standing that make a jam: one full signal cycle (30 s) and a margin; waiting through one red is not a jam
@@ -183,7 +184,8 @@ function stopInfo() {
       ...People.cyclists.map((c, i) => ({ id: `cyclist${i}`, o: c.g as THREE.Object3D })), ...People.folk.map((f, i) => ({ id: `folk${i}`, o: f.p as THREE.Object3D })),      // folk: sitting and standing people
     ];
     const plan = near?.userData.plan as Plan | undefined, hulls = plan ? [...plan.site.landmarks.map((o) => ({ ...o, what: 'landmark' })), ...plan.site.buildings.map((o) => ({ r: o.r, box: o.box, what: 'house' }))] : [];
-    const last = new Map<string, THREE.Vector3>(), out = { seconds, frames: 0, jumpFrames: 0, jumps: [] as { id: string; at: number[]; d: number }[], samples: 0, below: 0, inside: 0, insideAt: [] as { id: string; x: number; z: number; what: string }[], belowAt: [] as { id: string; x: number; z: number; feet: number; ground: number; what: string }[], agents: agents().length };
+    const last = new Map<string, THREE.Vector3>(), out = { seconds, frames: 0, jumpFrames: 0, jumps: [] as { id: string; at: number[]; d: number }[], samples: 0, below: 0, inside: 0, insideAt: [] as { id: string; x: number; z: number; what: string }[], belowAt: [] as { id: string; x: number; z: number; feet: number; ground: number; what: string }[], agents: agents().length, onBike: 0, folkOnBike: 0, onBikeAt: [] as { id: string; x: number; z: number }[] };
+    const lanes = plan?.bikeLanes ?? [], ox = near?.position.x ?? 0, oz = near?.position.z ?? 0;       // S0006 40: walkers and their dogs never stand on a bike lane
     People.update(1 / 30, { x: 0, z: 0, speed: 0 }, false);
     for (let f = 0, n = Math.round(seconds * 30); f < n; f++) {
       People.update(1 / 30, { x: 0, z: 0, speed: 0 }, false); out.frames++;
@@ -192,6 +194,8 @@ function stopInfo() {
         const p = o.position, q = last.get(id);
         if (q && Math.hypot(p.x - q.x, p.z - q.z) > jump) { jumped = true; if (out.jumps.length < 12) out.jumps.push({ id, at: [Math.round(q.x * 10) / 10, Math.round(q.z * 10) / 10, Math.round(p.x * 10) / 10, Math.round(p.z * 10) / 10], d: Math.hypot(p.x - q.x, p.z - q.z) }); }
         last.set(id, (q ?? new THREE.Vector3()).copy(p));
+        if (id.startsWith('folk') && f % 30 === 0 && onBikeLane(lanes, p.x - ox, p.z - oz, 0.3) >= 0) out.folkOnBike++;
+        if (!id.startsWith('cyclist') && !id.startsWith('folk') && onBikeLane(lanes, p.x - ox, p.z - oz, 0.3) >= 0) { out.onBike++; if (out.onBikeAt.length < 12) out.onBikeAt.push({ id, x: Math.round(p.x * 10) / 10, z: Math.round(p.z * 10) / 10 }); }
         for (const h of hulls) if (p.x > h.box[0] && p.x < h.box[2] && p.z > h.box[1] && p.z < h.box[3] && pointInRing(h.r, p.x, p.z)) { out.inside++; if (out.insideAt.length < 12) out.insideAt.push({ id, x: Math.round(p.x * 10) / 10, z: Math.round(p.z * 10) / 10, what: h.what }); break; }      // inside a wall: out of sight
         if (f % 30 === 0 && !id.startsWith("folk") && Math.hypot(p.x, p.z) < 90 && o.scale.x > 0.5) {      // sitting people have their origin at the hip: not measured
           from.set(p.x, p.y + 1.6, p.z); ray.set(from, down); ray.far = 4;

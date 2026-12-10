@@ -20,7 +20,7 @@ import { LAYER_Y } from './core/layers.js';
 import { offsetLine, offsetMitre, pointLine, ringBox, ringRing, roadLine } from './core/geometry2d.js';
 import { fitSiteOutline, inSite } from './core/site-outline.js';
 import type { Circle } from './core/placement.js';
-import { buildTramLine } from './trams.js';
+import { buildOldTracks, buildTramLine } from './trams.js';
 import { HouseKit, addHouse, addDormers, PANEL_SCHEMES } from './house-kit.js';
 import type { RoofInfo } from './house-kit.js';
 import { FacadeBuilder } from './baked-facades.js';
@@ -43,7 +43,7 @@ export const ROOF_COLORS = [0xb4573c, 0xa84c36, 0x9a5a44, 0x8a4a3a, 0xc0623f, 0x
 
 // ground heights: every layer a real step above the one below, plus a depth bias for the far distance
 export const LAYER = { ...LAYER_Y, plaza: GROUND_Y.walk };   // bike lanes and their paint sit above roads and footway
-export const BIAS = { urban: 1, park: 2, water: 3, road: 4, lot: 4.5, bed: 5, path: 5.2, plaza: 7, basin: 9, bike: 6, mark: 8 };   // the plaza top always wins over the flat layers around it
+export const BIAS = { urban: 1, park: 2, water: 3, road: 4, lot: 4.5, bed: 5, path: 5.2, plaza: 7, basin: 9, bike: 6, mark: 8, oldtrack: 6.6 };   // the plaza top always wins over the flat layers around it
 const CURB_COLOR = new THREE.Color(0xb9b4a8), RIM_COLOR = new THREE.Color(0xa8a498);
 
 // ── tiny geometry builder (non-indexed, world-space uv) ──
@@ -624,6 +624,7 @@ export function buildNearRing(osm0: OsmExtract, kit: LevelAssets = {}, hide: Set
   setBusModel(kit.buses as THREE.Object3D | undefined);       // S0005 08: DPMK buses of the level (assets/levels/kosice/buses.glb) in the traffic
   // tram lines (rails in a track bed, overhead wire and poles, stops, trams): js/trams.js
   group.userData.tram = buildTramLine(osm, { group, plan, model: kit.tram as THREE.Object3D | undefined });
+  buildOldTracks(plan, group);       // S0006 40: the old tracks of Hlavna (no tram runs on them)
   // bus stops (S0005 09): the bus lines and stops of the extract go to the traffic; people wait at the shelters and the tram platforms
   traffic.setStops(plan.busStops, plan.routes.car, (osm.busLines || []).map((l) => l.p));
   traffic.setSolids([...plan.site.buildings, ...plan.site.landmarks]);       // S0006 24: no turn at a junction runs through a house or a landmark

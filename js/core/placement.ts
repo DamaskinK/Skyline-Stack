@@ -18,6 +18,7 @@ import { asphaltTester, clipPath } from './path-clip.js';
 import type { Detail } from './street-detail.js';
 import type { OsmBuilding, OsmExtract, OsmPoly, OsmRoad, Site as MapSite } from '../types.js';
 import { fitSiteOutline, PAD_MARGIN } from './site-outline.js';
+import { clipRoutes, planHlavna } from './hlavna.js';
 
 export const PLAZA_HALF = 14;            // paved square around the tower
 export const PAD_HALF = PLAZA_HALF + 2;  // the default pad: a square nothing of the street network enters (the foundation stands on bare plaza); `planPad` fits it to the free ground (S0006 21)
@@ -309,7 +310,9 @@ export interface Plan {
   bikeLanes: { p: Line; w: number; cycleway: boolean }[]; walks: { p: Line; w: number }[]; bikeRoutes: { p: Line; len: number; d: number; loop?: boolean }[];
   items: Record<string, number[][]>; benches: number[][]; shops: { x: number; z: number; rot: number; d: number }[]; terraces: { x: number; z: number; rot: number }[]; musicians: { x: number; z: number; rot: number }[];
   sit: { x: number; z: number; rot: number }[]; stand: { x: number; z: number; rot: number; mate: boolean }[];
-  tramLines: Route[]; tramBeds: { p: Line; paved: boolean }[]; poles: [number, number, number][]; platforms: { x: number; z: number; r: number; s: number; line: number; side: 1 | -1 }[];
+  tramLines: Route[]; tramBeds: { p: Line; paved: boolean }[];
+  oldTracks: Line[]; hlavnaWalks: Line[];             // S0006 40: the old tram tracks of Hlavna set in the paving (no tram, no stop) and its pedestrian lanes beyond the bike lanes (js/core/hlavna.ts)
+  poles: [number, number, number][]; platforms: { x: number; z: number; r: number; s: number; line: number; side: 1 | -1 }[];
   busStops: { x: number; z: number; rot: number; name: string }[];      // shelters at the real bus stops of the extract: centre, direction of the front (toward the street) and name
   paths: { p: Line; w: number }[];                    // the footways of the extract and the sidewalks as drawn: cut at every carriageway, junction fill and paved bed (js/core/path-clip.ts)
   fills: Ring[];                                       // junction asphalt beyond the road ribbons: rounded corners and width tapers (js/core/junction-fill.ts)
@@ -347,7 +350,7 @@ export function planNearRing(osm00: OsmExtract, opts: { towers?: Circle[]; landm
   const plan: Plan = {
     source: { roads: osm0.roads, rails: osm0.rails || [] },
     osm, site, trees: [], hedges: [], beds: [], bushes: [], lamps: [], cars: [], carKinds: [], bikeLanes: [], walks: [], bikeRoutes: [], items: { bin: [], bollard: [], rack: [], planter: [], kiosk: [], stop: [], sign: [] }, benches: [],
-    shops: [], terraces: [], musicians: [], sit: [], stand: [], tramLines: [], tramBeds: [], poles: [], platforms: [], busStops: [], paths: [], fills: [], detail: null as unknown as Detail, placed: [], routes: { car: [], carInfo: [], walk: [], bike: [] }, dropped: {},
+    shops: [], terraces: [], musicians: [], sit: [], stand: [], tramLines: [], tramBeds: [], oldTracks: [], hlavnaWalks: [], poles: [], platforms: [], busStops: [], paths: [], fills: [], detail: null as unknown as Detail, placed: [], routes: { car: [], carInfo: [], walk: [], bike: [] }, dropped: {},
   };
   const bbIn = (x: number, z: number, m = 0): boolean => Math.abs(x) < osm.half - m && Math.abs(z) < osm.half - m;
   const clearPlaza = (x: number, z: number): boolean => x > pad[0] - 2 && x < pad[2] + 2 && z > pad[1] - 2 && z < pad[3] + 2;
@@ -367,6 +370,7 @@ export function planNearRing(osm00: OsmExtract, opts: { towers?: Circle[]; landm
 
   // ── tram lines first (they are obstacles for everything else) ──
   planTram(osm, plan, bbIn, solidFree);
+  planOldTracks(osm, plan);
   // ── street detail (S0004 03): crossings and lights first (the bike lanes stop short of them), kerbs and markings after the lanes ──
   const zebraRings: Ring[] = [];
   const dctx = {
@@ -612,6 +616,15 @@ function planPaths(plan: Plan): void {
   plan.paths = out;
 }
 
+/** S0006 40: Hlavna. The old tracks lie between the middle strip and the bike lane; they are obstacles like a tram bed (nothing is planted on them) but they are not a tram line:
+ *  no tram runs on them, no platform and no pole stands beside them. The pedestrian lanes become walking routes (`planRoutes`). */
+function planOldTracks(osm: OsmExtract, plan: Plan): void {
+  const { site } = plan, obs = [...site.buildings.map((b) => ({ r: b.r, box: b.box })), ...site.landmarks.map((b) => ({ r: b.r, box: b.box })), ...site.basins, ...site.river];
+  const h = planHlavna(osm.roads, obs, [{ r: padRing(site.pad), box: ringBox(padRing(site.pad)) }]);
+  plan.oldTracks = h.tracks; plan.hlavnaWalks = h.walks;
+  h.tracks.forEach((p, i) => site.tram.push(strip(p, BED_W, -1000 - i)));
+}
+
 function planTram(osm: OsmExtract, plan: Plan, bbIn: (x: number, z: number, m?: number) => boolean, free: (kind: Kind, x: number, z: number, rot?: number, own?: number, ring?: Ring) => boolean): void {
   const { site } = plan;
   const lines = joinWays((osm.rails || []).map((r) => r.p)).map(makeRoute).filter((r) => r.len > 12);
@@ -821,7 +834,9 @@ function planRoutes(osm: OsmExtract, plan: Plan): void {
   for (const q of osm.roads.filter((r) => !have.has(r) && isBusRoad(r)).map((r) => ({ r, d: dOf(r.p) })).filter((q) => q.d < 300).sort((a, b) => a.d - b.d).slice(0, 16)) cars.push(q);
   plan.routes.car = cars.map((q) => q.r.p);
   plan.routes.carInfo = cars.map(({ r }) => ({ ow: r.ow || 0, w: r.w, ln: r.ln || Math.max(1, Math.round(r.w / 3.4)), rank: r.k === 'main' ? 2 : r.k === 'street' ? 1 : 0 }));       // rank: who has the right of way at a junction without lights (S0006 34)
-  plan.routes.walk = osm.roads.filter((r) => r.k === 'walk' || r.k === 'path').map((r) => ({ p: r.p, len: lineLen(r.p), d: dOf(r.p) })).filter((r) => r.len > 30 && r.d > 18 && r.d < 160).sort((a, b) => a.d - b.d).slice(0, 24).map((r) => r.p);
+  // walkers never use a bike lane (S0006 40): the footways of the extract are cut where they run on one (a footway drawn along a cycleway is the cycleway), and the pedestrian lanes of Hlavna are added
+  const footways = clipRoutes([...osm.roads.filter((r) => r.k === 'walk' || r.k === 'path').map((r) => r.p), ...plan.hlavnaWalks], plan.bikeLanes, 30);
+  plan.routes.walk = footways.map((p) => ({ p, len: lineLen(p), d: dOf(p) })).filter((r) => r.len > 30 && r.d > 18 && r.d < 160).sort((a, b) => a.d - b.d).slice(0, 24).map((r) => r.p);
   plan.routes.bike = plan.bikeRoutes.map((r) => r.p);
 }
 
