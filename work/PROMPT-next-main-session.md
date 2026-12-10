@@ -24,6 +24,7 @@ You are the main session for the Skyline Stack project (read CLAUDE.md first). T
 ## State (2026-12-10 20:00 CET)
 
 Done and checked by the main session: 25, 26, 28, 30, 33, 38, 34, 39, 40, 41, 43, 44, 42, 45, 46, 35.
+Also merged: 47 (near streets driven again, checked in game) and ticket 36 work (NOT done: conflicts and jams on plots 0, 1, 3; see handoff).
 Checks: `npm test` 434 green, `check.mjs all` PASS, 60 fps.
 
 Queue of open tickets, in this order:
