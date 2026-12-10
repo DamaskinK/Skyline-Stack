@@ -23,7 +23,7 @@ export interface Exit { conn: number; at: number; bus: boolean; uturn: boolean; 
 /** A lane of a street that a connector crosses (not the lane it leaves or joins): the stretch [s0, s1] of the street where the paths meet. */
 export interface Through { r: number; d: number; s0: number; s1: number }
 export interface Link { to: number; s: number; d: number; lane: number; rl: number }
-export interface Route { p: number[]; raw: number[]; cum: number[]; len: number; ow: number; w: number; ln: number; turn: number; wide: number; stops: StopMark[]; line?: boolean; dead?: boolean; edgeExit?: boolean; endsHere?: boolean; exits?: [Exit[], Exit[]]; conflicts?: number[]; curve?: [number, number]; trap?: boolean; carTrap?: boolean; busRoute?: boolean; edge?: [boolean, boolean]; link?: Link; enter?: number; vmax?: number; live?: [boolean, boolean]; liveBus?: [boolean, boolean]; rank?: number; bend?: number; through?: Through[]; merge?: number; tail?: { r: number; d: number; at: number } }   // through: the street lanes a connector crosses (S0006 36)   // dead: a one-way street whose exit leads nowhere (a free end inside the extract): nothing drives there, a vehicle that came to its end would stand in view for good   // line: lies on a real bus line (undefined: no bus line data)
+export interface Route { p: number[]; raw: number[]; cum: number[]; len: number; ow: number; w: number; ln: number; turn: number; wide: number; stops: StopMark[]; line?: boolean; dead?: boolean; edgeExit?: boolean; endsHere?: boolean; exits?: [Exit[], Exit[]]; conflicts?: number[]; curve?: [number, number]; trap?: boolean; carTrap?: boolean; busRoute?: boolean; edge?: [boolean, boolean]; link?: Link; enter?: number; vmax?: number; live?: [boolean, boolean]; liveBus?: [boolean, boolean]; rank?: number; bend?: number; tight?: number; through?: Through[]; merge?: number; tail?: { r: number; d: number; at: number } }   // through: the street lanes a connector crosses (S0006 36)   // dead: a one-way street whose exit leads nowhere (a free end inside the extract): nothing drives there, a vehicle that came to its end would stand in view for good   // line: lies on a real bus line (undefined: no bus line data)
 export interface RouteInfo { ow?: number; w?: number; ln?: number; endsHere?: boolean; rank?: number }      // endsHere: set by extendOneWay when no one-way street goes on from the exit
 export type At = { x: number; z: number; tx: number; tz: number };
 
@@ -34,6 +34,7 @@ export const RING_MAX = 20;       // seconds a ring of vehicles that wait for ea
 export const STUCK_MAX = 20;      // seconds after which a standing vehicle that nobody sees is recycled
 export const RUN_ON = 400;      // metres a vehicle may drive on past the exit of a one-way street at the edge of the extract
 export const HAIRPIN = 1.95;     // radians within 18 m (112 degrees): a street that bends harder than this turns the vehicle round on its own (a loop, a turning head); such streets are not driven (S0006 34: no U-turns anywhere)
+export const TIGHT_WIN = 6, TIGHT_TURN = 1.3;     // a corner that turns a vehicle by more than 74 degrees within 6 m (radius under 4.7 m) folds the lanes of a wide street over each other (the inner lane runs backwards): bodies of vehicles in a queue overlap there and never get free (S0006 36); not driven
 export const WIDE_WIN = 36, WIDE_TURN = 2.6;     // a street that turns a vehicle by more than 149 degrees within 36 m (a U made of two corners, a loop road) turns it round in about 3 s at cruising speed: not driven either (S0006 46)
 export const ROUTE_END = 4;     // metres kept free at both ends of a route (the tower's pad, the edge of the extract)
 
@@ -43,7 +44,7 @@ export function makeRoute(raw: number[], info: RouteInfo = {}): Route {
   const w = info.w || 7, ln = info.ln || 2, ow = info.ow || 0;
   const p = smoothLine(raw, carriageDev(w));
   const cum = [0]; for (let i = 2; i < p.length; i += 2) cum.push(cum[cum.length - 1] + Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]));
-  return { p, raw, cum, len: cum[cum.length - 1], ow, w, ln, turn: sharpestTurn(p, cum, 18), wide: sharpestTurn(p, cum, WIDE_WIN), stops: [], endsHere: info.endsHere, rank: info.rank ?? 1 };
+  return { p, raw, cum, len: cum[cum.length - 1], ow, w, ln, turn: sharpestTurn(p, cum, 18), wide: sharpestTurn(p, cum, WIDE_WIN), tight: sharpestTurn(p, cum, TIGHT_WIN), stops: [], endsHere: info.endsHere, rank: info.rank ?? 1 };
 }
 /** The biggest change of heading (radians) between two points of the path less than `win` metres apart: what a bus as long as `win` has to get round. */
 function sharpestTurn(p: number[], cum: number[], win: number): number {
@@ -250,7 +251,7 @@ export class TrafficSim {
     if (on) linkRoutes(R, this.solids);
     markDeadEnds(R); for (const v of this.veh) v.active = false;
   }
-  setRoutes(routes: Route[], solids: Solid[] = []): void { for (let i = routes.length - 1; i >= 0; i--) if (!routes[i].link && (routes[i].turn > HAIRPIN || routes[i].wide > WIDE_TURN)) routes.splice(i, 1); this.routes = routes; this.solids = solids; if (this.junctions) linkRoutes(routes, solids); markDeadEnds(routes); this.reset(); }
+  setRoutes(routes: Route[], solids: Solid[] = []): void { for (let i = routes.length - 1; i >= 0; i--) if (!routes[i].link && (routes[i].turn > HAIRPIN || routes[i].wide > WIDE_TURN || (routes[i].tight ?? 0) > TIGHT_TURN)) routes.splice(i, 1); this.routes = routes; this.solids = solids; if (this.junctions) linkRoutes(routes, solids); markDeadEnds(routes); this.reset(); }
   setTarget(n: number): void { this.target = n; }
   setObstacles(list: Obstacle[]): void { this.obstacles = list; }
 
