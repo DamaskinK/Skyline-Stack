@@ -11,6 +11,7 @@ export const ZEBRA_HALF_DEPTH = 1.7;     // half the width of the zebra stripes 
 export const WAIT_BEYOND = 0.9;          // m: a waiting walker stands this far beyond the end of the zebra (0.55 m beyond the carriageway edge)
 export const MIN_LEAD = 1.4, MAX_LEAD = 2.6;     // m: pavement room beyond each end of the zebra a crossing needs / uses
 export const EDGE_MARGIN = 0.4;          // m: the carriageway counts as crossed from this far beyond the end of the zebra
+export const BODY_MARGIN = 1.6;          // m: a walker does not step off the kerb while a vehicle body is closer than this (beyond its own half width) to the zebra
 export const CAR_STOP_V = 0.5;           // m/s: a car slower than this stands
 export const FAR_TIME = 2.5;             // s: a car must need this much longer than the walker to reach the zebra to count as far
 export const YIELD_SLACK = 0.4;          // m: cars stop this much farther from the zebra edge than the driving rule asks (so a standing car is never within 1.5 m of a walker)
@@ -24,7 +25,7 @@ export interface Crossing {
   lats: number[];                         // lateral offsets along the street of the free lines over the zebra (the slots of a group at the kerb)
   d: number;                              // distance of the centre from the tower
 }
-export interface CarNear { fx: number; fz: number; mx: number; mz: number; hx: number; hz: number; v: number }
+export interface CarNear { fx: number; fz: number; mx: number; mz: number; hx: number; hz: number; v: number; dx?: ArrayLike<number>; dz?: ArrayLike<number>; n?: number; half?: number }       // dx/dz/n/half: the discs of the body (they follow a bend; without them the body is the line front-centre-rear)
 /** Calls `visit` for every moving or standing vehicle within `r` m of (x, z): its front bumper, its centre, heading and speed. */
 export type CarScan = (x: number, z: number, r: number, visit: (c: CarNear) => void) => void;
 
@@ -75,14 +76,26 @@ export function armOf(lights: Light[] | null | undefined, c: { x: number; z: num
 /** Where a car stands relative to a zebra: `inside` (front bumper or centre on the stripes or the road strip beyond them), else `gap`: metres along its heading from the front bumper to the near edge
  *  of the stripes when it drives along the street toward them and is in a lane over the zebra (Infinity when it is not coming at them, negative when past the near edge). */
 export function carVsZebra(c: Crossing, car: CarNear): { inside: boolean; gap: number } {
-  // the body runs from the front bumper back past the centre (sampled every 1.5 m): any part on the stripes or the road strip beyond them is inside
-  let inside = false; const rx0 = 2 * car.mx - car.fx, rz0 = 2 * car.mz - car.fz, n = Math.min(16, Math.ceil(Math.hypot(car.fx - rx0, car.fz - rz0) / 1.5));
-  for (let k = 0; k <= n && !inside; k++) { const u = n ? k / n : 0; inside = onZebra(c, car.fx + (rx0 - car.fx) * u, car.fz + (rz0 - car.fz) * u, 0.3); }
-  const along = car.hx * c.tx + car.hz * c.tz;
-  if (Math.abs(along) < 0.6) return { inside, gap: Infinity };       // turning or crossing the street: not a car in a lane toward the stripes
-  const rx = c.x - car.fx, rz = c.z - car.fz, ahead = rx * car.hx + rz * car.hz, lat = Math.abs(rx * c.ux + rz * c.uz);
-  if (lat > c.half + 1.2) return { inside, gap: Infinity };
-  return { inside, gap: ahead - ZEBRA_HALF_DEPTH * Math.abs(along) };
+  // the body: its discs (a disc of radius `half` on the stripes or the road strip beyond them is inside), else the line from the front bumper back past the centre (sampled every 1.5 m)
+  let inside = false;
+  if (car.dx && car.dz && car.n) for (let k = 0; k < car.n && !inside; k++) inside = onZebra(c, car.dx[k], car.dz[k], BODY_MARGIN + (car.half ?? 0));
+  const rx0 = 2 * car.mx - car.fx, rz0 = 2 * car.mz - car.fz, n = Math.min(16, Math.ceil(Math.hypot(car.fx - rx0, car.fz - rz0) / 1.5));
+  for (let k = 0; k <= n && !inside && !car.dx; k++) { const u = n ? k / n : 0; inside = onZebra(c, car.fx + (rx0 - car.fx) * u, car.fz + (rz0 - car.fz) * u, 0.3); }
+  return { inside, gap: rayGap(c, car.fx, car.fz, car.hx, car.hz) };
+}
+/** Metres along the heading (hx, hz) from the point (fx, fz) to where the ray enters the stripes of crossing `c` (grown 0.3 m along the street and RAY_SIDE m across it, the body half width and the bend of a turn);
+ *  negative when the point is already inside, Infinity when the ray misses (a car that does not come at the zebra). Cars that drive along the street and cars that turn into it are the same case. */
+export const RAY_SIDE = 0.9;
+export function rayGap(c: Crossing, fx: number, fz: number, hx: number, hz: number): number {
+  const rx = fx - c.x, rz = fz - c.z, o = [rx * c.tx + rz * c.tz, rx * c.ux + rz * c.uz], d = [hx * c.tx + hz * c.tz, hx * c.ux + hz * c.uz], h = [ZEBRA_HALF_DEPTH + 0.3, c.half + EDGE_MARGIN + RAY_SIDE];
+  let lo = -Infinity, hi = Infinity;
+  for (let k = 0; k < 2; k++) {
+    if (Math.abs(d[k]) < 1e-6) { if (Math.abs(o[k]) > h[k]) return Infinity; continue; }
+    let t1 = (-h[k] - o[k]) / d[k], t2 = (h[k] - o[k]) / d[k]; if (t1 > t2) { const q = t1; t1 = t2; t2 = q; }
+    lo = Math.max(lo, t1); hi = Math.min(hi, t2);
+  }
+  if (lo > hi || hi < 0) return Infinity;       // misses, or the stripes lie behind the car
+  return lo < 0 ? -1 : lo;                      // already on them: too late to stop
 }
 
 /** May a walker step onto the zebra now? `need`: seconds the walker needs to cross. Signalled (`arm`): the walk lamp must be lit and no car stands on the stripes or comes faster than it could stop;

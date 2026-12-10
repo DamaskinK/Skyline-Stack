@@ -197,6 +197,7 @@ class Veh {
 }
 export interface Stats { flips: number; spawned: number; spawnedVisible: number; despawned: number; despawnedVisible: number; blocked: number; overlaps: number; minGap: number; waiting: number; active: number; stuckVisible: number; longestStuckVisible: number }
 
+const v0dx = new Float64Array(0), v0dz = new Float64Array(0);
 export class TrafficSim {
   readonly veh: Veh[] = [];
   obstacles: Obstacle[] = [];
@@ -212,11 +213,11 @@ export class TrafficSim {
   /** Ticket 36: where walkers stand on a zebra ahead of a vehicle; the vehicle stops before it. */
   setYield(q: YieldQuery | null): void { this.yieldQuery = q; }
   /** Every driving vehicle within `r` m of (x, z) (S0006 36: the walkers at a zebra look at the cars): front bumper, centre, heading, speed. The object is reused between calls. */
-  scan(x: number, z: number, r: number, visit: (c: { fx: number; fz: number; mx: number; mz: number; hx: number; hz: number; v: number }) => void): void {
-    const o = { fx: 0, fz: 0, mx: 0, mz: 0, hx: 0, hz: 0, v: 0 };
+  scan(x: number, z: number, r: number, visit: (c: { fx: number; fz: number; mx: number; mz: number; hx: number; hz: number; v: number; dx: ArrayLike<number>; dz: ArrayLike<number>; n: number; half: number }) => void): void {
+    const o = { fx: 0, fz: 0, mx: 0, mz: 0, hx: 0, hz: 0, v: 0, dx: v0dx, dz: v0dz, n: 0, half: 0 };
     for (const v of this.veh) {
       if (!v.active || Math.abs(v.mx - x) > r + 10 || Math.abs(v.mz - z) > r + 10) continue;
-      o.fx = v.dx[0] + v.hx * v.half; o.fz = v.dz[0] + v.hz * v.half; o.mx = v.mx; o.mz = v.mz; o.hx = v.hx; o.hz = v.hz; o.v = v.v; visit(o);
+      o.fx = v.dx[0] + v.hx * v.half; o.fz = v.dz[0] + v.hz * v.half; o.mx = v.mx; o.mz = v.mz; o.hx = v.hx; o.hz = v.hz; o.v = v.v; o.dx = v.dx; o.dz = v.dz; o.n = v.n; o.half = v.half; visit(o);
     }
   }
   /** Which vehicle vehicle i is waiting for right now (-1: none); for the checks. */
