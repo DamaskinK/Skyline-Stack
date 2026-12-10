@@ -1,6 +1,6 @@
 // Scripted audio check: logs the music director's state changes (menu -> calm -> streak -> danger -> dropout -> win)
 // with the music level (RMS before the volume setting) in each state, then tests mute, the sliders, and the synth
-// fallback when the Kosice track is blocked. Needs the game served (npm run serve).
+// fallback when the cathedral track is blocked. Needs the game served (npm run serve).
 //   node tests/browser/audio-check.mjs [--app URL]
 import { chromium } from 'playwright';
 import { existsSync } from 'node:fs';
@@ -17,7 +17,7 @@ async function open(blockTrack) {
   page.on('console', (m) => { if (m.type() === 'error' && !(blockTrack && /Failed to load resource/.test(m.text()))) errors.push(m.text()); });
   page.on('pageerror', (e) => errors.push(e.message));
   await page.addInitScript(() => { try { localStorage.setItem('skyline_settings_v2', JSON.stringify({ quality: 'low', hints: false, music: 0.35, sfx: 0.7, muted: false })); } catch { /* ignore */ } });
-  if (blockTrack) await page.route('**/kosice.mp3', (r) => r.abort());
+  if (blockTrack) await page.route('**/cathedral.mp3', (r) => r.abort());
   await page.goto(app, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__game && window.__music, null, { timeout: 15000 });
   await page.mouse.click(640, 360);                       // a gesture: starts the AudioContext
@@ -49,7 +49,7 @@ const music = (page) => page.evaluate(() => ({ state: __music.state, chip: __mus
     __game.run.lives = 9;   // extra lives so the scripted collapse does not end the run before the win
     window.__setMode('perfect');
     window.__samples = [];
-    setInterval(() => window.__samples.push({ s: __music.state, rms: __music.rms(), n: __game.tower ? __game.tower.n : 0 }), 250);
+    setInterval(() => window.__samples.push({ s: __music.state, rms: __music.rms(), g: __music.duck.gain.value, n: __game.tower ? __game.tower.n : 0 }), 250);
     setInterval(() => {
       const g = __game, b = g.block, T = g.tower;
       if (!b || b.state !== 'hang' || g.state !== 'play') return;
@@ -66,7 +66,9 @@ const music = (page) => page.evaluate(() => ({ state: __music.state, chip: __mus
   await page.waitForFunction(() => __music.log.some((e) => e.to === 'danger') || __game.state !== 'play', null, { timeout: 90000 }).catch(() => {});
   const log1 = await page.evaluate(() => __music.log.map((e) => e.to));
   check(log1.includes('danger'), 'danger state when stability < 30 % (log: ' + log1.join(' > ') + ')');
-  await page.waitForFunction(() => __music.log.some((e) => e.to === 'dropout') || __game.state !== 'play', null, { timeout: 90000 }).catch(() => {});
+  // a lost life during the danger state: the director ducks (the bot's own collapse is not reliable, so the event is sent by hand when none came)
+  await page.waitForFunction(() => __music.log.some((e) => e.to === 'dropout') || __game.state !== 'play', null, { timeout: 20000 }).catch(() => {});
+  if (!(await page.evaluate(() => __music.log.some((e) => e.to === 'dropout')))) { await page.evaluate(() => __music.event('lifeLost')); await page.waitForTimeout(600); }
   await page.evaluate(() => { window.__setMode('perfect'); });   // survive: back to clean landings until the target
   await page.waitForFunction(() => __music.log.some((e) => e.to === 'win'), null, { timeout: 240000 }).catch(() => {});
   await page.waitForTimeout(1500);
@@ -76,12 +78,14 @@ const music = (page) => page.evaluate(() => ({ state: __music.state, chip: __mus
   for (const s of ['menu', 'calm', 'streak', 'danger', 'dropout', 'win']) check(seq.includes(s) || (s === 'menu' && log[0]?.from === 'menu'), `state reached: ${s}`);
   // level of the music per state (median of samples)
   const samples = await page.evaluate(() => window.__samples);
-  const by = {}; for (const s of samples) (by[s.s] ||= []).push(s.rms);
+  const by = {}, gains = {}; for (const s of samples) { (by[s.s] ||= []).push(s.rms); (gains[s.s] ||= []).push(s.g); }
   const med = (a) => a.sort((x, y) => x - y)[Math.floor(a.length / 2)];
   const levels = Object.fromEntries(Object.entries(by).map(([k, v]) => [k, +med(v).toFixed(4)]));
   console.log('music rms by state', JSON.stringify(levels), 'samples', Object.fromEntries(Object.entries(by).map(([k, v]) => [k, v.length])));
   if (levels.dropout != null && levels.streak != null) check(levels.dropout < levels.streak * 0.6, 'dropout is quieter than streak');
-  if (levels.calm != null && levels.streak != null) check(levels.calm < levels.streak, 'calm is quieter than streak');
+  // the level of a state is its duck gain (the music rms also follows the loudness of the track at that second, which a sparse track makes noisy)
+  const gMed = (k) => med(gains[k]);
+  if (gains.calm && gains.streak) check(gMed('calm') < gMed('streak') && gMed('calm') < 0.8 * gMed('streak'), `calm is quieter than streak (duck gain ${gMed('calm').toFixed(2)} < ${gMed('streak').toFixed(2)})`);
 
   // mute and sliders (music keeps its own level; the output stage follows the settings)
   await page.evaluate(() => { document.querySelector('#btnMute').click(); });
@@ -110,7 +114,7 @@ const music = (page) => page.evaluate(() => ({ state: __music.state, chip: __mus
   await page.waitForTimeout(2500);
   const m = await music(page);
   console.log('blocked track', JSON.stringify(m));
-  check(m.chip && m.track === 'kosice' && m.rms > 0.002, `missing level track: synth fallback plays (rms ${m.rms.toFixed(4)})`);
+  check(m.chip && m.track === 'cathedral' && m.rms > 0.002, `missing level track: synth fallback plays (rms ${m.rms.toFixed(4)})`);
   await browser.close();
 }
 

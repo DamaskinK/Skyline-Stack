@@ -212,3 +212,25 @@ above). Everything else is CC0 and goes into `CREDITS.md` as a courtesy entry.
 | Rain loop | Rain Loop 2, richwise | CC0 |
 | City ambience | City Ambiance (New York), knufds | CC-BY 4.0 |
 | UI | Kenney Interface Sounds | CC0 |
+
+## Kosice soundtrack per plot (S0006 15, downloaded 2026-12-10)
+
+All six are CC0, read on the track's own OpenGameArt page. Downloaded into a scratch folder, checked with `file`, then mixed down
+or re-encoded with `scripts/blender/ogg_to_mp3.py` (96-112 kbps, optional max seconds as 4th argument; Blender has no ffmpeg).
+The Kevin MacLeod "Folk Round" (CC-BY) that all plots shared before is removed; the chiptune fallback covers a missing file.
+
+| Plot | Track | Author | Page | bpm | root (0 = C) | Length |
+|---|---|---|---|---|---|---|
+| Terasa | Lofi Hip Hop Loop | omfgdude | https://opengameart.org/content/lofi-hip-hop-loop | 60 | 0 (C major) | 2:08 |
+| Juzna trieda | Midnight Cruiser | Zane Little Music | https://opengameart.org/content/midnight-cruiser | 101 | 5 (F minor) | 2:24 |
+| Kulturpark | AlphaTron (first 3:12) | DST | https://opengameart.org/content/alphatron | 130 | 4 (E minor) | 3:12 |
+| Business centre (hlavna-south) | Space City | MintoDog | https://opengameart.org/content/space-city | 115 | 3 (Eb minor) | 1:57 |
+| Cathedral and old town | Medieval: Minstrel Dance | RandomMind | https://opengameart.org/content/medieval-minstrel-dance | 87 | 8 (Ab major) | 2:19 |
+| Finale / credits | the town where i got the magic bottle (Orchestral and World Music Pack) | Ragnar Random | https://opengameart.org/content/orchestral-and-world-music-pack | 110 | 4 (E minor) | 1:45 |
+
+Method (no ffmpeg, no numpy outside Blender): each file was decoded to mono 22.05 kHz wav (afconvert, or Blender for OGG) and
+`scripts/blender/audio_analyse.py` ran inside Blender's Python. Tempo: spectral-flux onset envelope, autocorrelation scored at the
+lag and at 2x and 4x the lag, 60-180 bpm in 0.5 steps. Root: summed FFT power folded into 12 pitch classes, correlated with the
+Krumhansl major and minor key profiles. Space City's 114.5 matches the 115 in its file name. Where the octave of the tempo was
+ambiguous (Terasa 60 or 120, AlphaTron 65 or 130, the finale 73 or 110) the busier value was kept for the tracks that are drum-driven
+and 60 for the lo-fi loop; the tension layer only needs a beat grid that feels in time.
