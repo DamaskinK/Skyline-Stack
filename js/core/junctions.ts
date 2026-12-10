@@ -76,6 +76,8 @@ function connector(pl: Plan, solids: Solid[]): Route | null {
   return c;
 }
 
+/** Metres from the tower beyond which the end of a street is the end of the loaded city: the street goes on out of sight there (placement keeps the streets whose nearest point lies within 330 m, so the neighbours of a kept street that were left out start about here). Without this only the few ends on the rim of the bounding box counted as edges and the whole near network was judged a trap. */
+export const EDGE_RADIUS = 70;
 /** Adds the connectors of every end to `routes` (in place; earlier connectors are dropped first) and sets `exits` on the streets. `edge(x, z)` tells a point at the edge of the extract. */
 export function linkRoutes(routes: Route[], solids: Solid[] = []): void {
   for (let i = routes.length - 1; i >= 0; i--) if (routes[i].link) routes.splice(i, 1);
@@ -116,6 +118,8 @@ export function linkRoutes(routes: Route[], solids: Solid[] = []): void {
       for (const pl of found[end]) { const c = connector(pl, solids), ci = add(c, pl.b); if (ci >= 0) out.push({ conn: ci, at: end ? a.len - LEAD : LEAD, bus: false, uturn: false, turn: !!pl.turn }); }
     }
   }
+  // S0006 47: a free end beyond EDGE_RADIUS (no connector found) is the end of the loaded city too: the street goes on out of sight, vehicles run on there until nobody sees them
+  for (let k = 0; k < streets; k++) { const r = routes[k], e = r.edge as [boolean, boolean]; for (const end of [0, 1] as const) { const x = r.raw[end ? r.raw.length - 2 : 0], z = r.raw[end ? r.raw.length - 1 : 1]; if (!e[end] && !(r.exits as [Exit[], Exit[]])[end].length && x * x + z * z > EDGE_RADIUS * EDGE_RADIUS) e[end] = true; } }
   // Which ends can be driven to a way on (S0006 34): nobody turns round, so a direction of a street that ends in a dead end (no way on, not at the edge of the extract) is not driven,
   // and neither is any direction that only leads there. Found by taking directions away until none is left that fails. Cars take every connector (straight on, left, right); buses take
   // the corners a bus can (and only bus streets). A direction is (street, end): end 1 is driven forward along the street, end 0 backward (one-way streets: end 1 only).

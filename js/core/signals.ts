@@ -32,8 +32,11 @@ export function carLimit(lights: Light[], t: number, x: number, z: number, hx: n
 /** Walkers may start across the zebra of arm `a` (the "walk" lamp of its pedestrian signals): its cars stand at red and red lasts at least WALK_TIME more seconds. */
 export function walkOpen(l: Light, a: LightArm, t: number): boolean {
   const u = (((t + l.offset + a.group * PHASE.period / 2) % PHASE.period) + PHASE.period) % PHASE.period;
-  return lightState(l, a.group, t) === 2 && PHASE.period - u >= WALK_TIME;
+  return lightState(l, a.group, t) === 2 && PHASE.period - u >= walkNeed(a.zw);
 }
+export const CROSS_SPEED = 1.4;       // m/s: a walker on a zebra (S0006 36)
+/** Seconds of red a walker needs left to start across a zebra of half length `zw`: the 0.9 m to the stripes, the stripes, a margin (never less than WALK_TIME). */
+export const walkNeed = (zw = 0): number => Math.max(WALK_TIME, (2 * zw + 1.4) / CROSS_SPEED + 0.8);
 /** The arm and light a walker has to wait for when stepping from (x0, z0) to (x1, z1) into the zebra of a signalled arm whose cars may go; null when free. */
 export function walkerHold(lights: Light[], t: number, x0: number, z0: number, x1: number, z1: number): { l: Light; a: LightArm } | null {
   for (const l of lights) {

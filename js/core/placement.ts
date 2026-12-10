@@ -18,7 +18,9 @@ import { asphaltTester, clipPath } from './path-clip.js';
 import type { Detail } from './street-detail.js';
 import type { OsmBuilding, OsmExtract, OsmPoly, OsmRoad, Site as MapSite } from '../types.js';
 import { fitSiteOutline, PAD_MARGIN } from './site-outline.js';
-import { clipRoutes, planHlavna } from './hlavna.js';
+import { clipRoutes, onBikeLane, planHlavna } from './hlavna.js';
+import { crossPoint, pathLength, planCrossWalks } from './crossings.js';
+import type { Crossing } from './crossings.js';
 import { carvePassages, planAlleys } from './passages.js';
 import type { Alley } from './passages.js';
 import { FEW_SHOPS, frontageWays, isCentre, planShopfronts } from './shopfronts.js';
@@ -324,6 +326,7 @@ export interface Plan {
   fills: Ring[];                                       // junction asphalt beyond the road ribbons: rounded corners and width tapers (js/core/junction-fill.ts)
   detail: Detail;                                      // kerbs, crossings, markings, manholes, traffic lights (js/core/street-detail.ts)
   placed: Placed[];                                    // every object above as a footprint, for the audit
+  crossings: Crossing[];                               // S0006 36: the zebras walkers cross on (js/core/crossings.ts)
   routes: { car: Line[]; carInfo: { ow: number; w: number; ln: number; rank: number }[]; walk: Line[]; bike: Line[] };   // carInfo[i]: one-way direction (0 = two-way), carriageway width and lanes of car[i]
   dropped: Record<string, number>;
 }
@@ -366,7 +369,7 @@ export function planNearRing(osm00: OsmExtract, opts: { towers?: Circle[]; landm
   const plan: Plan = {
     source: { roads: osm0.roads, rails: osm0.rails || [] },
     osm, site, trees: [], hedges: [], beds: [], bushes: [], lamps: [], cars: [], carKinds: [], bikeLanes: [], walks: [], bikeRoutes: [], items: { bin: [], bollard: [], rack: [], planter: [], kiosk: [], stop: [], sign: [] }, benches: [],
-    shops: [], terraces: [], alleys: [], centre: false, musicians: [], sit: [], stand: [], tramLines: [], tramBeds: [], oldTracks: [], hlavnaWalks: [], poles: [], platforms: [], busStops: [], paths: [], fills: [], detail: null as unknown as Detail, placed: [], routes: { car: [], carInfo: [], walk: [], bike: [] }, dropped: {},
+    shops: [], terraces: [], alleys: [], centre: false, musicians: [], sit: [], stand: [], tramLines: [], tramBeds: [], oldTracks: [], hlavnaWalks: [], poles: [], platforms: [], busStops: [], paths: [], fills: [], detail: null as unknown as Detail, crossings: [], placed: [], routes: { car: [], carInfo: [], walk: [], bike: [] }, dropped: {},
   };
   const bbIn = (x: number, z: number, m = 0): boolean => Math.abs(x) < osm.half - m && Math.abs(z) < osm.half - m;
   const clearPlaza = (x: number, z: number): boolean => x > pad[0] - 2 && x < pad[2] + 2 && z > pad[1] - 2 && z < pad[3] + 2;
@@ -814,7 +817,7 @@ function planStreetLife(osm: OsmExtract, plan: Plan, bbIn: (x: number, z: number
   for (const q of plan.sit) plan.placed.push({ kind: 'sitter', x: q.x, z: q.z, ring: footprint('sitter', q.x, q.z) });
   // cafe terraces (S0006 45): a table group with a parasol and planters on the pedestrian ground in front of a cafe, restaurant, ice-cream or wine shop (the awning reaches 1.1 m,
   // the terrace sits 3.1 m out); never on a bike lane, an old track or a road (the site rules); the walking routes are kept clear later, in `planRoutes`
-  const routeClear = (ring: Ring): boolean => { const bx = ringBox(ring); return plan.routes.walk.every((p) => ringLine(ring, p, bx, 0.45) >= 0.45); };
+  const routeClear = (ring: Ring): boolean => { const bx = ringBox(ring); return plan.routes.walk.every((p) => ringLine(ring, p, bx, 0.45) >= 0.45) && plan.crossings.every((c) => ringLine(ring, [...crossPoint(c, 0, 0, [0, 0]), ...crossPoint(c, pathLength(c), 0, [0, 0])], bx, 1.6) >= 1.6); };
   plan.shops.forEach((sh, i) => {
     if (plan.terraces.length >= (plan.centre ? 26 : 8) || sh.w < 4.4 || !(sh.kind === 'cafe' || sh.kind === 'restaurant' || sh.kind === 'gelato' || sh.kind === 'wine')) return;
     for (const d of [3.1, 2.75, 3.5, 4.1]) for (const slide of [0, 1.2, -1.2]) {
@@ -841,11 +844,26 @@ function planStreetLife(osm: OsmExtract, plan: Plan, bbIn: (x: number, z: number
 /** The walking routes (S0006 40, 45): footways cut at bike lanes, the pedestrian lanes of Hlavna and the short footways of the alleys. Planned before the street life, so the cafe terraces keep clear of them. */
 function planWalkRoutes(osm: OsmExtract, plan: Plan): void {
   // walkers never use a bike lane (S0006 40): the footways of the extract are cut where they run on one (a footway drawn along a cycleway is the cycleway), and the pedestrian lanes of Hlavna are added
-  const footways = clipRoutes([...osm.roads.filter((r) => r.k === 'walk' || r.k === 'path').map((r) => r.p), ...plan.hlavnaWalks], plan.bikeLanes, 30);
+  // S0006 36: and off every carriageway (a footway drawn along a street often runs inside its width): walkers cross a carriageway only on a zebra (`plan.crossings`); 1.6 m: the route, its 0.5 m side and the body
+  const on = asphaltTester(osm.roads, plan.fills, plan.tramBeds), offAsphalt = (ls: Line[], minLen: number): Line[] => ls.flatMap((p) => clipPath(p, 1.6, on)).filter((p) => lineLen(p) >= minLen);
+  const footways = offAsphalt(clipRoutes([...osm.roads.filter((r) => r.k === 'walk' || r.k === 'path').map((r) => r.p), ...plan.hlavnaWalks], plan.bikeLanes, 30), 30);
   // S0006 45: the short footways that are alleys are routes too (walkers use the alleys), the others need 30 m
-  const alleyWays = clipRoutes(plan.alleys.filter((a) => a.walk && a.way && lineLen(a.way) < 30).map((a) => a.way as Line), plan.bikeLanes, 10);
+  const alleyWays = offAsphalt(clipRoutes(plan.alleys.filter((a) => a.walk && a.way && lineLen(a.way) < 30).map((a) => a.way as Line), plan.bikeLanes, 10), 10);
   const mk = (p: Line) => ({ p, len: lineLen(p), d: dOf(p) });
+  planCrossWalkways(plan);
   plan.routes.walk = [...alleyWays.map(mk).filter((r) => r.len > 10 && r.d > 18 && r.d < 160), ...footways.map(mk).filter((r) => r.len > 30 && r.d > 18 && r.d < 160)].sort((a, b) => a.d - b.d).slice(0, 30).map((r) => r.p);
+}
+
+/** S0006 36: the zebras with free pavement beyond both ends (no asphalt, bike lane, house, water, pole or other object there) and no tram track across them become crossings. */
+const NOT_ON_PAVEMENT: ReadonlySet<Kind> = new Set<Kind>(['kerb', 'zebra', 'dash', 'manhole', 'drain', 'bikeLane', 'tramBed', 'person', 'sitter']);
+function planCrossWalkways(plan: Plan): void {
+  const on = asphaltTester(plan.osm.roads, plan.fills, plan.tramBeds), site = plan.site;
+  const solid = [...site.buildings, ...site.landmarks, ...site.basins, ...site.river, ...(site.modelParks ?? [])].map((o) => ({ r: o.r, box: o.box }));
+  const objs = plan.placed.filter((o) => !NOT_ON_PAVEMENT.has(o.kind)).map((o) => ({ r: o.ring, box: ringBox(o.ring) }));
+  const inAny = (list: { r: Ring; box: Box4 }[], x: number, z: number, m: number): boolean => { for (const o of list) if (x > o.box[0] - m && x < o.box[2] + m && z > o.box[1] - m && z < o.box[3] + m && (pointInRing(o.r, x, z) || ringLine(o.r, [x, z, x + 0.01, z], o.box, m) < m)) return true; return false; };
+  const ok = (x: number, z: number): boolean => !on(x, z, -0.1) && onBikeLane(plan.bikeLanes, x, z, 0.8) < 0 && !inAny(solid, x, z, 0.6) && !inAny(objs, x, z, 0.35);
+  const bed = (x: number, z: number): boolean => { for (const b of plan.tramBeds) if (pointLine(x, z, b.p) < 2.4) return true; return false; };
+  plan.crossings = planCrossWalks(plan.detail.zebras, ok, bed);
 }
 
 // ── routes of the moving people and cars ──

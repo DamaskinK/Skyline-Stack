@@ -27,6 +27,8 @@ export type At = { x: number; z: number; tx: number; tz: number };
 
 export const DWELL_MIN = 8, DWELL_MAX = 15;      // seconds a bus stands at a stop
 export const STUCK_FAR = 38, FAR_RECYCLE = 190;      // a gridlock breaker for the far fog: a vehicle that has stood this many seconds, farther than this many metres from the camera (a few pixels in the haze), is taken away although the frustum holds it
+export const MUTUAL_MAX = 10;      // seconds two vehicles may stand in each other's way (neither can move without touching the other) before one is taken away
+export const RING_MAX = 20;       // seconds a ring of vehicles that wait for each other may stand (each of them at least 2 s) before the one with the highest id is taken away
 export const STUCK_MAX = 20;      // seconds after which a standing vehicle that nobody sees is recycled
 export const RUN_ON = 400;      // metres a vehicle may drive on past the exit of a one-way street at the edge of the extract
 export const HAIRPIN = 1.95;     // radians within 18 m (112 degrees): a street that bends harder than this turns the vehicle round on its own (a loop, a turning head); such streets are not driven (S0006 34: no U-turns anywhere)
@@ -57,6 +59,7 @@ export function markDeadEnds(routes: Route[]): void {
     const e = r.ow > 0 ? [r.raw[r.raw.length - 2], r.raw[r.raw.length - 1]] : [r.raw[0], r.raw[1]];
     if (Math.min(e[0] - x0, x1 - e[0], e[1] - z0, z1 - e[1]) < 6) { r.edgeExit = true; return; }       // at the edge of the extract: the street goes on out of sight
     if (r.exits?.[1].length) return;                     // a connector leads on (S0006 24)
+    if (r.edge?.[r.ow > 0 ? 1 : 0]) { r.edgeExit = true; return; }       // S0006 47: a free end far from the tower is the end of the loaded city too (js/core/junctions.ts EDGE_RADIUS)
     if (r.exits) { r.dead = true; return; }               // linked, and no way on
     if (r.endsHere !== undefined) { r.dead = r.endsHere; return; }
     const mate = routes.some((o, j) => j !== k && (o.ow ? [[o.raw[0], o.raw[1]]] : []).some((q) => Math.hypot(q[0] - e[0], q[1] - e[1]) < 1.5));       // a one-way street the vehicle runs on into
@@ -159,7 +162,7 @@ const PATIENCE = 8;      // seconds after which a vehicle no longer yields to a 
 const LAT_RATE = 1.3;      // m/s: how fast a vehicle moves over to the lane of the street it joined
 const MAX_DISCS = 12, LOOK = 22, STOP = 2.2, BRAKE = 5, ACCEL = 3, HARD = 9;
 export const FOLLOW = { s0: 2, tau: 0.6, b: 3.2 };      // following (S0006 34): the gap a car keeps when it stands, the reaction time and the braking it plans for
-export const LINE_GAP = 1.2, ZEBRA_GAP = 1.6;      // metres before a stop line / a zebra where the front bumper stops
+export const LINE_GAP = 1.2, ZEBRA_GAP = 1.6, YIELD_REACH = 45;      // metres before a stop line / a zebra where the front bumper stops
 /** The fastest speed (m/s) that still stops within `d` metres behind a leader that goes `vl` m/s (0: a stop line, a standing car): collision free if the leader brakes no harder than `b`, with the reaction time `tau`. */
 export function safeSpeed(d: number, vl = 0, f = FOLLOW): number { const k = f.b * f.tau; return -k + Math.sqrt(k * k + vl * vl + 2 * f.b * Math.max(0, d)); }
 /** Who has the right of way at a junction (S0006 34): with lights, going straight beats turning right beats turning left; without, the higher street (main road) goes, then the one that comes from the
@@ -175,7 +178,7 @@ export function hasPriority(o: { hx: number; hz: number; rank: number; bend: num
 }
 export type AgentState = 'drive' | 'follow' | 'brake' | 'wait' | 'cross' | 'dwell';
 /** Hooks of other systems: signals (lights), a query for walkers on a zebra ahead (ticket 36: distance to the zebra a vehicle must stop before, Infinity when free). */
-export type YieldQuery = (x: number, z: number, hx: number, hz: number, reach: number) => number;
+export type YieldQuery = (x: number, z: number, hx: number, hz: number, reach: number, probe?: (ahead: number, out: number[]) => void) => number;       // probe(L, out): the point L m in front of the bumper on the way the vehicle will drive (a turn included)
 class Veh {
   waitFor = -1; active = false; r = 0; s = 0; d = 1; rl = 0; off = 2; lane = 2; pick = -1; v = 0; cruise = 8; stuck = 0; age = 0;
   state: AgentState = 'drive'; leaderV = 0; wait = 0; holdWhy = 0; blockWhy = 0; zw = 0; holdBy = -1; yieldT = 0; touchId = -1; vt = 0; why = '';       // state: what the agent does now (js/core/traffic.ts header); wait: seconds it has stood still in a row at a junction
@@ -185,9 +188,10 @@ class Veh {
   clear(): void {
     this.waitFor = -1; this.active = false; this.r = 0; this.s = 0; this.d = 1; this.rl = 0; this.off = 2; this.lane = 2; this.pick = -1; this.v = 0; this.cruise = 8; this.stuck = 0; this.age = 0;
     this.state = 'drive'; this.leaderV = 0; this.wait = 0; this.holdWhy = 0; this.blockWhy = 0; this.zw = 0; this.holdBy = -1; this.yieldT = 0; this.touchId = -1; this.vt = 0; this.why = '';
-    this.dwell = 0; this.dur = 0; this.at = -1; this.served = -1; this.boxes = []; this.hx = 0; this.hz = 1; this.mx = 0; this.mz = 0; this.rad = 0; this.dx.fill(0); this.dz.fill(0);
+    this.dwell = 0; this.dur = 0; this.at = -1; this.served = -1; this.boxes = []; this.ghost = false; this.hx = 0; this.hz = 1; this.mx = 0; this.mz = 0; this.rad = 0; this.dx.fill(0); this.dz.fill(0);
   }
   boxes: Rect[] = [];       // the oriented boxes of the body (js/core/boxes.ts): what the last-resort overlap test compares
+  ghost = false;       // S0006 47: past the end of its street (running on out of the loaded city): the others neither yield to it nor touch it
   hx = 0; hz = 1; mx = 0; mz = 0; rad = 0;                 // heading of the front, centre and bounding radius of the discs
   dx = new Float64Array(MAX_DISCS); dz = new Float64Array(MAX_DISCS);
   constructor(readonly id: number, readonly spec: Spec) {
@@ -195,8 +199,9 @@ class Veh {
     this.n = Math.min(MAX_DISCS, Math.ceil((k.fwd + k.back - 2 * k.half) / (k.half * 1.5)) + 1);
   }
 }
-export interface Stats { flips: number; spawned: number; spawnedVisible: number; despawned: number; despawnedVisible: number; blocked: number; overlaps: number; minGap: number; waiting: number; active: number; stuckVisible: number; longestStuckVisible: number }
+export interface Stats { deadlocks: number; flips: number; spawned: number; spawnedVisible: number; despawned: number; despawnedVisible: number; blocked: number; overlaps: number; minGap: number; waiting: number; active: number; stuckVisible: number; longestStuckVisible: number }
 
+const v0dx = new Float64Array(0), v0dz = new Float64Array(0);
 export class TrafficSim {
   readonly veh: Veh[] = [];
   obstacles: Obstacle[] = [];
@@ -204,16 +209,24 @@ export class TrafficSim {
   private local: Obstacle[] = []; private inZone = false;
   routes: Route[] = [];
   target = 0;
-  readonly stats: Stats = { flips: 0, spawned: 0, spawnedVisible: 0, despawned: 0, despawnedVisible: 0, blocked: 0, overlaps: 0, minGap: 1e9, waiting: 0, active: 0, stuckVisible: 0, longestStuckVisible: 0 };
+  readonly stats: Stats = { deadlocks: 0, flips: 0, spawned: 0, spawnedVisible: 0, despawned: 0, despawnedVisible: 0, blocked: 0, overlaps: 0, minGap: 1e9, waiting: 0, active: 0, stuckVisible: 0, longestStuckVisible: 0 };
   private seed: number; private readonly seed0: number; blockerId = -1; leaderV = 0;
   signals: Signals | null = null; yieldQuery: YieldQuery | null = null;
   /** The lights the agents obey (js/core/signals.ts signalHook), or null. */
   setSignals(s: Signals | null): void { this.signals = s; }
   /** Ticket 36: where walkers stand on a zebra ahead of a vehicle; the vehicle stops before it. */
   setYield(q: YieldQuery | null): void { this.yieldQuery = q; }
+  /** Every driving vehicle within `r` m of (x, z) (S0006 36: the walkers at a zebra look at the cars): front bumper, centre, heading, speed. The object is reused between calls. */
+  scan(x: number, z: number, r: number, visit: (c: { fx: number; fz: number; mx: number; mz: number; hx: number; hz: number; v: number; dx: ArrayLike<number>; dz: ArrayLike<number>; n: number; half: number }) => void): void {
+    const o = { fx: 0, fz: 0, mx: 0, mz: 0, hx: 0, hz: 0, v: 0, dx: v0dx, dz: v0dz, n: 0, half: 0 };
+    for (const v of this.veh) {
+      if (!v.active || Math.abs(v.mx - x) > r + 10 || Math.abs(v.mz - z) > r + 10) continue;
+      o.fx = v.dx[0] + v.hx * v.half; o.fz = v.dz[0] + v.hz * v.half; o.mx = v.mx; o.mz = v.mz; o.hx = v.hx; o.hz = v.hz; o.v = v.v; o.dx = v.dx; o.dz = v.dz; o.n = v.n; o.half = v.half; visit(o);
+    }
+  }
   /** Which vehicle vehicle i is waiting for right now (-1: none); for the checks. */
   blocker(i: number): number { this.freeAhead(this.veh[i]); return this.blockerId; }
-  private at: At = { x: 0, z: 0, tx: 0, tz: 1 };
+  private at: At = { x: 0, z: 0, tx: 0, tz: 1 }; private at2: At = { x: 0, z: 0, tx: 0, tz: 1 };
   private tx = new Float64Array(MAX_DISCS); private tz = new Float64Array(MAX_DISCS);
 
   constructor(specs: Spec[], seed = 20260524) { this.seed = this.seed0 = seed; specs.forEach((s, i) => this.veh.push(new Veh(i, s))); }
@@ -243,7 +256,7 @@ export class TrafficSim {
     for (let k = 0; k < v.n; k++) { routeAt(r, s - d * (v.n > 1 ? a + (b - a) * k / (v.n - 1) : 0), d, off, at); xs[k] = at.x; zs[k] = at.z; }
   }
   private commit(v: Veh): void {
-    const r = this.routes[v.r]; this.discs(v, r, v.s, v.d, v.off, v.dx, v.dz);
+    const r = this.routes[v.r]; v.ghost = !r.link && (v.s > r.len + 1 || v.s < -1); this.discs(v, r, v.s, v.d, v.off, v.dx, v.dz);
     const at = this.at; routeAt(r, v.s - v.d * -(v.fwd - v.half), v.d, v.off, at); v.hx = at.tx; v.hz = at.tz;
     v.mx = (v.dx[0] + v.dx[v.n - 1]) / 2; v.mz = (v.dz[0] + v.dz[v.n - 1]) / 2; v.rad = Math.hypot(v.dx[0] - v.mx, v.dz[0] - v.mz) + v.half;
     bodyRects(v.dx, v.dz, v.n, v.half, v.hx, v.hz, v.boxes);
@@ -256,7 +269,7 @@ export class TrafficSim {
     let hx = 0, hz = 1; if (v.n > 1) { hx = xs[0] - xs[1]; hz = zs[0] - zs[1]; const l = Math.hypot(hx, hz) || 1; hx /= l; hz /= l; }
     bodyRects(xs, zs, v.n, v.half, hx, hz, this.cand);
     for (const o of this.veh) {
-      if (o === v || !o.active) continue;
+      if (o === v || !o.active || o.ghost) continue;
       const lim = rad + o.rad + 1.0; if (Math.abs(o.mx - mx) > lim || Math.abs(o.mz - mz) > lim) continue;
       let hit = false; for (const a of this.cand) for (const b of o.boxes) if (rectsOverlap(a, b, 0.05)) hit = true;
       if (!hit) continue;
@@ -271,7 +284,7 @@ export class TrafficSim {
   private overlaps(v: Veh, xs: Float64Array, zs: Float64Array, gap: number, mx: number, mz: number, rad: number, vg = gap): boolean {
     for (const o of this.obstacles) { if (o.zone && gap === 0) continue; if (Math.abs(o.x - mx) > rad + o.r + gap + 1 || Math.abs(o.z - mz) > rad + o.r + gap + 1) continue; for (let a = 0; a < v.n; a++) if (Math.hypot(xs[a] - o.x, zs[a] - o.z) < v.half + o.r + gap) return !o.zone || gap > 0; }
     for (const o of this.veh) {
-      if (o === v || !o.active) continue;
+      if (o === v || !o.active || o.ghost) continue;
       const lim = rad + o.rad + vg; if (Math.abs(o.mx - mx) > lim || Math.abs(o.mz - mz) > lim) continue;
       const rr = v.half + o.half + vg - (vg === 0 ? SOFT : 0);       // two that touch diagonally must still be able to move on (a few cm of play)
       for (let a = 0; a < v.n; a++) for (let b = 0; b < o.n; b++) { const dx = xs[a] - o.dx[b], dz = zs[a] - o.dz[b]; if (dx * dx + dz * dz < rr * rr) return true; }
@@ -285,7 +298,7 @@ export class TrafficSim {
     let sig = false; if (this.signals) { routeAt(r, e.at, v.d, 0, this.at); sig = this.signals.signalled(this.at.x, this.at.z); }
     let worst = 0;
     for (const o of this.veh) {
-      if (o === v || !o.active) continue;
+      if (o === v || !o.active || o.ghost) continue;
       const orr = R[o.r];
       if (orr.link) {
         if (o.r !== ci && cf.includes(o.r) && o.s <= (orr.curve?.[1] ?? 0) + o.back + 1 && o.s >= (orr.curve?.[0] ?? 0) - o.fwd - 1.5) {       // between the start and the end of its curve (the straight tail before it is still street)
@@ -319,12 +332,13 @@ export class TrafficSim {
     routeAt(rr, s, d, off, out);
   }
   /** Has v stood still longer than every other vehicle within 30 m? */
-  private oldestNear(v: Veh): boolean { for (const o of this.veh) if (o !== v && o.active && o.stuck > v.stuck - (o.id < v.id ? 0.001 : 0) && Math.abs(o.mx - v.mx) < 30 && Math.abs(o.mz - v.mz) < 30) return false; return true; }
+  private oldestNear(v: Veh): boolean { for (const o of this.veh) if (o !== v && o.active && !o.ghost && o.stuck > v.stuck - (o.id < v.id ? 0.001 : 0) && Math.abs(o.mx - v.mx) < 30 && Math.abs(o.mz - v.mz) < 30) return false; return true; }
   /** A vehicle that stands in the lane of v within 60 m ahead (a queue: nobody appears at the end of one). */
-  private queuedAhead(v: Veh): boolean { for (const o of this.veh) if (o !== v && o.active && o.r === v.r && o.d === v.d && (o.s - v.s) * v.d > 0 && (o.s - v.s) * v.d < 60 && o.v < 1) return true; return false; }
+  private queuedAhead(v: Veh): boolean { for (const o of this.veh) if (o !== v && o.active && !o.ghost && o.r === v.r && o.d === v.d && (o.s - v.s) * v.d > 0 && (o.s - v.s) * v.d < 60 && o.v < 1) return true; return false; }
   /** Distance along its lane to the nearest thing v has to yield to (LOOK when the way is free). */
   private freeAhead(v: Veh): number {
     const r = this.routes[v.r], at = this.at, f = v.fwd - v.half, pr = v.half + 0.15; this.blockerId = -1;
+    if (!r.link && (v.s > r.len + 1 || v.s < -1)) return LOOK;       // S0006 47: running on past the end of its street (out of the loaded city): nothing to yield to, and nobody yields to it (below)
     const loc = this.local; loc.length = 0; this.inZone = false;
     if (this.obstacles.length) {
       for (const o of this.obstacles) if (Math.abs(o.x - v.mx) < LOOK + 30 && Math.abs(o.z - v.mz) < LOOK + 30) { loc.push(o); if (Math.hypot(o.x - v.mx, o.z - v.mz) < o.r + v.rad) for (let b = 0; b < v.n; b++) if (Math.hypot(o.x - v.dx[b], o.z - v.dz[b]) < o.r + v.half) { this.inZone = true; break; } }
@@ -334,8 +348,8 @@ export class TrafficSim {
       this.ahead(v, r, f + L, at); const px = at.x, pz = at.z;
       for (const o of loc) if ((!o.zone || !this.inZone) && Math.hypot(px - o.x, pz - o.z) < pr + o.r) { this.blockerId = -2; return L; }       // a tram: always yielded to
       for (const o of this.veh) {
-        if (o === v || !o.active) continue;
-        const lim = o.rad + pr + 0.3; if (Math.abs(o.mx - px) > lim || Math.abs(o.mz - pz) > lim) continue;
+        if (o === v || !o.active || o.ghost) continue;
+                const lim = o.rad + pr + 0.3; if (Math.abs(o.mx - px) > lim || Math.abs(o.mz - pz) > lim) continue;
         let hit = false; const rr = pr + o.half;
         for (let b = 0; b < o.n; b++) { const dx = px - o.dx[b], dz = pz - o.dz[b]; if (dx * dx + dz * dz < rr * rr) { hit = true; break; } }
         if (!hit) continue;
@@ -426,13 +440,13 @@ export class TrafficSim {
       if (!v.active) continue;
       if (v.id >= this.target) { if (this.hiddenVeh(v, v.dx, v.dz, view)) this.despawn(v, view); continue; }
       const r = R[v.r]; v.age += dt; v.zw = 0;
-      const L = this.freeAhead(v), at = this.at; v.waitFor = this.blockerId;
+      const L = this.freeAhead(v), at = this.at; v.waitFor = this.blockerId; v.touchId = -1;
       routeAt(r, v.s + v.d * v.fwd, v.d, v.off, at);       // the front bumper
       const bx = at.x, bz = at.z, bhx = at.tx, bhz = at.tz;
       let vt = v.cruise, why: AgentState = 'drive';
       const lead = safeSpeed(L + 0.15 - FOLLOW.s0, this.leaderV); if (lead < vt) { vt = lead; why = 'follow'; }
       if (this.signals) { const d = this.signals.stopDistance(bx, bz, bhx, bhz, v.v, 45); if (d < Infinity) { const q = safeSpeed(d - LINE_GAP); if (q < vt) { vt = q; why = 'brake'; } } }
-      if (this.yieldQuery) { const d = this.yieldQuery(bx, bz, bhx, bhz, 30); if (d < Infinity) { const q = safeSpeed(d - ZEBRA_GAP); if (q < vt) { vt = q; why = 'brake'; } } }
+      if (this.yieldQuery) { const d = this.yieldQuery(bx, bz, bhx, bhz, YIELD_REACH, (L, out) => { this.ahead(v, r, v.fwd + L, this.at2); out[0] = this.at2.x; out[1] = this.at2.z; }); if (d < Infinity) { const q = safeSpeed(d - ZEBRA_GAP); if (q < vt) { vt = q; why = 'brake'; } } }
       if (r.vmax) vt = Math.min(vt, r.vmax);
       else if (v.pick >= 0 && r.exits) { const e = r.exits[v.d > 0 ? 1 : 0][v.pick], cv = e && R[e.conn].vmax; if (cv) vt = Math.min(vt, Math.sqrt(cv * cv + 2 * BRAKE * Math.max(0, (e.at - v.s) * v.d))); }       // slow down before the bend of the connector
       let hold = false;       // the junction is not free: wait before the connector
@@ -484,6 +498,18 @@ export class TrafficSim {
       if (this.overlaps(v, this.tx, this.tz, 0, mx, mz, rad)) { st.blocked++; v.v = 0; v.blockWhy = 1; v.zw = 3; } else if (this.touches(v, this.tx, this.tz, mx, mz, rad)) { st.blocked++; v.v = 0; v.blockWhy = 2; v.zw = 4; }
       else { v.r = nr; v.s = ns; v.d = nd; v.off = noff; v.lane = nlane; if (switched) { v.at = -1; v.dwell = 0; v.yieldT = 0; } this.commit(v); }
       if (v.v < 0.1) { v.stuck += dt; waiting++; if (v.state !== 'dwell') v.wait += dt; } else { v.stuck = 0; v.wait = 0; }
+      // S0006 47: two vehicles that each would touch the other's box when they moved on (their paths merge and each stands in the other's way) never get free: after MUTUAL_MAX s the one with the higher id is taken away
+      if (v.touchId >= 0 && this.veh[v.touchId].active && ((v.stuck > MUTUAL_MAX && this.veh[v.touchId].stuck > MUTUAL_MAX / 2) || v.stuck > 2 * MUTUAL_MAX)) { const o = this.veh[v.touchId], gone = v.stuck > 2 * MUTUAL_MAX ? o : o.id > v.id ? o : v; this.stats.deadlocks++; const seen = !this.hiddenVeh(gone, gone.dx, gone.dz, view, 0); this.despawn(gone, view); if (seen) this.stats.despawnedVisible--; if (gone === v) continue; }       // a deadlock is counted as such (stats.deadlocks), not as a vehicle that popped out of view by chance
+      // S0006 47: a ring of vehicles that each wait for the next (a queue that spilled over the landing of a connector, a crossing nobody can clear): after RING_MAX s the one with the highest id is taken away
+      if (v.stuck > RING_MAX) {
+        let q = v, hi = v.id, closed = false;
+        for (let k = 0; k < 12 && !closed; k++) {
+          const nx = q.holdWhy > 0 ? q.holdBy : q.blockWhy > 0 ? q.touchId : q.waitFor;
+          if (nx < 0 || nx >= this.veh.length || !this.veh[nx].active || this.veh[nx].ghost || this.veh[nx].stuck < 2) break;
+          q = this.veh[nx]; if (q === v) { closed = true; break; } hi = Math.max(hi, q.id);
+        }
+        if (closed) { const gone = this.veh[hi]; this.stats.deadlocks++; const seen = !this.hiddenVeh(gone, gone.dx, gone.dz, view, 0); this.despawn(gone, view); if (seen) this.stats.despawnedVisible--; if (gone === v) continue; }
+      }
       // jam guard (S0006 01): a vehicle stuck for STUCK_MAX seconds is taken away when nobody sees it; one that is seen stays (never pop in view) and is counted
       if (v.stuck > STUCK_MAX) { if (this.hiddenVeh(v, v.dx, v.dz, view) || (v.stuck > STUCK_FAR && view.dist && view.dist(v.mx, v.mz) > FAR_RECYCLE)) this.despawn(v, view); else { stuckSeen++; st.longestStuckVisible = Math.max(st.longestStuckVisible, v.stuck); } }
     }
@@ -492,7 +518,7 @@ export class TrafficSim {
     for (let i = 0; i < this.veh.length; i++) {
       const a = this.veh[i]; if (!a.active) continue; active++;
       for (let j = i + 1; j < this.veh.length; j++) {
-        const b = this.veh[j]; if (!b.active) continue;
+        const b = this.veh[j]; if (!b.active || a.ghost || b.ghost) continue;       // a vehicle running on past its street end is out of the loaded city
         const lim = a.rad + b.rad + 8; if (Math.abs(a.mx - b.mx) > lim || Math.abs(a.mz - b.mz) > lim) continue;
         let best = 1e9; for (let p = 0; p < a.n; p++) for (let q = 0; q < b.n; q++) best = Math.min(best, Math.hypot(a.dx[p] - b.dx[q], a.dz[p] - b.dz[q]) - a.half - b.half);
         if (best < -(SOFT + 0.01)) ov++; gap = Math.min(gap, best);
