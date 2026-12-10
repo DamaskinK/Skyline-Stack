@@ -5,7 +5,7 @@
 **Blocked by:** None
 
 **Type:** bugfix
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Close shot of a riding cyclist from the side and from the front (`shots/43`, local).
 
