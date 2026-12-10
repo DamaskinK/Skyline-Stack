@@ -96,6 +96,19 @@
 </div>
 <div id="wxCard" class="box" hidden><span id="wxCardIcon"></span><div><b id="wxCardName"></b><span id="wxCardText"></span></div></div>
 <div id="popups"></div>
+<!-- ── tutorial with the foreman (S0006 07, js/tutorial-ui.ts): a pulse ring on the thing to look at, a speech bubble with his portrait; a tap step also dims and catches taps ── -->
+<div id="tut" hidden>
+  <div id="tutBack"></div>
+  <div id="tutRing"></div>
+  <div id="tutBox" class="box" role="dialog" aria-live="polite" aria-labelledby="tutName">
+    <img id="tutFace" src="assets/ui/foreman.png" width="96" height="96" alt="">
+    <div class="tut-body">
+      <b id="tutName"></b>
+      <p id="tutLine"></p>
+      <div class="tut-foot"><span id="tutProg"></span><button type="button" class="btn sm ghost" id="tutSkip"></button><button type="button" class="btn sm" id="tutNext"></button></div>
+    </div>
+  </div>
+</div>
 <!-- ── free camera (S0006 30): hint and return button while the camera flies; the rest of the HUD is hidden (js/freecam.ts, body.freecam) ── -->
 <div id="freeBar">
   <p id="freeHint" data-t="free.hint"></p>
@@ -170,6 +183,7 @@
       <div class="row"><span class="rl" data-t="set.camera"></span><div class="seg" data-set="camera"><button type="button" data-v="0" data-t="set.front"></button><button type="button" data-v="1" data-t="set.side"></button><button type="button" data-v="2" data-t="set.top"></button></div></div>
       <div class="row"><span class="rl" data-t="set.shake"></span><div class="seg" data-set="shake"><button type="button" data-v="true" data-t="set.on"></button><button type="button" data-v="false" data-t="set.off"></button></div></div>
       <div class="row"><span class="rl" data-t="set.hints"></span><div class="seg" data-set="hints"><button type="button" data-v="true" data-t="set.on"></button><button type="button" data-v="false" data-t="set.off"></button></div></div>
+      <div class="row"><span class="rl" data-t="set.tutorial"></span><button type="button" class="btn sm" id="btnTutorial" data-t="set.tutorialReplay"></button></div>
       <div class="row"><span class="rl" data-t="set.scores"></span><button type="button" class="btn sm danger" id="btnReset" data-t="set.reset"></button></div>
     </div>
   </div>

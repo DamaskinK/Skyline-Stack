@@ -1,7 +1,8 @@
 // Menus, settings, scores and the in-game HUD. Screens are <section class="screen"> elements shown one at a time.
 import * as THREE from 'three';
 import { BUILDING_TYPES, buildingTypeById } from './building-types.js';
-import { CFG, DIFFICULTY, BTYPES, WEATHER, specialFor } from './config.js';
+import { CFG, DIFFICULTY, BTYPES, WEATHER, TUTORIAL, specialFor } from './config.js';
+import { createTutorial } from './tutorial-ui.js';
 import { NAME_KEY, settings, setSetting, gfx, pickPreset, setGfx, enterCustom, loadScores, addScore, resetScores, loadProgress, saveLastCity } from './settings.js';
 import { levelById, cityById, nextLevel, DISTRICT_CITIES, LEVELS } from './levels.js';
 import { landmarkSpots, plotOffset } from './level-scene.js';
@@ -415,9 +416,11 @@ export function createUI(game: Game): GameUi {
   const stabFill = $('#stabBar i'), focusFill = $('#focusBar i');
   let wxTimer = 0, bannerText = '', bannerT = 0;
 
+  const tutorial = createTutorial(game); game.onEvent = tutorial.event;
+  $('#btnTutorial').onclick = () => { Sfx.uiOk(); tutorial.replay(); void startGame('plot', settings.difficulty, TUTORIAL.cityId, TUTORIAL.plotId); };
   const ui: GameUi = {
     show, toMenu,
-    showHud() { hideScreens(); $('#hud').hidden = false; const d = DIFFICULTY[game.diffKey]; $('#hDiff').textContent = d.label; $('#hDiff').className = 'tag ' + game.diffKey; },
+    showHud() { hideScreens(); $('#hud').hidden = false; const d = DIFFICULTY[game.diffKey]; $('#hDiff').textContent = d.label; $('#hDiff').className = 'tag ' + game.diffKey; tutorial.maybeStart(); },
     popup(text, color, small) {
       const el = document.createElement('div'); el.className = 'pop' + (small ? ' small' : ''); el.textContent = text; el.style.color = color;
       el.style.marginTop = `${$('#popups').childElementCount * 36}px`;
@@ -478,6 +481,7 @@ export function createUI(game: Game): GameUi {
       if (record) Sfx.fanfare();
     },
     update(rdt, camAz) {
+      tutorial.update(rdt);
       if (wxTimer > 0) { wxTimer -= rdt; if (wxTimer <= 0) $('#wxCard').hidden = true; }
       if (bannerT > 0) { bannerT -= rdt; setText('banner', bannerText); } else setText('banner', '');
       if ($('#hud').hidden) return;

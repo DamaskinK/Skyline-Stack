@@ -2,6 +2,7 @@
 // Manifest: { "level": "<id>", "assets": [{ "id", "type": "hdri" | "gltf" | "texture" | "audio" | "json", "url", "bytes", "required"? }] }
 // URLs are relative to the page. Loaded files are cached by URL, so a level loads only once per visit.
 import * as THREE from 'three';
+import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
@@ -19,6 +20,14 @@ const gltf = new GLTFLoader(), rgbe = new RGBELoader(), tex = new THREE.TextureL
 // Draco-compressed GLB (models built in Blender, scripts/blender/); the decoder is vendored in vendor/draco/ (scripts/vendor-addons.mjs)
 const draco = new DRACOLoader().setDecoderPath('vendor/draco/');          // relative to the page, like every asset URL
 gltf.setDRACOLoader(draco);
+
+// A whole glTF (scene and animation clips), loaded once: `loadOne` keeps only the scene, characters need their clips (the foreman, S0006 07).
+const gltfCache = new Map<string, Promise<GLTF>>();
+export function loadGltf(url: string): Promise<GLTF> {
+  let p = gltfCache.get(url);
+  if (!p) { p = gltf.loadAsync(url); p.catch(() => gltfCache.delete(url)); gltfCache.set(url, p); }
+  return p;
+}
 
 function loadOne(a: Pick<AssetEntry, 'type' | 'url'>, onBytes: (loaded: number) => void): Promise<AssetValue> {
   const progress = (e: ProgressEvent) => onBytes(e.loaded || 0);

@@ -20,6 +20,7 @@ export const UI: Record<string, string> = {
   'set.camera': 'Camera', 'set.front': 'Front', 'set.side': 'Side', 'set.top': 'Top',
   'set.shake': 'Screen shake', 'set.hints': 'Tips and hints', 'set.on': 'On', 'set.off': 'Off',
   'set.scores': 'High scores', 'set.reset': 'Reset',
+  'set.tutorial': 'Tutorial with the foreman', 'set.tutorialReplay': 'Replay',
 
   'scores.title': 'High Scores',
 
@@ -54,6 +55,23 @@ export const UI: Record<string, string> = {
 };
 
 export const S = {
+  // the tutorial with the foreman (S0006 07): short, friendly lines; steps in the order of js/core/tutorial.ts
+  tutorial: {
+    name: 'Foreman Fero', skip: 'Skip tutorial', next: 'Next', cont: 'Continue', go: "Let's build", stuck: 'No luck yet? No problem, carry on whenever you like.',
+    portraitAlt: 'Foreman Fero, smiling in a white hard hat',
+    steps: {
+      welcome: "Hello, I'm Fero, your foreman. Welcome to Terasa! I'll show you how to stack a tower. It won't take long.",
+      drop: 'The crane brings a block. Tap the screen or press Space to let it go.',
+      timing: 'The crane swings, so be patient. Let go when the block hangs right above the tower. The ring shows where it lands.',
+      perfect: 'Now aim for the middle. A block that lands dead centre is Perfect, and it steadies the whole tower.',
+      combo: 'Perfect after Perfect builds a combo, and a combo means more points. Try two in a row.',
+      wind: 'This is the wind. It pushes the block and makes the tower sway. Read it before you drop.',
+      population: 'Every floor brings new residents. Reach the goal and the next plots open up.',
+      lives: 'Miss the tower, or topple a few floors, and you lose a life. These hearts show how many are left, so take care.',
+    } as Record<string, string>,
+    done: (floors: number): string => `That's all I know! Build ${floors} floors and Terasa is done. I'll be on the site if you need me.`,
+    progress: (i: number, n: number): string => `${i} / ${n}`,
+  },
   // title and new game
   bestTower: (score: number, floors: number): string => `Best tower <b>${score}</b> · ${floors} floors`,
   noRecords: 'No records yet. Be the first.',

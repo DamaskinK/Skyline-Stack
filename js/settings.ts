@@ -8,6 +8,7 @@ import { PRESETS, effectiveGfx, sanitizeGfx, type Gfx } from './core/gfx.js';
 import type { DistrictProgress, PlotResult, EndlessEntry, Progress, QualityId, Settings } from './types.js';
 import { sanitize, recordLevel, recordEndless } from './core/stars.js';
 import { LEVELS, levelById, cityById, nextLevel } from './levels.js';
+import { sanitize as sanitizeTutorial, TUTORIAL_KEY, type TutStored } from './core/tutorial.js';
 import { sanitizeDistrict, recordCityPlot, migrateFromLevels, cityProgress } from './core/district-progress.js';
 
 const DEFAULTS: Settings = { difficulty: 'normal', sfx: 0.7, music: 0.35, quality: 'medium', custom: false, gfx: { ...PRESETS.medium }, shake: true, hints: true, muted: false, camera: 0 };
@@ -59,6 +60,9 @@ export function loadDistrictProgress(): DistrictProgress {
   if (!kosice) throw new Error('levels.js has no Kosice district');
   return migrateFromLevels(p, loadProgress(), 'kosice', kosice);
 }
+// The tutorial with the foreman (S0006 07): seen or not, under its own key.
+export function loadTutorialSeen(): TutStored { return sanitizeTutorial(read(TUTORIAL_KEY)); }
+export function saveTutorialSeen(t: TutStored): void { write(TUTORIAL_KEY, t); }
 // The city of the last started game: the main menu flies over it next time.
 export function loadLastCity(): string | null { const v = read(LAST_CITY); return typeof v === 'string' ? v : null; }
 export function saveLastCity(id: string): void { write(LAST_CITY, id); }

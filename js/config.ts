@@ -175,3 +175,13 @@ export const FREECAM = {
   maxPitch: 1.5, easeOut: 0.7,                        // pitch limit (rad), seconds of the return to the game camera
   landmarkH: 90, unknownH: 14,                        // height assumed for a landmark hull and for a building without a height in the data
 };
+
+// Tutorial with the foreman (S0006 07): runs on the first play of Terasa. `patience` = drops in a step that needs luck before the "Continue" button appears.
+export const TUTORIAL = {
+  cityId: 'kosice', plotId: 'terasa',
+  patience: { perfect: 3, combo: 4 }, comboNeeded: 2,
+  foremanDist: 5.5, foremanTurn: -62, foremanTurnTall: 100, foremanScale: 1.6, foremanFace: 0.45,   // metres from the tower base, degrees round it from the camera line (and on a tall phone screen, where the view is narrow), how far he turns from the camera toward the tower (0..1)
+  lodNear: 25,                                              // metres from the camera: the full figure within, the light one beyond
+  ringMin: 46, ringPad: 8, blockRing: 1.9,                  // pixels: smallest pulse ring, padding round a HUD element; the world ring is this many block widths wide
+  fade: 0.25,                                               // seconds the foreman needs to cross-fade between clips
+};
