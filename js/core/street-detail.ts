@@ -116,9 +116,12 @@ export function planCrossings(osm: OsmExtract, ctx: Ctx): Detail {
     }
     if (wantLight && lightArms.length >= 2) {
       // arms roughly in line with the first one share a phase, the others the opposite phase
-      const f = lightArms[0];
+      // S0006 39: two signals closer than LINKED_M (the staggered T pair of Kulturpark) are one junction in the street: same offset and the same reference direction,
+      // so that their boxes never show opposite phases (cars would stand in the strip between them and lock each other)
+      const mate = d.lights.find((q) => Math.hypot(q.x - j.x, q.z - j.z) < LINKED_M);
+      const f = mate ? mate.arms[0] : lightArms[0];
       for (const la of lightArms) la.group = Math.abs(la.tx * f.tx + la.tz * f.tz) > 0.6 ? 0 : 1;
-      d.lights.push({ x: j.x, z: j.z, arms: lightArms, offset: Math.floor(hash(j.x, j.z) * PHASE.period) }); lit++;
+      d.lights.push({ x: j.x, z: j.z, arms: lightArms, offset: mate ? mate.offset : Math.floor(hash(j.x, j.z) * PHASE.period) }); lit++;
     }
   }
   planTramSignals(osm, ctx, d);
@@ -127,6 +130,7 @@ export function planCrossings(osm: OsmExtract, ctx: Ctx): Detail {
 }
 
 export const EDGE_IN = 0.3;      // m: an edge line lies this far inside the carriageway edge
+export const LINKED_M = 10;      // m: signalled junctions this close share one cycle (S0006 39)
 export const MAX_SIGNALS = 20;      // junctions with a signal cycle per plot (without the tram crossings)
 const segCross = (ax: number, az: number, bx: number, bz: number, cx: number, cz: number, dx: number, dz: number): [number, number] | null => {
   const r = (bx - ax) * (dz - cz) - (bz - az) * (dx - cx); if (Math.abs(r) < 1e-9) return null;

@@ -152,6 +152,7 @@ const SOFT = 0.04;
 const TOKEN_AT = 30;      // seconds standing before a vehicle may take the right of way that a gridlock would not give it
 const SPILL = 45;      // metres of the street beyond a junction mouth that a standing queue must leave free before another vehicle is let in (the box rule: nobody enters a junction that it cannot leave)
 const MERGE_ZONE = 14;      // metres of the lane before the end of a connector where it runs beside the lane it joins: a vehicle standing there is in its way
+const SAME_MOUTH = 14;      // metres: two connectors end in 'the same lane' only when their ends lie this close (S0006 39: a connector joining the street 90 m farther on held vehicles for ever)
 const GO_AFTER = 4;      // seconds a vehicle waits at a junction before it takes the gap it has the right of way for or not (plus id % 4: two that wait for each other do not start together)
 const PATIENCE = 8;      // seconds after which a vehicle no longer yields to a standing vehicle with a higher id on a crossing path
 const LAT_RATE = 1.3;      // m/s: how fast a vehicle moves over to the lane of the street it joined
@@ -277,7 +278,7 @@ export class TrafficSim {
         if (o.r !== ci && cf.includes(o.r) && o.s <= (orr.curve?.[1] ?? 0) + o.back + 1 && o.s >= (orr.curve?.[0] ?? 0) - o.fwd - 1.5) {       // between the start and the end of its curve (the straight tail before it is still street)
          v.holdBy = o.id; return 1; }       // until its tail has left the curve
         if (o.r === ci && o.s - (c.enter ?? 0) < o.back + v.fwd + 2.5) { v.holdBy = o.id; return 1; }       // one at a time onto a connector (two lanes of one street merge there)
-        const ol = orr.link as Link; if (o.r !== ci && ol.to === lk.to && ol.d === lk.d && o.s <= orr.len + o.back + 1) { v.holdBy = o.id; return 1; }       // and one at a time into a street (two connectors that end in the same lane)
+        const ol = orr.link as Link; if (o.r !== ci && ol.to === lk.to && ol.d === lk.d && Math.abs(ol.s - lk.s) < SAME_MOUTH && o.s <= orr.len + o.back + 1) { v.holdBy = o.id; return 1; }       // and one at a time into a street (two connectors that end in the same lane)
       }
       if (!orr.link && o.r === v.r && o.d === v.d && o.pick >= 0 && o.rl !== v.rl && orr.exits) {       // the next lane of the same street, on its way to the same connector: the one further on goes first (they would meet on it)
         const oe = orr.exits[o.d > 0 ? 1 : 0][o.pick];
@@ -363,6 +364,7 @@ export class TrafficSim {
       if (!this.hiddenVeh(v, this.tx, this.tz, view)) continue;
       const mx = (this.tx[0] + this.tx[v.n - 1]) / 2, mz = (this.tz[0] + this.tz[v.n - 1]) / 2, rad = Math.hypot(this.tx[0] - mx, this.tz[0] - mz) + v.half;
       if (this.overlaps(v, this.tx, this.tz, 6, mx, mz, rad)) continue;
+      if (this.obstacles.some((o) => { for (let b = 0; b < v.n; b++) if (Math.hypot(o.x - this.tx[b], o.z - this.tz[b]) < o.r + v.half + 1) return true; return false; })) continue;       // S0006 39: never appear inside a tram or its sweep
       Object.assign(v, { r: k, s, d, rl, off, lane: off, pick: -1, stuck: 0, age: 0, active: true, dwell: 0, dur: 0, at: -1, served: -1, wait: 0, state: 'drive' });
       v.cruise = (9 + this.rnd() * 7) * (v.spec.bus ? 0.7 : 1) * 0.7; v.v = 0;
       this.commit(v);

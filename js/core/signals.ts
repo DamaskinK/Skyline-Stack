@@ -64,7 +64,7 @@ export function signalHook(lights: Light[], time: () => number): Signals {
         for (const a of l.arms) {
           if (a.tx * hx + a.tz * hz > -0.7) continue;       // a vehicle that still turns towards the line is regulated too (the audit counts a heading within 32 degrees)
           const rx = x - l.x, rz = z - l.z, along = rx * a.tx + rz * a.tz - a.stop, side = Math.abs(rx * -a.tz + rz * a.tx);
-          if (side > 4.5 || along < 0.02 || along > reach || side >= ownSide) continue;
+          if (side > 4.5 + 0.2 * Math.min(along, 20) || along < 0.02 || along > reach || side >= ownSide) continue;       // the lane may bend away from the straight arm axis on the way in (S0006 39: a lane 5.5 m off the axis 14 m out was not seen)
           own = a; ownAlong = along; ownSide = side;
         }
         if (!own) continue;
