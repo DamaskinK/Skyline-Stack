@@ -5,7 +5,7 @@
 **Blocked by:** 34
 
 **Type:** feature
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Soak all plots: off-crossing 0, conflicts 0; screenshots of a crossing on green.
 
