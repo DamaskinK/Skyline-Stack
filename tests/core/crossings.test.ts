@@ -1,0 +1,98 @@
+// Pedestrian crossings (S0006 36): people cross a carriageway only on a zebra, on walk-green at a signal, when the cars have stopped (or are far) at an unsignalled one; cars yield to a walker on or at it.
+import { describe, expect, it } from 'vitest';
+import { carVsZebra, mayCross, newCrossWalker, onZebra, pathLength, planCrossWalks, rayGap, stepCrossWalker, walkerOn, zebraYield } from '../../js/core/crossings.js';
+import type { CarNear, CarScan, Crossing, ZebraState } from '../../js/core/crossings.js';
+import { PHASE } from '../../js/core/street-detail.js';
+import type { Light } from '../../js/core/street-detail.js';
+import { walkOpen } from '../../js/core/signals.js';
+
+// a street along z (north-south), a zebra at the origin 7 m wide across it (x from -3.5 to 3.5): rot 0 means the street runs along +z, the walkers cross along +x
+const zebra = { x: 0, z: 0, rot: 0, w: 7 };
+const pave = (x: number): boolean => Math.abs(x) > 3.2;
+const none = (): boolean => false;
+const cross = (): Crossing => planCrossWalks([zebra], (x) => pave(x), none)[0];
+const car = (z: number, v: number, dir = 1): CarNear => ({ fx: 0.9, fz: z, mx: 0.9, mz: z - 2 * dir, hx: 0, hz: dir, v });       // a car in the lane x = 0.9 heading along +z (dir 1) or -z
+const scanOf = (...cars: CarNear[]): CarScan => (_x, _z, _r, visit) => { for (const c of cars) visit(c); };
+
+describe('crossing places', () => {
+  it('a zebra with pavement beyond both ends becomes a crossing, one without does not', () => {
+    const c = cross(); expect(c).toBeDefined(); expect(c.half).toBeCloseTo(3.5); expect(c.lead0).toBeGreaterThanOrEqual(1.4); expect(pathLength(c)).toBeGreaterThan(7);
+    expect(planCrossWalks([zebra], () => false, none)).toHaveLength(0);                    // no room to stand beyond the ends
+    expect(planCrossWalks([zebra], (x) => pave(x), (x) => Math.abs(x) < 1)).toHaveLength(0);       // a tram track across it
+  });
+  it('the zebra area is the stripes and the strip of road beyond their ends', () => {
+    const c = cross(); expect(onZebra(c, 0, 0)).toBe(true); expect(onZebra(c, 3.6, 0)).toBe(true); expect(onZebra(c, 5, 0)).toBe(false); expect(onZebra(c, 0, 4)).toBe(false);
+  });
+});
+
+describe('when a walker may step onto an unsignalled zebra', () => {
+  const c = cross(), need = 6;
+  it('with no car near: yes', () => { expect(mayCross(c, null, 0, scanOf(), need)).toBe(true); });
+  it('a car that drives at the zebra and is not far: no; one that stands before it: yes; one that is far: yes', () => {
+    expect(mayCross(c, null, 0, scanOf(car(-12, 8)), need)).toBe(false);
+    expect(mayCross(c, null, 0, scanOf(car(-6, 0)), need)).toBe(true);
+    expect(mayCross(c, null, 0, scanOf(car(-120, 8)), need)).toBe(true);
+  });
+  it('a car on the stripes, standing or not: no', () => {
+    expect(mayCross(c, null, 0, scanOf(car(0.5, 0)), need)).toBe(false);
+    expect(mayCross(c, null, 0, scanOf(car(1, 5)), need)).toBe(false);
+  });
+  it('a car that has passed the zebra and drives away: yes', () => { expect(mayCross(c, null, 0, scanOf(car(30, 8)), need)).toBe(true); });
+});
+
+describe('a signalled zebra', () => {
+  const l: Light = { x: 0, z: 10, offset: 0, arms: [{ x: 0, z: -5, rot: 0, tx: 0, tz: 1, group: 0, stop: 6, zx: 0, zz: 0, zw: 3.5 }] };
+  const arm = { l, a: l.arms[0] }, c = cross();
+  it('the walkers go on walk-green only: red for the cars of the arm and enough red left', () => {
+    let open = 0, shut = 0;
+    for (let t = 0; t < PHASE.period; t += 0.5) { const o = walkOpen(l, l.arms[0], t); expect(mayCross(c, arm, t, scanOf(), 6)).toBe(o); if (o) open++; else shut++; }
+    expect(open).toBeGreaterThan(0); expect(shut).toBeGreaterThan(open);
+  });
+  it('no walker steps off on green when a car still stands on the stripes', () => {
+    for (let t = 0; t < PHASE.period; t += 0.5) if (walkOpen(l, l.arms[0], t)) expect(mayCross(c, arm, t, scanOf(car(0.5, 0)), 6)).toBe(false);
+  });
+});
+
+describe('the cars yield', () => {
+  const c = cross(), zs = (on: number, want: number, sig = false): ZebraState[] => [{ c, on, want, sig }];
+  it('a walker on the zebra stops the car that comes at it, a clear zebra does not', () => {
+    expect(zebraYield(zs(0, 0), 0.9, -20, 0, 1, 45)).toBe(Infinity);
+    const d = zebraYield(zs(1, 0), 0.9, -20, 0, 1, 45); expect(d).toBeGreaterThan(10); expect(d).toBeLessThan(20);
+  });
+  it('a walker who waits at the kerb stops the cars of an unsignalled zebra only', () => {
+    expect(zebraYield(zs(0, 2), 0.9, -20, 0, 1, 45)).toBeLessThan(20);
+    expect(zebraYield(zs(0, 2, true), 0.9, -20, 0, 1, 45)).toBe(Infinity);
+  });
+  it('a car that is past the zebra, or too far, or drives away is left alone', () => {
+    expect(zebraYield(zs(1, 0), 0.9, 8, 0, 1, 45)).toBe(Infinity);
+    expect(zebraYield(zs(1, 0), 0.9, -80, 0, 1, 45)).toBe(Infinity);
+    expect(zebraYield(zs(1, 0), 0.9, -20, 0, -1, 45)).toBe(Infinity);
+  });
+  it('a car that turns into the street is judged by the way it will drive (the probe), not by its heading', () => {
+    const probe = (L: number, out: number[]): void => { out[0] = -20 + L * 0.894; out[1] = -10 + L * 0.447; };       // comes diagonally across the stripes
+    expect(zebraYield(zs(1, 0), -20, -10, 0, 1, 45)).toBe(Infinity);
+    expect(zebraYield(zs(1, 0), -20, -10, 0, 1, 45, probe)).toBeLessThan(45);
+  });
+  it('the ray test: a car on the stripes has no gap, a car beside them has none', () => {
+    expect(rayGap(c, 0.9, -10, 0, 1)).toBeCloseTo(10 - 2, 0); expect(rayGap(c, 0.9, 0, 0, 1)).toBe(-1); expect(rayGap(c, 15, -10, 0, 1)).toBe(Infinity);
+    expect(carVsZebra(c, car(0.5, 0)).inside).toBe(true);
+  });
+});
+
+describe('the walker', () => {
+  const c = cross();
+  it('waits at the kerb while a car comes, crosses when it has stopped, and is never on the carriageway while a car that cannot stop comes', () => {
+    const w = newCrossWalker(c, 0, 7); w.rest = 0;
+    let t = 0, waited = 0, on = 0, crossed = false;
+    const moving = scanOf(car(-12, 8));
+    for (let i = 0; i < 600; i++, t += 0.1) { stepCrossWalker(w, 0.1, t, moving); if (w.state === 'wait') waited++; if (walkerOn(w)) on++; }
+    expect(waited).toBeGreaterThan(0); expect(on).toBe(0);       // never stepped on
+    const stopped = scanOf(car(-6, 0));
+    for (let i = 0; i < 600 && !crossed; i++, t += 0.1) { stepCrossWalker(w, 0.1, t, stopped); if (walkerOn(w)) { on++; } if (w.s >= pathLength(c) - 0.5 || w.s <= 0.5) crossed = on > 0; }
+    expect(on).toBeGreaterThan(0);
+  });
+  it('is deterministic: the same seed gives the same walker', () => {
+    const a = newCrossWalker(c, 1, 99), b = newCrossWalker(c, 1, 99);
+    expect(a.s).toBe(b.s); expect(a.d).toBe(b.d); expect(a.speed).toBe(b.speed);
+  });
+});

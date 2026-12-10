@@ -121,16 +121,21 @@ export function mayCross(c: Crossing, arm: { l: Light; a: LightArm } | null, t: 
 export interface ZebraState { c: Crossing; on: number; want: number; sig: boolean }
 /** The yield rule of the cars (S0006 36), the `YieldQuery` of js/core/traffic.ts: metres from the front bumper at (bx, bz) heading (hx, hz) to the point where it must stand, `reach` m ahead at most, Infinity when it may go on.
  *  A zebra with a walker on it stops the cars that come at it; an unsignalled zebra also stops them for a walker who waits at the kerb (at a signal the lamps rule the walkers' turn, not the cars' politeness). */
-export function zebraYield(zs: ZebraState[], bx: number, bz: number, hx: number, hz: number, reach: number): number {
-  let best = Infinity;
+export function zebraYield(zs: ZebraState[], bx: number, bz: number, hx: number, hz: number, reach: number, probe?: (ahead: number, out: number[]) => void): number {
+  let best = Infinity; const q = [0, 0];
   for (const z of zs) {
     if (!(z.on > 0 || (!z.sig && z.want > 0)) || Math.abs(z.c.x - bx) > reach + 8 || Math.abs(z.c.z - bz) > reach + 8) continue;
-    const k = carVsZebra(z.c, { fx: bx, fz: bz, mx: bx, mz: bz, hx, hz, v: 0 });
-    if (k.gap === Infinity || k.gap < -0.3 || k.gap > reach) continue;
-    if (k.gap - YIELD_SLACK < best) best = k.gap - YIELD_SLACK;
+    let gap = rayGap(z.c, bx, bz, hx, hz);
+    if (probe) {       // the way the vehicle will drive, a turn included: where its bumper first reaches the stripes (or the road strip beyond them)
+      gap = Infinity;
+      for (let L = 0; L <= reach; L += 1.5) { probe(L, q); if (onZebra(z.c, q[0], q[1], PROBE_GROW)) { gap = L === 0 ? -1 : L; break; } }
+    }
+    if (gap === Infinity || gap < -0.3 || gap > reach) continue;
+    if (gap - YIELD_SLACK < best) best = gap - YIELD_SLACK;
   }
   return best;
 }
+export const PROBE_GROW = 0.6;
 
 /** Seconds a walker needs from the wait line to the far end of the zebra. */
 export const crossNeed = (c: Crossing, speed = CROSS_SPEED): number => Math.max(walkNeed(c.half) * CROSS_SPEED / speed, 0);

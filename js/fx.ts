@@ -363,7 +363,7 @@ export const People = {
     // S0006 36: the zebras walkers cross on (outside the site), and the cars yield to them
     const site = this.site, free = (c: Crossing): boolean => !site || ![0, 0.25, 0.5, 0.75, 1].some((k) => { const q = crossPoint(c, k * (c.lead0 + 2 * c.half + c.lead1), 0, [0, 0]); return inSite(site, q[0], q[1]); });
     this.zebras = (list.crossings ?? []).filter(free).map((c): ZebraState => ({ c, on: 0, want: 0, sig: false })); this.armsFor = null;
-    trafficSim.setYield(this.zebras.length ? (x, z, hx, hz, reach) => zebraYield(this.zebras, x, z, hx, hz, reach) : null);
+    trafficSim.setYield(this.zebras.length ? (x, z, hx, hz, reach, probe) => zebraYield(this.zebras, x, z, hx, hz, reach, probe) : null);
     this.buildLife();
     this.routes = list.map(({ p, off }): WalkRoute => {
       const cum = [0]; for (let i = 2; i < p.length; i += 2) cum.push(cum[cum.length - 1] + Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]));
@@ -539,7 +539,7 @@ export const People = {
         w.p.position.set(px, footY(this.heights, px, pz, 0.06) + Math.abs(Math.sin(w.ph)) * 0.06, pz);
         w.p.rotation.y = Math.atan2(tx, tz);
         if (w.dog) {      // the dog follows its walker (S0006 21: it catches up with the new heading when the walker turns round at the end of a route, it does not jump)
-          const gx = px - tx * 1.1 - tz * 0.5, gz = pz - tz * 1.1 + tx * 0.5;
+          const dq = along(r, Math.max(0, Math.min(r.len, w.s - w.d * 1.1))), gx = dq[0], gz = dq[1];       // S0006 36: on the line of the route, 1.1 m behind (a walker turning round at the end must not leave its dog on the carriageway)
           if (!w.dog.userData.seen) { w.dog.position.set(gx, footY(this.heights, gx, gz), gz); w.dog.userData.seen = true; } else { const k = Math.min(1, dt * 7); w.dog.position.x += (gx - w.dog.position.x) * k; w.dog.position.z += (gz - w.dog.position.z) * k; }
           w.dog.position.y = footY(this.heights, w.dog.position.x, w.dog.position.z) + Math.abs(Math.sin(w.ph * 1.3)) * 0.04; w.dog.rotation.y = Math.atan2(tx, tz); w.dog.visible = true;
         }

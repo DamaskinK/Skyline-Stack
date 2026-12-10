@@ -28,6 +28,7 @@ export type At = { x: number; z: number; tx: number; tz: number };
 export const DWELL_MIN = 8, DWELL_MAX = 15;      // seconds a bus stands at a stop
 export const STUCK_FAR = 38, FAR_RECYCLE = 190;      // a gridlock breaker for the far fog: a vehicle that has stood this many seconds, farther than this many metres from the camera (a few pixels in the haze), is taken away although the frustum holds it
 export const MUTUAL_MAX = 10;      // seconds two vehicles may stand in each other's way (neither can move without touching the other) before one is taken away
+export const RING_MAX = 20;       // seconds a ring of vehicles that wait for each other may stand (each of them at least 2 s) before the one with the highest id is taken away
 export const STUCK_MAX = 20;      // seconds after which a standing vehicle that nobody sees is recycled
 export const RUN_ON = 400;      // metres a vehicle may drive on past the exit of a one-way street at the edge of the extract
 export const HAIRPIN = 1.95;     // radians within 18 m (112 degrees): a street that bends harder than this turns the vehicle round on its own (a loop, a turning head); such streets are not driven (S0006 34: no U-turns anywhere)
@@ -177,7 +178,7 @@ export function hasPriority(o: { hx: number; hz: number; rank: number; bend: num
 }
 export type AgentState = 'drive' | 'follow' | 'brake' | 'wait' | 'cross' | 'dwell';
 /** Hooks of other systems: signals (lights), a query for walkers on a zebra ahead (ticket 36: distance to the zebra a vehicle must stop before, Infinity when free). */
-export type YieldQuery = (x: number, z: number, hx: number, hz: number, reach: number) => number;
+export type YieldQuery = (x: number, z: number, hx: number, hz: number, reach: number, probe?: (ahead: number, out: number[]) => void) => number;       // probe(L, out): the point L m in front of the bumper on the way the vehicle will drive (a turn included)
 class Veh {
   waitFor = -1; active = false; r = 0; s = 0; d = 1; rl = 0; off = 2; lane = 2; pick = -1; v = 0; cruise = 8; stuck = 0; age = 0;
   state: AgentState = 'drive'; leaderV = 0; wait = 0; holdWhy = 0; blockWhy = 0; zw = 0; holdBy = -1; yieldT = 0; touchId = -1; vt = 0; why = '';       // state: what the agent does now (js/core/traffic.ts header); wait: seconds it has stood still in a row at a junction
@@ -225,7 +226,7 @@ export class TrafficSim {
   }
   /** Which vehicle vehicle i is waiting for right now (-1: none); for the checks. */
   blocker(i: number): number { this.freeAhead(this.veh[i]); return this.blockerId; }
-  private at: At = { x: 0, z: 0, tx: 0, tz: 1 };
+  private at: At = { x: 0, z: 0, tx: 0, tz: 1 }; private at2: At = { x: 0, z: 0, tx: 0, tz: 1 };
   private tx = new Float64Array(MAX_DISCS); private tz = new Float64Array(MAX_DISCS);
 
   constructor(specs: Spec[], seed = 20260524) { this.seed = this.seed0 = seed; specs.forEach((s, i) => this.veh.push(new Veh(i, s))); }
@@ -445,7 +446,7 @@ export class TrafficSim {
       let vt = v.cruise, why: AgentState = 'drive';
       const lead = safeSpeed(L + 0.15 - FOLLOW.s0, this.leaderV); if (lead < vt) { vt = lead; why = 'follow'; }
       if (this.signals) { const d = this.signals.stopDistance(bx, bz, bhx, bhz, v.v, 45); if (d < Infinity) { const q = safeSpeed(d - LINE_GAP); if (q < vt) { vt = q; why = 'brake'; } } }
-      if (this.yieldQuery) { const d = this.yieldQuery(bx, bz, bhx, bhz, YIELD_REACH); if (d < Infinity) { const q = safeSpeed(d - ZEBRA_GAP); if (q < vt) { vt = q; why = 'brake'; } } }
+      if (this.yieldQuery) { const d = this.yieldQuery(bx, bz, bhx, bhz, YIELD_REACH, (L, out) => { this.ahead(v, r, v.fwd + L, this.at2); out[0] = this.at2.x; out[1] = this.at2.z; }); if (d < Infinity) { const q = safeSpeed(d - ZEBRA_GAP); if (q < vt) { vt = q; why = 'brake'; } } }
       if (r.vmax) vt = Math.min(vt, r.vmax);
       else if (v.pick >= 0 && r.exits) { const e = r.exits[v.d > 0 ? 1 : 0][v.pick], cv = e && R[e.conn].vmax; if (cv) vt = Math.min(vt, Math.sqrt(cv * cv + 2 * BRAKE * Math.max(0, (e.at - v.s) * v.d))); }       // slow down before the bend of the connector
       let hold = false;       // the junction is not free: wait before the connector
@@ -498,7 +499,17 @@ export class TrafficSim {
       else { v.r = nr; v.s = ns; v.d = nd; v.off = noff; v.lane = nlane; if (switched) { v.at = -1; v.dwell = 0; v.yieldT = 0; } this.commit(v); }
       if (v.v < 0.1) { v.stuck += dt; waiting++; if (v.state !== 'dwell') v.wait += dt; } else { v.stuck = 0; v.wait = 0; }
       // S0006 47: two vehicles that each would touch the other's box when they moved on (their paths merge and each stands in the other's way) never get free: after MUTUAL_MAX s the one with the higher id is taken away
-      if (v.stuck > MUTUAL_MAX && v.touchId >= 0 && this.veh[v.touchId].active && this.veh[v.touchId].stuck > MUTUAL_MAX / 2) { const o = this.veh[v.touchId], gone = o.id > v.id ? o : v; this.stats.deadlocks++; const seen = !this.hiddenVeh(gone, gone.dx, gone.dz, view, 0); this.despawn(gone, view); if (seen) this.stats.despawnedVisible--; if (gone === v) continue; }       // a deadlock is counted as such (stats.deadlocks), not as a vehicle that popped out of view by chance
+      if (v.touchId >= 0 && this.veh[v.touchId].active && ((v.stuck > MUTUAL_MAX && this.veh[v.touchId].stuck > MUTUAL_MAX / 2) || v.stuck > 2 * MUTUAL_MAX)) { const o = this.veh[v.touchId], gone = v.stuck > 2 * MUTUAL_MAX ? o : o.id > v.id ? o : v; this.stats.deadlocks++; const seen = !this.hiddenVeh(gone, gone.dx, gone.dz, view, 0); this.despawn(gone, view); if (seen) this.stats.despawnedVisible--; if (gone === v) continue; }       // a deadlock is counted as such (stats.deadlocks), not as a vehicle that popped out of view by chance
+      // S0006 47: a ring of vehicles that each wait for the next (a queue that spilled over the landing of a connector, a crossing nobody can clear): after RING_MAX s the one with the highest id is taken away
+      if (v.stuck > RING_MAX) {
+        let q = v, hi = v.id, closed = false;
+        for (let k = 0; k < 12 && !closed; k++) {
+          const nx = q.holdWhy > 0 ? q.holdBy : q.blockWhy > 0 ? q.touchId : q.waitFor;
+          if (nx < 0 || nx >= this.veh.length || !this.veh[nx].active || this.veh[nx].ghost || this.veh[nx].stuck < 2) break;
+          q = this.veh[nx]; if (q === v) { closed = true; break; } hi = Math.max(hi, q.id);
+        }
+        if (closed) { const gone = this.veh[hi]; this.stats.deadlocks++; const seen = !this.hiddenVeh(gone, gone.dx, gone.dz, view, 0); this.despawn(gone, view); if (seen) this.stats.despawnedVisible--; if (gone === v) continue; }
+      }
       // jam guard (S0006 01): a vehicle stuck for STUCK_MAX seconds is taken away when nobody sees it; one that is seen stays (never pop in view) and is counted
       if (v.stuck > STUCK_MAX) { if (this.hiddenVeh(v, v.dx, v.dz, view) || (v.stuck > STUCK_FAR && view.dist && view.dist(v.mx, v.mz) > FAR_RECYCLE)) this.despawn(v, view); else { stuckSeen++; st.longestStuckVisible = Math.max(st.longestStuckVisible, v.stuck); } }
     }
