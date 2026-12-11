@@ -4,7 +4,7 @@
 // The overlay renders only while a dialogue is open or Fero walks out, so a game without a dialogue pays nothing.
 import * as THREE from 'three';
 import { DIALOGUE, TUTORIAL } from './config.js';
-import { loadGltf } from './assets.js';
+import { loadFreshGltf } from './assets.js';
 import { Sfx } from './audio.js';
 import { settings } from './settings.js';
 import { schedule, shownCount, blips, blipPitch, type TypeTiming } from './core/typewriter.js';
@@ -117,7 +117,7 @@ export function createDialogue(els: DialogueEls, timing?: TypeTiming) {
       if (stage === 'exiting') finishExit();
       return Promise.resolve();
     }
-    return loading ??= loadGltf('assets/models/foreman.glb').then((g) => {
+    return loading ??= loadFreshGltf('assets/models/foreman.glb').then((g) => {
       fig = g.scene; mixer = new THREE.AnimationMixer(fig);
       const lod1 = fig.getObjectByName('foreman_LOD1'); if (lod1) lod1.visible = false;
       fig.traverse((o) => {

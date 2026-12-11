@@ -21,6 +21,7 @@ export const UI: Record<string, string> = {
   'set.shake': 'Screen shake', 'set.hints': 'Tips and hints', 'set.on': 'On', 'set.off': 'Off',
   'set.scores': 'High scores', 'set.reset': 'Reset',
   'set.tutorial': 'Tutorial with the foreman', 'set.tutorialReplay': 'Replay',
+  'set.story': 'Story of the crew', 'set.storyReplay': 'Replay',
 
   'scores.title': 'High Scores',
 
@@ -77,6 +78,99 @@ export const S = {
     tapHint: 'Tap to continue', tapFinish: 'Tap to skip the typing',
     done: (floors: number): string => `That's all I know! Build ${floors} floors and Terasa is done. I'll be on the site if you need me.`,
     progress: (i: number, n: number): string => `${i} / ${n}`,
+  },
+
+  // the story with the foreman (S0006 08): Fero's crew builds across Kosice, from the panel blocks of Terasa to the old town. Original lines, short and friendly.
+  // The rules (which line when, seen once) are in js/core/story.ts; the numbers in STORY (js/config.ts).
+  story: {
+    name: 'Foreman Fero', next: 'Next', go: 'To work', skip: 'Skip story', close: 'Close', skipFinale: 'Skip', creditsLabel: 'Credits',
+    start: {
+      terasa: 'Back on Terasa, where I laid my first panel. Every road to the old town starts at these blocks.',
+      juzna: 'Juzna trieda. Wide street, tall plans. The crew is ready, so keep the crane steady.',
+      kulturpark: 'Kulturpark, the old barracks. Soldiers marched here once. We only march up: floor after floor.',
+      'hlavna-south': 'The business centre. Glass and steel, and not one crooked floor. Our tower must keep up with them.',
+      cathedral: 'Cathedral square, the last plot. St Elisabeth is watching us from here. Make this one a tower to remember.',
+    } as Record<string, string>,
+    end: {
+      terasa: {
+        lost: "That one fell over, but panels always do on the first try. The crew is laughing with you, not at you. Try again.",
+        one: 'A tower stands on Terasa! A bit wobbly, but it stands. The road to the old town is open.',
+        two: 'Neat work on Terasa. My granddad would nod at that tower. On to Juzna trieda!',
+        three: 'Three stars on the first plot! The crew wants to carry you on their shoulders. Almost.',
+      },
+      juzna: {
+        lost: 'The street gave us a hard time. Shake it off, have a coffee, and we go again.',
+        one: 'Juzna trieda has a new tower. It is not pretty yet, but it is ours. Next stop: Kulturpark!',
+        two: 'Good, solid floors. The tram drivers are waving at us. On we go!',
+        three: 'Perfect work. Even the Steel Arena looks a bit jealous. Kulturpark next!',
+      },
+      kulturpark: {
+        lost: 'The old barracks held its ground this time. We learn from it. One more go?',
+        one: 'Standing in the park, and the kids from the court are cheering. Business centre next.',
+        two: 'Fine work. The park has a proper tower now, and the crew took the tie canopy for a rest stop.',
+        three: 'A star-studded tower in Kulturpark! The soldiers would have saluted. Business centre is next.',
+      },
+      'hlavna-south': {
+        lost: 'The glass towers laughed, just a little. Let us show them next time.',
+        one: 'It stands among the offices. Not the tallest, but nobody here has built one like it. Cathedral next!',
+        two: 'Steady, sharp and tidy. The office people stop and watch the crane. One plot left!',
+        three: 'Best tower on Sturova street, and it is ours! Only the cathedral is left now.',
+      },
+      cathedral: {
+        lost: 'So close to the end, and the tower lost its nerve. Breathe. The cathedral can wait for us.',
+        one: 'We did it! The tower stands beside St Elisabeth. Come up to the roof with us.',
+        two: 'A tower worthy of the old town! Come up to the roof, the sunset is waiting.',
+        three: 'Three stars at the cathedral! Nobody in Kosice will forget this one. Up to the roof with us!',
+      },
+    } as Record<string, Record<string, string>>,
+    perfect: (n: number): string => `${n} perfect drops! Even the crane driver is proud of your hands.`,
+    // two subtitles for the flight into a plot: the first over the way, the second when the new plot shows its sights
+    fly: {
+      terasa: ['Back to where it all began.', 'Terasa, the panel blocks. Almost home.'],
+      juzna: ['Off we go, along the tram lines of Trieda SNP.', 'Juzna trieda ahead. See how wide the street is?'],
+      kulturpark: ['Along Sturova and Zizkova. Kosice is a city of long streets.', 'Kulturpark, the old barracks. Now a park.'],
+      'hlavna-south': ['Straight down Sturova, to the business centre.', 'Glass towers! Ours will be taller. Almost.'],
+      cathedral: ['Through the old streets, to the heart of the city.', 'There is St Elisabeth. Our last plot lies right below her.'],
+    } as Record<string, string[]>,
+    // the finale on the roof: one line after another
+    finale: [
+      'We did it! Look: five towers, and one road from the panel blocks to the old town.',
+      'My granddad laid panels in Terasa. He would have loved this view.',
+      'Thank you, builder. The crane is yours whenever you want it.',
+    ],
+    finaleTitle: 'Skyline Stack',
+    finaleSub: 'A tower for every part of Kosice',
+    // the credits (from CREDITS.md): every author whose music, sound, texture or data the game uses
+    credits: [
+      { h: 'The project', lines: ['A university project', 'Built with Three.js (MIT)'] },
+      { h: 'Foreman Fero and the crew', lines: ['Original characters, models and story', 'Models of Kosice, the cathedral, trams, buses, cars and the tower: own work'] },
+      {
+        h: 'Music',
+        lines: [
+          '"Calm Ambient 1" by cynicmusic (The Cynic Project / cynicmusic.com / pixelsphere.org)',
+          '"Lofi Hip Hop Loop" by omfgdude',
+          '"Midnight Cruiser" by Zane Little Music',
+          '"AlphaTron" by DST',
+          '"Space City" by MintoDog',
+          '"Medieval: Minstrel Dance" by RandomMind',
+          '"the town where i got the magic bottle" by Ragnar Random',
+          '"Empacotatron" by Fupi',
+          'OpenGameArt (CC0)',
+          '"Dvorak Polka" Kevin MacLeod (incompetech.com)',
+          'Licensed under Creative Commons: By Attribution 4.0 License',
+          'http://creativecommons.org/licenses/by/4.0/',
+          '"Neon Laser Horizon" Kevin MacLeod (incompetech.com)',
+          'Licensed under Creative Commons: By Attribution 4.0 License',
+          'http://creativecommons.org/licenses/by/4.0/',
+        ],
+      },
+      { h: 'Sounds', lines: ['Freesound: ch_ase, Qvantor, bastipictures, NomadApe, richwise (CC0)', '"City Ambiance (New York)" by knufds, https://freesound.org/s/345948, licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)'] },
+      { h: 'Models, textures and sky', lines: ['KayKit City Builder Bits by Kay Lousberg (CC0)', 'Poly Haven textures and sky by Greg Zaal, Jarod Guest and the Poly Haven authors (CC0)', 'Grass 004 by ambientCG (CC0)'] },
+      { h: 'Maps and relief', lines: ['Map data (c) OpenStreetMap contributors, ODbL 1.0, https://www.openstreetmap.org/copyright', 'Relief from Terrain Tiles (Mapzen / Tilezen) on AWS Open Data: SRTM, EU-DEM (Copernicus)'] },
+      { h: 'Fonts and code', lines: ['Press Start 2P by CodeMan38 (OFL 1.1)', 'VT323 by Peter Hull (OFL 1.1)', 'Draco decoder by Google (Apache 2.0)'] },
+      { h: 'Thank you for playing', lines: ['Kosice, Slovakia'] },
+    ] as { h: string; lines: string[] }[],
+    portraitAlt: 'Foreman Fero, smiling in a white hard hat',
   },
   // title and new game
   bestTower: (score: number, floors: number): string => `Best tower <b>${score}</b> · ${floors} floors`,

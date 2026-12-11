@@ -94,7 +94,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--cyan); outl
 #touch .btn { padding: 14px 12px; font-size: 9px; }
 
 /* ── screens ── */
-.screen { position: fixed; inset: 0; display: grid; place-items: center; padding: 16px max(16px, env(safe-area-inset-right, 0px)) 16px max(16px, env(safe-area-inset-left, 0px)); overflow-y: auto; background: radial-gradient(ellipse at 30% 50%, rgba(6,9,24,.35), rgba(6,9,24,.75)); animation: fadein .25s ease-out; }
+.screen { position: fixed; inset: 0; display: grid; place-items: safe center; padding: 16px max(16px, env(safe-area-inset-right, 0px)) 16px max(16px, env(safe-area-inset-left, 0px)); overflow-y: auto; background: radial-gradient(ellipse at 30% 50%, rgba(6,9,24,.35), rgba(6,9,24,.75)); animation: fadein .25s ease-out; }
 .screen.dim { background: rgba(6,9,24,.6); }
 .screen.side { place-items: center end; background: linear-gradient(270deg, rgba(6,9,24,.75), transparent 60%); }
 @keyframes fadein { from { opacity: 0 } }
@@ -325,6 +325,10 @@ kbd { font-family: var(--f-disp); font-size: 9px; color: var(--ink); background:
 .intro-bar.top { top: 0; transform-origin: top; } .intro-bar.bottom { bottom: 0; transform-origin: bottom; display: flex; align-items: center; justify-content: flex-end; padding: 0 4vw; }
 .intro-poi { font-family: var(--f-disp); font-size: clamp(9px, 1.5vw, 14px); color: var(--cyan); letter-spacing: .12em; text-transform: uppercase; text-shadow: 2px 2px 0 #000; transition: opacity .5s; opacity: 0; }
 .intro-poi.on { opacity: 1; }
+#sIntro.has-sub .intro-card { margin-bottom: calc(9vh + 94px); }
+.intro-sub { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(9vh + 14px); width: min(92vw, 720px); background: rgba(11, 16, 38, .82); border: 2px solid var(--line); padding: 8px 14px; box-shadow: 3px 3px 0 rgba(0, 0, 0, .5); display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 4px 10px; text-align: center; pointer-events: none; transition: opacity .25s ease; }
+.intro-sub b { font-family: var(--f-disp); font-size: 9px; color: var(--amber); letter-spacing: .08em; text-shadow: 1px 1px 0 #000; }
+.intro-sub span { font-size: 22px; line-height: 1.2; color: var(--ink); text-shadow: 2px 2px 0 #000; }
 @keyframes introbar { from { transform: scaleY(0) } to { transform: none } }
 @keyframes introcard { 0% { opacity: 0; transform: translateY(14px) } 12% { opacity: 1; transform: none } 78% { opacity: 1 } 100% { opacity: 0 } }
 
@@ -390,36 +394,83 @@ body.freecam #hud, body.freecam #touch, body.freecam #wxCard, body.freecam #popu
 body.freecam #c { cursor: grab; }
 body.freecam.looking #c { cursor: grabbing; }
 
-/* ── tutorial with the foreman (S0006 07) ── */
-#tut { position: fixed; inset: 0; z-index: 30; pointer-events: none; }
-#tutBack { position: absolute; inset: 0; pointer-events: none; background: rgba(6, 9, 24, .38); opacity: 0; transition: opacity .25s; }
-#tut.hold #tutBack { pointer-events: auto; opacity: 1; cursor: pointer; }
+/* ── tutorial and story start dialogue with the foreman (S0006 07 + 08) ── */
+#tut, #story { position: fixed; inset: 0; z-index: 30; pointer-events: none; --fh: min(58vh, 500px); --fx: 236px; --fy: 0px; }   /* --fx / --fy: Fero stands beside / above the wind and weather panel at the lower left, never in front of it */
+#tutBack, #storyBack { position: absolute; inset: 0; pointer-events: none; background: rgba(6, 9, 24, .38); opacity: 0; transition: opacity .25s; }
+#tut.hold #tutBack, #story.hold #storyBack { pointer-events: auto; opacity: 1; cursor: pointer; }
 #tutRing { position: absolute; left: 0; top: 0; width: 60px; height: 60px; margin: -30px 0 0 -30px; border: 4px solid var(--amber); border-radius: 50%; box-shadow: 0 0 0 2px #000, 0 0 18px var(--amber), inset 0 0 14px rgba(255, 182, 39, .5); pointer-events: none; opacity: 0; animation: tutPulse 1.1s ease-in-out infinite; will-change: transform; }
 #tutRing.rect { border-radius: 10px; }
 #tutRing.on { opacity: 1; }
 @keyframes tutPulse { 0%, 100% { filter: brightness(1); } 50% { filter: brightness(1.5); } }
-/* dialogue (S0006 52 + 55): Fero, live 3D, large at the lower left in a widened overlay canvas (#tutFig); #tutSpot marks his standing slot beside the wind panel */
-#tut { --fh: min(58vh, 500px); --fx: 236px; --fy: 0px; }   /* --fx / --fy: Fero stands beside / above the wind and weather panel at the lower left, never in front of it */
-#tutSpot { position: absolute; left: calc(var(--fx) + env(safe-area-inset-left, 0px)); bottom: var(--fy); height: var(--fh); aspect-ratio: 0.8; pointer-events: none; visibility: hidden; }
-#tutFig { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; filter: drop-shadow(0 6px 0 rgba(0, 0, 0, .35)); }
-#tutBox { position: absolute; left: calc(var(--fx) + var(--fh) * 0.8 - 20px); bottom: calc(22px + env(safe-area-inset-bottom, 0px)); width: min(560px, calc(100vw - var(--fx) - var(--fh) * 0.8 - 230px)); pointer-events: auto; padding: 14px 18px 12px; border-color: var(--amber); background: #121936; transition: opacity .16s ease, transform .16s ease; }
-#tutBox.dlg-hide { opacity: 0; transform: translateY(10px); pointer-events: none; }
-#tut.hold #tutBox, #tutBox.typing { cursor: pointer; }
-#tut #tutName { display: block; width: max-content; max-width: 100%; white-space: nowrap; font-family: var(--f-disp); font-size: 11px; color: #1a1306; background: var(--amber); padding: 5px 10px; margin: -26px 0 8px -6px; letter-spacing: .08em; border: 2px solid #000; box-shadow: 3px 3px 0 #000; }
-#tutLine { margin: 0 0 8px; font-size: 24px; line-height: 1.2; color: var(--ink); min-height: 3.6em; }
+/* dialogue (S0006 52 + 55): Fero, live 3D, large at the lower left in a widened overlay canvas (#tutFig / #storyFig); #tutSpot / #storySpot mark his standing slot */
+#tutSpot, #storySpot { position: absolute; left: calc(var(--fx) + env(safe-area-inset-left, 0px)); bottom: var(--fy); height: var(--fh); aspect-ratio: 0.8; pointer-events: none; visibility: hidden; }
+#tutFig, #storyFig { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; filter: drop-shadow(0 6px 0 rgba(0, 0, 0, .35)); }
+#tutBox, #storyBox { position: absolute; left: calc(var(--fx) + var(--fh) * 0.8 - 20px); bottom: calc(22px + env(safe-area-inset-bottom, 0px)); width: min(560px, calc(100vw - var(--fx) - var(--fh) * 0.8 - 230px)); pointer-events: auto; padding: 14px 18px 12px; border-color: var(--amber); background: #121936; transition: opacity .16s ease, transform .16s ease; }
+#tutBox.dlg-hide, #storyBox.dlg-hide { opacity: 0; transform: translateY(10px); pointer-events: none; }
+#tut.hold #tutBox, #tutBox.typing, #story.hold #storyBox, #storyBox.typing { cursor: pointer; }
+#tut #tutName, #story #storyName { display: block; width: max-content; max-width: 100%; white-space: nowrap; font-family: var(--f-disp); font-size: 11px; color: #1a1306; background: var(--amber); padding: 5px 10px; margin: -26px 0 8px -6px; letter-spacing: .08em; border: 2px solid #000; box-shadow: 3px 3px 0 #000; }
+#tutLine, #storyLine { margin: 0 0 8px; font-size: 24px; line-height: 1.2; color: var(--ink); min-height: 3.6em; }
 .tut-foot { display: flex; align-items: center; gap: 10px; justify-content: flex-end; }
 #tutProg, .tut-foot .btn { white-space: nowrap; }
 #tutProg { margin-right: auto; font-family: var(--f-disp); font-size: 8px; color: var(--dim); }
-#tutTap { font-family: var(--f-disp); font-size: 8px; color: var(--amber); animation: tutBlink 1s steps(2, jump-none) infinite; }
-#tutTap:empty { display: none; }
+#tutTap, #storyTap { font-family: var(--f-disp); font-size: 8px; color: var(--amber); animation: tutBlink 1s steps(2, jump-none) infinite; }
+#storyTap { margin-right: auto; }
+#tutTap:empty, #storyTap:empty { display: none; }
 @keyframes tutBlink { 0% { opacity: 1; } 100% { opacity: .25; } }
+/* ── story card (#plotStory, #finBox) and finale overlay (#finale, S0006 08) ── */
+#sPlot .panel { width: min(620px, 100%); padding: 26px 22px 18px; gap: 11px; }
+#sPlot .stars .px { --px: 4px; }
+#sPlot .stats div { padding: 7px 10px; }
+#sPlot .verdict { padding: 8px 12px; font-size: 18px; }
+.story-card { display: flex; align-items: flex-start; gap: 12px; border-color: var(--amber); background: #121936; padding: 9px 12px; }
+.story-card img { width: 52px; height: 52px; flex: none; object-fit: cover; background: #1d264d; border: 2px solid #000; box-shadow: 2px 2px 0 #000; }
+.story-body { flex: 1; min-width: 0; }
+.story-body b { display: inline-block; font-family: var(--f-disp); font-size: 9px; color: #1a1306; background: var(--amber); padding: 3px 7px; margin-bottom: 4px; letter-spacing: .06em; border: 2px solid #000; box-shadow: 2px 2px 0 #000; }
+.story-body p { margin: 0; font-size: 19px; line-height: 1.18; color: var(--ink); }
+#finale { position: fixed; inset: 0; z-index: 32; pointer-events: none; background: linear-gradient(180deg, rgba(5, 7, 15, .32), transparent 24%, transparent 72%, rgba(5, 7, 15, .52)); }
+.fin-credits { position: absolute; top: 28px; bottom: 84px; right: max(24px, 4vw); width: min(440px, 38vw); overflow: hidden; background: linear-gradient(90deg, rgba(11, 16, 38, 0), rgba(11, 16, 38, .66) 10%, rgba(11, 16, 38, .66) 90%, rgba(11, 16, 38, 0)); -webkit-mask-image: linear-gradient(transparent, #000 12%, #000 88%, transparent); mask-image: linear-gradient(transparent, #000 12%, #000 88%, transparent); padding: 0 22px; text-align: center; }
+.fin-roll { will-change: transform; padding: 16px 0 32px; }
+.fin-roll h2 { margin: 0 0 8px; font-family: var(--f-disp); font-size: 20px; color: var(--amber); text-shadow: 3px 3px 0 #000; line-height: 1.3; }
+.fin-sub { margin: 0 0 24px; font-family: var(--f-disp); font-size: 9px; color: var(--cyan); letter-spacing: .12em; text-shadow: 2px 2px 0 #000; line-height: 1.5; }
+.fin-sec { margin: 0 0 22px; }
+.fin-sec h3 { margin: 0 0 8px; font-family: var(--f-disp); font-size: 10px; color: var(--amber); letter-spacing: .1em; text-shadow: 2px 2px 0 #000; }
+.fin-sec p { margin: 0 0 4px; font-size: 20px; line-height: 1.2; color: var(--ink); text-shadow: 1px 1px 0 #000; overflow-wrap: anywhere; }
+#finBox { position: absolute; left: max(24px, 3vw); bottom: calc(20px + env(safe-area-inset-bottom, 0px)); width: min(520px, calc(100vw - min(440px, 38vw) - 90px)); pointer-events: auto; cursor: pointer; transition: opacity .35s ease, transform .35s ease; }
+#finBox.dlg-hide { opacity: 0; transform: translateY(14px); pointer-events: none; }
+#finBox .story-body p { min-height: 2.4em; }
+#finSkip { position: absolute; right: max(24px, 4vw); bottom: calc(22px + env(safe-area-inset-bottom, 0px)); pointer-events: auto; }
 @media (max-width: 680px) {
   /* phone: Fero about a third of the screen height at the bottom left, the panel to his right; the tower top and the buttons on the right stay clear */
-  #tut { --fh: 34vh; --fx: 0px; --fy: 126px; }   /* phone: no room beside the panel, so he stands cleanly above it */
-  #tutBox { left: calc(var(--fh) * 0.8 - 14px); width: calc(100vw - var(--fh) * 0.8 + 6px); right: auto; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); padding: 8px 10px; }
+  #tut, #story { --fh: 34vh; --fx: 0px; --fy: 126px; }   /* phone: no room beside the panel, so he stands cleanly above it */
+  #tutBox, #storyBox { left: calc(var(--fh) * 0.8 - 14px); width: calc(100vw - var(--fh) * 0.8 + 6px); right: auto; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); padding: 8px 10px; }
   #tutBox.up { top: calc(158px + env(safe-area-inset-top, 0px)); bottom: auto; left: 8px; width: calc(100vw - 16px); }   /* a step about the right-hand panel: the text moves up so the panel stays in sight */
-  #tut #tutName { font-size: 8px; padding: 4px 8px; margin: -22px 0 5px -4px; }
-  #tutLine { font-size: 15px; line-height: 1.2; min-height: 0; margin-bottom: 5px; }
+  #tut #tutName, #story #storyName { font-size: 8px; padding: 4px 8px; margin: -22px 0 5px -4px; }
+  #tutLine, #storyLine { font-size: 15px; line-height: 1.2; min-height: 0; margin-bottom: 5px; }
   .tut-foot { gap: 6px; flex-wrap: wrap; } .tut-foot .btn { padding: 6px 8px; font-size: 8px; }
+  #sIntro.has-sub .intro-card { margin-bottom: calc(9vh + 108px); }
+  .intro-sub { padding: 6px 10px; }
+  .intro-sub span { font-size: 18px; }
+  #sPlot .panel { padding: 20px 12px 10px; gap: 6px; }
+  #sPlot .panel h2 { font-size: 14px; }
+  #sPlot .stars .px { --px: 3px; }
+  #sPlot .stats { gap: 5px; }
+  #sPlot .stats div { padding: 4px 7px; }
+  #sPlot .stats b { font-size: 11px; margin-top: 3px; }
+  #sPlot .verdict { padding: 5px 8px; font-size: 15px; line-height: 1.12; }
+  #sPlot .verdict b { font-size: 10px; margin-bottom: 2px; }
+  #sPlot .resbox { gap: 4px; }
+  #sPlot .resbox .bar.res { height: 12px; }
+  #sPlot .actions { gap: 6px; justify-content: center; }
+  #sPlot .actions .btn { padding: 9px 10px; font-size: 9px; }
+  .story-card { gap: 8px; padding: 6px 9px; }
+  .story-card img { width: 40px; height: 40px; }
+  .story-body b { font-size: 8px; padding: 2px 6px; margin-bottom: 2px; }
+  .story-body p { font-size: 16px; line-height: 1.12; }
+  .fin-credits { left: 10px; right: 10px; top: calc(10px + env(safe-area-inset-top, 0px)); bottom: auto; width: auto; height: 36vh; padding: 0 12px; }
+  .fin-roll h2 { font-size: 15px; }
+  .fin-sec p { font-size: 16px; }
+  #finBox { left: 10px; right: 10px; width: auto; bottom: calc(54px + env(safe-area-inset-bottom, 0px)); }
+  #finBox .story-body p { min-height: 2.2em; }
+  #finSkip { right: 10px; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); }
 }
-@media (prefers-reduced-motion: reduce) { #tutRing, #tutTap { animation: none; } }
+@media (prefers-reduced-motion: reduce) { #tutRing, #tutTap, #storyTap { animation: none; } }

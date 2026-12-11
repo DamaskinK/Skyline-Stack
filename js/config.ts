@@ -205,3 +205,18 @@ export const DIALOGUE = {
   voice: { base: 150, spread: 0.18, dur: 0.055, vol: 0.09 },   // Hz, pitch spread per letter (fraction), seconds, volume
   figure: { height: 1.85, fov: 24, fill: 1.08, turn: 0.28 },   // camera field of view, frame height over body height, how far he turns toward the text (rad); his standing slot is in css/style.css (#tutSpot)
 };
+
+// Story with the foreman (S0006 08): lines are in js/strings.ts (S.story), the rules in js/core/story.ts.
+export const STORY = {
+  cityId: 'kosice',
+  perfectNote: 8,                       // perfect landings in a run that earn the extra "steady hands" sentence at the end line
+  finaleSec: 80,                        // length of the finale camera path (seconds); the credits scroll for `creditsSec`
+  creditsSec: 84,
+  sunsetHour: 19.3,                     // the finale light (sunset is 19:30)
+  lineSec: 9,                           // seconds each finale line from the foreman stays on screen
+  roofBack: 10, roofUp: 4,              // metres: the first shot stands this far from the roof crew, and this much above the roof
+  towerBack: 150, towerUp: 95,          // metres: the camera passes each tower this far away and this high
+  overviewBack: 1.1, overviewUp: 0.55,  // overview shot: times the spread of the towers, behind the cathedral and above ground
+  minAbove: 60,                         // metres: the finale camera stays this far above the ground below it
+  crew: 3,                              // site figures on the roof next to the foreman
+};

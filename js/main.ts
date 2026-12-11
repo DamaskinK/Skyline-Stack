@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { updateLook, shownWeather, installWeatherPicker, stormFlash } from './weather-look.js';   // keep this the first game import: it patches the materials before any compiles
 import { updateWinterTrees } from './vegetation.js';
-import { CFG, CROWD_SHARE, MUSIC_STORM, camOffset, phaseAt } from './config.js';
+import { CFG, CROWD_SHARE, MUSIC_STORM, STORY, camOffset, phaseAt } from './config.js';
 import { renderer, scene, camera, applyQuality, resize, updateWorld, setFlightShadow } from './world.js';
 import { dayAt } from './core/dayarc.js';
 import { shotAt } from './core/flight-path.js';
@@ -77,8 +77,9 @@ function render(rdt: number) {
   const T = game.tower, bv = game.blockView, b = bv ? game.block : null, playing = game.state === 'play' && T;
   game.syncTower(rdt);
   FreeCam.guard(game);
-  const flying = !!game.intro; hideBuilt(flying); setFlightShadow(flying || FreeCam.active);   // the free camera sees far, like a flight: the wide shadow box
-  const n = T ? T.n : 0, ph = shownWeather(flying ? phaseAt(0) : game.state === 'menu' ? game.weather : game.run ? game.run.wx : game.weather);
+  const flying = !!game.intro, fin = !!game.finale;
+  hideBuilt(flying); setFlightShadow(flying || fin || FreeCam.active);   // the free camera and finale see far, like a flight: the wide shadow box
+  const n = T ? T.n : 0, ph = shownWeather((flying || fin) ? phaseAt(0) : game.state === 'menu' ? game.weather : game.run ? game.run.wx : game.weather);
 
   // hanging block pops in and tilts a little with the swing
   if (b && bv && T) {
@@ -92,10 +93,10 @@ function render(rdt: number) {
 
   // crane follows the tower top; in the menu it idles over the demo tower
   const cx = T ? T.bx : 0, cz = T ? T.bz : 0;
-  const craneY = playing ? game.craneY : CFG.FOUND_H + CFG.H * 10;
+  const craneY = (playing || (game.state === 'over' && T)) ? Math.max(game.craneY, T ? T.topY() : 0) : CFG.FOUND_H + CFG.H * 10;
   const jibY = craneY + CFG.dropGap + CFG.H + CFG.ropeLen;
-  const hx = playing && game.hook ? game.hook.x : cx + Math.sin(clock * 1.2) * 2;
-  const hz = playing && game.hook ? game.hook.z : cz;
+  const hx = playing && game.hook ? game.hook.x : fin ? cx - 10 : cx + Math.sin(clock * 1.2) * 2;
+  const hz = playing && game.hook ? game.hook.z : fin ? cz - 2 : cz;
   const hy = b && b.state === 'hang' ? b.y + CFG.H / 2 + 1.2 : (playing ? craneY + CFG.dropGap + CFG.H + 1.6 : craneY + 6);
   updateCrane(cx, cz, jibY, hx, hy, hz, b && b.state === 'hang' ? b : null, b && bv ? bv.mesh : null, clock);
   const top = T && T.n ? T.top() : { x: cx, z: cz };
@@ -110,6 +111,12 @@ function render(rdt: number) {
     camPos.set(...q.p); camLook.set(...q.l); tmpLook.copy(camLook);
     const si = shotAt(it.flight, it.t); if (si !== it.shot) { it.shot = si; it.onShot?.(it.flight.shots[si], si); }
     if (it.t >= it.dur) it.done();
+  } else if (game.finale) {
+    // sunset finale flyover over Kosice (S0006 08)
+    const fn = game.finale; fn.t += rdt;
+    const q = fn.path.pose(fn.t);
+    camPos.set(...q.p); camLook.set(...q.l); tmpLook.copy(camLook);
+    fn.update?.(rdt, fn.t);
   } else if (game.state === 'menu' && menuWorld.pose(camera.aspect)) {
     // live menu: the camera path of the location on show
     const q = menuWorld.pose(camera.aspect) as NonNullable<ReturnType<typeof menuWorld.pose>>;
@@ -129,8 +136,8 @@ function render(rdt: number) {
     tmpLook.set(cx, camY - (T ? 0.5 : 6) + CFG_LOW_LIFT * low, cz);
     fovGoal = 50 + CFG_LOW_FOV * low;
   }
-  if (!game.intro) camLook.lerp(tmpLook, Math.min(1, rdt * 3));
-  if (game.intro || game.state === 'menu') fovGoal = 50;
+  if (!game.intro && !game.finale) camLook.lerp(tmpLook, Math.min(1, rdt * 3));
+  if (game.intro || game.finale || game.state === 'menu') fovGoal = 50;
   if (Math.abs(camera.fov - fovGoal) > 0.01) { camera.fov += (fovGoal - camera.fov) * Math.min(1, rdt * 3); camera.updateProjectionMatrix(); }
   camera.position.copy(camPos);
   if (game.shake > 0) {
@@ -142,21 +149,23 @@ function render(rdt: number) {
   FreeCam.update(rdt); FreeCam.apply(camera, rdt, camLook);   // the free camera (S0006 30) replaces the game pose, or blends back to it
   const focus = FreeCam.active ? FreeCam.focus : camLook;
 
-  updateWorld(rdt, ph, flying ? FLIGHT_WIND : game.wind, focus, game.flashV, !flying && game.state !== 'menu' && game.run ? dayAt(game.run.level, n, game.run.endless) : undefined);
+  const day = fin ? { hour: STORY.sunsetHour, grade: game.run?.level?.grade ?? null }
+    : !flying && game.state !== 'menu' && game.run ? dayAt(game.run.level, n, game.run.endless) : undefined;
+  updateWorld(rdt, ph, (flying || fin) ? FLIGHT_WIND : game.wind, focus, game.flashV, day);
   game.flashV = Math.max(0, game.flashV - rdt * 2.5);
   $flash.style.opacity = String(Math.min(0.75, game.flashV * 0.8));
   updateBolt(rdt);
   const look = updateLook(rdt, ph, camera); updateWinterTrees(look.snow); setCrowdShare(CROWD_SHARE[ph.kind] ?? 1);
   { const goal = MUSIC_STORM[ph.kind] ?? 0; stormMix += Math.max(-rdt * 0.4, Math.min(rdt * 0.4, goal - stormMix)); if (Math.abs(stormMix - stormSent) > 0.01) { stormSent = stormMix; Music.setStorm(stormMix); } }   // the music closes up in storms over a few seconds
   if (game.state === 'play' && !game.paused && stormFlash(rdt, look.lightning)) game.flashV = Math.max(game.flashV, 0.9);
-  updateWeather(rdt, look, flying ? FLIGHT_WIND : game.wind, focus, game.state !== 'menu' && !flying, clock);
+  updateWeather(rdt, look, (flying || fin) ? FLIGHT_WIND : game.wind, focus, game.state !== 'menu' && !flying && !fin, clock);
 
   // the weakest floor blinks red when the tower is close to tipping
   if (T) {
     for (const m of game.floorMeshes) m.userData.warn.visible = false;
     const stab = 1 - T.dyn.r, wi = T.dyn.k + 1;
-    if (stab < 0.3 && wi >= 0 && wi < game.floorMeshes.length) game.floorMeshes[wi].userData.warn.visible = Math.sin(clock * 14) > -0.2;
-    $vig.style.opacity = stab < 0.3 ? String(0.4 + 0.3 * Math.sin(clock * 6)) : '0';
+    if (!fin && stab < 0.3 && wi >= 0 && wi < game.floorMeshes.length) game.floorMeshes[wi].userData.warn.visible = Math.sin(clock * 14) > -0.2;
+    $vig.style.opacity = !fin && stab < 0.3 ? String(0.4 + 0.3 * Math.sin(clock * 6)) : '0';
   } else $vig.style.opacity = '0';
 
   FX.update(rdt);

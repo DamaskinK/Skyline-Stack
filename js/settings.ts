@@ -9,6 +9,7 @@ import type { DistrictProgress, PlotResult, EndlessEntry, Progress, QualityId, S
 import { sanitize, recordLevel, recordEndless } from './core/stars.js';
 import { LEVELS, levelById, cityById, nextLevel } from './levels.js';
 import { sanitize as sanitizeTutorial, TUTORIAL_KEY, type TutStored } from './core/tutorial.js';
+import { sanitize as sanitizeStory, STORY_KEY, type StoryStored } from './core/story.js';
 import { sanitizeDistrict, recordCityPlot, migrateFromLevels, cityProgress } from './core/district-progress.js';
 
 const DEFAULTS: Settings = { difficulty: 'normal', sfx: 0.7, music: 0.35, quality: 'medium', custom: false, gfx: { ...PRESETS.medium }, shake: true, hints: true, muted: false, camera: 0 };
@@ -63,6 +64,9 @@ export function loadDistrictProgress(): DistrictProgress {
 // The tutorial with the foreman (S0006 07): seen or not, under its own key.
 export function loadTutorialSeen(): TutStored { return sanitizeTutorial(read(TUTORIAL_KEY)); }
 export function saveTutorialSeen(t: TutStored): void { write(TUTORIAL_KEY, t); }
+// The story with the foreman (S0006 08): the lines that were shown, under their own key.
+export function loadStorySeen(): StoryStored { return sanitizeStory(read(STORY_KEY)); }
+export function saveStorySeen(t: StoryStored): void { write(STORY_KEY, t); }
 // The city of the last started game: the main menu flies over it next time.
 export function loadLastCity(): string | null { const v = read(LAST_CITY); return typeof v === 'string' ? v : null; }
 export function saveLastCity(id: string): void { write(LAST_CITY, id); }
