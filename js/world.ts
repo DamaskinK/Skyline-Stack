@@ -4,7 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CFG, PHASES } from './config.js';
 import { settings, gfx } from './settings.js';
 import { NEWTOWN } from './levels.js';
-import { addTrees, addHedges, addFlowerBeds } from './vegetation.js';
+import { addTrees, addHedges, addFlowerBeds, winterLights } from './vegetation.js';
 import { surface } from './surfaces.js';
 import { updateBirds } from './birds.js';
 import { BusFleet, BUS } from './buses.js';
@@ -700,6 +700,7 @@ export function updateWorld(dt: number, ph: Weather, wind: { x: number; z: numbe
   const glow = Math.min(1.4, atm.night * 1.4);
   for (const arr of blockMats.values()) arr[0].emissiveIntensity = arr[0].userData.gold ? 0.25 + glow : glow;
   for (const m of sceneryMats) m.emissiveIntensity = glow;
+  for (const m of winterLights) m.emissiveIntensity = glow * 1.6;
   lampHeadMat.emissiveIntensity = atm.night * 2.5; poolMat.opacity = atm.night * 0.55;
 
   for (const c of clouds) {

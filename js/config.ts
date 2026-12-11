@@ -185,3 +185,12 @@ export const TUTORIAL = {
   ringMin: 46, ringPad: 8, blockRing: 1.9,                  // pixels: smallest pulse ring, padding round a HUD element; the world ring is this many block widths wide
   fade: 0.25,                                               // seconds the foreman needs to cross-fade between clips
 };
+
+// Winter trees (S0006 53): in snow the green trees swap for bare, snowy and festive ones (assets/models/winter-trees.glb).
+export const WINTER_TREES = {
+  on: 0.2, off: 0.1,                  // snow cover (0..1) above which the swap shows / below which the green trees return (hysteresis)
+  festiveR: 80, festiveShare: 0.6,    // within this many metres of the tower site (the plot's origin) this share of the trees are festive spruces
+  spruceShare: 0.16,                  // beyond that, this share are snowy spruces; the rest are bare trees
+  lodDist: 150,                       // metres from the plot origin beyond which the simpler `_lod` mesh is used (all of them on Low)
+  tints: [0xffffff, 0xf6f9ff, 0xeef3fa, 0xfaf7ef] as number[],   // whiter than the green tints: the snow on the trees stays white
+};
