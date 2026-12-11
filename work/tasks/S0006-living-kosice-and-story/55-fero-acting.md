@@ -14,7 +14,7 @@
 **Blocked by:** 52 (done)
 
 **Type:** improve
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Entrance walk-in and exit walk-out (normal and fast on skip); a tap during the entrance skips it; panel timing as described.
 - [ ] New clips in `foreman.py` (walk, think, thumbsup, worried, surprised), GLB rebuilt (Draco), EEVEE previews looked at; face moods, blinking and lip sync in code.
