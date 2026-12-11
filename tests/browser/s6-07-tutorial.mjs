@@ -1,11 +1,11 @@
-// S0006 07: the tutorial with the foreman. Plays the first Terasa run through every step (real key presses / taps), shot of each step,
+// S0006 07 + 52: the tutorial with the foreman and his dialogue (live 3D Fero, typing text, voice blips, right-panel steps). Plays the first Terasa run through every step (real key presses / taps), shot of each step,
 // checks that tap steps hold the game, that the seen flag is stored, that a reload does not show it again, that Skip works and Replay brings it back.
 // Usage: node tests/browser/s6-07-tutorial.mjs [--app URL] [--quality low|medium|high] [--phone 1] [--out dir]
 import { chromium } from 'playwright';
 import { mkdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 const args = process.argv.slice(2), opt = (k, d) => { const i = args.indexOf(`--${k}`); return i >= 0 ? args[i + 1] : d; };
-const app = opt('app', 'http://localhost:8009'), quality = opt('quality', 'high'), phone = opt('phone', '0') === '1', out = opt('out', 'work/tasks/S0006-living-kosice-and-story/shots/07');
+const app = opt('app', 'http://localhost:8009'), quality = opt('quality', 'high'), phone = opt('phone', '0') === '1', out = opt('out', 'work/tasks/S0006-living-kosice-and-story/shots/52');
 const tag = phone ? 'phone' : 'desktop'; mkdirSync(out, { recursive: true });
 const chrome = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const browser = await chromium.launch({ headless: true, executablePath: existsSync(chrome) ? chrome : undefined, args: ['--ignore-gpu-blocklist', '--enable-gpu-rasterization'] });
@@ -25,8 +25,11 @@ const startTerasa = async () => {
   await page.waitForFunction(() => window.__game.intro, null, { timeout: 120000 }); await page.keyboard.press('Enter');
   await page.waitForFunction(() => window.__game.state === 'play' && !window.__game.intro, null, { timeout: 30000 });
 };
-const info = () => page.evaluate(() => { const g = window.__game, T = g.tower, t = document.getElementById('tut'); return { shown: !t.hidden, hold: t.classList.contains('hold'), line: document.getElementById('tutLine').textContent, prog: document.getElementById('tutProg').textContent, next: !document.getElementById('tutNext').hidden, nextLabel: document.getElementById('tutNext').textContent, ring: document.getElementById('tutRing').classList.contains('on'), paused: g.paused, n: T?.n ?? 0, drops: g.drops, t: g.run?.t ?? 0 }; });
+const innerHeightOf = () => (phone ? 812 : 720);
+const info = () => page.evaluate(() => { const g = window.__game, T = g.tower, t = document.getElementById('tut'); return { shown: !t.hidden, hold: t.classList.contains('hold'), line: document.getElementById('tutLine').textContent, typing: document.getElementById('tutBox').classList.contains('typing'), fig: (() => { const r = document.getElementById('tutFig').getBoundingClientRect(); return { w: r.width, h: r.height, left: r.left, bottom: innerHeight - r.bottom }; })(), prog: document.getElementById('tutProg').textContent, next: !document.getElementById('tutNext').hidden, nextLabel: document.getElementById('tutNext').textContent, ring: document.getElementById('tutRing').classList.contains('on'), paused: g.paused, n: T?.n ?? 0, drops: g.drops, t: g.run?.t ?? 0 }; });
 const shot = async (name) => { await page.waitForTimeout(450); await page.screenshot({ path: join(out, `${tag}-${name}.png`) }); };
+// a tap step: wait until the line is typed and "Next" shows, then tap it (a tap while typing only finishes the line)
+const nextTap = async () => { await page.waitForFunction(() => !document.getElementById('tutNext').hidden && !document.getElementById('tutBox').classList.contains('typing'), null, { timeout: 15000 }); await tap('#tutNext'); };
 const tap = async (sel) => { if (phone) await page.tap(sel); else await page.click(sel); };
 // the bot drops when the block is nearly over the tower top; `perfect` waits for a tighter hit
 const botOn = (tol) => page.evaluate((tol) => { clearInterval(window.__bot); window.__bot = setInterval(() => { const g = window.__game, b = g.block, T = g.tower; if (!b || b.state !== 'hang' || g.state !== 'play' || g.paused) return; const top = T.n ? T.top() : { x: T.bx, z: T.bz }; if (Math.abs(b.x - top.x) < tol && Math.abs(b.z - top.z) < tol) g.drop(); }, 5); }, tol);
@@ -41,7 +44,8 @@ let i = await info();
 ok('tutorial starts on the first Terasa run, welcome step holds the game', i.shown && i.hold && i.paused && i.prog.startsWith('1 /'), i.line.slice(0, 40));
 const t0 = i.t; await page.waitForTimeout(500); i = await info(); ok('the game stands still during a tap step', i.t === t0);
 await shot('1-welcome');
-if (phone) await page.touchscreen.tap(187, 500); else await page.keyboard.press('Space'); await waitStep(2); await page.waitForFunction(() => window.__game.block?.state === 'hang'); await page.waitForTimeout(300); i = await info();
+const poke = async () => { if (phone) await page.touchscreen.tap(187, 500); else await page.keyboard.press('Space'); };
+await poke(); await page.waitForTimeout(200); i = await info(); ok('a first tap only finishes the typing', i.shown && i.hold && i.prog.startsWith('1 /') && !i.typing); await poke(); await waitStep(2); await page.waitForFunction(() => window.__game.block?.state === 'hang'); await page.waitForTimeout(300); i = await info();
 ok('a tap goes to the drop step; the game runs and waits for the player', !i.hold && !i.paused && i.ring && !i.next && i.prog.startsWith('2 /'));
 // the first block: wait until it hangs, shot, then drop it by hand (key press / tap on the scene)
 await page.waitForFunction(() => window.__game.block?.state === 'hang'); await page.waitForTimeout(500); await shot('2-drop');
@@ -59,11 +63,29 @@ await botOn(0.06); await waitStep(5); i = await info(); ok('a perfect landing mo
 if (i.prog.startsWith('5 /')) { await botOff(); await page.waitForFunction(() => window.__game.block?.state === 'hang'); await page.waitForTimeout(300); await shot('5-combo'); await botOn(0.06); await waitStep(6); i = await info(); }
 await botOff();
 ok('a combo moves to the wind step, which holds the game', i.prog.startsWith('6 /') && i.hold && i.paused && i.ring, i.prog);
-await shot('6-wind'); await tap('#tutNext'); await waitStep(7); await shot('7-population');
-i = await info(); ok('population step holds and highlights', i.hold && i.ring && i.prog.startsWith('7 /'));
-await tap('#tutNext'); await waitStep(8); await shot('8-lives'); await tap('#tutNext'); await waitStep(9); i = await info();
-ok('last step has the go button', i.nextLabel.length > 0 && i.prog.startsWith('9 /'), i.nextLabel); await shot('9-done');
-await tap('#tutNext'); await page.waitForTimeout(400); i = await info();
+await shot('6-wind');
+// typing: the line grows letter by letter; a tap in the box shows the whole line; blips are played per voiced letter
+{
+  await nextTap(); await waitStep(7); await page.waitForTimeout(150);
+  const a1 = await info(); await page.waitForTimeout(250); const a2 = await info();
+  ok('the line types in letter by letter', a1.typing && a2.line.length > a1.line.length && a2.line.length < 120, `${a1.line.length} -> ${a2.line.length} chars`);
+  await shot('7-stability-typing');
+  if (phone) await page.touchscreen.tap(250, 760); else await page.click('#tutBox');
+  await page.waitForTimeout(150); const a3 = await info();
+  ok('a tap while typing shows the whole line and stays on the step', !a3.typing && a3.line.length > a2.line.length && a3.prog.startsWith('7 /'), a3.line.slice(-30));
+  const bl = await page.evaluate(() => { const r = document.querySelector('.hud.bl').getBoundingClientRect(); return { right: r.right, top: r.top }; });
+  ok('Fero stands beside or above the wind panel, not in front of it', a3.fig.left >= bl.right - 30 || innerHeightOf() - a3.fig.bottom - a3.fig.h <= 0 || a3.fig.bottom >= innerHeightOf() - bl.top - 8, JSON.stringify({ bl, fig: a3.fig }));
+  ok('Fero is large at the lower left (at least 30 % of the screen height)', a3.fig.h >= innerHeightOf() * 0.3 && a3.fig.left <= 240 && a3.fig.bottom <= 130, JSON.stringify(a3.fig));
+}
+i = await info(); ok('stability step rings the bar', i.hold && i.ring && i.prog.startsWith('7 /'));
+await shot('7-stability'); await nextTap(); await waitStep(8); await page.waitForTimeout(2500); await shot('8-slowmo');
+await nextTap(); await waitStep(9); await page.waitForTimeout(2500); await shot('9-anchor');
+await nextTap(); await waitStep(10); await page.waitForFunction(() => !document.getElementById('tutNext').hidden, null, { timeout: 20000 }); i = await info(); ok('next-block step names the kinds', /Heavy/.test(i.line) && /Golden/.test(i.line), i.line.slice(-60)); await shot('10-nextblock');
+await nextTap(); await waitStep(11); await page.waitForTimeout(2000); i = await info();
+ok('population step holds and highlights', i.hold && i.ring && i.prog.startsWith('11 /'));
+await shot('11-population'); await nextTap(); await waitStep(12); await page.waitForTimeout(2500); await shot('12-lives'); await nextTap(); await waitStep(13); await page.waitForTimeout(2500); i = await info();
+ok('last step has the go button', i.nextLabel.length > 0 && i.prog.startsWith('13 /'), i.nextLabel); await shot('13-done');
+await nextTap(); await page.waitForTimeout(400); i = await info();
 ok('tutorial ends and the game runs on', !i.shown && !i.paused);
 const seen = await page.evaluate(() => localStorage.getItem('skyline_tutorial_v1')); ok('seen flag stored', seen === '{"v":1,"done":true}', seen ?? '');
 await page.waitForTimeout(1500); await page.screenshot({ path: join(out, `${tag}-10-after.png`) });
