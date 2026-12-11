@@ -164,8 +164,11 @@ const lineOf = (w: CrossWalker): { wait: number; zin: number; zout: number; len:
 export function walkerOn(w: CrossWalker): boolean {
   const l = lineOf(w), p = w.d > 0 ? w.s : l.len - w.s; return p > l.zin && p < l.zout;
 }
-/** Is the walker standing at the kerb with the wish to cross (for the cars of an unsignalled zebra)? */
-export function walkerWants(w: CrossWalker): boolean { return w.state === 'wait'; }
+/** Is the walker standing at the kerb with the wish to cross, or stepping off the wait line toward the stripes (no blind gap before `walkerOn`)? */
+export function walkerWants(w: CrossWalker): boolean {
+  const l = lineOf(w), p = w.d > 0 ? w.s : l.len - w.s;
+  return w.state === 'wait' || (w.state === 'walk' && p >= l.wait && p <= l.zin);
+}
 
 /** One step: walk toward the zebra, wait at the wait line while the crossing is not free, cross, rest at the far pavement, turn back. */
 export function stepCrossWalker(w: CrossWalker, dt: number, t: number, scan: CarScan): void {

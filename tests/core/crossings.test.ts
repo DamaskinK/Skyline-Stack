@@ -1,6 +1,6 @@
 // Pedestrian crossings (S0006 36): people cross a carriageway only on a zebra, on walk-green at a signal, when the cars have stopped (or are far) at an unsignalled one; cars yield to a walker on or at it.
 import { describe, expect, it } from 'vitest';
-import { carVsZebra, mayCross, newCrossWalker, onZebra, pathLength, planCrossWalks, rayGap, stepCrossWalker, walkerOn, zebraYield } from '../../js/core/crossings.js';
+import { carVsZebra, mayCross, newCrossWalker, onZebra, pathLength, planCrossWalks, rayGap, stepCrossWalker, walkerOn, walkerWants, zebraYield } from '../../js/core/crossings.js';
 import type { CarNear, CarScan, Crossing, ZebraState } from '../../js/core/crossings.js';
 import { PHASE } from '../../js/core/street-detail.js';
 import type { Light } from '../../js/core/street-detail.js';
@@ -94,5 +94,17 @@ describe('the walker', () => {
   it('is deterministic: the same seed gives the same walker', () => {
     const a = newCrossWalker(c, 1, 99), b = newCrossWalker(c, 1, 99);
     expect(a.s).toBe(b.s); expect(a.d).toBe(b.d); expect(a.speed).toBe(b.speed);
+  });
+  it('walkerWants covers stepping off the wait line into walkerOn with no blind gap', () => {
+    const w = newCrossWalker(c, 0, 7); w.rest = 0;
+    const moving = scanOf(car(-12, 8)), stopped = scanOf(car(-6, 0));
+    let t = 0;
+    for (let i = 0; i < 200 && w.state !== 'wait'; i++, t += 0.1) stepCrossWalker(w, 0.1, t, moving);
+    expect(w.state).toBe('wait'); expect(walkerWants(w)).toBe(true);
+    for (let i = 0; i < 60 && !walkerOn(w); i++, t += 0.03) {
+      stepCrossWalker(w, 0.03, t, stopped);
+      expect(walkerWants(w) || walkerOn(w)).toBe(true);
+    }
+    expect(walkerOn(w)).toBe(true);
   });
 });
