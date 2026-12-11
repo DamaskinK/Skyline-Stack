@@ -248,8 +248,8 @@ export function createDialogue(els: DialogueEls, timing?: TypeTiming) {
       lastTarget = live;
       if (!smoothTarget) smoothTarget = { x: live.x, y: live.y };
       else {
-        smoothTarget.x = damp(smoothTarget.x, live.x, 26, rdt);
-        smoothTarget.y = damp(smoothTarget.y, live.y, 26, rdt);
+        smoothTarget.x = damp(smoothTarget.x, live.x, 34, rdt);
+        smoothTarget.y = damp(smoothTarget.y, live.y, 34, rdt);
       }
     }
     pointMix = damp(pointMix, live ? 1 : 0, 14, rdt);

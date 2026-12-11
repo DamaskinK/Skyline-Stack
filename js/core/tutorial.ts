@@ -4,28 +4,30 @@
 // The right-hand panel (Stability, Slow-mo, Anchor, Next block) has a step each (S0006 52).
 // The UI (js/tutorial-ui.ts) feeds it run events and draws the current step; the stored flag lives in localStorage under skyline_tutorial_v1.
 import { TUTORIAL } from '../config.js';
+import type { Mood } from './foreman-pose.js';
 
+export type { Mood };
 export type StepId = 'welcome' | 'drop' | 'timing' | 'perfect' | 'combo' | 'wind' | 'stability' | 'slowmo' | 'anchor' | 'nextblock' | 'population' | 'lives' | 'done';
 export type Wait = 'tap' | 'land' | 'perfect' | 'combo';
 /** What a step highlights: a world object (the hanging block, the landing marker) or an element of the HUD. */
 export type Target = 'none' | 'foreman' | 'block' | 'marker' | 'combo' | 'wind' | 'stability' | 'slowmo' | 'anchor' | 'next' | 'residents' | 'lives';
-export type Clip = 'idle' | 'talk' | 'point' | 'wave' | 'cheer' | 'facepalm';
-export interface StepDef { id: StepId; wait: Wait; target: Target; clip: Clip; patience: number }
+export type Clip = 'idle' | 'talk' | 'point' | 'wave' | 'cheer' | 'facepalm' | 'walk' | 'think' | 'thumbsup' | 'worried' | 'surprised';
+export interface StepDef { id: StepId; wait: Wait; target: Target; clip: Clip; mood: Mood; patience: number }
 
 export const STEPS: readonly StepDef[] = [
-  { id: 'welcome', wait: 'tap', target: 'none', clip: 'wave', patience: 0 },
-  { id: 'drop', wait: 'land', target: 'block', clip: 'point', patience: 0 },
-  { id: 'timing', wait: 'land', target: 'marker', clip: 'talk', patience: 0 },
-  { id: 'perfect', wait: 'perfect', target: 'marker', clip: 'point', patience: TUTORIAL.patience.perfect },
-  { id: 'combo', wait: 'combo', target: 'combo', clip: 'talk', patience: TUTORIAL.patience.combo },
-  { id: 'wind', wait: 'tap', target: 'wind', clip: 'point', patience: 0 },
-  { id: 'stability', wait: 'tap', target: 'stability', clip: 'point', patience: 0 },
-  { id: 'slowmo', wait: 'tap', target: 'slowmo', clip: 'talk', patience: 0 },
-  { id: 'anchor', wait: 'tap', target: 'anchor', clip: 'point', patience: 0 },
-  { id: 'nextblock', wait: 'tap', target: 'next', clip: 'talk', patience: 0 },
-  { id: 'population', wait: 'tap', target: 'residents', clip: 'talk', patience: 0 },
-  { id: 'lives', wait: 'tap', target: 'lives', clip: 'facepalm', patience: 0 },
-  { id: 'done', wait: 'tap', target: 'none', clip: 'cheer', patience: 0 },
+  { id: 'welcome', wait: 'tap', target: 'none', clip: 'wave', mood: 'happy', patience: 0 },
+  { id: 'drop', wait: 'land', target: 'block', clip: 'point', mood: 'focused', patience: 0 },
+  { id: 'timing', wait: 'land', target: 'marker', clip: 'think', mood: 'thinking', patience: 0 },
+  { id: 'perfect', wait: 'perfect', target: 'marker', clip: 'point', mood: 'happy', patience: TUTORIAL.patience.perfect },
+  { id: 'combo', wait: 'combo', target: 'combo', clip: 'thumbsup', mood: 'proud', patience: TUTORIAL.patience.combo },
+  { id: 'wind', wait: 'tap', target: 'wind', clip: 'worried', mood: 'worried', patience: 0 },
+  { id: 'stability', wait: 'tap', target: 'stability', clip: 'point', mood: 'stern', patience: 0 },
+  { id: 'slowmo', wait: 'tap', target: 'slowmo', clip: 'talk', mood: 'calm', patience: 0 },
+  { id: 'anchor', wait: 'tap', target: 'anchor', clip: 'point', mood: 'proud', patience: 0 },
+  { id: 'nextblock', wait: 'tap', target: 'next', clip: 'think', mood: 'thinking', patience: 0 },
+  { id: 'population', wait: 'tap', target: 'residents', clip: 'talk', mood: 'proud', patience: 0 },
+  { id: 'lives', wait: 'tap', target: 'lives', clip: 'facepalm', mood: 'worried', patience: 0 },
+  { id: 'done', wait: 'tap', target: 'none', clip: 'cheer', mood: 'happy', patience: 0 },
 ];
 
 /** What the game tells the machine: a block was dropped, a block landed (and how), a life went. */

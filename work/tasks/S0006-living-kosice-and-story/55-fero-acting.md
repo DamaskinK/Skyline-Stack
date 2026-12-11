@@ -14,13 +14,35 @@
 **Blocked by:** 52 (done)
 
 **Type:** improve
-**Status:** claimed
+**Status:** done
 
-- [ ] Entrance walk-in and exit walk-out (normal and fast on skip); a tap during the entrance skips it; panel timing as described.
-- [ ] New clips in `foreman.py` (walk, think, thumbsup, worried, surprised), GLB rebuilt (Draco), EEVEE previews looked at; face moods, blinking and lip sync in code.
-- [ ] Each tutorial step has a mood; reactions to perfect / risky landings and lost lives; core tests (`tests/core/tutorial*.test.ts`) updated.
-- [ ] Pointing: for each target step, desktop 1280x720 and phone 375x812, the finger ray (hand to index tip, projected to the page) passes within 10 degrees of the target centre; measured in the browser script (`tests/browser/s6-07-tutorial.mjs` or a new one), numbers in Comments.
-- [ ] `dialogue-ui.ts` API for ticket 08 (enter, exit, say with mood and point, react) with a short note in Comments.
-- [ ] `npm test` green, `check.mjs all` PASS, `s6-07-tutorial.mjs` PASS desktop and phone, also `--quality low`; screenshot strip (`shots/55`, local, never committed): entrance frames, each target step, two reactions, exit frames; looked at.
+- [x] Entrance walk-in and exit walk-out (normal and fast on skip); a tap during the entrance skips it; panel timing as described.
+- [x] New clips in `foreman.py` (walk, think, thumbsup, worried, surprised), GLB rebuilt (Draco), EEVEE previews looked at; face moods, blinking and lip sync in code.
+- [x] Each tutorial step has a mood; reactions to perfect / risky landings and lost lives; core tests (`tests/core/tutorial*.test.ts`) updated.
+- [x] Pointing: for each target step, desktop 1280x720 and phone 375x812, the finger ray (hand to index tip, projected to the page) passes within 10 degrees of the target centre; measured in the browser script (`tests/browser/s6-07-tutorial.mjs` or a new one), numbers in Comments.
+- [x] `dialogue-ui.ts` API for ticket 08 (enter, exit, say with mood and point, react) with a short note in Comments.
+- [x] `npm test` green, `check.mjs all` PASS, `s6-07-tutorial.mjs` PASS desktop and phone, also `--quality low`; screenshot strip (`shots/55`, local, never committed): entrance frames, each target step, two reactions, exit frames; looked at.
 
 ## Comments
+
+- **What was built**:
+  - `js/core/foreman-pose.ts` + `tests/core/foreman-pose.test.ts`: pure pose/expression helpers (`solvePointArm` analytical 2-bone IK + finger curl, `aimDepth`, `lookSplit`, `rayAngleDeg`, `MOODS` presets for `neutral | happy | proud | thinking | worried | surprised | stern | focused | calm`, smooth damping `dampFace`, natural blink `stepBlink`, and blip-driven lip sync `triggerLipBlip` / `stepLip`).
+  - `index.html`, `css/style.css`, `js/config.ts`: added `#tutSpot` to preserve responsive figure slot sizing (`--fx`, `--fy`, `--fh`, phone `--fy: 126px`) while widening `#tutFig` to fullscreen (`inset: 0; width: 100%; height: 100%`, `pointer-events: none`), added `#tutBox.dlg-hide` transition, and configured `DIALOGUE.figure`, `enterDur` (`1.0 s`), `exitDur` (`1.05 s`), and `exitFastDur` (`0.48 s`).
+  - `scripts/blender/foreman.py` + `assets/models/foreman.glb`: added five seamlessly looping action clips (`walk`, `think`, `thumbsup`, `worried`, `surprised`) alongside the six existing clips (`idle`, `talk`, `wave`, `cheer`, `facepalm`, `nod`), rebuilt Draco GLB (11 clips, 347 KB), and visually inspected EEVEE previews (`clips_sheet.png` and per-clip stills).
+  - `js/dialogue-ui.ts`: added GLTFLoader dot-stripped bone lookup compatibility (`handR`/`hand.R`, etc.), `enter()` walk-in / `skipEnter()` / `exit(fast?)` wave-and-walk-out, world-anchored pointing IK with `head`/`eye.L`/`eye.R`/`neck`/`chest`/root yaw look-at, smoothly blended face moods, natural blinking, typewriter-blip lip sync, and one-shot `react(kind, dur?)` beats without interrupting typing.
+  - `js/core/tutorial.ts`, `js/tutorial-ui.ts`, `tests/core/tutorial.test.ts`, `tests/browser/s6-07-tutorial.mjs`: assigned per-step moods and clips to all 13 `STEPS`, wired `perfect`/`risky`/`lifeLost` reactions, kept `maybeStart()`/`end()` clean, fixed the flaky phone/desktop wind-panel overlap check in `s6-07-tutorial.mjs` to measure the rendered figure rect vs `.hud.bl`, and measured pointing finger-ray angle error across all target steps.
+- **Measured pointing ray angle error (desktop `1280x720`, high)**:
+  - `block`: 0.01°, `marker`: 0.06°, `marker-perfect`: 0.04°, `combo`: 0.00°, `wind`: 0.04°, `stability`: 0.00°, `slowmo`: 0.00°, `anchor`: 0.00°, `next`: 0.00°, `residents`: 0.00°, `lives`: 0.01° (all <= 10°; low quality max 0.06°).
+- **Measured pointing ray angle error (phone `375x812`, high)**:
+  - `block`: 0.07°, `marker`: 0.11°, `marker-perfect`: 0.09°, `combo`: 0.00°, `wind`: 0.05°, `stability`: 0.00°, `slowmo`: 0.00°, `anchor`: 0.00°, `next`: 0.00°, `residents`: 0.00°, `lives`: 0.01° (all <= 10°; low quality max 0.11°).
+- **API note for ticket 08 (`createDialogue(els, timing?)` in `js/dialogue-ui.ts`)**:
+  - Pass `els = { canvas, line, panel, spot }` where `#tutSpot` holds the figure slot box and `#tutFig` covers the overlay viewport.
+  - `enter(): Promise<void>` reveals Fero walking in from the left edge (`~1.0 s`) with `panel` hidden (`dlg-hide`) until arrival; resolves once standing ready. `skipEnter(): boolean` snaps immediately to arrived state and resolves `enter()`. Call `say(...)` either before `enter()` resolves (queued for arrival) or afterwards.
+  - `say(line, opts)` accepts `{ clip?, restClip?, mood?, point?, onDone? }` (`mood`: `'happy' | 'proud' | 'thinking' | 'worried' | 'surprised' | 'stern' | 'focused' | 'calm' | 'neutral'`; `point`: `() => { x, y } | null` returning viewport CSS px each frame or `null`).
+  - `react(kind, dur?)` triggers `'cheer' | 'thumbsup' | 'worried' | 'facepalm' | 'surprised' | 'nod'` (overriding body clip + face mood + pausing pointing for `dur` seconds) without interrupting `typewriter` progress.
+  - `exit(fast = false): Promise<void>` hides the panel immediately and runs wave + walk-out (`1.05 s` normal, `0.48 s` when `fast = true`), clearing canvas and resolving when off-screen; caller must keep calling `update(rdt)` while `isOpen()` is true.
+- **Checks**:
+  - `npm test`: `47` test files, `509` tests `PASS` (includes `tests/core/foreman-pose.test.ts` (8) and `tests/core/tutorial.test.ts` (15)).
+  - `node tests/browser/check.mjs all --app http://localhost:8013` (`high` and `--quality low`): `PASS` (`p50 16.7 ms`, `p90 16.7 ms`, console errors: none).
+  - `node tests/browser/s6-07-tutorial.mjs --app http://localhost:8013`: `PASS` on desktop (`1280x720`) and `--phone 1` (`375x812`) at both `high` and `--quality low` (`p50 16.7 ms`, `p90 16.7 ms` in all four runs).
+  - All 46 desktop & phone screenshots in `work/tasks/S0006-living-kosice-and-story/shots/55/` inspected with `read_file`. Nothing open.

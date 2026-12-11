@@ -100,7 +100,10 @@ export function createTutorial(game: Game) {
       shownStep = key; nextBtn.hidden = true; tapEl.textContent = '';
       const target = d.target;
       const point = target === 'none' || target === 'foreman' ? null : () => targetScreenPoint(target);
-      dlg.say(text, { clip: d.clip, point, onDone: () => lineDone() });
+      dlg.say(text, { clip: d.clip, mood: d.mood, point, onDone: () => lineDone() });
+      if (d.id === 'perfect') dlg.react('surprised', 0.55);
+      else if (d.clip === 'thumbsup') dlg.react('thumbsup', 0.65);
+      else if (d.clip === 'facepalm') dlg.react('facepalm', 0.75);
     }
     else if (stuck && !dlg.typing()) dlg.show(text);
     shown = `${s.step}|${stuck}`;
@@ -166,6 +169,12 @@ export function createTutorial(game: Game) {
       const was = st.step; st = onEvent(st, e);
       if (!isRunning(st)) { end(false); return; }
       if (st.step !== was || `${st.step}|${!holds(st) && canContinue(st)}` !== shown) render();
+      if (ev.type === 'land') {
+        if (ev.kind === 'perfect') dlg.react(ev.combo >= 2 ? 'cheer' : 'thumbsup', 1.0);
+        else if (ev.kind === 'risky') dlg.react('worried', 1.15);
+      } else if (ev.type === 'lifeLost') {
+        dlg.react('facepalm', 1.25);
+      }
     },
     /** Every frame, also while the game holds still. */
     update(rdt: number): void {

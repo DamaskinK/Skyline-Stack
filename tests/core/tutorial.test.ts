@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { STEPS, begin, next, skip, onEvent, holds, canContinue, stepOf, stored, sanitize, replayed, shouldRun, type TutState, type TutEvent } from '../../js/core/tutorial.js';
+import { STEPS, begin, next, skip, onEvent, holds, canContinue, stepOf, stored, sanitize, replayed, shouldRun, type Clip, type TutState, type TutEvent } from '../../js/core/tutorial.js';
+import { MOODS } from '../../js/core/foreman-pose.js';
 import { TUTORIAL } from '../../js/config.js';
 
 const drop: TutEvent = { type: 'drop' };
@@ -57,10 +58,23 @@ describe('tutorial step machine', () => {
   it('counts lives lost on the way', () => {
     expect(onEvent(onEvent(begin(), { type: 'lifeLost' }), { type: 'lifeLost' }).lost).toBe(2);
   });
-  it('every step has a text-able id, a known wait and unique ids', () => {
+  it('every step has a text-able id, a known wait, a valid clip/mood, and unique ids', () => {
+    const clips = new Set<Clip>(['idle', 'talk', 'point', 'wave', 'cheer', 'facepalm', 'walk', 'think', 'thumbsup', 'worried', 'surprised']);
     expect(new Set(STEPS.map((x) => x.id)).size).toBe(STEPS.length);
-    for (const st of STEPS) expect(st.wait === 'tap' || st.patience >= 0).toBe(true);
+    for (const st of STEPS) {
+      expect(st.wait === 'tap' || st.patience >= 0).toBe(true);
+      expect(clips.has(st.clip)).toBe(true);
+      expect(MOODS[st.mood]).toBeDefined();
+    }
     expect(STEPS[STEPS.length - 1].wait).toBe('tap');
+    const byId = Object.fromEntries(STEPS.map((s) => [s.id, s]));
+    expect(byId.welcome.mood).toBe('happy');
+    expect(byId.combo.mood).toBe('proud');
+    expect(byId.combo.clip).toBe('thumbsup');
+    expect(byId.wind.mood).toBe('worried');
+    expect(byId.stability.mood).toBe('stern');
+    expect(byId.lives.mood).toBe('worried');
+    expect(byId.done.clip).toBe('cheer');
   });
 });
 
