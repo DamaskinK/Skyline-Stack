@@ -7,16 +7,23 @@ import { loadGltf } from './assets.js';
 import { Sfx } from './audio.js';
 import { settings } from './settings.js';
 import { schedule, shownCount, blips, blipPitch, type TypeTiming } from './core/typewriter.js';
-import { HAND_TO_TIP, INDEX_LEN, POINT_CURL, aimDepth, clamp, damp, lerp, lookSplit, rayAngleDeg, solvePointArm, type V3 } from './core/foreman-pose.js';
+import {
+  HAND_TO_TIP, INDEX_LEN, MOODS, POINT_CURL,
+  aimDepth, clamp, cloneFacePose, createBlink, createLip, damp, dampFace, lerp, lookSplit, rayAngleDeg, solvePointArm, stepBlink, stepLip, triggerLipBlip,
+  type Mood, type V3,
+} from './core/foreman-pose.js';
 
+export type { Mood } from './core/foreman-pose.js';
 export interface DialogueEls { canvas: HTMLCanvasElement; line: HTMLElement; panel?: HTMLElement; spot?: HTMLElement }
 export interface ScreenPoint { x: number; y: number }
 export type PointFn = () => ScreenPoint | null;
-export interface SayOpts { clip?: string; restClip?: string; point?: PointFn | null; onDone?: () => void }
+export interface SayOpts { clip?: string; restClip?: string; mood?: Mood; point?: PointFn | null; onDone?: () => void }
 export interface PoseInfo {
   open: boolean;
   ready: boolean;
+  mood: Mood;
   pointMix: number;
+  mouthScaleZ: number;
   figRect: { left: number; top: number; right: number; bottom: number; w: number; h: number } | null;
   ray: { hand: ScreenPoint; tip: ScreenPoint; target: ScreenPoint; angleDeg: number } | null;
 }
@@ -40,6 +47,7 @@ export function createDialogue(els: DialogueEls, timing?: TypeTiming) {
   const bones = new Map<string, THREE.Object3D>();
   const restPos = new Map<THREE.Object3D, THREE.Vector3>();
   const restQuat = new Map<THREE.Object3D, THREE.Quaternion>();
+  const restScale = new Map<THREE.Object3D, THREE.Vector3>();
   const getBone = (name: string): THREE.Object3D | undefined => bones.get(name) ?? bones.get(name.replace(/\./g, ''));
   let clip = '', wanted = 'idle', restClip = DIALOGUE.restClip;
 
@@ -48,6 +56,13 @@ export function createDialogue(els: DialogueEls, timing?: TypeTiming) {
   let pointMix = 0, curTurn = DIALOGUE.figure.turn;
   let smoothTarget: ScreenPoint | null = null;
   let lastFigRect: PoseInfo['figRect'] = null, lastRay: PoseInfo['ray'] = null;
+
+  // Face moods, blinking, and lip sync state
+  let baseMood: Mood = 'happy';
+  const curFace = cloneFacePose(MOODS.happy);
+  const blink = createBlink();
+  const lip = createLip();
+  let lastMouthScaleZ = 1;
 
   // Reusable scratch objects (avoid per-frame allocations)
   const vA = new THREE.Vector3(), vB = new THREE.Vector3(), vC = new THREE.Vector3(), vD = new THREE.Vector3();
@@ -81,6 +96,7 @@ export function createDialogue(els: DialogueEls, timing?: TypeTiming) {
           bones.set(o.name, o);
           restPos.set(o, o.position.clone());
           restQuat.set(o, o.quaternion.clone());
+          restScale.set(o, o.scale.clone());
         }
       });
       for (const a of g.animations) actions.set(a.name, mixer.clipAction(a));
@@ -297,19 +313,63 @@ export function createDialogue(els: DialogueEls, timing?: TypeTiming) {
     }
   }
 
+  function applyFace(rdt: number): void {
+    if (!fig) return;
+    dampFace(curFace, MOODS[baseMood], 10, rdt);
+    const blinkScale = stepBlink(blink, rdt);
+    const lipOpen = stepLip(lip, rdt);
+
+    const browL = getBone('brow.L'), browR = getBone('brow.R');
+    const eyeL = getBone('eye.L'), eyeR = getBone('eye.R');
+    const mouth = getBone('mouth');
+
+    if (browL) {
+      const rp = restPos.get(browL), rq = restQuat.get(browL);
+      if (rp) browL.position.set(rp.x, rp.y, rp.z + curFace.browLZ);
+      if (rq) browL.quaternion.copy(rq).multiply(qA.setFromAxisAngle(vA.set(0, 1, 0), curFace.browLTilt));
+    }
+    if (browR) {
+      const rp = restPos.get(browR), rq = restQuat.get(browR);
+      if (rp) browR.position.set(rp.x, rp.y, rp.z + curFace.browRZ);
+      if (rq) browR.quaternion.copy(rq).multiply(qA.setFromAxisAngle(vA.set(0, 1, 0), curFace.browRTilt));
+    }
+    if (eyeL) {
+      const rs = restScale.get(eyeL);
+      const clipShut = clip === 'facepalm' || clip === 'cheer' ? eyeL.scale.z : 1;
+      const sz = Math.min(clipShut, curFace.eyeLScaleZ * blinkScale);
+      if (rs) eyeL.scale.set(rs.x * curFace.eyeLScaleX, rs.y, rs.z * sz);
+    }
+    if (eyeR) {
+      const rs = restScale.get(eyeR);
+      const clipShut = clip === 'facepalm' || clip === 'cheer' ? eyeR.scale.z : 1;
+      const sz = Math.min(clipShut, curFace.eyeRScaleZ * blinkScale);
+      if (rs) eyeR.scale.set(rs.x * curFace.eyeRScaleX, rs.y, rs.z * sz);
+    }
+    if (mouth) {
+      const rp = restPos.get(mouth), rq = restQuat.get(mouth), rs = restScale.get(mouth);
+      if (rp) mouth.position.set(rp.x - curFace.mouthOffsetX, rp.y, rp.z + curFace.mouthOffsetZ);
+      if (rq) mouth.quaternion.copy(rq).multiply(qA.setFromAxisAngle(vA.set(0, 1, 0), curFace.mouthTilt));
+      const mScaleZ = clamp(curFace.mouthScaleZ + lipOpen * 1.45, 0.35, 2.8);
+      const mScaleX = clamp(curFace.mouthScaleX - lipOpen * 0.14, 0.65, 1.3);
+      lastMouthScaleZ = mScaleZ;
+      if (rs) mouth.scale.set(rs.x * mScaleX, rs.y, rs.z * mScaleZ);
+    }
+  }
+
   /** The line is complete: he settles to rest and the caller is told. */
-  function settle(): void { done = true; play(restClip); const f = onDone; onDone = null; f?.(); }
+  function settle(): void { done = true; lip.hold = 0; play(restClip); const f = onDone; onDone = null; f?.(); }
 
   const api = {
     /** Shows the dialogue (the canvas and the loading of the figure); `clip` is the clip he plays while the line types. */
     open(): void { open = true; void loadFigure(); },
     /** Hides it and stops rendering the overlay. */
-    close(): void { open = false; text = ''; els.line.textContent = ''; done = true; onDone = null; clip = ''; pointFn = null; pointMix = 0; lastTarget = null; smoothTarget = null; lastRay = null; },
-    /** Starts typing a new line. Accepts either `{ clip, restClip, point, onDone }` or a legacy clip string. */
+    close(): void { open = false; text = ''; els.line.textContent = ''; done = true; onDone = null; clip = ''; pointFn = null; pointMix = 0; lastTarget = null; smoothTarget = null; lastRay = null; lip.hold = 0; lip.value = 0; },
+    /** Starts typing a new line. Accepts either `{ clip, restClip, mood, point, onDone }` or a legacy clip string. */
     say(line: string, opts: SayOpts | string = {}, whenDone?: () => void): void {
       const o: SayOpts = typeof opts === 'string' ? { clip: opts } : opts;
       text = line; sch = schedule(line, timing); elapsed = 0; shown = 0; done = !line;
       onDone = o.onDone ?? whenDone ?? null;
+      baseMood = o.mood ?? 'happy';
       pointFn = o.point ?? null;
       if (!pointFn) { lastTarget = null; smoothTarget = null; }
       restClip = o.restClip ?? DIALOGUE.restClip;
@@ -332,7 +392,11 @@ export function createDialogue(els: DialogueEls, timing?: TypeTiming) {
         elapsed += rdt * 1000;
         const n = shownCount(sch, elapsed);
         if (n !== shown) {
-          for (let i = shown; i < n; i++) if (blips(text, i, DIALOGUE.blipEvery)) Sfx.blip(blipPitch(text[i]), DIALOGUE.voice.base, DIALOGUE.voice.dur, DIALOGUE.voice.vol);
+          for (let i = shown; i < n; i++) if (blips(text, i, DIALOGUE.blipEvery)) {
+            const pitch = blipPitch(text[i]);
+            Sfx.blip(pitch, DIALOGUE.voice.base, DIALOGUE.voice.dur, DIALOGUE.voice.vol);
+            triggerLipBlip(lip, pitch);
+          }
           shown = n; els.line.textContent = text.slice(0, n);
         }
         if (n >= text.length) settle();
@@ -341,11 +405,12 @@ export function createDialogue(els: DialogueEls, timing?: TypeTiming) {
       if (renderer && scene && cam && fig) {
         fit();
         applyPointingAndLook(rdt);
+        applyFace(rdt);
         renderer.render(scene, cam);
       }
     },
     isOpen: (): boolean => open,
-    poseInfo: (): PoseInfo => ({ open, ready: !!fig, pointMix, figRect: lastFigRect, ray: lastRay }),
+    poseInfo: (): PoseInfo => ({ open, ready: !!fig, mood: baseMood, pointMix, mouthScaleZ: lastMouthScaleZ, figRect: lastFigRect, ray: lastRay }),
   };
   (els.canvas as unknown as { __dialogue?: typeof api }).__dialogue = api;
   return api;

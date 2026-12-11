@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { ARM_FORE, ARM_UPPER, aimDepth, lookSplit, rayAngleDeg, solvePointArm, type V3 } from '../../js/core/foreman-pose.js';
+import { ARM_FORE, ARM_UPPER, MOODS, aimDepth, cloneFacePose, createBlink, createLip, dampFace, lookSplit, rayAngleDeg, solvePointArm, stepBlink, stepLip, triggerLipBlip, type Mood, type V3 } from '../../js/core/foreman-pose.js';
 
 const dist = (a: V3, b: V3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -56,5 +56,43 @@ describe('foreman pointing IK math', () => {
     expect(rayAngleDeg({ x: 100, y: 100 }, { x: 150, y: 100 }, { x: 300, y: 100 })).toBeCloseTo(0, 5);
     expect(rayAngleDeg({ x: 100, y: 100 }, { x: 150, y: 100 }, { x: 100, y: 200 })).toBeCloseTo(90, 5);
     expect(rayAngleDeg({ x: 100, y: 100 }, { x: 100, y: 100 }, { x: 200, y: 200 })).toBe(180);
+  });
+});
+
+describe('foreman face moods, blink, and lip sync', () => {
+  it('defines distinct presets for all required moods and blends smoothly without pops', () => {
+    const required: Mood[] = ['happy', 'proud', 'thinking', 'worried', 'surprised', 'stern'];
+    for (const m of required) expect(MOODS[m]).toBeDefined();
+    expect(MOODS.worried.browLTilt).toBeLessThan(0);
+    expect(MOODS.worried.browRTilt).toBeGreaterThan(0);
+    expect(MOODS.stern.browLTilt).toBeGreaterThan(0);
+    expect(MOODS.stern.browRTilt).toBeLessThan(0);
+    expect(MOODS.surprised.mouthScaleZ).toBeGreaterThan(2);
+
+    const cur = cloneFacePose(MOODS.neutral);
+    dampFace(cur, MOODS.surprised, 12, 0.05);
+    expect(cur.mouthScaleZ).toBeGreaterThan(MOODS.neutral.mouthScaleZ);
+    expect(cur.mouthScaleZ).toBeLessThan(MOODS.surprised.mouthScaleZ);
+    for (let i = 0; i < 60; i++) dampFace(cur, MOODS.surprised, 12, 0.05);
+    expect(cur.mouthScaleZ).toBeCloseTo(MOODS.surprised.mouthScaleZ, 3);
+  });
+
+  it('blinks periodically and returns eyes to open', () => {
+    const b = createBlink();
+    let minEye = 1;
+    for (let i = 0; i < 400; i++) minEye = Math.min(minEye, stepBlink(b, 0.02));
+    expect(b.count).toBeGreaterThanOrEqual(1);
+    expect(minEye).toBeLessThan(0.25);
+  });
+
+  it('opens mouth on typewriter blip and closes smoothly at rest', () => {
+    const lip = createLip();
+    expect(stepLip(lip, 0.1)).toBe(0);
+    triggerLipBlip(lip, 1.1);
+    const open = stepLip(lip, 0.02);
+    expect(open).toBeGreaterThan(0.3);
+    let closed = open;
+    for (let i = 0; i < 30; i++) closed = stepLip(lip, 0.02);
+    expect(closed).toBeLessThan(0.02);
   });
 });
