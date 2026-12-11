@@ -10,7 +10,7 @@
 **Blocked by:** 07 (done)
 
 **Type:** improve
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Fero 2-3x bigger, model on the left, text panel on the right; typing text with blips; tap to finish/continue.
 - [ ] Tutorial steps for Stability, Slow-mo, Anchor and Next block type; core tests updated.
