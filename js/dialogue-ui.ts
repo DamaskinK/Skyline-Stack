@@ -34,8 +34,8 @@ export function createDialogue(els: DialogueEls, timing?: TypeTiming) {
       const lod1 = fig.getObjectByName('foreman_LOD1'); if (lod1) lod1.visible = false;
       fig.traverse((o) => { if ((o as THREE.SkinnedMesh).isSkinnedMesh) o.frustumCulled = false; });
       for (const a of g.animations) actions.set(a.name, mixer.clipAction(a));
-      const box = new THREE.Box3().setFromObject(fig), h = Math.max(0.5, box.max.y - box.min.y), cx = (box.max.x + box.min.x) / 2, cz = (box.max.z + box.min.z) / 2;
-      fig.position.set(-cx, -box.min.y, -cz); fig.rotation.y = -DIALOGUE.figure.turn;   // turned toward the text panel on his right
+      const h = DIALOGUE.figure.height;   // the model stands on y = 0, a little under two metres (a bounding box of a skinned mesh is not its posed size)
+      fig.rotation.y = -DIALOGUE.figure.turn;   // turned toward the text panel on his right
       scene!.add(fig);
       const d = (h * DIALOGUE.figure.fill) / (2 * Math.tan(THREE.MathUtils.degToRad(DIALOGUE.figure.fov / 2)));
       cam!.position.set(0, h * 0.5, d); cam!.lookAt(0, h * 0.5, 0);
