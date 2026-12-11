@@ -9,7 +9,7 @@
 **Blocked by:** None
 
 **Type:** improve
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] Realistic m/s on the HUD; hook and cable lean visibly with the wind and gusts; light vs heavy differ.
 - [x] Core tests; bot win rates per plot and difficulty not worse than before (numbers in Comments); `npm test`, `check.mjs all` PASS; frame strip calm vs storm (`shots/54`, local), looked at.
