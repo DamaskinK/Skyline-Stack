@@ -99,6 +99,7 @@ export function createTutorial(game: Game) {
   }
   function end(): void {
     if (st) saveTutorialSeen(stored(st));
+    game.run?.setTutorialEase(false);
     st = null; run = null; shown = ''; shownStep = ''; tut.hidden = true; ring.classList.remove('on'); holdGame(false); dlg.close();
   }
   function advance(): void { if (!st) return; const was = st.step; st = next(st); Sfx.ui(); if (!isRunning(st)) { end(); return; } if (st.step !== was) render(); }
@@ -124,6 +125,7 @@ export function createTutorial(game: Game) {
       if (st) end();
       if (!tutorialAllowed() || !shouldRun(loadTutorialSeen(), { mode: game.mode, cityId: game.cityId, plotId: game.plotId })) return;
       st = begin(); run = game.run; tut.hidden = false;
+      game.run?.setTutorialEase(true);
       dlg.open(); render();
     },
     /** Every run event, from Game.handle. */

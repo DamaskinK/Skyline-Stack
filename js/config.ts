@@ -33,9 +33,9 @@ export const CFG = {
 // Multipliers on top of CFG. "meters" feed the bars on the difficulty screen (0..1).
 export const DIFFICULTY: Record<DifficultyId, Difficulty> = {
   easy: {
-    label: 'Easy', lives: 5, perfect: 0.12, good: 0.3, swingAmp: 0.75, swingSpeed: 0.8, wind: 0.6, sway: 0.7, slide: 0.6, score: 0.75,
+    label: 'Easy', lives: 5, perfect: 0.14, good: 0.34, swingAmp: 0.52, swingSpeed: 0.68, wind: 0.40, sway: 0.40, slide: 0.45, score: 0.75,
     desc: 'Slow crane, light wind, wide perfect window and 5 lives.',
-    meters: { crane: 0.3, wind: 0.3, precision: 0.3, lives: 1 },
+    meters: { crane: 0.22, wind: 0.22, precision: 0.25, lives: 1 },
   },
   normal: {
     label: 'Normal', lives: 3, perfect: 0.08, good: 0.25, swingAmp: 1, swingSpeed: 1, wind: 1, sway: 1, slide: 1, score: 1,
@@ -43,9 +43,9 @@ export const DIFFICULTY: Record<DifficultyId, Difficulty> = {
     meters: { crane: 0.6, wind: 0.6, precision: 0.6, lives: 0.6 },
   },
   hard: {
-    label: 'Hard', lives: 3, perfect: 0.06, good: 0.2, swingAmp: 1.2, swingSpeed: 1.2, wind: 1.35, sway: 1.25, slide: 1.3, score: 1.6,
+    label: 'Hard', lives: 3, perfect: 0.058, good: 0.19, swingAmp: 1.25, swingSpeed: 1.22, wind: 1.50, sway: 1.08, slide: 1.42, score: 1.6,
     desc: 'Fast crane, strong gusts, tight perfects. Score ×1.6.',
-    meters: { crane: 0.95, wind: 0.95, precision: 0.9, lives: 0.6 },
+    meters: { crane: 1, wind: 1, precision: 0.95, lives: 0.6 },
   },
 };
 
@@ -185,6 +185,7 @@ export const TUTORIAL = {
   patience: { perfect: 3, combo: 4 }, comboNeeded: 2,
   ringMin: 46, ringPad: 8, blockRing: 1.9,                  // pixels: smallest pulse ring, padding round a HUD element; the world ring is this many block widths wide
   fade: 0.25,                                               // seconds the foreman needs to cross-fade between clips
+  ease: { swingAmp: 0.44, swingSpeed: 0.62, wind: 0.25, sway: 0.30, slide: 0.40 },
 };
 
 // Winter trees (S0006 53): in snow the green trees swap for bare, snowy and festive ones (assets/models/winter-trees.glb).
