@@ -20,12 +20,12 @@ You are the main session for the Skyline Stack project (read CLAUDE.md first). T
 3. The open tickets in `work/tasks/S0006-living-kosice-and-story/`. Status is in each file; read the Comments.
    - Reference photos are in `ref/`; screenshots go to `shots/`. Both are local and must never be committed.
 
-## State (2026-12-11 19:18 CET)
+## State (2026-12-12 00:42 CET)
 
-Done and checked by the main session: 25, 26, 28, 30, 33, 38, 34, 39, 40, 41, 43, 44, 42, 45, 46, 35, 47, 32, 15, 13, 07, 53, 52, 54, 56, 55, 36.
-Checks on S0006 (19:17): `npm test` 522 green (48 files, 58 s),
-`check.mjs all` PASS 60 fps, 757 draw calls (Low depth flicker 0.95 %), `s6-07-tutorial.mjs` PASS desktop & phone (pointing <= 0.25 deg),
-`s6-34-traffic-soak.mjs --seed 1` all traffic/crossing/deadlock counters 0 on plots 0-4 High & Low (Low plot 1 flags `sparse` only from pre-existing `tram-in-view-samples 0` with `trams=1`).
+Done and checked by the main session: 25, 26, 28, 30, 33, 38, 34, 39, 40, 41, 43, 44, 42, 45, 46, 35, 47, 32, 15, 13, 07, 53, 52, 54, 56, 55, 36, 08.
+Checks on S0006 (00:25): `npm test` 535 green (49 files, 49 s),
+`check.mjs all` PASS 60 fps, 768 draw calls (Low depth flicker 0.93 %), `s6-07-tutorial.mjs` PASS desktop & phone (pointing <= 0.25 deg),
+`s6-08-story.mjs` PASS (finale p50/p90 16.7 ms), `s6-34-traffic-soak.mjs --seed 1` all traffic/crossing/deadlock counters 0 on plots 0-4 High & Low (Low plot 1 flags `sparse` only from pre-existing `tram-in-view-samples 0` with `trams=1`).
 
 Last developer wishes (2026-12-11): entrance/exit, emotions and accurate UI pointing for Fero (55, done); calm tutorial swing and Easy/Normal/Hard rebalance (56, done).
 
@@ -33,7 +33,6 @@ Queue of open tickets, in this order:
 
 | # | Ticket |
 |---|---|
-| 08 | Story UI and finale: continue on branch s/S0006-08-story (core, lines and credits done; exact next steps in its Comments). Build UI on `js/dialogue-ui.ts` from 55 and `Music.finale(on)` from 15 |
 | 37 | Stops beside the track, boarding and alighting (+ Hlavna tram-bed patches) |
 | 48 | Kulturpark camera 0 shows the tie canopy |
 | 49 | Kulturpark roofs and colours from the satellite (ARCUS, barracks, halls) |
