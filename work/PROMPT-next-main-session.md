@@ -25,7 +25,7 @@ You are the main session for the Skyline Stack project (read CLAUDE.md first). T
 
 Done and checked by the main session: 25, 26, 28, 30, 33, 38, 34, 39, 40, 41, 43, 44, 42, 45, 46, 35, 32, 15, 13, 07.
 Also merged: 47 and the ticket 36 work (NOT done: walker counters 0, a few deadlock recycles on plot 0; see handoff). 08 core is on its own branch.
-Checks: `npm test` 487 green (but the run now takes ~16 min instead of ~1 min: find the slow test, likely from 36), `check.mjs all` PASS 60 fps (main session 07:50, 752 draw calls).
+Checks: `npm test` 491 green in 52 s (the 16-min run at 07:50 was machine load, not a slow test), `check.mjs all` PASS 60 fps (main session 07:50, 752 draw calls).
 
 Queue of open tickets, in this order:
 
