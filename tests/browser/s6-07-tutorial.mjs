@@ -73,7 +73,9 @@ await shot('6-wind');
   if (phone) await page.touchscreen.tap(250, 760); else await page.click('#tutBox');
   await page.waitForTimeout(150); const a3 = await info();
   ok('a tap while typing shows the whole line and stays on the step', !a3.typing && a3.line.length > a2.line.length && a3.prog.startsWith('7 /'), a3.line.slice(-30));
-  ok('Fero is large at the lower left (at least 30 % of the screen height)', a3.fig.h >= innerHeightOf() * 0.3 && a3.fig.left <= 4 && a3.fig.bottom <= 4, JSON.stringify(a3.fig));
+  const bl = await page.evaluate(() => { const r = document.querySelector('.hud.bl').getBoundingClientRect(); return { right: r.right, top: r.top }; });
+  ok('Fero stands beside or above the wind panel, not in front of it', a3.fig.left >= bl.right - 30 || innerHeightOf() - a3.fig.bottom - a3.fig.h <= 0 || a3.fig.bottom >= innerHeightOf() - bl.top - 8, JSON.stringify({ bl, fig: a3.fig }));
+  ok('Fero is large at the lower left (at least 30 % of the screen height)', a3.fig.h >= innerHeightOf() * 0.3 && a3.fig.left <= 240 && a3.fig.bottom <= 130, JSON.stringify(a3.fig));
 }
 i = await info(); ok('stability step rings the bar', i.hold && i.ring && i.prog.startsWith('7 /'));
 await shot('7-stability'); await nextTap(); await waitStep(8); await page.waitForTimeout(2500); await shot('8-slowmo');
