@@ -385,7 +385,7 @@ export const People = {
     // S0006 36: the zebras walkers cross on (outside the site), and the cars yield to them
     const site = this.site, free = (c: Crossing): boolean => !site || ![0, 0.25, 0.5, 0.75, 1].some((k) => { const q = crossPoint(c, k * (c.lead0 + 2 * c.half + c.lead1), 0, [0, 0]); return inSite(site, q[0], q[1]); });
     this.zebras = (list.crossings ?? []).filter(free).map((c): ZebraState => ({ c, on: 0, want: 0, sig: false })); this.armsFor = null;
-    trafficSim.setYield(this.zebras.length ? (x, z, hx, hz, reach, probe) => zebraYield(this.zebras, x, z, hx, hz, reach, probe) : null);
+    trafficSim.setYield(this.zebras.length ? (x, z, hx, hz, reach, probe, strict) => zebraYield(this.zebras, x, z, hx, hz, reach, probe, strict) : null);
     this.buildLife();
     this.routes = list.map(({ p, off }): WalkRoute => {
       const cum = [0]; for (let i = 2; i < p.length; i += 2) cum.push(cum[cum.length - 1] + Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]));

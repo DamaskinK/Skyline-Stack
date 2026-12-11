@@ -60,3 +60,16 @@ describe('rings of waiting vehicles', () => {
     expect((sim as unknown as Chain).chainWaits(b, a)).toBe(false);
   });
 });
+
+describe('the crossing on the street lane', () => {
+  it('a vehicle that would have to stand in the crossing of a connector (a vehicle waits beyond it) stops in front of it instead', () => {
+    const sim = new TrafficSim(specs(2)); sim.setRoutes(Y()); sim.setTarget(2);
+    const e = exitOf(sim), t = sim.routes[e.conn].through?.find((q) => q.r === 0 && q.d === 1) as { s0: number; s1: number };
+    put(sim, 1, 1, e.at + 0.6 + 2.4, -1);            // a vehicle of the branch stands at its mark, its nose in the crossing
+    sim.veh[1].pick = 0; sim.setObstacles([{ x: 0, z: 0, r: 0.1, zone: false }]);
+    put(sim, 0, 0, t.s0 - 40, 1, 8);                 // the street vehicle comes with its speed
+    let reached = 0;
+    for (let i = 0; i < 400; i++) { put(sim, 1, 1, e.at + 0.6 + 2.4, -1); sim.veh[1].pick = 0; sim.step(0.1, NO_VIEW); reached = Math.max(reached, sim.veh[0].s + sim.veh[0].fwd); }
+    expect(reached).toBeLessThan(t.s0);        // never inside the crossing
+  });
+});

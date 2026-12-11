@@ -220,6 +220,7 @@ export function linkRoutes(routes: Route[], solids: Solid[] = []): void {
   const zones = new Map<string, [number, number][]>();
   cs.forEach((c) => { for (const t of c.through ?? []) { const k = `${t.r}:${t.d}`; (zones.get(k) ?? zones.set(k, []).get(k) as [number, number][]).push([t.s0, t.s1]); } });
   const CAR = 5, M = 2.0;
+  for (let k = 0; k < streets; k++) { const a = zones.get(`${k}:-1`), b = zones.get(`${k}:1`); if (a || b) routes[k].zones = [a ?? [], b ?? []]; }
   for (let k = 0; k < streets; k++) for (const end of [0, 1]) {
     const d = end ? 1 : -1, zs = zones.get(`${k}:${d}`); if (!zs) continue;
     for (const e of (routes[k].exits as [Exit[], Exit[]])[end]) {
