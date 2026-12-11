@@ -8,7 +8,7 @@ camera over all five towers, credits roll. All text in `js/strings.ts`.
 **Blocked by:** 05, 07.
 
 **Type:** feature
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Script of all lines in Comments; screenshots of a start, an end and the finale.
 
