@@ -65,7 +65,7 @@ export const S = {
       timing: 'The crane swings, so be patient. Let go when the block hangs right above the tower. The ring shows where it lands.',
       perfect: 'Now aim for the middle. A block that lands dead centre is Perfect, and it steadies the whole tower.',
       combo: 'Perfect after Perfect builds a combo, and a combo means more points. Try two in a row.',
-      wind: 'This is the wind. It pushes the block and makes the tower sway. Read it before you drop.',
+      wind: 'This is the wind. It leans the hook and cable downwind, so the swing is the crane and the drift is the wind. It also makes the tower sway. Read it before you drop.',
       stability: 'This bar is the Stability of your tower. Off-centre blocks and wind drain it. Keep it full, or the tower will topple.',
       slowmo: 'Slow-mo calms the whole crane for a moment. Hold Shift, or the button on a phone, to line up a tricky drop. The bar shows how much is left.',
       anchor: 'The Anchor holds the tower still for a moment. Press A when it sways badly. You only carry a few, so use them well.',

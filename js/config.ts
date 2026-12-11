@@ -17,7 +17,10 @@ export const CFG = {
   lives: 3, collapseDelay: 0.3, collapseEndsGame: false,
   inherit: 0.35,                                   // how much hook velocity the released block keeps
   slideK: 0.0045, slideCap: 0.6,
-  windHook: 0.12, windDrift: 0.6,
+  windDrift: 0.6,
+  // S0006 54: the hook leans downwind by windLean * tanh(speed / windLeanKnee) / block mass (m, soft cap, so a storm never throws it off the tower);
+  // the HUD shows game wind x windShow as m/s (Clear on Easy ~2 m/s, a Normal storm ~25 m/s).
+  windLean: 1.6, windLeanKnee: 4, windShow: 3.5,
   swayImpulse: 0.05, swayZeta: 0.035, windSway: 0.006, pDelta: 0.25,
   perfectDamp: 0.85, goldenEvery: 5, goldenCalm: 5, collapseCalm: 2.5,
   anchorTime: 3, anchorEvery: 25,
