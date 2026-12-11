@@ -10,10 +10,19 @@
 **Blocked by:** 07 (done)
 
 **Type:** improve
-**Status:** claimed
+**Status:** done
 
-- [ ] Fero 2-3x bigger, model on the left, text panel on the right; typing text with blips; tap to finish/continue.
-- [ ] Tutorial steps for Stability, Slow-mo, Anchor and Next block type; core tests updated.
-- [ ] Screenshot strip desktop and phone (`shots/52`, local), looked at; `npm test`, `check.mjs all` PASS; Low 60 fps with the dialogue open.
+- [x] Fero 2-3x bigger, model on the left, text panel on the right; typing text with blips; tap to finish/continue.
+- [x] Tutorial steps for Stability, Slow-mo, Anchor and Next block type; core tests updated.
+- [x] Screenshot strip desktop and phone (`shots/52`, local), looked at; `npm test`, `check.mjs all` PASS; Low 60 fps with the dialogue open.
 
 ## Comments
+
+Built (agent, 2026-12-11):
+- `js/dialogue-ui.ts` is the reusable component for ticket 08: `createDialogue({canvas, line})` with `open/close/say(text, clip, onDone)/show/finish/typing/update`. Fero is the live `foreman.glb` (his clips: talk while a line types, idle after) in an overlay canvas of his own (second small WebGLRenderer, alpha); `update` renders it only while a dialogue is open, so nothing is drawn otherwise. Low: pixel ratio 1.
+- Pure rules in `js/core/typewriter.ts` (schedule, shownCount, blips, blipPitch; Vitest `tests/core/typewriter.test.ts`). Numbers in `DIALOGUE` (config.ts): 48 chars/s, pauses 110/260/150 ms, a blip on every 2nd letter. Voice: `Sfx.blip` (square, 150 Hz times a per-letter factor of +-18 %, 55 ms), through the SFX bus so volume and mute apply; no downloads.
+- Tutorial: 13 steps now; Stability, Slow-mo, Anchor and Next block (it lists the kinds from `BTYPES`) follow the wind step, each with a ring on its HUD element. Fero no longer stands on the site; the world figure code is gone (`foremanDist` etc. removed from `TUTORIAL`).
+- Layout: desktop Fero 58 % of the screen height (max 500 px) at the lower left, panel to his right at the bottom. Phone: Fero 34 %, panel to his right; for steps about the right-hand panel the panel moves to the top so the ring stays visible. Slow-mo button and the tower top stay clear.
+- Tap while typing shows the whole line, the next tap goes on; Space and Enter do the same. `?tutorial=1` unchanged.
+- Checks: `npm test` green; `tests/browser/s6-07-tutorial.mjs` PASS desktop, phone, `--quality low` desktop and phone (frame p90 16.7 ms in headless, vsync-limited); `check.mjs all` PASS. Shots in `shots/52/` (local).
+- Open: the headless frame time is capped by vsync, so Low 60 fps on a real phone is not measured here.
