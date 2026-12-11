@@ -201,5 +201,5 @@ export const DIALOGUE = {
   cps: 48, pauseComma: 110, pauseEnd: 260, pauseSoft: 150,   // characters per second; extra wait after a comma, a full stop, a colon
   restClip: 'idle', blipEvery: 2,                                              // every 2nd letter gets a voice blip
   voice: { base: 150, spread: 0.18, dur: 0.055, vol: 0.09 },   // Hz, pitch spread per letter (fraction), seconds, volume
-  figure: { height: 1.85, fov: 24, fill: 1.12, turn: 0.35 },   // camera field of view, frame height over body height, how far he turns toward the text (rad); his size on screen is in css/style.css (#tutFig)
+  figure: { height: 1.85, fov: 24, fill: 1.08, turn: 0.28 },   // camera field of view, frame height over body height, how far he turns toward the text (rad); his standing slot is in css/style.css (#tutSpot)
 };

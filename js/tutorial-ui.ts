@@ -36,17 +36,29 @@ export function createTutorial(game: Game) {
   $('tutName').textContent = S.tutorial.name; skipBtn.textContent = S.tutorial.skip;
 
   // ── the dialogue: the live foreman and the typing text (js/dialogue-ui.ts) ──
-  const dlg = createDialogue({ canvas: $<HTMLCanvasElement>('tutFig'), line });
+  const dlg = createDialogue({ canvas: $<HTMLCanvasElement>('tutFig'), line, panel: box, spot: $('tutSpot') });
 
   // ── world to screen ──
   const v3 = new THREE.Vector3();
-  function ringAtWorld(x: number, y: number, z: number, width: number): boolean {
-    const cam = game.camera; if (!cam) return false;
+  function projectWorld(x: number, y: number, z: number): { x: number; y: number; dist: number; inView: boolean } | null {
+    const cam = game.camera; if (!cam) return null;
     v3.set(x, y, z); const dist = cam.position.distanceTo(v3); v3.project(cam);
-    if (v3.z > 1 || Math.abs(v3.x) > 1.1 || Math.abs(v3.y) > 1.1) return false;
-    const px = width * innerHeight / (2 * dist * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)));
-    setRing((v3.x + 1) / 2 * innerWidth, (1 - v3.y) / 2 * innerHeight, Math.max(TUTORIAL.ringMin, px), Math.max(TUTORIAL.ringMin, px), false);
+    if (v3.z > 1) return null;
+    return { x: (v3.x + 1) / 2 * innerWidth, y: (1 - v3.y) / 2 * innerHeight, dist, inView: Math.abs(v3.x) <= 1.1 && Math.abs(v3.y) <= 1.1 };
+  }
+  function ringAtWorld(x: number, y: number, z: number, width: number): boolean {
+    const p = projectWorld(x, y, z); if (!p || !p.inView || !game.camera) return false;
+    const px = width * innerHeight / (2 * p.dist * Math.tan(THREE.MathUtils.degToRad(game.camera.fov / 2)));
+    setRing(p.x, p.y, Math.max(TUTORIAL.ringMin, px), Math.max(TUTORIAL.ringMin, px), false);
     return true;
+  }
+  function targetScreenPoint(target: Target): { x: number; y: number } | null {
+    const T = game.tower, b = game.blockView;
+    if (target === 'block' && b && game.block) { const p = projectWorld(b.mesh.position.x, b.mesh.position.y, b.mesh.position.z); return p ? { x: p.x, y: p.y } : null; }
+    if (target === 'marker' && T) { const top = T.n ? T.top() : { x: T.bx, z: T.bz }; const p = projectWorld(top.x, T.topY(), top.z); return p ? { x: p.x, y: p.y } : null; }
+    const el = HUD_TARGETS[target]?.();
+    if (el) { const r = el.getBoundingClientRect(); if (r.width) return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }
+    return null;
   }
   let rx = -1, ry = -1, rw = -1, rh = -1;
   function setRing(x: number, y: number, w: number, h: number, rect: boolean): void {
@@ -84,7 +96,12 @@ export function createTutorial(game: Game) {
     holdGame(holds(s)); box.classList.toggle('up', PANEL_TARGETS.includes(d.target));
     // the same step re-rendered because "Continue" appeared: keep what is typed, only the text grows; a new step starts a fresh line
     const key = `${s.step}`;
-    if (key !== shownStep) { shownStep = key; nextBtn.hidden = true; tapEl.textContent = ''; dlg.say(text, d.clip, () => lineDone()); }
+    if (key !== shownStep) {
+      shownStep = key; nextBtn.hidden = true; tapEl.textContent = '';
+      const target = d.target;
+      const point = target === 'none' || target === 'foreman' ? null : () => targetScreenPoint(target);
+      dlg.say(text, { clip: d.clip, point, onDone: () => lineDone() });
+    }
     else if (stuck && !dlg.typing()) dlg.show(text);
     shown = `${s.step}|${stuck}`;
     box.classList.toggle('typing', dlg.typing());

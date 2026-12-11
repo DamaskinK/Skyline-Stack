@@ -398,9 +398,10 @@ body.freecam.looking #c { cursor: grabbing; }
 #tutRing.rect { border-radius: 10px; }
 #tutRing.on { opacity: 1; }
 @keyframes tutPulse { 0%, 100% { filter: brightness(1); } 50% { filter: brightness(1.5); } }
-/* dialogue (S0006 52): Fero, live 3D, large at the lower left (canvas #tutFig); the text panel sits to his right at the bottom */
+/* dialogue (S0006 52 + 55): Fero, live 3D, large at the lower left in a widened overlay canvas (#tutFig); #tutSpot marks his standing slot beside the wind panel */
 #tut { --fh: min(58vh, 500px); --fx: 236px; --fy: 0px; }   /* --fx / --fy: Fero stands beside / above the wind and weather panel at the lower left, never in front of it */
-#tutFig { position: absolute; left: calc(var(--fx) + env(safe-area-inset-left, 0px)); bottom: var(--fy); height: var(--fh); aspect-ratio: 0.8; width: auto; pointer-events: none; filter: drop-shadow(0 6px 0 rgba(0, 0, 0, .35)); }
+#tutSpot { position: absolute; left: calc(var(--fx) + env(safe-area-inset-left, 0px)); bottom: var(--fy); height: var(--fh); aspect-ratio: 0.8; pointer-events: none; visibility: hidden; }
+#tutFig { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; filter: drop-shadow(0 6px 0 rgba(0, 0, 0, .35)); }
 #tutBox { position: absolute; left: calc(var(--fx) + var(--fh) * 0.8 - 20px); bottom: calc(22px + env(safe-area-inset-bottom, 0px)); width: min(560px, calc(100vw - var(--fx) - var(--fh) * 0.8 - 230px)); pointer-events: auto; padding: 14px 18px 12px; border-color: var(--amber); background: #121936; }
 #tut.hold #tutBox, #tutBox.typing { cursor: pointer; }
 #tut #tutName { display: block; width: max-content; max-width: 100%; white-space: nowrap; font-family: var(--f-disp); font-size: 11px; color: #1a1306; background: var(--amber); padding: 5px 10px; margin: -26px 0 8px -6px; letter-spacing: .08em; border: 2px solid #000; box-shadow: 3px 3px 0 #000; }
@@ -413,7 +414,7 @@ body.freecam.looking #c { cursor: grabbing; }
 @keyframes tutBlink { 0% { opacity: 1; } 100% { opacity: .25; } }
 @media (max-width: 680px) {
   /* phone: Fero about a third of the screen height at the bottom left, the panel to his right; the tower top and the buttons on the right stay clear */
-  #tut { --fh: 34vh; --fx: 0px; --fy: 122px; }   /* phone: no room beside the panel, so he stands on top of it */
+  #tut { --fh: 34vh; --fx: 0px; --fy: 126px; }   /* phone: no room beside the panel, so he stands cleanly above it */
   #tutBox { left: calc(var(--fh) * 0.8 - 14px); width: calc(100vw - var(--fh) * 0.8 + 6px); right: auto; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); padding: 8px 10px; }
   #tutBox.up { top: calc(158px + env(safe-area-inset-top, 0px)); bottom: auto; left: 8px; width: calc(100vw - 16px); }   /* a step about the right-hand panel: the text moves up so the panel stays in sight */
   #tut #tutName { font-size: 8px; padding: 4px 8px; margin: -22px 0 5px -4px; }
