@@ -1,7 +1,7 @@
 // Simulation core: the rules and physics of one run. No Three.js, DOM or audio, so it runs in Node for tests.
 // Input: drop(), useAnchor(), timeScale(realDt, slowMoHeld). Advance with step(dt) at CFG.DT.
 // Output: readable state on this object, and events collected with drain(). Same input, same events.
-import { CFG, BTYPES, specialFor } from '../config.js';
+import { CFG, BTYPES, TUTORIAL, specialFor } from '../config.js';
 import { weatherAt, nextWeather, drawWeather, worstWeather } from './weather.js';
 import { windAt, hookAt, Tower } from '../physics.js';
 import { starsFor } from './stars.js';
@@ -14,7 +14,8 @@ type EventData<T extends RunEventType> = Omit<Extract<RunEvent, { type: T }>, 't
 export const CALM_WIND = Object.freeze({ x: 0, z: 0, speed: 0, angle: 0, trend: 0 });
 
 export class Run {
-  buildingType: BuildingTypeId | null; diff: Difficulty; level: Level | null; windScale: number; endless: boolean; landings: number;
+  buildingType: BuildingTypeId | null; baseDiff: Difficulty; easedDiff: Difficulty; diff: Difficulty; pendingDiff: Difficulty | null;
+  level: Level | null; windScale: number; endless: boolean; landings: number;
   allowedEvents: RunEventKind[]; wx: WeatherPhase; tower: Tower;
   t: number; events: RunEvent[]; over: boolean; result: RunResult | null;
   wind: Wind; hook: Hook | null; block: Block | null;
@@ -31,7 +32,18 @@ export class Run {
     if (level && weatherProfile) level = { ...level, weather: drawWeather(weatherProfile, weatherSeed) };
     // buildingType (Endless picks one) overrides the level's own; the trait multipliers are folded into the difficulty
     this.buildingType = buildingType || (level && level.buildingType) || null;
-    this.diff = applyTrait(diff, this.buildingType); this.level = level; this.windScale = windScale; this.endless = !!(level && endless); this.landings = 0;
+    this.baseDiff = applyTrait(diff, this.buildingType);
+    const e = TUTORIAL.ease;
+    this.easedDiff = {
+      ...this.baseDiff,
+      swingAmp: Math.min(this.baseDiff.swingAmp, e.swingAmp),
+      swingSpeed: Math.min(this.baseDiff.swingSpeed, e.swingSpeed),
+      wind: Math.min(this.baseDiff.wind, e.wind),
+      sway: Math.min(this.baseDiff.sway, e.sway),
+      slide: Math.min(this.baseDiff.slide, e.slide),
+    };
+    this.diff = this.baseDiff; this.pendingDiff = null;
+    this.level = level; this.windScale = windScale; this.endless = !!(level && endless); this.landings = 0;
     this.allowedEvents = level ? level.events || [] : ['lightning', 'quake'];
     this.wx = weatherAt(level, 0, this.endless); this.aheadAt = -1;
     this.tower = new Tower(bx, bz, this.diff);
@@ -43,6 +55,23 @@ export class Run {
     this.focus = 1; this.focusIdle = 9;
     this.spawnT = 0.4; this.ltT = 0; this.ltWarned = false;
     this.craneY = CFG.FOUND_H;
+  }
+
+  /** Calm swing, wind, sway and slide during the tutorial; releasing never mutates swingSpeed while a block hangs. */
+  setTutorialEase(active: boolean): void {
+    if (active) {
+      this.pendingDiff = null;
+      this.diff = this.easedDiff;
+      this.tower.diff = this.diff;
+      return;
+    }
+    if (!this.block) {
+      this.pendingDiff = null;
+      this.diff = this.baseDiff;
+      this.tower.diff = this.diff;
+    } else {
+      this.pendingDiff = this.baseDiff;
+    }
   }
 
   hasEvent(kind: RunEventKind): boolean { return this.allowedEvents.includes(kind); }
@@ -117,6 +146,12 @@ export class Run {
   }
 
   spawn(): void {
+    if (this.pendingDiff) {
+      this.diff = this.pendingDiff;
+      this.tower.diff = this.diff;
+      this.pendingDiff = null;
+      this.wind = windAt(this.t, this.tower.n, this.diff, this.wx, this.windScale);
+    }
     const n = this.tower.n;
     let type = specialFor(n + 1);
     if (this.goldenNext && CFG.features.golden) { type = 'golden'; this.goldenNext = false; }

@@ -12,15 +12,22 @@ export function windAt(t: number, n: number, diff: Difficulty, ph: WeatherCycle 
   return { x: speed * Math.cos(a), z: speed * Math.sin(a), speed, angle: a, trend: gustAt(t + 1.5) - gustAt(t) };
 }
 
+// How far the wind pushes the hook (and so the cable) downwind, in metres: it grows with the wind and saturates, light blocks lean more.
+export function windLean(wind: Wind, m: number): Vec2 {
+  if (wind.speed <= 0) return { x: 0, z: 0 };
+  const L = CFG.windLean * Math.tanh(wind.speed / CFG.windLeanKnee) / m / wind.speed;
+  return { x: L * wind.x, z: L * wind.z };
+}
+
 // The hook swings as a pendulum. It gets wider and faster with height; from floor 15 it also swings in depth.
 export function hookAt(t: number, n: number, wind: Wind, m: number, bx: number, bz: number, diff: Difficulty): Hook {
   const k = Math.min(1, n / 60);
   const Ax = CFG.W * (0.55 + 0.95 * k) * diff.swingAmp;
   const T = (2.4 - 1.1 * k) / diff.swingSpeed, w = 2 * Math.PI / T;
   const zA = n >= 15 ? CFG.W * (0.15 + 0.35 * Math.min(1, (n - 15) / 40)) * diff.swingAmp : 0, wz = w / 1.37;
-  const sh = CFG.windHook / m;
+  const sh = windLean(wind, m);
   return {
-    x: bx + Ax * Math.sin(w * t) + sh * wind.x, z: bz + zA * Math.sin(wz * t + 0.5) + sh * wind.z,
+    x: bx + Ax * Math.sin(w * t) + sh.x, z: bz + zA * Math.sin(wz * t + 0.5) + sh.z,
     vx: Ax * w * Math.cos(w * t), vz: zA * wz * Math.cos(wz * t + 0.5),
   };
 }

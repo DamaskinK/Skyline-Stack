@@ -500,7 +500,7 @@ export function createUI(game: Game): GameUi {
       $('#pips').classList.toggle('gold', !!game.goldenNext);
       setText('hCombo', game.combo > 0 ? S.combo(Math.min(5, 1 + 0.5 * game.combo)) : game.goldenNext ? S.goldenNext : '');
       setHTML('hLives', Array.from({ length: game.diff.lives }, (_, i) => HEART(i < game.lives)).join(''));
-      setText('hWind', `${w.speed.toFixed(1)} m/s`);
+      setText('hWind', `${(w.speed * CFG.windShow).toFixed(1)} m/s`);
       setText('hTrend', w.trend > 0.08 ? S.trendUp : w.trend < -0.08 ? S.trendDown : S.trendSteady);
       $('#arrow').setAttribute('transform', `rotate(${(Math.round((w.angle - camAz + Math.PI / 2) * 12 / Math.PI) * 15).toFixed(0)} 8.5 8.5)`);
       setText('hWeather', ph.name);

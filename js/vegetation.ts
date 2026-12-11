@@ -2,6 +2,9 @@
 // All instanced; the sway runs in the vertex shader from one shared clock, so it costs no CPU and no extra draw calls.
 import * as THREE from 'three';
 import { settings } from './settings.js';
+import { WINTER_TREES } from './config.js';
+import { loadGltf } from './assets.js';
+import { winterVariant, winterUsesLod, winterShown } from './core/winter-trees.js';
 
 const windTime = { value: 0 };
 export function swayMaterial<M extends THREE.Material>(mat: M, amp = 0.02): M {
@@ -58,18 +61,21 @@ export function farTreeGeometry(blob: boolean): THREE.BufferGeometry {
 // Trees are [x, z, scale, variant]; returns the instanced meshes added to `group`.
 export type TreeSpec = [number, number, number, number];
 export function addTrees(group: THREE.Object3D, trees: TreeSpec[], baseY: number): void {
+  const entry: TreeSet = { greens: [], winter: [], mats: [], built: false, spots: [] };
   const mat = swayMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true }));
   const o = new THREE.Object3D(), c = new THREE.Color();
   for (let t = 0; t < 3; t++) {
     const list = trees.filter((q) => q[3] === t); if (!list.length) continue;
     const im = new THREE.InstancedMesh(treeGeometry(t), mat, list.length);
     list.forEach(([x, z, s], i) => {
+      entry.spots.push([x, z, null as unknown as THREE.Matrix4]);
       const h = Math.abs(Math.sin(x * 12.9 + z * 78.2) * 43758.5) % 1;
-      o.position.set(x, baseY, z); o.scale.set(s * (0.9 + h * 0.25), s * (0.85 + ((h * 7) % 1) * 0.4), s * (0.9 + h * 0.25)); o.rotation.y = x; o.updateMatrix(); im.setMatrixAt(i, o.matrix);
+      o.position.set(x, baseY, z); o.scale.set(s * (0.9 + h * 0.25), s * (0.85 + ((h * 7) % 1) * 0.4), s * (0.9 + h * 0.25)); o.rotation.y = x; o.updateMatrix(); im.setMatrixAt(i, o.matrix); entry.spots[entry.spots.length - 1][2] = o.matrix.clone();
       im.setColorAt(i, c.setHex(TINTS[Math.floor(h * 997) % TINTS.length]));
     });
-    im.castShadow = true; im.receiveShadow = true; im.onBeforeRender = tick; im.userData.tree = true; im.userData.placed = 'tree'; group.add(im);
+    im.castShadow = true; im.receiveShadow = true; im.onBeforeRender = tick; im.userData.tree = true; im.userData.placed = 'tree'; group.add(im); entry.greens.push(im);
   }
+  if (entry.greens.length) { sets.push(entry); entry.group = group; }
 }
 // Hedge lumps [x, z, rotation, scale]: dark-green rounded blobs in rows.
 export function addHedges(group: THREE.Object3D, list: [number, number, number, number][], baseY: number): void {
@@ -100,4 +106,59 @@ export function addFlowerBeds(group: THREE.Object3D, beds: [number, number, numb
     }
   });
   if (planned) soil.userData.placed = 'bed'; else { soil.name = 'gl-bed'; soil.userData.gl = bloom.userData.gl = true; } bloom.name = 'flower-blooms'; soil.receiveShadow = true; bloom.castShadow = false; bloom.receiveShadow = true; group.add(soil, bloom);
+}
+
+// ---- Winter trees (S0006 53): in snow the green trees swap for bare, snowy and festive ones at the same places ----
+// The GLB loads on the first snow; the instanced winter meshes of a set are built once, when the swap first shows, and the green and winter
+// meshes only toggle `visible` afterwards. Lights of the festive spruces glow like the other lit materials (world.ts sets `winterLights`).
+interface TreeSet { greens: THREE.InstancedMesh[]; winter: THREE.InstancedMesh[]; mats: THREE.Material[]; built: boolean; spots: [number, number, THREE.Matrix4][]; group?: THREE.Object3D }
+const sets: TreeSet[] = [];
+export const winterLights: THREE.MeshStandardMaterial[] = [];
+let winterOn = false, pruneAt = 0;
+interface WinterPart { geo: THREE.BufferGeometry; lights: boolean }
+let parts: Map<string, WinterPart[]> | null = null, loading = false;
+let barkMat: THREE.MeshStandardMaterial | null = null, lightMat: THREE.MeshStandardMaterial | null = null;
+
+function loadWinter(): void {
+  if (loading) return; loading = true;
+  loadGltf('assets/models/winter-trees.glb').then((g) => {
+    const m = new Map<string, WinterPart[]>();
+    g.scene.traverse((o) => {
+      const mesh = o as THREE.Mesh; if (!mesh.isMesh) return;
+      let top: THREE.Object3D = mesh; while (top.parent && top.parent !== g.scene) top = top.parent;
+      const mat = mesh.material as THREE.MeshStandardMaterial, lights = mat.name === 'tree_lights';
+      (m.get(top.name) ?? m.set(top.name, []).get(top.name)!).push({ geo: mesh.geometry, lights });
+      if (lights && !lightMat) { lightMat = swayMaterial(new THREE.MeshStandardMaterial({ color: 0xffc477, emissive: 0xffb45a, emissiveIntensity: 0, roughness: 0.6 })); winterLights.push(lightMat); }
+    });
+    barkMat = swayMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true }));
+    parts = m;
+  }, () => { loading = false; });   // a failed load: try again at the next snow
+}
+function buildWinter(set: TreeSet, group: THREE.Object3D): void {
+  if (!parts || !barkMat) return;
+  set.built = true;
+  const low = settings.quality === 'low', buckets = new Map<string, number[]>(), c = new THREE.Color();
+  set.spots.forEach(([x, z], i) => { const k = winterVariant(x, z) + (winterUsesLod(x, z, low) ? '_lod' : ''); (buckets.get(k) ?? buckets.set(k, []).get(k)!).push(i); });
+  for (const [name, idx] of buckets) for (const part of parts.get(name) ?? []) {
+    const im = new THREE.InstancedMesh(part.geo, part.lights ? lightMat! : barkMat, idx.length);
+    idx.forEach((si, j) => {
+      const [x, z, m] = set.spots[si], h = Math.abs(Math.sin(x * 12.9 + z * 78.2) * 43758.5) % 1;
+      im.setMatrixAt(j, m); im.setColorAt(j, c.setHex(part.lights ? 0xffffff : WINTER_TREES.tints[Math.floor(h * 997) % WINTER_TREES.tints.length]));
+    });
+    im.castShadow = !part.lights; im.receiveShadow = !part.lights; im.onBeforeRender = tick; im.userData.tree = true; im.visible = winterOn; group.add(im); set.winter.push(im);
+  }
+}
+/** Per frame: show the winter trees while the snow cover is up (`snow` = weather-look's blended cover), the green ones otherwise. */
+export function updateWinterTrees(snow: number): void {
+  if (snow > 0.02) loadWinter();
+  const on = winterShown(snow, winterOn);
+  if (!on && !winterOn) return;
+  if (pruneAt-- <= 0) { pruneAt = 120; for (let i = sets.length - 1; i >= 0; i--) { let o: THREE.Object3D | null = sets[i].greens[0]; while (o?.parent) o = o.parent; if (!(o as THREE.Scene | null)?.isScene) sets.splice(i, 1); } }
+  if (on && !parts) return;   // still loading: the green trees stay a moment longer
+  winterOn = on;
+  for (const s of sets) {
+    if (on && !s.built && s.greens[0].parent) buildWinter(s, s.greens[0].parent);
+    for (const g of s.greens) g.visible = !on;
+    for (const w of s.winter) w.visible = on;
+  }
 }

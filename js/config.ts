@@ -17,7 +17,10 @@ export const CFG = {
   lives: 3, collapseDelay: 0.3, collapseEndsGame: false,
   inherit: 0.35,                                   // how much hook velocity the released block keeps
   slideK: 0.0045, slideCap: 0.6,
-  windHook: 0.12, windDrift: 0.6,
+  windDrift: 0.6,
+  // S0006 54: the hook leans downwind by windLean * tanh(speed / windLeanKnee) / block mass (m, soft cap, so a storm never throws it off the tower);
+  // the HUD shows game wind x windShow as m/s (Clear on Easy ~2 m/s, a Normal storm ~25 m/s).
+  windLean: 1.6, windLeanKnee: 4, windShow: 3.5,
   swayImpulse: 0.05, swayZeta: 0.035, windSway: 0.006, pDelta: 0.25,
   perfectDamp: 0.85, goldenEvery: 5, goldenCalm: 5, collapseCalm: 2.5,
   anchorTime: 3, anchorEvery: 25,
@@ -30,9 +33,9 @@ export const CFG = {
 // Multipliers on top of CFG. "meters" feed the bars on the difficulty screen (0..1).
 export const DIFFICULTY: Record<DifficultyId, Difficulty> = {
   easy: {
-    label: 'Easy', lives: 5, perfect: 0.12, good: 0.3, swingAmp: 0.75, swingSpeed: 0.8, wind: 0.6, sway: 0.7, slide: 0.6, score: 0.75,
+    label: 'Easy', lives: 5, perfect: 0.13, good: 0.30, swingAmp: 0.66, swingSpeed: 0.64, wind: 0.38, sway: 0.38, slide: 0.45, score: 0.75,
     desc: 'Slow crane, light wind, wide perfect window and 5 lives.',
-    meters: { crane: 0.3, wind: 0.3, precision: 0.3, lives: 1 },
+    meters: { crane: 0.22, wind: 0.22, precision: 0.25, lives: 1 },
   },
   normal: {
     label: 'Normal', lives: 3, perfect: 0.08, good: 0.25, swingAmp: 1, swingSpeed: 1, wind: 1, sway: 1, slide: 1, score: 1,
@@ -40,9 +43,9 @@ export const DIFFICULTY: Record<DifficultyId, Difficulty> = {
     meters: { crane: 0.6, wind: 0.6, precision: 0.6, lives: 0.6 },
   },
   hard: {
-    label: 'Hard', lives: 3, perfect: 0.06, good: 0.2, swingAmp: 1.2, swingSpeed: 1.2, wind: 1.35, sway: 1.25, slide: 1.3, score: 1.6,
+    label: 'Hard', lives: 3, perfect: 0.058, good: 0.19, swingAmp: 1.25, swingSpeed: 1.22, wind: 1.50, sway: 1.08, slide: 1.42, score: 1.6,
     desc: 'Fast crane, strong gusts, tight perfects. Score ×1.6.',
-    meters: { crane: 0.95, wind: 0.95, precision: 0.9, lives: 0.6 },
+    meters: { crane: 1, wind: 1, precision: 0.95, lives: 0.6 },
   },
 };
 
@@ -180,10 +183,27 @@ export const FREECAM = {
 export const TUTORIAL = {
   cityId: 'kosice', plotId: 'terasa',
   patience: { perfect: 3, combo: 4 }, comboNeeded: 2,
-  foremanDist: 5.5, foremanTurn: -62, foremanTurnTall: 100, foremanScale: 1.6, foremanFace: 0.45,   // metres from the tower base, degrees round it from the camera line (and on a tall phone screen, where the view is narrow), how far he turns from the camera toward the tower (0..1)
-  lodNear: 25,                                              // metres from the camera: the full figure within, the light one beyond
   ringMin: 46, ringPad: 8, blockRing: 1.9,                  // pixels: smallest pulse ring, padding round a HUD element; the world ring is this many block widths wide
   fade: 0.25,                                               // seconds the foreman needs to cross-fade between clips
+  ease: { swingAmp: 0.58, swingSpeed: 0.56, wind: 0.22, sway: 0.28, slide: 0.40 },
+};
+
+// Winter trees (S0006 53): in snow the green trees swap for bare, snowy and festive ones (assets/models/winter-trees.glb).
+export const WINTER_TREES = {
+  on: 0.2, off: 0.1,                  // snow cover (0..1) above which the swap shows / below which the green trees return (hysteresis)
+  festiveR: 80, festiveShare: 0.6,    // within this many metres of the tower site (the plot's origin) this share of the trees are festive spruces
+  spruceShare: 0.16,                  // beyond that, this share are snowy spruces; the rest are bare trees
+  lodDist: 150,                       // metres from the plot origin beyond which the simpler `_lod` mesh is used (all of them on Low)
+  tints: [0xffffff, 0xf6f9ff, 0xeef3fa, 0xfaf7ef] as number[],   // whiter than the green tints: the snow on the trees stays white
+};
+
+// The foreman dialogue (S0006 52, js/dialogue-ui.ts; shared with the story, ticket 08): typing speed, pauses (ms), the voice of Fero, and his look.
+export const DIALOGUE = {
+  cps: 48, pauseComma: 110, pauseEnd: 260, pauseSoft: 150,   // characters per second; extra wait after a comma, a full stop, a colon
+  restClip: 'idle', blipEvery: 2,                                              // every 2nd letter gets a voice blip
+  enterDur: 1.0, exitDur: 1.05, exitFastDur: 0.48,                             // seconds: entrance walk-in, normal exit, quick exit on skip
+  voice: { base: 150, spread: 0.18, dur: 0.055, vol: 0.09 },   // Hz, pitch spread per letter (fraction), seconds, volume
+  figure: { height: 1.85, fov: 24, fill: 1.08, turn: 0.28 },   // camera field of view, frame height over body height, how far he turns toward the text (rad); his standing slot is in css/style.css (#tutSpot)
 };
 
 // Story with the foreman (S0006 08): lines are in js/strings.ts (S.story), the rules in js/core/story.ts.

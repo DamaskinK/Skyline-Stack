@@ -18,12 +18,12 @@ import type { Rect } from './boxes.js';
 /** A bus stop on a route (S0005 09): the front axle of a bus going in direction d stops at arc length s; `id` is the stop's index in the list the stops came from. */
 export interface StopMark { s: number; d: number; id: number }
 /** A way off a street at one of its ends (js/core/junctions.ts): `conn` is the index of the connector route, `at` the arc length where a vehicle goes over to it, `bus` when a bus may take it. */
-export interface Exit { conn: number; at: number; bus: boolean; uturn: boolean; turn: boolean; noCar?: boolean; car?: boolean }       // car / bus: a vehicle of that kind may take it (the street it leads into can be driven on to a way out, no U-turn ever)
+export interface Exit { conn: number; at: number; back?: number; bus: boolean; uturn: boolean; turn: boolean; noCar?: boolean; car?: boolean }       // car / bus: a vehicle of that kind may take it (the street it leads into can be driven on to a way out, no U-turn ever)
 /** A connector route (S0006 24): `link` is where its vehicles go on (route index, arc length of the front, direction, lane offset and lane there), `enter` the arc length where they start, `vmax` the speed in its bend. */
 /** A lane of a street that a connector crosses (not the lane it leaves or joins): the stretch [s0, s1] of the street where the paths meet. */
 export interface Through { r: number; d: number; s0: number; s1: number }
 export interface Link { to: number; s: number; d: number; lane: number; rl: number }
-export interface Route { p: number[]; raw: number[]; cum: number[]; len: number; ow: number; w: number; ln: number; turn: number; wide: number; stops: StopMark[]; line?: boolean; dead?: boolean; edgeExit?: boolean; endsHere?: boolean; exits?: [Exit[], Exit[]]; conflicts?: number[]; curve?: [number, number]; trap?: boolean; carTrap?: boolean; busRoute?: boolean; edge?: [boolean, boolean]; link?: Link; enter?: number; vmax?: number; live?: [boolean, boolean]; liveBus?: [boolean, boolean]; rank?: number; bend?: number; tight?: number; through?: Through[]; merge?: number; tail?: { r: number; d: number; at: number } }   // through: the street lanes a connector crosses (S0006 36)   // dead: a one-way street whose exit leads nowhere (a free end inside the extract): nothing drives there, a vehicle that came to its end would stand in view for good   // line: lies on a real bus line (undefined: no bus line data)
+export interface Route { p: number[]; raw: number[]; cum: number[]; len: number; ow: number; w: number; ln: number; turn: number; wide: number; stops: StopMark[]; line?: boolean; dead?: boolean; edgeExit?: boolean; endsHere?: boolean; exits?: [Exit[], Exit[]]; conflicts?: number[]; curve?: [number, number]; trap?: boolean; carTrap?: boolean; busRoute?: boolean; edge?: [boolean, boolean]; link?: Link; enter?: number; vmax?: number; live?: [boolean, boolean]; liveBus?: [boolean, boolean]; rank?: number; bend?: number; tight?: number; through?: Through[]; zones?: [number, number][][]; merges?: { conn: number; at: number }[][]; cspan?: Record<number, [number, number]>; merge?: number; tail?: { r: number; d: number; at: number } }   // through: the street lanes a connector crosses (S0006 36)   // dead: a one-way street whose exit leads nowhere (a free end inside the extract): nothing drives there, a vehicle that came to its end would stand in view for good   // line: lies on a real bus line (undefined: no bus line data)
 export interface RouteInfo { ow?: number; w?: number; ln?: number; endsHere?: boolean; rank?: number }      // endsHere: set by extendOneWay when no one-way street goes on from the exit
 export type At = { x: number; z: number; tx: number; tz: number };
 
@@ -163,6 +163,9 @@ const SAME_MOUTH = 14;      // metres: two connectors end in 'the same lane' onl
 const GO_AFTER = 4;      // seconds a vehicle waits at a junction before it takes the gap it has the right of way for or not (plus id % 4: two that wait for each other do not start together)
 const PATIENCE = 8;      // seconds after which a vehicle no longer yields to a standing vehicle with a higher id on a crossing path
 const LAT_RATE = 1.3;      // m/s: how fast a vehicle moves over to the lane of the street it joined
+const RING_SOFT = 3;      // seconds a vehicle has stood before a ring of waiting vehicles is broken by the one that may go
+const ZONE_M = 1.5;      // metres before a stretch that another connector crosses where a vehicle stops short of it when it could not leave it
+const BODY_LOOK = 8;      // metres ahead up to which the exact body test is used
 const MAX_DISCS = 12, LOOK = 22, STOP = 2.2, BRAKE = 5, ACCEL = 3, HARD = 9;
 export const FOLLOW = { s0: 2, tau: 0.6, b: 3.2 };      // following (S0006 34): the gap a car keeps when it stands, the reaction time and the braking it plans for
 export const LINE_GAP = 1.2, ZEBRA_GAP = 1.6, YIELD_REACH = 45, SPAWN_ZEBRA = 14;      // metres before a stop line / a zebra where the front bumper stops
@@ -181,7 +184,7 @@ export function hasPriority(o: { hx: number; hz: number; rank: number; bend: num
 }
 export type AgentState = 'drive' | 'follow' | 'brake' | 'wait' | 'cross' | 'dwell';
 /** Hooks of other systems: signals (lights), a query for walkers on a zebra ahead (ticket 36: distance to the zebra a vehicle must stop before, Infinity when free). */
-export type YieldQuery = (x: number, z: number, hx: number, hz: number, reach: number, probe?: (ahead: number, out: number[]) => void) => number;       // probe(L, out): the point L m in front of the bumper on the way the vehicle will drive (a turn included)
+export type YieldQuery = (x: number, z: number, hx: number, hz: number, reach: number, probe?: (ahead: number, out: number[]) => void, strict?: boolean) => number;       // strict: asked for a vehicle that appears (a waiting walker at a signalled zebra counts too); probe(L, out): the point L m in front of the bumper on the way the vehicle will drive (a turn included)
 class Veh {
   waitFor = -1; active = false; r = 0; s = 0; d = 1; rl = 0; off = 2; lane = 2; pick = -1; v = 0; cruise = 8; stuck = 0; age = 0;
   state: AgentState = 'drive'; leaderV = 0; wait = 0; holdWhy = 0; blockWhy = 0; zw = 0; holdBy = -1; yieldT = 0; touchId = -1; vt = 0; why = '';       // state: what the agent does now (js/core/traffic.ts header); wait: seconds it has stood still in a row at a junction
@@ -233,6 +236,7 @@ export class TrafficSim {
   blocker(i: number): number { this.freeAhead(this.veh[i]); return this.blockerId; }
   private at: At = { x: 0, z: 0, tx: 0, tz: 1 }; private at2: At = { x: 0, z: 0, tx: 0, tz: 1 };
   private tx = new Float64Array(MAX_DISCS); private tz = new Float64Array(MAX_DISCS);
+  private px = new Float64Array(MAX_DISCS); private pz = new Float64Array(MAX_DISCS); private pbox: Rect[] = [];       // the body of the vehicle moved L metres on (freeAhead)
 
   constructor(specs: Spec[], seed = 20260524) { this.seed = this.seed0 = seed; specs.forEach((s, i) => this.veh.push(new Veh(i, s))); }
   /** The simulation as it was built (S0006 46): every vehicle gone, the random stream back at `seed`, the statistics at zero. Called on every plot load and at the start of a soak, so a run depends on nothing that came before it. */
@@ -247,7 +251,7 @@ export class TrafficSim {
   /** Junction connectors on (the game) or off (the behaviour of before S0006 24, for the browser checks to compare with). */
   setJunctions(on: boolean): void {
     this.junctions = on; const R = this.routes; for (let i = R.length - 1; i >= 0; i--) if (R[i].link) R.splice(i, 1);
-    for (const r of R) { r.exits = undefined; r.edge = undefined; r.busRoute = undefined; r.trap = undefined; }
+    for (const r of R) { r.exits = undefined; r.edge = undefined; r.busRoute = undefined; r.trap = undefined; r.zones = undefined; r.merges = undefined; }
     if (on) linkRoutes(R, this.solids);
     markDeadEnds(R); for (const v of this.veh) v.active = false;
   }
@@ -326,10 +330,11 @@ export class TrafficSim {
           if (o.v > 1 && dist > 0 && dist < o.v * tc + 3 && (c.rank ?? 1) <= (R[lr].rank ?? 1) && !(v.wait > FAIR && v.wait > o.wait + FAIR / 2)) { worst = 3; v.holdBy = o.id; }
         }
       }
+      if (o.v < 0.5 && o.stuck > RING_SOFT && this.chainWaits(o, v)) continue;       // it stands, and so do all the ones between it and v: it waits for v (a ring that v can break by going; not one that stands on the crossing itself, that is in the way)
       if (orr.link) {
-        if (o.r !== ci && cf.includes(o.r) && o.s <= (orr.curve?.[1] ?? 0) + o.back + 1 && o.s >= (orr.curve?.[0] ?? 0) - o.fwd - 1.5) {       // between the start and the end of its curve (the straight tail before it is still street)
+        if (o.r !== ci && cf.includes(o.r) && o.s <= Math.max(orr.curve?.[1] ?? 0, orr.cspan?.[ci]?.[1] ?? 0) + o.back + 1 && o.s >= (orr.curve?.[0] ?? 0) - o.fwd - 1.5) {       // between the start and the end of its curve (the straight tail before it is still street)
          v.holdBy = o.id; return 1; }       // until its tail has left the curve
-        if (o.r === ci && o.s - (c.enter ?? 0) < o.back + v.fwd + 2.5) { v.holdBy = o.id; return 1; }       // one at a time onto a connector (two lanes of one street merge there)
+        if (o.r === ci && (o.s - (c.enter ?? 0) < o.back + v.fwd + 2.5 || (o.v < 1 && o.s <= c.len + o.back))) { v.holdBy = o.id; return 1; }       // one at a time onto a connector (never enter while another vehicle stands stopped anywhere on it)
         const ol = orr.link as Link; if (o.r !== ci && ol.to === lk.to && ol.d === lk.d && Math.abs(ol.s - lk.s) < SAME_MOUTH && o.s <= orr.len + o.back + 1) { v.holdBy = o.id; return 1; }       // and one at a time into a street (two connectors that end in the same lane)
       }
       if (!orr.link && o.r === v.r && o.d === v.d && o.pick >= 0 && o.rl !== v.rl && orr.exits) {       // the next lane of the same street, on its way to the same connector: the one further on goes first (they would meet on it)
@@ -337,7 +342,7 @@ export class TrafficSim {
         if (oe && oe.conn === ci) { const dmo = (oe.at - o.s) * o.d, dmv = (e.at - v.s) * v.d; if (dmo < 14 && (dmo < dmv - 0.5 || (Math.abs(dmo - dmv) <= 0.5 && o.id < v.id))) { v.holdBy = o.id; return 1; } }
       }
       if (o.r === lk.to && o.d === lk.d) {
-        const a = (o.s - lk.s) * lk.d; if ((a - o.back < need + (o.v < 1 ? 6 : 0) && a + o.fwd > (o.v < 2 ? -mz : -1.5)) || (o.v < 0.6 && a > -mz && a < spill)) { v.holdBy = o.id; return 2; }       // a standing or crawling vehicle beside the mouth is in the way; a moving one only when it is on the mouth itself (the gap in a stream is judged by time, below)
+        const a = (o.s - lk.s) * lk.d; if ((a - o.back < need + (o.v < 1 ? 6 : 0) && a + o.fwd > -mz) || (o.v < 0.6 && a > -mz && a < spill)) { v.holdBy = o.id; return 2; }       // a standing, crawling or merging vehicle inside the mouth/merge zone is in the way (the gap upstream is judged by time, below)
         if (a < 0 && a > -150 && (c.rank ?? 1) <= (R[lk.to].rank ?? 1) && -a < o.fwd + 3 + o.v * tc && (v.yieldT < GO_AFTER + (v.id % 4) || o.v > 1) && !orr.link) { worst = 3; v.holdBy = o.id; }       // joining a street: its own traffic goes first, if it would reach the junction before the vehicle has joined
       }
       else if (!orr.link && o.pick >= 0 && orr.exits && (v.yieldT < GO_AFTER + (v.id % 4) || o.v > 1) && !(o.r === v.r && o.d === v.d) && o.waitFor !== v.id && !(o.waitFor >= 0 && this.veh[o.waitFor].waitFor === v.id)) {       // not one that stands behind v (or waits for one that waits for v): it cannot go before v
@@ -361,6 +366,49 @@ export class TrafficSim {
   private oldestNear(v: Veh): boolean { for (const o of this.veh) if (o !== v && o.active && !o.ghost && o.stuck > v.stuck - (o.id < v.id ? 0.001 : 0) && Math.abs(o.mx - v.mx) < 30 && Math.abs(o.mz - v.mz) < 30) return false; return true; }
   /** A vehicle that stands in the lane of v within 60 m ahead (a queue: nobody appears at the end of one). */
   private queuedAhead(v: Veh): boolean { for (const o of this.veh) if (o !== v && o.active && !o.ghost && o.r === v.r && o.d === v.d && (o.s - v.s) * v.d > 0 && (o.s - v.s) * v.d < 60 && o.v < 1) return true; return false; }
+  /** The speed that stops v before a stretch that another connector crosses or merges into on its lane while a vehicle is crossing/merging or standing in it (Infinity: the way is free, or v is past the entry already). */
+  private zoneBlocked(v: Veh, vr: number, vs: number, vd: number): number {
+    const r = this.routes[vr], dir = vd > 0 ? 1 : 0, zs = r.zones?.[dir] ?? [], ms = r.merges?.[dir] ?? [], nose = vs + vd * v.fwd, at = this.at2;
+    const ex = vr === v.r && v.pick >= 0 && r.exits ? r.exits[dir][v.pick] : undefined, waitAt = ex ? ex.at - vd * (0.6 + (ex.back ?? 0)) : Infinity;
+    const beforeExit = (entry: number): boolean => !ex || (entry - waitAt) * vd < 0;
+    for (const m of ms) {
+      const entry = m.at - vd * ZONE_M, toEntry = (entry - nose) * vd; if (toEntry < -0.5 || toEntry > 40 || !beforeExit(entry)) continue;
+      for (const o of this.veh) {
+        if (o === v || !o.active || o.ghost || o.r !== m.conn) continue; const orr = this.routes[o.r];
+        if (o.s <= (orr.curve?.[1] ?? orr.len) + o.back + 1) return safeSpeed(toEntry - LINE_GAP);
+      }
+    }
+    for (const [z0, z1] of zs) {
+      const entry = vd > 0 ? z0 - ZONE_M : z1 + ZONE_M, toEntry = (entry - nose) * vd; if (toEntry < -0.5 || toEntry > 40 || !beforeExit(entry)) continue;
+      for (const o of this.veh) {       // a vehicle that has taken a connector across this stretch goes first (it was let in because the way was free): the street vehicle waits for it before the stretch
+        if (o === v || !o.active || o.ghost) continue; const orr = this.routes[o.r];
+        if (orr.link && o.s <= (orr.curve?.[1] ?? 0) + o.back + 1 && orr.through?.some((t) => t.r === vr && t.d === vd && t.s0 === z0 && t.s1 === z1)) return safeSpeed(toEntry - LINE_GAP);
+      }
+      const a = vd > 0 ? z0 : z1, b = vd > 0 ? z1 + 8 : z0 - 8;       // from the entry to a body length beyond the exit
+      for (let k = 0; k <= 6; k++) {
+        routeAt(r, a + (b - a) * k / 6, vd, v.off + (vr === v.r ? 0 : (this.routes[v.r].link as Link).lane), at); const px = at.x, pz = at.z;
+        for (const o of this.veh) {
+          if (o === v || !o.active || o.ghost || o.v >= 0.5 || Math.abs(o.mx - px) > 9 || Math.abs(o.mz - pz) > 9) continue;
+          if (o.r === vr && (o.d !== vd || (o.s - vs) * vd < 0)) continue;       // the other lane of the street, or behind me
+          for (let q = 0; q < o.n; q++) if (Math.hypot(px - o.dx[q], pz - o.dz[q]) < o.half + v.half + 1.6) return safeSpeed(toEntry - LINE_GAP);
+        }
+      }
+    }
+    return Infinity;
+  }
+  /** Does o wait for v through a chain of up to five vehicles (each stands for the next: it yields to it, holds for it, or is blocked by its body)? */
+  private chainWaits(o: Veh, v: Veh): boolean {
+    let q = o;
+    for (let k = 0; k < 12; k++) {
+      const nx = q.waitFor >= 0 ? q.waitFor : q.holdWhy > 0 ? q.holdBy : q.blockWhy > 0 ? q.touchId : -1;
+      if (nx < 0 || nx >= this.veh.length) return false;
+      if (nx === v.id) return true;
+      q = this.veh[nx]; if (!q.active || q.ghost || q.v >= 0.5) return false;
+    }
+    return false;
+  }
+  /** Does o stand still for v: it yields to it in the lane (waitFor) or holds before its connector for it (holdBy)? */
+  private waitsFor(o: Veh, v: Veh): boolean { return o.waitFor === v.id || (o.holdWhy > 0 && o.holdBy === v.id); }
   /** Distance along its lane to the nearest thing v has to yield to (LOOK when the way is free). */
   private freeAhead(v: Veh): number {
     const r = this.routes[v.r], at = this.at, f = v.fwd - v.half, pr = v.half + 0.15; this.blockerId = -1;
@@ -373,18 +421,29 @@ export class TrafficSim {
     for (let L = 0.5; L <= LOOK; L += 1) {
       this.ahead(v, r, f + L, at); const px = at.x, pz = at.z;
       for (const o of loc) if ((!o.zone || !this.inZone) && Math.hypot(px - o.x, pz - o.z) < pr + o.r) { this.blockerId = -2; return L; }       // a tram: always yielded to
+      let pm = false, pmx = 0, pmz = 0, prad = 0;
+      if (L <= BODY_LOOK) {       // S0006 36: the whole body moved L metres on along the way it will drive (the exact test the move itself ends in): what the point probe misses at an angle or in a bend
+        const a = v.fwd - v.half, step = (v.fwd + v.back - 2 * v.half) / Math.max(1, v.n - 1);
+        for (let k = 0; k < v.n; k++) { this.ahead(v, r, L + a - k * step, this.at2); this.px[k] = this.at2.x; this.pz[k] = this.at2.z; }
+        let hx = 0, hz = 1; if (v.n > 1) { hx = this.px[0] - this.px[1]; hz = this.pz[0] - this.pz[1]; const l = Math.hypot(hx, hz) || 1; hx /= l; hz /= l; } else { hx = at.tx; hz = at.tz; }
+        bodyRects(this.px, this.pz, v.n, v.half, hx, hz, this.pbox);
+        pmx = (this.px[0] + this.px[v.n - 1]) / 2; pmz = (this.pz[0] + this.pz[v.n - 1]) / 2; prad = Math.hypot(this.px[0] - pmx, this.pz[0] - pmz) + v.half; pm = true;
+      }
       for (const o of this.veh) {
         if (o === v || !o.active || o.ghost) continue;
-                const lim = o.rad + pr + 0.3; if (Math.abs(o.mx - px) > lim || Math.abs(o.mz - pz) > lim) continue;
+        let bodyHit = false;
+        if (pm && Math.abs(o.mx - pmx) < prad + o.rad + 1 && Math.abs(o.mz - pmz) < prad + o.rad + 1) { for (const a of this.pbox) { for (const b of o.boxes) if (rectsOverlap(a, b, 0.05)) { bodyHit = true; break; } if (bodyHit) break; } if (bodyHit) { for (const a of v.boxes) { for (const b of o.boxes) if (rectsOverlap(a, b, 0.05)) { bodyHit = false; break; } if (!bodyHit) break; } } }       // not one it touches already (that is not a new meeting)
+                const lim = o.rad + pr + 0.3; if (!bodyHit && (Math.abs(o.mx - px) > lim || Math.abs(o.mz - pz) > lim)) continue;
         let hit = false; const rr = pr + o.half;
         for (let b = 0; b < o.n; b++) { const dx = px - o.dx[b], dz = pz - o.dz[b]; if (dx * dx + dz * dz < rr * rr) { hit = true; break; } }
-        if (!hit) continue;
+        if (!hit) for (const q of o.boxes) { const ex = px - q.x, ez = pz - q.z, ax = Math.max(0, Math.abs(ex * q.ux + ez * q.uz) - q.a), bz = Math.max(0, Math.abs(-ex * q.uz + ez * q.ux) - q.b); if (ax * ax + bz * bz < (pr - 0.15) * (pr - 0.15)) { hit = true; break; } }       // S0006 36: the corners of an angled body reach beyond its discs (two cars that meet on a fork touched with the discs apart)
+        if (!hit && !bodyHit) continue;
         const dot = at.tx * o.hx + at.tz * o.hz;
-        if (o.waitFor === v.id && v.id < o.id && o.v < 0.4) continue;       // we wait for each other (two connectors that meet): the lower id goes
+        if (this.waitsFor(o, v) && v.id < o.id && o.v < 0.4) continue;       // we wait for each other (two connectors that meet): the lower id goes
         if (dot > 0.55 || dot < -0.55) { this.blockerId = o.id; this.leaderV = dot > 0 ? o.v : 0; return L; }       // in my lane (or head on)
         // crossing: I yield to a lower id, and to one that stands in the way - unless it waits for me (then I go first), or I have waited so long that it is a jam (the move itself
         // is still refused when the bodies would touch)
-        if (o.id < v.id || (o.v < 0.4 && o.waitFor !== v.id && !(v.stuck > PATIENCE && o.id > v.id))) { this.blockerId = o.id; return L; }
+        if (o.id < v.id || (o.v < 0.4 && !this.waitsFor(o, v) && !(v.stuck > PATIENCE && o.id > v.id))) { this.blockerId = o.id; return L; }
       }
     }
     return LOOK;
@@ -430,12 +489,21 @@ export class TrafficSim {
       v.cruise = (9 + this.rnd() * 7) * (v.spec.bus ? 0.7 : 1) * 0.7; v.v = 0;
       this.commit(v);
       if (this.freeAhead(v) < LOOK * 0.6 || this.queuedAhead(v) || (this.signals && this.signals.stopDistance(v.mx + v.hx * v.fwd, v.mz + v.hz * v.fwd, v.hx, v.hz, 0, 45) < Infinity)) { v.active = false; continue; }       // S0006 46: asked with the speed 0 (a vehicle that appears is judged as a creeping one): at 9 m/s an amber arm let it pass, but it appears at 0.6 of its cruise speed and reached the line on red
-      if (this.yieldQuery) { const back = v.fwd + v.back + 8, d = this.yieldQuery(v.mx + v.hx * (v.fwd - back), v.mz + v.hz * (v.fwd - back), v.hx, v.hz, YIELD_REACH + back, (L, out) => { this.ahead(v, R[v.r], v.fwd - back + L, this.at2); out[0] = this.at2.x; out[1] = this.at2.z; }); if (d - back - ZEBRA_GAP < SPAWN_ZEBRA) { v.active = false; continue; } }       // S0006 36: nobody appears on or in front of a zebra that walkers are on (or wait at): it would reach them at its start speed
+      if (this.yieldQuery) { const back = v.fwd + v.back + 8, d = this.yieldQuery(v.mx + v.hx * (v.fwd - back), v.mz + v.hz * (v.fwd - back), v.hx, v.hz, YIELD_REACH + back, (L, out) => { this.ahead(v, R[v.r], v.fwd - back + L, this.at2); out[0] = this.at2.x; out[1] = this.at2.z; }, true); if (d - back - ZEBRA_GAP < SPAWN_ZEBRA) { v.active = false; continue; } }       // S0006 36: nobody appears on or in front of a zebra that walkers are on (or wait at): it would reach them at its start speed
       v.v = v.cruise * 0.6;
       this.stats.spawned++; if (!this.hiddenVeh(v, v.dx, v.dz, view, 0)) this.stats.spawnedVisible++;
       return true;
     }
     return false;
+  }
+
+  /** The way out of its street a vehicle takes (40 m before the first mark): a bus takes the corners (bus streets only), a car every way that leads on; the straight ones are three times as likely. */
+  private choosePick(v: Veh, list: Exit[]): void {
+    if (v.pick >= 0 || (list[0].at - v.s) * v.d >= 40) return;
+    const ok = list.map((e, i) => i).filter((i) => v.spec.bus ? list[i].bus : list[i].car !== false && !list[i].noCar);
+    if (!ok.length) return;
+    const w = ok.map((i) => list[i].turn ? 1 : 3), tot = w.reduce((p, q) => p + q, 0); let x = this.rnd() * tot, j = 0; while (j < ok.length - 1 && x >= w[j]) { x -= w[j]; j++; }
+    v.pick = ok[j];
   }
 
   /** A bus and its stops: the speed that stops it at the next stop on its side (0 while it stands there with its doors open), and the dwell clock. */
@@ -479,14 +547,17 @@ export class TrafficSim {
       const bx = at.x, bz = at.z, bhx = at.tx, bhz = at.tz;
       let vt = v.cruise, why: AgentState = 'drive';
       const lead = safeSpeed(L + 0.15 - FOLLOW.s0, this.leaderV); if (lead < vt) { vt = lead; why = 'follow'; }
+      const zv = !r.link ? v.r : v.s >= (r.curve?.[1] ?? 1e9) ? (r.link as Link).to : -1;
+      if (zv >= 0 && (R[zv].zones || R[zv].merges)) { const q = this.zoneBlocked(v, zv, zv === v.r ? v.s : (r.link as Link).s + (v.s - r.len) * (r.link as Link).d, zv === v.r ? v.d : (r.link as Link).d); if (q < vt) { vt = q; why = 'brake'; } }       // S0006 36: nobody enters a crossing or merge of another connector while a vehicle is crossing/merging or stands in it (the box rule on the street lane itself)
       if (this.signals) { const d = this.signals.stopDistance(bx, bz, bhx, bhz, v.v, 45); if (d < Infinity) { const q = safeSpeed(d - LINE_GAP); if (q < vt) { vt = q; why = 'brake'; } } }
       if (this.yieldQuery) { const d = this.yieldQuery(bx, bz, bhx, bhz, YIELD_REACH, (L, out) => { this.ahead(v, r, v.fwd + L, this.at2); out[0] = this.at2.x; out[1] = this.at2.z; }); if (d < Infinity) { const q = safeSpeed(d - ZEBRA_GAP); if (q < vt) { vt = q; why = 'brake'; } } }
       if (r.vmax) vt = Math.min(vt, r.vmax);
       else if (v.pick >= 0 && r.exits) { const e = r.exits[v.d > 0 ? 1 : 0][v.pick], cv = e && R[e.conn].vmax; if (cv) vt = Math.min(vt, Math.sqrt(cv * cv + 2 * BRAKE * Math.max(0, (e.at - v.s) * v.d))); }       // slow down before the bend of the connector
       let hold = false;       // the junction is not free: wait before the connector
       v.holdWhy = 0;
+      if (!r.link && v.pick < 0 && r.exits) { const list = r.exits[v.d > 0 ? 1 : 0]; if (list.length) this.choosePick(v, list); }       // S0006 36: the way out is picked before the junction is judged (a vehicle that lands on a short street already stands at its mark: it must not slip onto the connector unasked)
       if (!r.link && v.pick >= 0 && r.exits) { const e = r.exits[v.d > 0 ? 1 : 0][v.pick]; let hw = e && (e.at - v.s) * v.d < 40 ? this.holdAt(v, r, e) : 0; if (hw >= 2 && v.stuck > TOKEN_AT && this.oldestNear(v)) hw = 0;       // gridlock breaker: the one that has stood longest of those around goes (the box rule, 1, is kept)
-        v.holdWhy = hw; if (hw === 3) v.yieldT += dt; if (hw) { hold = true; const q = safeSpeed((e.at - v.s) * v.d - v.fwd - 0.6); if (q < vt) { vt = q; why = 'brake'; } } }
+        v.holdWhy = hw; if (hw === 3) v.yieldT += dt; if (hw) { hold = true; const q = safeSpeed((e.at - v.s) * v.d - v.fwd - 0.6 - (e.back ?? 0)); if (q < vt) { vt = q; why = 'brake'; } } }
       if (v.spec.bus && r.stops.length) { const q = this.stopSpeed(v, r, dt); if (q < vt) { vt = q; why = v.at >= 0 ? 'dwell' : 'brake'; } }
       v.vt = vt; v.why = why;
       v.v = vt > v.v ? Math.min(vt, v.v + ACCEL * dt) : Math.max(vt, v.v - HARD * dt);
@@ -501,13 +572,7 @@ export class TrafficSim {
         const list = r.exits[v.d > 0 ? 1 : 0];
         if (list.length) {
           let mark = list[0].at;
-          if (v.pick < 0 && (mark - v.s) * v.d < 40) {
-            const ok = list.map((e, i) => i).filter((i) => v.spec.bus ? list[i].bus : list[i].car !== false && !list[i].noCar);       // a bus takes the corners (bus streets only), a car every way that leads on
-            if (ok.length) {
-              const w = ok.map((i) => list[i].turn ? 1 : 3), tot = w.reduce((p, q) => p + q, 0); let x = this.rnd() * tot, j = 0; while (j < ok.length - 1 && x >= w[j]) { x -= w[j]; j++; }
-              v.pick = ok[j];
-            }
-          }
+          this.choosePick(v, list);
           if (v.pick >= 0) mark = list[v.pick].at;       // each way out leaves the street at its own mark
           if (v.pick >= 0 && hold && (mark - ns) * v.d <= 0) { ns = mark - v.d * 0.05; v.v = 0; v.zw = 1; }
           else if (v.pick >= 0 && (mark - ns) * v.d <= 0) {
@@ -532,7 +597,8 @@ export class TrafficSim {
       const ghostNext = !R[nr].link && (ns > R[nr].len + 1 || ns < -1);       // S0006 36: a vehicle that has run on past its street end (out of the loaded city) takes part in nothing: it is not blocked by the vehicles it passes (they do not see it either)
       if (!ghostNext && this.overlaps(v, this.tx, this.tz, 0, mx, mz, rad)) { st.blocked++; v.v = 0; v.blockWhy = 1; v.zw = 3; } else if (!ghostNext && this.touches(v, this.tx, this.tz, mx, mz, rad)) { st.blocked++; v.v = 0; v.blockWhy = 2; v.zw = 4; }
       else { v.r = nr; v.s = ns; v.d = nd; v.off = noff; v.lane = nlane; if (switched) { v.at = -1; v.dwell = 0; v.yieldT = 0; } this.commit(v); }
-      if (v.v < 0.1) { v.stuck += dt; waiting++; if (v.state !== 'dwell') v.wait += dt; } else { v.stuck = 0; v.wait = 0; }
+      if (v.v < 0.1) { v.stuck += dt; waiting++; } else if (v.v > 0.35) v.stuck = 0;
+      if (v.v < 0.25) { if (v.state !== 'dwell') v.wait += dt; } else if (v.v > 0.5) v.wait = 0;       // a 1-frame 0.1 m/s creep does not wipe junction wait priority (FAIR) or stuck time
       // S0006 47: two vehicles that each would touch the other's box when they moved on (their paths merge and each stands in the other's way) never get free: after MUTUAL_MAX s the one with the higher id is taken away
       if (v.touchId >= 0 && this.veh[v.touchId].active && ((v.stuck > MUTUAL_MAX && this.veh[v.touchId].stuck > MUTUAL_MAX / 2) || v.stuck > 2 * MUTUAL_MAX)) { const o = this.veh[v.touchId], gone = v.stuck > 2 * MUTUAL_MAX ? o : o.id > v.id ? o : v; this.logDead('touch', v, o);this.stats.deadlocks++; const seen = !this.hiddenVeh(gone, gone.dx, gone.dz, view, 0); this.despawn(gone, view); if (seen) this.stats.despawnedVisible--; if (gone === v) continue; }       // a deadlock is counted as such (stats.deadlocks), not as a vehicle that popped out of view by chance
       // S0006 47: a ring of vehicles that each wait for the next (a queue that spilled over the landing of a connector, a crossing nobody can clear): after RING_MAX s the one with the highest id is taken away

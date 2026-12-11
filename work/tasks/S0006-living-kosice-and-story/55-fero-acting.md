@@ -1,0 +1,48 @@
+# 55: Fero acts: he walks in and out, shows emotions and points at what he explains
+
+**What to build:** Developer (2026-12-11, after testing 52): "Fero is fine in principle, but give him an entrance and exit animation, different emotions, and make him point with his hand not to the side but at the part of the interface he explains." Everything else from 52-54 is fine.
+
+- **Entrance and exit.** When the dialogue opens, Fero walks in from the left screen edge to his place (a short walk cycle, about 1 s), stops and turns to the player; the text panel appears when he has arrived (the first line starts typing then). When the dialogue closes (tutorial done or skipped, later the story of ticket 08), he waves or nods, turns and walks out to the left; the panel fades first. Skip makes the exit quicker (about 0.5 s). Nothing may block input longer than that: a tap during the entrance skips to the arrived state.
+- **Emotions.** Each line has a mood, shown by the body clip and by the face (brows, eyes, mouth via the rig bones `brow.L/R`, `eye.L/R`, `mouth`; see the header of `scripts/blender/foreman.py`). At least: happy, proud, thinking, worried, surprised, stern; moods blend smoothly (no pops). Add a simple lip sync: the mouth opens on the voice blips of `js/core/typewriter.ts` while a line types, closes at rest; he blinks now and then.
+  - New body clips are built in `scripts/blender/foreman.py` (headless Blender, see CLAUDE.md; keep the existing clips and bone names, all clips loop, Draco GLB, EEVEE preview looked at): at least `walk` (entrance/exit), `think` (hand to chin or helmet), `thumbsup`, `worried` (scratches the helmet or hands up a little), `surprised`. Model quality matters: compare the previews with the current clips.
+  - Reactions in the tutorial: a perfect landing gives a short cheer or thumbs-up, a risky landing or a lost life a short worried or facepalm reaction, then back to the line's mood (do not restart the typing).
+  - Moods per tutorial step (a first proposal, the developer may change it): welcome happy (wave), drop focused, timing thinking, perfect surprised then happy, combo proud (thumbs-up), wind worried, stability stern, slowmo calm, anchor proud, nextblock thinking, population proud, lives worried (facepalm), done happy (cheer) then exit. The mood and clip of a step live in `js/core/tutorial.ts` (`StepDef`), core tests updated.
+- **Pointing at the real target.** For every step with a target (block, marker, combo, wind, stability, slowmo, anchor, next, residents, lives) Fero points with his free hand (index finger, bone `index.R`, or the clipboard hand when that reads better) AT the target's centre on screen, not sideways: the HUD element's rect centre (`getBoundingClientRect`) or the world point projected through the game camera (as the ring does in `js/tutorial-ui.ts`). Solve it in code each frame (two-bone IK of the arm, on top of the `point` clip or a held point pose), so it follows layout changes, window resizes, the phone layout and the moving block; head and eyes look at the target too, and the body turns a little toward it. Targets behind or below him (the wind panel at his left) and on the far right (the right panel) both read clearly; the arm may leave his current canvas framing, so widen the overlay canvas or the framing if needed (keep the panel and the ring unobstructed, never cover the tower top, the drop or slow-mo buttons).
+- **Reusable for ticket 08.** Extend `js/dialogue-ui.ts`: `enter()` / `exit(fast?)` (promises), `say(text, { clip, mood, point })` where `point` returns a screen point or null, `react(kind)`. Ticket 08 (branch s/S0006-08-story, not merged) builds its story UI on this API after 55 is merged.
+- Performance: the overlay renders only while a dialogue is open or he walks out; Low keeps 60 fps; the IK and face are a few bone writes per frame. UI only: the game physics stay deterministic and untouched.
+
+**Blocked by:** 52 (done)
+
+**Type:** improve
+**Status:** done
+
+- [x] Entrance walk-in and exit walk-out (normal and fast on skip); a tap during the entrance skips it; panel timing as described.
+- [x] New clips in `foreman.py` (walk, think, thumbsup, worried, surprised), GLB rebuilt (Draco), EEVEE previews looked at; face moods, blinking and lip sync in code.
+- [x] Each tutorial step has a mood; reactions to perfect / risky landings and lost lives; core tests (`tests/core/tutorial*.test.ts`) updated.
+- [x] Pointing: for each target step, desktop 1280x720 and phone 375x812, the finger ray (hand to index tip, projected to the page) passes within 10 degrees of the target centre; measured in the browser script (`tests/browser/s6-07-tutorial.mjs` or a new one), numbers in Comments.
+- [x] `dialogue-ui.ts` API for ticket 08 (enter, exit, say with mood and point, react) with a short note in Comments.
+- [x] `npm test` green, `check.mjs all` PASS, `s6-07-tutorial.mjs` PASS desktop and phone, also `--quality low`; screenshot strip (`shots/55`, local, never committed): entrance frames, each target step, two reactions, exit frames; looked at.
+
+## Comments
+
+- **What was built**:
+  - `js/core/foreman-pose.ts` + `tests/core/foreman-pose.test.ts`: pure pose/expression helpers (`solvePointArm` analytical 2-bone IK + finger curl, `aimDepth`, `lookSplit`, `rayAngleDeg`, `MOODS` presets for `neutral | happy | proud | thinking | worried | surprised | stern | focused | calm`, smooth damping `dampFace`, natural blink `stepBlink`, and blip-driven lip sync `triggerLipBlip` / `stepLip`).
+  - `index.html`, `css/style.css`, `js/config.ts`: added `#tutSpot` to preserve responsive figure slot sizing (`--fx`, `--fy`, `--fh`, phone `--fy: 126px`) while widening `#tutFig` to fullscreen (`inset: 0; width: 100%; height: 100%`, `pointer-events: none`), added `#tutBox.dlg-hide` transition, and configured `DIALOGUE.figure`, `enterDur` (`1.0 s`), `exitDur` (`1.05 s`), and `exitFastDur` (`0.48 s`).
+  - `scripts/blender/foreman.py` + `assets/models/foreman.glb`: added five seamlessly looping action clips (`walk`, `think`, `thumbsup`, `worried`, `surprised`) alongside the six existing clips (`idle`, `talk`, `wave`, `cheer`, `facepalm`, `nod`), rebuilt Draco GLB (11 clips, 347 KB), and visually inspected EEVEE previews (`clips_sheet.png` and per-clip stills).
+  - `js/dialogue-ui.ts`: added GLTFLoader dot-stripped bone lookup compatibility (`handR`/`hand.R`, etc.), `enter()` walk-in / `skipEnter()` / `exit(fast?)` wave-and-walk-out, world-anchored pointing IK with `head`/`eye.L`/`eye.R`/`neck`/`chest`/root yaw look-at, smoothly blended face moods, natural blinking, typewriter-blip lip sync, and one-shot `react(kind, dur?)` beats without interrupting typing.
+  - `js/core/tutorial.ts`, `js/tutorial-ui.ts`, `tests/core/tutorial.test.ts`, `tests/browser/s6-07-tutorial.mjs`: assigned per-step moods and clips to all 13 `STEPS`, wired `perfect`/`risky`/`lifeLost` reactions, kept `maybeStart()`/`end()` clean, fixed the flaky phone/desktop wind-panel overlap check in `s6-07-tutorial.mjs` to measure the rendered figure rect vs `.hud.bl`, and measured pointing finger-ray angle error across all target steps.
+- **Measured pointing ray angle error (desktop `1280x720`, high)**:
+  - `block`: 0.01°, `marker`: 0.06°, `marker-perfect`: 0.04°, `combo`: 0.00°, `wind`: 0.04°, `stability`: 0.00°, `slowmo`: 0.00°, `anchor`: 0.00°, `next`: 0.00°, `residents`: 0.00°, `lives`: 0.01° (all <= 10°; low quality max 0.06°).
+- **Measured pointing ray angle error (phone `375x812`, high)**:
+  - `block`: 0.07°, `marker`: 0.11°, `marker-perfect`: 0.09°, `combo`: 0.00°, `wind`: 0.05°, `stability`: 0.00°, `slowmo`: 0.00°, `anchor`: 0.00°, `next`: 0.00°, `residents`: 0.00°, `lives`: 0.01° (all <= 10°; low quality max 0.11°).
+- **API note for ticket 08 (`createDialogue(els, timing?)` in `js/dialogue-ui.ts`)**:
+  - Pass `els = { canvas, line, panel, spot }` where `#tutSpot` holds the figure slot box and `#tutFig` covers the overlay viewport.
+  - `enter(): Promise<void>` reveals Fero walking in from the left edge (`~1.0 s`) with `panel` hidden (`dlg-hide`) until arrival; resolves once standing ready. `skipEnter(): boolean` snaps immediately to arrived state and resolves `enter()`. Call `say(...)` either before `enter()` resolves (queued for arrival) or afterwards.
+  - `say(line, opts)` accepts `{ clip?, restClip?, mood?, point?, onDone? }` (`mood`: `'happy' | 'proud' | 'thinking' | 'worried' | 'surprised' | 'stern' | 'focused' | 'calm' | 'neutral'`; `point`: `() => { x, y } | null` returning viewport CSS px each frame or `null`).
+  - `react(kind, dur?)` triggers `'cheer' | 'thumbsup' | 'worried' | 'facepalm' | 'surprised' | 'nod'` (overriding body clip + face mood + pausing pointing for `dur` seconds) without interrupting `typewriter` progress.
+  - `exit(fast = false): Promise<void>` hides the panel immediately and runs wave + walk-out (`1.05 s` normal, `0.48 s` when `fast = true`), clearing canvas and resolving when off-screen; caller must keep calling `update(rdt)` while `isOpen()` is true.
+- **Checks**:
+  - `npm test`: `47` test files, `509` tests `PASS` (includes `tests/core/foreman-pose.test.ts` (8) and `tests/core/tutorial.test.ts` (15)).
+  - `node tests/browser/check.mjs all --app http://localhost:8013` (`high` and `--quality low`): `PASS` (`p50 16.7 ms`, `p90 16.7 ms`, console errors: none).
+  - `node tests/browser/s6-07-tutorial.mjs --app http://localhost:8013`: `PASS` on desktop (`1280x720`) and `--phone 1` (`375x812`) at both `high` and `--quality low` (`p50 16.7 ms`, `p90 16.7 ms` in all four runs).
+  - All 46 desktop & phone screenshots in `work/tasks/S0006-living-kosice-and-story/shots/55/` inspected with `read_file`. Nothing open.

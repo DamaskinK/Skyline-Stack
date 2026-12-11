@@ -7,7 +7,7 @@ import { Trams } from './trams.js';
 import { armPose, BAR, GRIP_X, gripOf, shoulderOf, UPPER, FORE, HIP as RIDER_HIP, LEAN } from './core/rider-pose.js';
 import { walkerHold } from './core/signals.js';
 import type { Light } from './core/street-detail.js';
-import { armOf, crossPoint, newCrossWalker, stepCrossWalker, walkerOn, zebraYield } from './core/crossings.js';
+import { armOf, crossPoint, newCrossWalker, stepCrossWalker, walkerOn, walkerWants, zebraYield } from './core/crossings.js';
 import type { CrossWalker, Crossing, ZebraState } from './core/crossings.js';
 import { puffTex, starTex, canvas2d, toTex } from './textures.js';
 import { settings } from './settings.js';
@@ -385,7 +385,7 @@ export const People = {
     // S0006 36: the zebras walkers cross on (outside the site), and the cars yield to them
     const site = this.site, free = (c: Crossing): boolean => !site || ![0, 0.25, 0.5, 0.75, 1].some((k) => { const q = crossPoint(c, k * (c.lead0 + 2 * c.half + c.lead1), 0, [0, 0]); return inSite(site, q[0], q[1]); });
     this.zebras = (list.crossings ?? []).filter(free).map((c): ZebraState => ({ c, on: 0, want: 0, sig: false })); this.armsFor = null;
-    trafficSim.setYield(this.zebras.length ? (x, z, hx, hz, reach, probe) => zebraYield(this.zebras, x, z, hx, hz, reach, probe) : null);
+    trafficSim.setYield(this.zebras.length ? (x, z, hx, hz, reach, probe, strict) => zebraYield(this.zebras, x, z, hx, hz, reach, probe, strict) : null);
     this.buildLife();
     this.routes = list.map(({ p, off }): WalkRoute => {
       const cum = [0]; for (let i = 2; i < p.length; i += 2) cum.push(cum[cum.length - 1] + Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]));
@@ -539,7 +539,7 @@ export const People = {
         w.p.position.set(q[0], footY(this.heights, q[0], q[1], 0.06) + (cw.state === 'walk' ? Math.abs(Math.sin(w.ph)) * 0.06 : 0), q[1]);
         w.p.rotation.y = Math.atan2(cw.c.ux * dir, cw.c.uz * dir);
         if (cw.state === 'wait') this.waiting++;
-        const zs = this.zebras.find((z) => z.c === cw.c); if (zs) { if (walkerOn(cw)) zs.on++; else if (cw.state === 'wait') zs.want++; }
+        const zs = this.zebras.find((z) => z.c === cw.c); if (zs) { if (walkerOn(cw)) zs.on++; else if (walkerWants(cw)) zs.want++; }
       } else if (w.kind === 'plaza') {
         let na = w.a + w.sp * dt * 0.5;
         if (this.blockers.length && inBasin(this.blockers, Math.cos(w.a) * w.r, Math.sin(w.a) * w.r)) { for (let k = 0; k < 80 && inBasin(this.blockers, Math.cos(w.a) * w.r, Math.sin(w.a) * w.r); k++) w.a += Math.sign(w.sp) * 0.03; na = w.a; }   // started inside a basin: step out

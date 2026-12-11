@@ -9,7 +9,7 @@ Text in `js/strings.ts`.
 **Blocked by:** 06 (a placeholder figure and portrait are fine until 06 lands).
 
 **Type:** feature
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] Core test of the step machine (advance, skip, replay).
 - [x] Screenshot strip of all steps.

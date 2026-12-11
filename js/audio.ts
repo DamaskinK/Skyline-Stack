@@ -100,6 +100,8 @@ class SfxEngine {
   }
   ui() { this.tone(660, 0.06, 'square', 0.06); }
   uiOk() { this.tone(880, 0.08, 'square', 0.07); this.tone(1320, 0.1, 'square', 0.05, null, 0.06); }
+  /** One voice blip of the dialogue (S0006 52): Fero's own pitch times a per-letter factor; a soft square with a quick fall, through the SFX bus (volume and mute apply). */
+  blip(pitch: number, base: number, dur: number, vol: number): void { this.tone(base * pitch, dur, 'square', vol, base * pitch * 0.92); }
   uiBack() { this.tone(440, 0.08, 'square', 0.06, 330); }
   drop() { if (!this.play('drop', 0.7, 0.95 + Math.random() * 0.1)) this.noise(0.25, 900, 0.12, 'bandpass'); }
   land(perfect: boolean, combo: number): void {

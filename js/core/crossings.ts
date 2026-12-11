@@ -121,10 +121,10 @@ export function mayCross(c: Crossing, arm: { l: Light; a: LightArm } | null, t: 
 export interface ZebraState { c: Crossing; on: number; want: number; sig: boolean }
 /** The yield rule of the cars (S0006 36), the `YieldQuery` of js/core/traffic.ts: metres from the front bumper at (bx, bz) heading (hx, hz) to the point where it must stand, `reach` m ahead at most, Infinity when it may go on.
  *  A zebra with a walker on it stops the cars that come at it; an unsignalled zebra also stops them for a walker who waits at the kerb (at a signal the lamps rule the walkers' turn, not the cars' politeness). */
-export function zebraYield(zs: ZebraState[], bx: number, bz: number, hx: number, hz: number, reach: number, probe?: (ahead: number, out: number[]) => void): number {
+export function zebraYield(zs: ZebraState[], bx: number, bz: number, hx: number, hz: number, reach: number, probe?: (ahead: number, out: number[]) => void, strict = false): number {       // strict (a vehicle that appears): a signalled zebra with walkers waiting counts too, they may step out before the car has found its place
   let best = Infinity; const q = [0, 0];
   for (const z of zs) {
-    if (!(z.on > 0 || (!z.sig && z.want > 0)) || Math.abs(z.c.x - bx) > reach + 8 || Math.abs(z.c.z - bz) > reach + 8) continue;
+    if (!(z.on > 0 || ((!z.sig || strict) && z.want > 0)) || Math.abs(z.c.x - bx) > reach + 8 || Math.abs(z.c.z - bz) > reach + 8) continue;
     let gap = rayGap(z.c, bx, bz, hx, hz);
     if (probe) {       // the way the vehicle will drive, a turn included: where its bumper first reaches the stripes (or the road strip beyond them)
       gap = Infinity;
@@ -164,8 +164,11 @@ const lineOf = (w: CrossWalker): { wait: number; zin: number; zout: number; len:
 export function walkerOn(w: CrossWalker): boolean {
   const l = lineOf(w), p = w.d > 0 ? w.s : l.len - w.s; return p > l.zin && p < l.zout;
 }
-/** Is the walker standing at the kerb with the wish to cross (for the cars of an unsignalled zebra)? */
-export function walkerWants(w: CrossWalker): boolean { return w.state === 'wait'; }
+/** Is the walker standing at the kerb with the wish to cross, or stepping off the wait line toward the stripes (no blind gap before `walkerOn`)? */
+export function walkerWants(w: CrossWalker): boolean {
+  const l = lineOf(w), p = w.d > 0 ? w.s : l.len - w.s;
+  return w.state === 'wait' || (w.state === 'walk' && p >= l.wait && p <= l.zin);
+}
 
 /** One step: walk toward the zebra, wait at the wait line while the crossing is not free, cross, rest at the far pavement, turn back. */
 export function stepCrossWalker(w: CrossWalker, dt: number, t: number, scan: CarScan): void {

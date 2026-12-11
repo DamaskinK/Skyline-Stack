@@ -398,18 +398,28 @@ body.freecam.looking #c { cursor: grabbing; }
 #tutRing.rect { border-radius: 10px; }
 #tutRing.on { opacity: 1; }
 @keyframes tutPulse { 0%, 100% { filter: brightness(1); } 50% { filter: brightness(1.5); } }
-#tutBox { position: absolute; left: calc(14px + env(safe-area-inset-left, 0px)); top: calc(132px + env(safe-area-inset-top, 0px)); width: min(400px, 36vw); min-width: 320px; display: flex; gap: 14px; align-items: flex-start; pointer-events: auto; padding: 12px 14px; border-color: var(--amber); }
-#tut.hold #tutBox { cursor: pointer; }
-#tutFace { flex: none; width: 84px; height: 84px; margin: -4px 0 -6px; image-rendering: auto; filter: drop-shadow(3px 3px 0 rgba(0,0,0,.5)); }
-.tut-body { flex: 1; min-width: 0; }
-#tutName { display: block; font-family: var(--f-disp); font-size: 10px; color: var(--amber); letter-spacing: .08em; margin-bottom: 6px; text-shadow: 2px 2px 0 #000; }
-#tutLine { margin: 0 0 8px; font-size: 22px; line-height: 1.15; color: var(--ink); }
+/* dialogue (S0006 52 + 55): Fero, live 3D, large at the lower left in a widened overlay canvas (#tutFig); #tutSpot marks his standing slot beside the wind panel */
+#tut { --fh: min(58vh, 500px); --fx: 236px; --fy: 0px; }   /* --fx / --fy: Fero stands beside / above the wind and weather panel at the lower left, never in front of it */
+#tutSpot { position: absolute; left: calc(var(--fx) + env(safe-area-inset-left, 0px)); bottom: var(--fy); height: var(--fh); aspect-ratio: 0.8; pointer-events: none; visibility: hidden; }
+#tutFig { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; filter: drop-shadow(0 6px 0 rgba(0, 0, 0, .35)); }
+#tutBox { position: absolute; left: calc(var(--fx) + var(--fh) * 0.8 - 20px); bottom: calc(22px + env(safe-area-inset-bottom, 0px)); width: min(560px, calc(100vw - var(--fx) - var(--fh) * 0.8 - 230px)); pointer-events: auto; padding: 14px 18px 12px; border-color: var(--amber); background: #121936; transition: opacity .16s ease, transform .16s ease; }
+#tutBox.dlg-hide { opacity: 0; transform: translateY(10px); pointer-events: none; }
+#tut.hold #tutBox, #tutBox.typing { cursor: pointer; }
+#tut #tutName { display: block; width: max-content; max-width: 100%; white-space: nowrap; font-family: var(--f-disp); font-size: 11px; color: #1a1306; background: var(--amber); padding: 5px 10px; margin: -26px 0 8px -6px; letter-spacing: .08em; border: 2px solid #000; box-shadow: 3px 3px 0 #000; }
+#tutLine { margin: 0 0 8px; font-size: 24px; line-height: 1.2; color: var(--ink); min-height: 3.6em; }
 .tut-foot { display: flex; align-items: center; gap: 10px; justify-content: flex-end; }
 #tutProg, .tut-foot .btn { white-space: nowrap; }
 #tutProg { margin-right: auto; font-family: var(--f-disp); font-size: 8px; color: var(--dim); }
+#tutTap { font-family: var(--f-disp); font-size: 8px; color: var(--amber); animation: tutBlink 1s steps(2, jump-none) infinite; }
+#tutTap:empty { display: none; }
+@keyframes tutBlink { 0% { opacity: 1; } 100% { opacity: .25; } }
 @media (max-width: 680px) {
-  #tutBox { left: 50%; transform: translateX(-50%); width: 94vw; min-width: 0; top: calc(172px + env(safe-area-inset-top, 0px)); gap: 10px; padding: 8px 10px; }   /* under the counters: the tower and the block stay clear at the bottom */
-  #tutFace { width: 64px; height: 64px; margin: -26px 0 -4px; }
-  #tutLine { font-size: 18px; margin-bottom: 6px; } #tutName { margin-bottom: 3px; }
+  /* phone: Fero about a third of the screen height at the bottom left, the panel to his right; the tower top and the buttons on the right stay clear */
+  #tut { --fh: 34vh; --fx: 0px; --fy: 126px; }   /* phone: no room beside the panel, so he stands cleanly above it */
+  #tutBox { left: calc(var(--fh) * 0.8 - 14px); width: calc(100vw - var(--fh) * 0.8 + 6px); right: auto; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); padding: 8px 10px; }
+  #tutBox.up { top: calc(158px + env(safe-area-inset-top, 0px)); bottom: auto; left: 8px; width: calc(100vw - 16px); }   /* a step about the right-hand panel: the text moves up so the panel stays in sight */
+  #tut #tutName { font-size: 8px; padding: 4px 8px; margin: -22px 0 5px -4px; }
+  #tutLine { font-size: 15px; line-height: 1.2; min-height: 0; margin-bottom: 5px; }
+  .tut-foot { gap: 6px; flex-wrap: wrap; } .tut-foot .btn { padding: 6px 8px; font-size: 8px; }
 }
-@media (prefers-reduced-motion: reduce) { #tutRing { animation: none; } }
+@media (prefers-reduced-motion: reduce) { #tutRing, #tutTap { animation: none; } }
