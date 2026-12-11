@@ -1,6 +1,7 @@
-// The foreman dialogue (S0006 52 + 55): Fero as a live 3D figure (assets/models/foreman.glb with his clips) in an overlay canvas of his own, with pointing IK,
-// torso/head/eye look-at, and typing text with procedural voice blips (Sfx.blip). Used by the tutorial now and by the story (ticket 08) later.
-// The overlay renders only while a dialogue is open, so a game without a dialogue pays nothing. Timing and blip rules are pure: js/core/typewriter.ts.
+// The foreman dialogue (S0006 52 + 55): Fero as a live 3D figure (assets/models/foreman.glb with his clips) in a widened overlay canvas,
+// with entrance/exit walk animations, pointing IK, torso/head/eye look-at, face moods, blinking, lip sync, one-shot reactions,
+// and typing text with procedural voice blips (Sfx.blip). Used by the tutorial and by the story (ticket 08).
+// The overlay renders only while a dialogue is open or Fero walks out, so a game without a dialogue pays nothing.
 import * as THREE from 'three';
 import { DIALOGUE, TUTORIAL } from './config.js';
 import { loadGltf } from './assets.js';
@@ -14,6 +15,7 @@ import {
 } from './core/foreman-pose.js';
 
 export type { Mood } from './core/foreman-pose.js';
+export type ReactKind = 'cheer' | 'thumbsup' | 'worried' | 'facepalm' | 'surprised' | 'nod';
 export interface DialogueEls { canvas: HTMLCanvasElement; line: HTMLElement; panel?: HTMLElement; spot?: HTMLElement }
 export interface ScreenPoint { x: number; y: number }
 export type PointFn = () => ScreenPoint | null;
@@ -21,12 +23,25 @@ export interface SayOpts { clip?: string; restClip?: string; mood?: Mood; point?
 export interface PoseInfo {
   open: boolean;
   ready: boolean;
+  stage: 'closed' | 'entering' | 'ready' | 'exiting';
   mood: Mood;
+  clip: string;
+  reacting: boolean;
   pointMix: number;
   mouthScaleZ: number;
+  figX: number;
   figRect: { left: number; top: number; right: number; bottom: number; w: number; h: number } | null;
   ray: { hand: ScreenPoint; tip: ScreenPoint; target: ScreenPoint; angleDeg: number } | null;
 }
+
+const REACTS: Record<ReactKind, { clip: string; mood: Mood; dur: number }> = {
+  cheer:     { clip: 'cheer',     mood: 'proud',     dur: 0.95 },
+  thumbsup:  { clip: 'thumbsup',  mood: 'proud',     dur: 0.85 },
+  worried:   { clip: 'worried',   mood: 'worried',   dur: 0.95 },
+  facepalm:  { clip: 'facepalm',  mood: 'worried',   dur: 1.05 },
+  surprised: { clip: 'surprised', mood: 'surprised', dur: 0.75 },
+  nod:       { clip: 'talk',      mood: 'happy',     dur: 0.65 },
+};
 
 const v1L = new THREE.Vector3(...HAND_TO_TIP).normalize();
 const v2L = new THREE.Vector3(0, 0, 1).addScaledVector(v1L, -v1L.z).normalize();
@@ -37,19 +52,26 @@ const BODY_SAMPLE_PTS: readonly V3[] = [
   [-0.22, 0.0, -0.20], [0.22, 0.0, 0.12], [-0.26, 1.33, 0], [0.26, 1.33, 0], [0, 1.83, 0], [0, 0.93, 0.18], [0, 0.93, -0.18],
 ];
 
+const smooth01 = (t: number): number => { const x = clamp(t, 0, 1); return x * x * (3 - 2 * x); };
+
 export function createDialogue(els: DialogueEls, timing?: TypeTiming) {
   let open = false, text = '', sch = schedule(''), elapsed = 0, shown = 0, done = true, onDone: (() => void) | null = null;
+  let stage: 'closed' | 'entering' | 'ready' | 'exiting' = 'closed';
+  let stageT = 0, exitFast = false, exitStartX = 0;
+  let enterResolve: (() => void) | null = null, exitResolve: (() => void) | null = null;
+  let pendingSay: { line: string; opts: SayOpts } | null = null;
+
   let renderer: THREE.WebGLRenderer | null = null, scene: THREE.Scene | null = null, cam: THREE.PerspectiveCamera | null = null;
   let fig: THREE.Object3D | null = null, mixer: THREE.AnimationMixer | null = null, loading: Promise<void> | null = null;
   let lastW = 0, lastH = 0, lastQ = '', lastSpotKey = '';
-  let standX = 0, pxToM = 0.005;
+  let standX = 0, edgeLeftX = -2.2, pxToM = 0.005;
   const actions = new Map<string, THREE.AnimationAction>();
   const bones = new Map<string, THREE.Object3D>();
   const restPos = new Map<THREE.Object3D, THREE.Vector3>();
   const restQuat = new Map<THREE.Object3D, THREE.Quaternion>();
   const restScale = new Map<THREE.Object3D, THREE.Vector3>();
   const getBone = (name: string): THREE.Object3D | undefined => bones.get(name) ?? bones.get(name.replace(/\./g, ''));
-  let clip = '', wanted = 'idle', restClip = DIALOGUE.restClip;
+  let clip = '', wanted = 'idle', talkClip = 'talk', restClip = DIALOGUE.restClip;
 
   // Pointing & look-at state
   let pointFn: PointFn | null = null, lastTarget: ScreenPoint | null = null;
@@ -57,8 +79,9 @@ export function createDialogue(els: DialogueEls, timing?: TypeTiming) {
   let smoothTarget: ScreenPoint | null = null;
   let lastFigRect: PoseInfo['figRect'] = null, lastRay: PoseInfo['ray'] = null;
 
-  // Face moods, blinking, and lip sync state
+  // Face moods, blinking, lip sync, and reactions
   let baseMood: Mood = 'happy';
+  let reactTimer = 0, reactClip = '', reactMood: Mood = 'happy';
   const curFace = cloneFacePose(MOODS.happy);
   const blink = createBlink();
   const lip = createLip();
@@ -74,6 +97,9 @@ export function createDialogue(els: DialogueEls, timing?: TypeTiming) {
   const qPointIndex = new THREE.Quaternion(...POINT_CURL.index);
   const qPointThumb = new THREE.Quaternion(...POINT_CURL.thumb);
 
+  const offLeftX = (): number => edgeLeftX - 0.55;
+  const setPanelHidden = (hide: boolean): void => { els.panel?.classList.toggle('dlg-hide', hide); };
+
   function ensureRenderer(): boolean {
     if (renderer) return true;
     try { renderer = new THREE.WebGLRenderer({ canvas: els.canvas, alpha: true, antialias: true, powerPreference: 'low-power' }); } catch { return false; }
@@ -86,7 +112,11 @@ export function createDialogue(els: DialogueEls, timing?: TypeTiming) {
   }
 
   function loadFigure(): Promise<void> {
-    if (!ensureRenderer()) return Promise.resolve();
+    if (!ensureRenderer()) {
+      if (stage === 'entering') finishEnter();
+      if (stage === 'exiting') finishExit();
+      return Promise.resolve();
+    }
     return loading ??= loadGltf('assets/models/foreman.glb').then((g) => {
       fig = g.scene; mixer = new THREE.AnimationMixer(fig);
       const lod1 = fig.getObjectByName('foreman_LOD1'); if (lod1) lod1.visible = false;
@@ -100,18 +130,33 @@ export function createDialogue(els: DialogueEls, timing?: TypeTiming) {
         }
       });
       for (const a of g.animations) actions.set(a.name, mixer.clipAction(a));
-      curTurn = DIALOGUE.figure.turn;
-      fig.rotation.y = curTurn;
       scene!.add(fig);
       fit();
-      fig.position.set(standX, 0, 0);
-      play(wanted);
-    }).catch(() => { loading = null; /* no figure: the text panel carries the dialogue */ });
+      if (stage === 'entering') {
+        fig.position.set(offLeftX(), 0, 0);
+        curTurn = Math.PI * 0.42;
+        fig.rotation.y = curTurn;
+        play('walk');
+      } else {
+        fig.position.set(standX, 0, 0);
+        curTurn = DIALOGUE.figure.turn;
+        fig.rotation.y = curTurn;
+        play(wanted);
+      }
+    }).catch(() => {
+      loading = null;
+      if (stage === 'entering') finishEnter();
+      if (stage === 'exiting') finishExit();
+    });
   }
 
-  function play(name: string): void {
-    wanted = name; const a = actions.get(name); if (!a || name === clip) return;
-    const prev = actions.get(clip); a.reset().play(); if (prev) prev.crossFadeTo(a, TUTORIAL.fade, false); clip = name;
+  function play(name: string, fade = TUTORIAL.fade, speed = 1): void {
+    wanted = name; const a = actions.get(name); if (!a) return;
+    a.timeScale = speed;
+    if (name === clip) return;
+    const prev = actions.get(clip); a.reset().play();
+    if (prev) prev.crossFadeTo(a, fade, false);
+    clip = name;
   }
 
   function fit(): void {
@@ -134,13 +179,14 @@ export function createDialogue(els: DialogueEls, timing?: TypeTiming) {
     const d = hFull / (2 * Math.tan(THREE.MathUtils.degToRad(DIALOGUE.figure.fov / 2)));
     const camY = (spotBottom - h / 2) * pxToM;
     standX = (spotLeft + spotW / 2 - w / 2) * pxToM;
+    edgeLeftX = (-w / 2) * pxToM;
 
     cam.aspect = w / h;
     cam.updateProjectionMatrix();
     cam.position.set(0, camY, d);
     cam.lookAt(0, camY, 0);
     cam.updateMatrixWorld(true);
-    if (fig) fig.position.x = standX;
+    if (fig && stage === 'ready') fig.position.x = standX;
   }
 
   function projectWorldToPx(wp: THREE.Vector3, w: number, h: number): ScreenPoint {
@@ -157,9 +203,47 @@ export function createDialogue(els: DialogueEls, timing?: TypeTiming) {
     b.quaternion.slerp(qB, mix);
   }
 
+  function stepWalkStage(rdt: number): void {
+    if (stage === 'entering') {
+      if (!fig) return;
+      stageT += rdt;
+      const u = clamp(stageT / DIALOGUE.enterDur, 0, 1);
+      const ease = 1 - (1 - u) * (1 - u);
+      fig.position.x = lerp(offLeftX(), standX, ease);
+      const turnT = u > 0.72 ? smooth01((u - 0.72) / 0.28) : 0;
+      curTurn = lerp(Math.PI * 0.42, DIALOGUE.figure.turn, turnT);
+      fig.rotation.y = curTurn;
+      if (u >= 0.85 && clip === 'walk') play(pendingSay ? (pendingSay.opts.clip ?? 'talk') : 'idle', 0.18, 1);
+      if (u >= 1) finishEnter();
+      return;
+    }
+    if (stage === 'exiting') {
+      const dur = exitFast ? DIALOGUE.exitFastDur : DIALOGUE.exitDur;
+      stageT += rdt;
+      const waveEnd = exitFast ? 0 : 0.28;
+      if (fig) {
+        if (stageT < waveEnd) {
+          play('wave', 0.14, 1);
+          curTurn = damp(curTurn, DIALOGUE.figure.turn, 12, rdt);
+          fig.rotation.y = curTurn;
+        } else {
+          const walkDur = Math.max(0.15, dur - waveEnd);
+          const u = clamp((stageT - waveEnd) / walkDur, 0, 1);
+          const turnT = smooth01(Math.min(1, u / 0.25));
+          curTurn = lerp(DIALOGUE.figure.turn, -Math.PI * 0.48, turnT);
+          fig.rotation.y = curTurn;
+          play('walk', 0.14, exitFast ? 1.6 : 1.15);
+          fig.position.x = lerp(exitStartX, offLeftX(), u * u * (1.6 - 0.6 * u));
+        }
+      }
+      if (stageT >= dur) finishExit();
+    }
+  }
+
   function applyPointingAndLook(rdt: number): void {
     if (!fig || !cam || !lastW || !lastH) return;
-    const live = pointFn ? pointFn() : null;
+    const allowPoint = stage === 'ready' && reactTimer <= 0;
+    const live = allowPoint && pointFn ? pointFn() : null;
     if (live) {
       lastTarget = live;
       if (!smoothTarget) smoothTarget = { x: live.x, y: live.y };
@@ -175,7 +259,7 @@ export function createDialogue(els: DialogueEls, timing?: TypeTiming) {
     let aimWorld: THREE.Vector3 | null = null;
     let lookSplitRes: ReturnType<typeof lookSplit> | null = null;
 
-    if (tgt && pointMix > 0.002) {
+    if (tgt && pointMix > 0.002 && stage === 'ready') {
       const ndcX = (tgt.x / lastW) * 2 - 1;
       const ndcY = 1 - (tgt.y / lastH) * 2;
       const rayDir = vA.set(ndcX, ndcY, 0.5).unproject(cam).sub(cam.position).normalize();
@@ -189,10 +273,12 @@ export function createDialogue(els: DialogueEls, timing?: TypeTiming) {
       bodyTurnGoal = lerp(DIALOGUE.figure.turn, clamp(DIALOGUE.figure.turn * 0.35 + lookSplitRes.bodyTurnOffset, -0.42, 0.48), pointMix);
     }
 
-    curTurn = damp(curTurn, bodyTurnGoal, 12, rdt);
-    fig.rotation.y = curTurn;
+    if (stage === 'ready') {
+      curTurn = damp(curTurn, bodyTurnGoal, 12, rdt);
+      fig.rotation.y = curTurn;
+    }
 
-    if (lookSplitRes && pointMix > 0.002) {
+    if (lookSplitRes && pointMix > 0.002 && stage === 'ready') {
       slerpLookBone('chest', lookSplitRes.chestPitch, lookSplitRes.chestYaw, pointMix);
       slerpLookBone('neck', lookSplitRes.neckPitch, lookSplitRes.neckYaw, pointMix);
       slerpLookBone('head', lookSplitRes.headPitch, lookSplitRes.headYaw, pointMix);
@@ -210,7 +296,7 @@ export function createDialogue(els: DialogueEls, timing?: TypeTiming) {
     const indexR = getBone('index.R'), fingersR = getBone('fingers.R'), thumbR = getBone('thumb.R');
     const upRest = upperArmR && restQuat.get(upperArmR);
 
-    if (aimWorld && pointMix > 0.002 && upperArmR && forearmR && handR && upRest && upperArmR.parent) {
+    if (aimWorld && pointMix > 0.002 && stage === 'ready' && upperArmR && forearmR && handR && upRest && upperArmR.parent) {
       const figWorld = fig.matrixWorld;
       const sWorld = upperArmR.getWorldPosition(vC);
       const qParentWorld = upperArmR.parent.getWorldQuaternion(qA);
@@ -225,7 +311,6 @@ export function createDialogue(els: DialogueEls, timing?: TypeTiming) {
         if (Math.abs(p.x) < 0.25 && p.y > 0.85 && p.y < 1.45 && p.z < 0.28) {
           p.z = 0.28; changed = true;
         }
-        // Keep wrist outside the helmet/face cylinder when pointing upward (combo/lives/residents)
         const hr = Math.hypot(p.x, p.z);
         if (p.y >= 1.40 && hr < 0.30) {
           const sx = Math.abs(p.x) > 0.04 ? p.x : -0.22, sz = Math.max(0.20, p.z);
@@ -247,7 +332,6 @@ export function createDialogue(els: DialogueEls, timing?: TypeTiming) {
         adjustWrist,
       );
 
-      // Upper arm & forearm world rotations
       const qUpRestWorld = qC.copy(qParentWorld).multiply(upRest);
       const yRef = vD.set(0, 1, 0).applyQuaternion(qUpRestWorld);
       const dUp = new THREE.Vector3(...sol.dirUpper);
@@ -257,7 +341,6 @@ export function createDialogue(els: DialogueEls, timing?: TypeTiming) {
       qUpWorld.setFromUnitVectors(yRef, dUp).multiply(qUpRestWorld);
       qFoWorld.setFromUnitVectors(dUp, dFo).multiply(qUpWorld);
 
-      // Hand world rotation: align HAND_TO_TIP local vector with dHand, thumb biased upright so the pointing finger reads cleanly in silhouette
       const zFo = new THREE.Vector3(0, 0, 1).applyQuaternion(qFoWorld);
       const thumbHint = new THREE.Vector3(0, 0.85, 0.52).multiplyScalar(0.75).addScaledVector(zFo, 0.25);
       const v2W = thumbHint.addScaledVector(dHand, -thumbHint.dot(dHand));
@@ -268,14 +351,12 @@ export function createDialogue(els: DialogueEls, timing?: TypeTiming) {
       mB.multiplyMatrices(mA, M_LOCAL_INV);
       qHandWorld.setFromRotationMatrix(mB);
 
-      // Share half the wrist twist with the forearm so the wrist mesh stays smooth
       const rel = qD.copy(qFoWorld).invert().multiply(qHandWorld);
       let twist = 2 * Math.atan2(rel.y, rel.w);
       if (twist > Math.PI) twist -= 2 * Math.PI;
       if (twist < -Math.PI) twist += 2 * Math.PI;
       qFoWorld.multiply(qD.setFromAxisAngle(new THREE.Vector3(0, 1, 0), 0.5 * twist));
 
-      // Convert to local space and slerp over clip pose
       const qUpLocal = qD.copy(qParentWorld).invert().multiply(qUpWorld);
       upperArmR.quaternion.slerp(qUpLocal, pointMix);
 
@@ -292,7 +373,6 @@ export function createDialogue(els: DialogueEls, timing?: TypeTiming) {
       fig.updateMatrixWorld(true);
     }
 
-    // Update diagnostics (projected figure bounds & pointing ray)
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     for (const pt of BODY_SAMPLE_PTS) {
       vA.set(pt[0], pt[1], pt[2]).applyMatrix4(fig.matrixWorld);
@@ -315,7 +395,8 @@ export function createDialogue(els: DialogueEls, timing?: TypeTiming) {
 
   function applyFace(rdt: number): void {
     if (!fig) return;
-    dampFace(curFace, MOODS[baseMood], 10, rdt);
+    const goalMood: Mood = stage === 'exiting' ? 'happy' : stage === 'entering' ? 'happy' : reactTimer > 0 ? reactMood : baseMood;
+    dampFace(curFace, MOODS[goalMood], 10, rdt);
     const blinkScale = stepBlink(blink, rdt);
     const lipOpen = stepLip(lip, rdt);
 
@@ -356,53 +437,148 @@ export function createDialogue(els: DialogueEls, timing?: TypeTiming) {
     }
   }
 
+  function applySay(line: string, o: SayOpts): void {
+    text = line; sch = schedule(line, timing); elapsed = 0; shown = 0; done = !line;
+    onDone = o.onDone ?? null;
+    baseMood = o.mood ?? 'happy';
+    pointFn = o.point ?? null;
+    if (!pointFn) { lastTarget = null; smoothTarget = null; }
+    talkClip = o.clip ?? 'talk';
+    restClip = o.restClip ?? DIALOGUE.restClip;
+    els.line.textContent = '';
+    if (reactTimer <= 0) play(done ? restClip : talkClip);
+  }
+
+  function finishEnter(): void {
+    if (stage !== 'entering') return;
+    stage = 'ready';
+    curTurn = DIALOGUE.figure.turn;
+    if (fig) { fig.position.x = standX; fig.rotation.y = curTurn; }
+    setPanelHidden(false);
+    const p = pendingSay; pendingSay = null;
+    if (p) applySay(p.line, p.opts);
+    else play(restClip, 0.18, 1);
+    const r = enterResolve; enterResolve = null; r?.();
+  }
+
+  function finishExit(): void {
+    open = false; stage = 'closed';
+    text = ''; els.line.textContent = ''; done = true; onDone = null; pendingSay = null;
+    clip = ''; pointFn = null; pointMix = 0; reactTimer = 0;
+    lastTarget = null; smoothTarget = null; lastRay = null; lip.hold = 0; lip.value = 0;
+    for (const a of actions.values()) a.timeScale = 1;
+    if (renderer) renderer.clear();
+    const r = exitResolve; exitResolve = null; r?.();
+  }
+
   /** The line is complete: he settles to rest and the caller is told. */
-  function settle(): void { done = true; lip.hold = 0; play(restClip); const f = onDone; onDone = null; f?.(); }
+  function settle(): void {
+    done = true; lip.hold = 0;
+    if (reactTimer <= 0 && stage === 'ready') play(restClip);
+    const f = onDone; onDone = null; f?.();
+  }
 
   const api = {
-    /** Shows the dialogue (the canvas and the loading of the figure); `clip` is the clip he plays while the line types. */
-    open(): void { open = true; void loadFigure(); },
-    /** Hides it and stops rendering the overlay. */
-    close(): void { open = false; text = ''; els.line.textContent = ''; done = true; onDone = null; clip = ''; pointFn = null; pointMix = 0; lastTarget = null; smoothTarget = null; lastRay = null; lip.hold = 0; lip.value = 0; },
-    /** Starts typing a new line. Accepts either `{ clip, restClip, mood, point, onDone }` or a legacy clip string. */
+    /** Opens immediately without walk-in (legacy compatibility). */
+    open(): void { open = true; stage = 'ready'; setPanelHidden(false); void loadFigure(); },
+    /** Fero walks in from the left screen edge (~1 s), turns to the player, and reveals the panel on arrival. */
+    enter(): Promise<void> {
+      if (exitResolve) { const r = exitResolve; exitResolve = null; r(); }
+      if (enterResolve) { const r = enterResolve; enterResolve = null; r(); }
+      open = true; stage = 'entering'; stageT = 0;
+      text = ''; els.line.textContent = ''; done = true; onDone = null; pendingSay = null;
+      pointFn = null; pointMix = 0; reactTimer = 0; lastTarget = null; smoothTarget = null; lastRay = null;
+      setPanelHidden(true);
+      if (fig) {
+        fit();
+        fig.position.set(offLeftX(), 0, 0);
+        curTurn = Math.PI * 0.42;
+        fig.rotation.y = curTurn;
+        play('walk', 0.08, 1);
+      } else {
+        void loadFigure();
+      }
+      return new Promise<void>((resolve) => { enterResolve = resolve; });
+    },
+    /** Skips the entrance walk-in immediately to the arrived state. Returns true if skipped. */
+    skipEnter(): boolean {
+      if (stage !== 'entering') return false;
+      finishEnter();
+      return true;
+    },
+    /** Fades the panel first, waves/nods (unless fast), turns left and walks off screen. Resolves once hidden. */
+    exit(fast = false): Promise<void> {
+      if (enterResolve) { const r = enterResolve; enterResolve = null; r(); }
+      if (!open || stage === 'closed') return Promise.resolve();
+      if (exitResolve) { const r = exitResolve; exitResolve = null; r(); }
+      text = ''; done = true; onDone = null; pendingSay = null;
+      pointFn = null; reactTimer = 0; lip.hold = 0;
+      setPanelHidden(true);
+      stage = 'exiting'; stageT = 0; exitFast = fast;
+      exitStartX = fig ? fig.position.x : standX;
+      return new Promise<void>((resolve) => { exitResolve = resolve; });
+    },
+    /** Closes immediately without walk-out and stops rendering the overlay. */
+    close(): void {
+      if (enterResolve) { const r = enterResolve; enterResolve = null; r(); }
+      setPanelHidden(false);
+      finishExit();
+    },
+    /** Starts typing a new line. Queues cleanly if called while still walking in. */
     say(line: string, opts: SayOpts | string = {}, whenDone?: () => void): void {
-      const o: SayOpts = typeof opts === 'string' ? { clip: opts } : opts;
-      text = line; sch = schedule(line, timing); elapsed = 0; shown = 0; done = !line;
-      onDone = o.onDone ?? whenDone ?? null;
-      baseMood = o.mood ?? 'happy';
-      pointFn = o.point ?? null;
-      if (!pointFn) { lastTarget = null; smoothTarget = null; }
-      restClip = o.restClip ?? DIALOGUE.restClip;
-      els.line.textContent = '';
-      play(o.clip ?? 'talk');
+      const o: SayOpts = typeof opts === 'string' ? { clip: opts } : { ...opts };
+      if (whenDone && !o.onDone) o.onDone = whenDone;
+      if (stage === 'entering') { pendingSay = { line, opts: o }; return; }
+      applySay(line, o);
+    },
+    /** Plays a short body + face reaction without restarting or interrupting the typewriter. */
+    react(kind: ReactKind, dur?: number): void {
+      if (!open || stage !== 'ready') return;
+      const r = REACTS[kind];
+      reactClip = r.clip;
+      reactMood = r.mood;
+      reactTimer = dur ?? r.dur;
+      play(reactClip, 0.14, 1);
     },
     /** Shows a line at once, without typing (a line that only grew). */
     show(line: string): void { text = line; sch = schedule(line, timing); shown = line.length; els.line.textContent = line; done = true; onDone = null; },
     /** The line is typing right now. */
-    typing: (): boolean => open && !done,
+    typing: (): boolean => open && stage === 'ready' && !done,
+    entering: (): boolean => open && stage === 'entering',
+    exiting: (): boolean => open && stage === 'exiting',
     /** A tap while typing: the whole line at once. Returns true when it did something. */
     finish(): boolean {
-      if (done) return false;
+      if (stage !== 'ready' || done) return false;
       shown = text.length; els.line.textContent = text; settle(); return true;
     },
     /** Every frame while a dialogue may be open (also while the game holds still); rdt = real seconds. */
     update(rdt: number): void {
       if (!open) return;
-      if (!done) {
-        elapsed += rdt * 1000;
-        const n = shownCount(sch, elapsed);
-        if (n !== shown) {
-          for (let i = shown; i < n; i++) if (blips(text, i, DIALOGUE.blipEvery)) {
-            const pitch = blipPitch(text[i]);
-            Sfx.blip(pitch, DIALOGUE.voice.base, DIALOGUE.voice.dur, DIALOGUE.voice.vol);
-            triggerLipBlip(lip, pitch);
+      if (stage === 'entering' || stage === 'exiting') stepWalkStage(rdt);
+      if (stage === 'ready') {
+        if (reactTimer > 0) {
+          reactTimer -= rdt;
+          if (reactTimer <= 0) {
+            reactTimer = 0;
+            play(done ? restClip : talkClip, 0.2, 1);
           }
-          shown = n; els.line.textContent = text.slice(0, n);
         }
-        if (n >= text.length) settle();
+        if (!done) {
+          elapsed += rdt * 1000;
+          const n = shownCount(sch, elapsed);
+          if (n !== shown) {
+            for (let i = shown; i < n; i++) if (blips(text, i, DIALOGUE.blipEvery)) {
+              const pitch = blipPitch(text[i]);
+              Sfx.blip(pitch, DIALOGUE.voice.base, DIALOGUE.voice.dur, DIALOGUE.voice.vol);
+              triggerLipBlip(lip, pitch);
+            }
+            shown = n; els.line.textContent = text.slice(0, n);
+          }
+          if (n >= text.length) settle();
+        }
       }
       if (mixer) mixer.update(rdt);
-      if (renderer && scene && cam && fig) {
+      if (renderer && scene && cam && fig && open) {
         fit();
         applyPointingAndLook(rdt);
         applyFace(rdt);
@@ -410,7 +586,19 @@ export function createDialogue(els: DialogueEls, timing?: TypeTiming) {
       }
     },
     isOpen: (): boolean => open,
-    poseInfo: (): PoseInfo => ({ open, ready: !!fig, mood: baseMood, pointMix, mouthScaleZ: lastMouthScaleZ, figRect: lastFigRect, ray: lastRay }),
+    poseInfo: (): PoseInfo => ({
+      open,
+      ready: !!fig,
+      stage,
+      mood: reactTimer > 0 ? reactMood : baseMood,
+      clip,
+      reacting: reactTimer > 0,
+      pointMix,
+      mouthScaleZ: lastMouthScaleZ,
+      figX: fig ? fig.position.x : 0,
+      figRect: lastFigRect,
+      ray: lastRay,
+    }),
   };
   (els.canvas as unknown as { __dialogue?: typeof api }).__dialogue = api;
   return api;

@@ -31,7 +31,7 @@ export function tutorialAllowed(): boolean {
 export function createTutorial(game: Game) {
   let st: TutState | null = null;          // null: no tutorial is running
   let run: unknown = null;                 // the run it belongs to: a new run (restart, menu) ends it without marking it seen
-  let shown = '', shownStep = '', heldByMe = false;
+  let shown = '', shownStep = '', heldByMe = false, session = 0;
   const tut = $('tut'), ring = $('tutRing'), line = $('tutLine'), box = $('tutBox'), tapEl = $('tutTap'), nextBtn = $<HTMLButtonElement>('tutNext'), skipBtn = $('tutSkip');
   $('tutName').textContent = S.tutorial.name; skipBtn.textContent = S.tutorial.skip;
 
@@ -114,15 +114,20 @@ export function createTutorial(game: Game) {
     tapEl.textContent = holds(st) ? S.tutorial.tapHint : '';
     if (!nextBtn.hidden && holds(st)) nextBtn.focus({ preventScroll: true });
   }
-  function end(): void {
+  function end(fast = false, immediate = false): void {
     if (st) saveTutorialSeen(stored(st));
-    st = null; run = null; shown = ''; shownStep = ''; tut.hidden = true; ring.classList.remove('on'); holdGame(false); dlg.close();
+    session++;
+    st = null; run = null; shown = ''; shownStep = ''; ring.classList.remove('on'); tut.classList.remove('hold'); holdGame(false);
+    if (immediate) { tut.hidden = true; dlg.close(); return; }
+    const g = session;
+    void dlg.exit(fast).then(() => { if (!st && session === g) tut.hidden = true; });
   }
-  function advance(): void { if (!st) return; const was = st.step; st = next(st); Sfx.ui(); if (!isRunning(st)) { end(); return; } if (st.step !== was) render(); }
-  function doSkip(): void { if (!st) return; st = skip(st); Sfx.uiBack(); end(); }
+  function advance(): void { if (!st) return; const was = st.step; st = next(st); Sfx.ui(); if (!isRunning(st)) { end(false); return; } if (st.step !== was) render(); }
+  function doSkip(): void { if (!st) return; st = skip(st); Sfx.uiBack(); end(true); }
 
   tut.addEventListener('click', (e) => {
     if (!st) return;
+    if (dlg.entering()) { dlg.skipEnter(); return; }
     const t = e.target as Element;
     if (t.closest('#tutSkip')) { doSkip(); return; }
     if (t.closest('#tutNext')) { if (!dlg.finish()) advance(); return; }
@@ -131,6 +136,11 @@ export function createTutorial(game: Game) {
   // while a tap step holds the game: Space and Enter go on, every other key is kept from the game (no pause, no free camera, no drop)
   window.addEventListener('keydown', (e) => {
     if (!st || !holds(st)) return;
+    if (dlg.entering()) {
+      if (e.code === 'Space' || e.key === 'Enter') dlg.skipEnter();
+      if (e.key !== 'Tab') { e.preventDefault(); e.stopPropagation(); }
+      return;
+    }
     if (e.code === 'Space' || e.key === 'Enter') { if ((e.target as Element | null)?.closest?.('#tutSkip')) doSkip(); else if (!dlg.finish()) advance(); }
     if (e.key !== 'Tab') { e.preventDefault(); e.stopPropagation(); }
   }, true);
@@ -138,10 +148,12 @@ export function createTutorial(game: Game) {
   return {
     /** Called when a run starts (the HUD shows): begins the tutorial on a first Terasa run. */
     maybeStart(): void {
-      if (st) end();
+      if (st) end(true, true);
       if (!tutorialAllowed() || !shouldRun(loadTutorialSeen(), { mode: game.mode, cityId: game.cityId, plotId: game.plotId })) return;
       st = begin(); run = game.run; tut.hidden = false;
-      dlg.open(); render();
+      const g = ++session;
+      tut.classList.toggle('hold', holds(st)); holdGame(holds(st));
+      void dlg.enter().then(() => { if (st && session === g) render(); });
     },
     /** Every run event, from Game.handle. */
     event(ev: RunEvent): void {
@@ -152,15 +164,15 @@ export function createTutorial(game: Game) {
       else if (ev.type === 'lifeLost') e = { type: 'lifeLost' };
       if (!e) return;
       const was = st.step; st = onEvent(st, e);
-      if (!isRunning(st)) { end(); return; }
+      if (!isRunning(st)) { end(false); return; }
       if (st.step !== was || `${st.step}|${!holds(st) && canContinue(st)}` !== shown) render();
     },
     /** Every frame, also while the game holds still. */
     update(rdt: number): void {
-      if (!st) return;
-      if (game.state !== 'play' || game.run !== run) { end(); return; }   // the run was left or restarted: the tutorial starts again next time
+      if (st && (game.state !== 'play' || game.run !== run)) { end(true, true); return; }   // the run was left or restarted: close immediately
+      if (!st && dlg.isOpen() && game.state !== 'play') { tut.hidden = true; dlg.close(); return; }
       dlg.update(rdt);
-      const d = stepOf(st); if (d) drawRing(d.target);
+      const d = st && stepOf(st); if (d && !dlg.entering()) drawRing(d.target);
     },
     /** Settings: play it again; the next first-run check finds it unseen. */
     replay(): void { saveTutorialSeen({ v: 1, done: false }); },
