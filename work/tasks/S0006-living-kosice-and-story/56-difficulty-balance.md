@@ -22,7 +22,7 @@
 **Blocked by:** None
 
 **Type:** balance
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] `TUTORIAL.ease` in `js/config.ts`, `Run.setTutorialEase` in `js/core/run.ts` (zero phase jump on hang), and 2-line wiring in `js/tutorial-ui.ts`.
 - [ ] `DIFFICULTY` rebalanced for Easy (relaxed), Normal (unchanged), Hard (challenging), with updated `meters`.
