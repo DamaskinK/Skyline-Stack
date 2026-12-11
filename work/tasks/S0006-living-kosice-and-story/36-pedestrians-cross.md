@@ -24,3 +24,25 @@ streets with a corner tighter than 74 degrees in 6 m are not driven, the audit c
 `check.mjs all` PASS (High). Soak seeds 1-3, five plots, walker-off-crossing 0 and car-walker-conflict 0 everywhere, uturns 0.
 Not zero yet (deadlock recycles, High per plot 0..4): seed 1: 10/2/0/11/2 with 1 jam on plot 3; seed 2: 11/3/0/4/0 with 1 overlap on plot 1; seed 3: 9/1/0/4/0 (0 jams). Low: seed 1: 2/0/0/0/0, seed 2: 1/0/0/0/0, seed 3: 3/0/1/2/0; Low counters otherwise 0.
 Remaining: junction clusters on plot 0 (alley ring near -170..-220,-90..-190), plot 3 (-36,-62) r102/r89/r7 left-turn connectors, and a short-street merge near (274,64). The shot strip of a signalled and an unsignalled crossing was not made. Boxes stay unticked.
+
+### Junction deadlock pass (commits c4393a1, 966cd3f) - Status stays claimed
+Built (general rules, unit tests in `tests/core/fork-wait.test.ts`; `npm test` 487 green, `check.mjs all` High PASS 60 fps 760 draw calls):
+- the probe of a vehicle also tests the oriented boxes of the others and, for the next 8 m, the whole body moved on along its way (angled bodies were missed, then the move was refused as a touch);
+- the way out is picked before the junction is judged (a vehicle that landed on a short street slipped onto the connector unasked);
+- connector conflicts cover the stretch where the paths really meet (`cspan`), not only the bend;
+- the waiting place before a connector lies back until the nose is clear of the lanes and swept paths it crosses (`Exit.back`);
+- a street vehicle stops before a crossing stretch (`Route.zones`) while a vehicle stands in it or has entered it on a connector;
+- rings of standing vehicles are broken by the one that may go (`chainWaits`, not for a vehicle that stands on the crossing itself);
+- spawn asks signalled zebras strictly (waiting walkers count).
+Soak 300 s, seeds 1-3, plots 0-4, deadlock recycles (red 0, overlaps 0, uturns 0, jams 0, walker-off-crossing 0 everywhere except the one noted):
+| | plot 0 | 1 | 2 | 3 | 4 |
+|---|---|---|---|---|---|
+| High s1 | 4 | 1 | 0 | 0 | 0 |
+| High s2 | 7 | 0 | 0 | 0 | 0 |
+| High s3 | 6 | 2 (+1 car-walker-conflict) | 0 | 1 | 0 |
+| Low s1 | 1 | 0 | 0 | 0 | 0 |
+| Low s2 | 0 | 0 | 0 | 0 | 0 |
+| Low s3 | 0 | 0 | 1 | 0 | 0 |
+Before this pass High was 10/2/0/11/2, 11/3/0/4/0, 9/1/0/4/0 (with a jam, an overlap and a red run); those are gone. Strips looked at: `shots/36/signal-*.png`, `zebra-*.png` (local).
+Not met: recycles above 1 per 300 s on High plot 0, and one car-walker-conflict (High s3 plot 1, t 274 s: a car spawned 4 m before a signalled zebra just as a walker stepped out; the strict spawn query was added afterwards and not re-checked on that seed).
+Remaining cause on plot 0: the acute fork at (270..282, 63) where two lanes come within 1.4 m: a vehicle that reaches the mark before a street vehicle arrives ends nose to nose with it. Needs the exit declared undriveable before the liveness pass (junctions.ts line ~147) or a signal there; second cluster: alley ring near (-190,-150) (queue on r30/r37/r42 waiting in a ring through short connectors). Boxes stay unticked.
