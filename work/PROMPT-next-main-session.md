@@ -21,17 +21,18 @@ You are the main session for the Skyline Stack project (read CLAUDE.md first). T
 3. The open tickets in `work/tasks/S0006-living-kosice-and-story/`. Status is in each file; read the Comments.
    - Reference photos are in `ref/`; screenshots go to `shots/`. Both are local and must never be committed.
 
-## State (2026-12-10 20:00 CET)
+## State (2026-12-11 07:50 CET)
 
-Done and checked by the main session: 25, 26, 28, 30, 33, 38, 34, 39, 40, 41, 43, 44, 42, 45, 46, 35.
-Also merged: 47 (near streets driven again, checked in game) and ticket 36 work (NOT done: conflicts and jams on plots 0, 1, 3; see handoff).
-Checks: `npm test` 434 green, `check.mjs all` PASS, 60 fps.
+Done and checked by the main session: 25, 26, 28, 30, 33, 38, 34, 39, 40, 41, 43, 44, 42, 45, 46, 35, 32, 15, 13, 07.
+Also merged: 47 and the ticket 36 work (NOT done: walker counters 0, a few deadlock recycles on plot 0; see handoff). 08 core is on its own branch.
+Checks: `npm test` 487 green (but the run now takes ~16 min instead of ~1 min: find the slow test, likely from 36), `check.mjs all` PASS 60 fps (main session 07:50, 752 draw calls).
 
 Queue of open tickets, in this order:
 
 | # | Ticket |
 |---|---|
-| 36 | Pedestrians cross only at zebras; cars yield (branch above) |
+| 36 | Pedestrians cross only at zebras; cars yield (only plot 0 deadlocks left, see handoff) |
+| 08 | Story UI and finale: continue on branch s/S0006-08-story (core done) |
 | 37 | Stops beside the track, boarding and alighting (+ Hlavna tram-bed patches) |
 | 27 | Juzna moves by Namestie osloboditelov; wire the Aupark and memorial models; site >= 600 m2 |
 | 29 | Themed tower blocks per plot in the game (ticket 28 sets); tune the gold |
