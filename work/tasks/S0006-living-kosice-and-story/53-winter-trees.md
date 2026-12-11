@@ -5,7 +5,7 @@
 **Blocked by:** 13 (done)
 
 **Type:** feature
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [x] Model + preview (modeler).
 - [ ] Wired in snow on two plots, screenshots (`shots/53`), `npm test`, `check.mjs all` PASS, Low 60 fps in snow.
