@@ -7,7 +7,12 @@
 **Type:** feature
 **Status:** ready-for-agent
 
-- [ ] Model + preview (modeler).
+- [x] Model + preview (modeler).
 - [ ] Wired in snow on two plots, screenshots (`shots/53`), `npm test`, `check.mjs all` PASS, Low 60 fps in snow.
 
 ## Comments
+- 2026-12-11 modeler: `scripts/blender/winter-trees.py` -> `assets/models/winter-trees.glb` (49 KB, Draco, needs `DRACOLoader`). Own work, no references needed (stylised, sized after `js/vegetation.ts`: trunk ~2.2-2.6 m, bare crown ~6x7 m, spruces 6.4-7.6 m tall, 4.6-5.2 m wide).
+  Nodes (game frame, y up, pivot at the trunk base, no transform on the node), triangles LOD0 / `_lod`: `bare_0` 319/71, `bare_1` 262/71, `bare_2` 319/71, `spruce_0` 210/82 (tall, slim), `spruce_1` 202/82 (short, wide, more snow), `festive_0` 554/202.
+  Materials: `winter_tree` (vertex colours in COLOR_0, linear, flat per-face colours: bark, snow on the upward faces, needles) and `tree_lights` (bulbs only: base 0xffc477, emissive 0xffb45a, KHR emissive strength 3). Baubles and the gold star use `winter_tree` (vertex colour). So `festive_0` / `festive_0_lod` have two primitives (GLTFLoader gives a Group with two Meshes); every other node is one Mesh with one primitive.
+  Previews (local, not committed): `shots/53/row-side.png`, `row-game-40m.png`, `row-game-70m.png`, `row-top.png` (LOD row behind), `festive-dusk.png`, `festive-dusk-game.png`.
+  Wiring note for the builder: load once, take each node's geometry and swap it in for the green `treeGeometry(v)` per instanced batch (same matrices, same `swayMaterial` on a `MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true })`; the instance tints of `addTrees` multiply the snow too, so use a whiter tint list in winter). Festive: two InstancedMeshes (tree + `tree_lights` geometry) sharing the matrices; make the lights material glow at night like the other `glowMats` (MeshBasic or emissive, no shadow). Use `_lod` beyond ~150 m or for Low. Not added to any manifest yet (the builder chooses which manifest loads it, with `bytes` 50164). Status left `ready-for-agent` for the wiring.
