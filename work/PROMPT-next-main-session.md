@@ -41,6 +41,7 @@ Queue of open tickets, in this order:
 | 51 | Business centre traffic + Zizkova tram (after 36) |
 | 27 | Juzna moves by Namestie osloboditelov; wire the Aupark and memorial models; site >= 600 m2 |
 | 29 | Themed tower blocks per plot in the game (ticket 28 sets); tune the gold |
+| 57 | Custom mode replacing Endless (pick location, weather Auto/fixed, difficulty, floor target or Infinite) |
 | 31 | City detail along the flight corridors |
 | 14 | Christmas Kosice (only if time is left; 53 winter trees are a start) |
 | 12 | Vercel deploy. ASK THE DEVELOPER FIRST |
