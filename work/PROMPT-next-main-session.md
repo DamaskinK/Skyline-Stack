@@ -20,21 +20,20 @@ You are the main session for the Skyline Stack project (read CLAUDE.md first). T
 3. The open tickets in `work/tasks/S0006-living-kosice-and-story/`. Status is in each file; read the Comments.
    - Reference photos are in `ref/`; screenshots go to `shots/`. Both are local and must never be committed.
 
-## State (2026-12-11 13:10 CET)
+## State (2026-12-11 19:18 CET)
 
-Done and checked by the main session: 25, 26, 28, 30, 33, 38, 34, 39, 40, 41, 43, 44, 42, 45, 46, 35, 47, 32, 15, 13, 07, 53, 52, 54.
-Checks on S0006 (13:05): `npm test` 501 green (about 50-90 s; slower only when agents or check.mjs run at the same time),
-`check.mjs all` PASS 60 fps, 752 draw calls (after 52), `s6-07-tutorial.mjs` PASS (its Fero-position check was flaky once).
+Done and checked by the main session: 25, 26, 28, 30, 33, 38, 34, 39, 40, 41, 43, 44, 42, 45, 46, 35, 47, 32, 15, 13, 07, 53, 52, 54, 56, 55, 36.
+Checks on S0006 (19:17): `npm test` 522 green (48 files, 58 s),
+`check.mjs all` PASS 60 fps, 757 draw calls (Low depth flicker 0.95 %), `s6-07-tutorial.mjs` PASS desktop & phone (pointing <= 0.25 deg),
+`s6-34-traffic-soak.mjs --seed 1` all traffic/crossing/deadlock counters 0 on plots 0-4 High & Low (Low plot 1 flags `sparse` only from pre-existing `tram-in-view-samples 0` with `trams=1`).
 
-Last developer wishes (2026-12-11, after testing): big Fero with typing text and voice blips (52, done), tutorial steps for the right panel
-(52, done), winter trees in snow (53, done), wind that matches the crane (54, option 1, done). Ask them how 52-54 feel in play.
+Last developer wishes (2026-12-11): entrance/exit, emotions and accurate UI pointing for Fero (55, done); calm tutorial swing and Easy/Normal/Hard rebalance (56, done).
 
 Queue of open tickets, in this order:
 
 | # | Ticket |
 |---|---|
-| 36 | Pedestrians cross only at zebras; cars yield. Claimed; walker counters 0, left: deadlock recycles on plot 0 (sharp fork near (270..282, 63): mark that exit undriveable before the liveness pass in `js/core/junctions.ts` ~147 or give it a signal; alley ring near (-190,-150)); re-run seed 3 plot 1 |
-| 08 | Story UI and finale: continue on branch s/S0006-08-story (core, lines and credits done; exact next steps in its Comments). First merge S0006 into it, then build the UI on `js/dialogue-ui.ts` from 52 and `Music.finale(on)` from 15 |
+| 08 | Story UI and finale: continue on branch s/S0006-08-story (core, lines and credits done; exact next steps in its Comments). Build UI on `js/dialogue-ui.ts` from 55 and `Music.finale(on)` from 15 |
 | 37 | Stops beside the track, boarding and alighting (+ Hlavna tram-bed patches) |
 | 48 | Kulturpark camera 0 shows the tie canopy |
 | 49 | Kulturpark roofs and colours from the satellite (ARCUS, barracks, halls) |
