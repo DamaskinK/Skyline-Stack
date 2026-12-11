@@ -5,7 +5,7 @@
 **Blocked by:** 28
 
 **Type:** feature
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Screenshot of a tower on each plot incl. a gold block.
 - [ ] Tests green, physics determinism test unchanged.
