@@ -30,7 +30,7 @@ export function tutorialAllowed(): boolean {
 
 export function createTutorial(game: Game) {
   let st: TutState | null = null;          // null: no tutorial is running
-  let run: unknown = null;                 // the run it belongs to: a new run (restart, menu) ends it without marking it seen
+  let run: Game['run'] = null;                 // the run it belongs to: a new run (restart, menu) ends it without marking it seen
   let shown = '', shownStep = '', heldByMe = false, session = 0;
   const tut = $('tut'), ring = $('tutRing'), line = $('tutLine'), box = $('tutBox'), tapEl = $('tutTap'), nextBtn = $<HTMLButtonElement>('tutNext'), skipBtn = $('tutSkip');
   $('tutName').textContent = S.tutorial.name; skipBtn.textContent = S.tutorial.skip;
