@@ -17,6 +17,9 @@ const HUD_TARGETS: Partial<Record<Target, () => Element | null>> = {
   stability: () => $('stabBar').parentElement, slowmo: () => $('focusBar').parentElement, anchor: () => $('anchorBtn'), next: () => $('hNext').parentElement,   // the right-hand panel
 };
 
+/** Steps about the right-hand HUD panel: on a phone the text box moves to the top so it does not cover what it points at. */
+const PANEL_TARGETS: Target[] = ['stability', 'slowmo', 'anchor', 'next'];
+
 /** The tutorial is off for browser automation (Playwright and friends set navigator.webdriver) unless the page is opened with ?tutorial=1; ?tutorial=0 turns it off for anyone. */
 export function tutorialAllowed(): boolean {
   const q = new URLSearchParams(location.search).get('tutorial');
@@ -78,7 +81,7 @@ export function createTutorial(game: Game) {
     $('tutProg').textContent = S.tutorial.progress(s.step + 1, total);
     nextBtn.hidden = !canContinue(s); nextBtn.textContent = last ? S.tutorial.go : holds(s) ? S.tutorial.next : S.tutorial.cont;
     tut.classList.toggle('hold', holds(s)); skipBtn.hidden = last;
-    holdGame(holds(s));
+    holdGame(holds(s)); box.classList.toggle('up', PANEL_TARGETS.includes(d.target));
     // the same step re-rendered because "Continue" appeared: keep what is typed, only the text grows; a new step starts a fresh line
     const key = `${s.step}`;
     if (key !== shownStep) { shownStep = key; nextBtn.hidden = true; tapEl.textContent = ''; dlg.say(text, d.clip, () => lineDone()); }
