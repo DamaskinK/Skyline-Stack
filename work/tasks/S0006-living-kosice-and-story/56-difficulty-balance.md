@@ -32,9 +32,9 @@
 ## Comments
 
 Built:
-- `TUTORIAL.ease` in `js/config.ts` (`swingAmp: 0.44, swingSpeed: 0.62, wind: 0.25, sway: 0.30, slide: 0.40`), `Run.setTutorialEase(active)` in `js/core/run.ts` (clamps `baseDiff` with `Math.min`, applies immediately when `!block` or on `active=true`, and defers `active=false` via `pendingDiff` until `spawn()` when a block is hanging so `sin(w * t)` never phase-jumps), and 2-line wiring in `js/tutorial-ui.ts` (`maybeStart()` / `end()`).
+- `TUTORIAL.ease` in `js/config.ts` (`swingAmp: 0.58, swingSpeed: 0.56, wind: 0.22, sway: 0.28, slide: 0.40`), `Run.setTutorialEase(active)` in `js/core/run.ts` (clamps `baseDiff` with `Math.min`, applies immediately when `!block` or on `active=true`, and defers `active=false` via `pendingDiff` until `spawn()` when a block is hanging so `sin(w * t)` never phase-jumps), and 2-line wiring in `js/tutorial-ui.ts` (`maybeStart()` / `end()`).
 - Rebalanced `DIFFICULTY`:
-  - `easy`: `lives: 5, perfect: 0.14, good: 0.34, swingAmp: 0.52, swingSpeed: 0.68, wind: 0.40, sway: 0.40, slide: 0.45, score: 0.75`, `meters: { crane: 0.22, wind: 0.22, precision: 0.25, lives: 1 }`.
+  - `easy`: `lives: 5, perfect: 0.13, good: 0.30, swingAmp: 0.66, swingSpeed: 0.64, wind: 0.38, sway: 0.38, slide: 0.45, score: 0.75`, `meters: { crane: 0.22, wind: 0.22, precision: 0.25, lives: 1 }` (tuned slightly from the initial 0.52/0.44 draft so extreme-edge drops during tutorial and Easy still reach past `good` without changing the calm swing speed).
   - `normal`: unchanged (`balance.test.ts` preserved).
   - `hard`: tuned to `lives: 3, perfect: 0.058, good: 0.19, swingAmp: 1.25, swingSpeed: 1.22, wind: 1.50, sway: 1.08, slide: 1.42, score: 1.6`, `meters: { crane: 1, wind: 1, precision: 0.95, lives: 0.6 }` (the initial 1.32/1.28/1.55/1.45/1.50 draft caused 73 collapses on `hlavna-south` office `mass: 1.5`, leaving `good` at 3.3% on plots 3-4; tuning brings `good` to 10% on `hlavna-south` and 30% on `cathedral` while keeping `average` far below Normal).
 

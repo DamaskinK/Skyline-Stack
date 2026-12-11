@@ -143,7 +143,7 @@ await shot('4-perfect', 100);
       if (!b || b.state !== 'hang' || g.state !== 'play' || g.paused) return;
       const top = T.n ? T.top() : { x: T.bx, z: T.bz };
       const px = (b.x + 0.17 * (h?.vx ?? 0) - top.x) * dir;
-      if (px > 1.38 && px < 1.76) { clearInterval(iv); g.drop(); }
+      if (px > 1.24 && px < 1.65) { clearInterval(iv); g.drop(); }
     }, 5);
     return dir;
   });
@@ -161,7 +161,7 @@ await shot('4-perfect', 100);
       if (!b || b.state !== 'hang' || g.state !== 'play' || g.paused) return;
       const top = T.n ? T.top() : { x: T.bx, z: T.bz };
       const px = (b.x + 0.17 * (h?.vx ?? 0) - top.x) * dir;
-      if (px < -2.28 || px > 2.28) { clearInterval(iv); g.drop(); }
+      if (px < -2.12 || px > 2.12) { clearInterval(iv); g.drop(); }
     }, 5);
   }, dir);
   await page.waitForFunction(() => document.getElementById('tutFig').__dialogue?.poseInfo?.().reacting, null, { timeout: 12000 });

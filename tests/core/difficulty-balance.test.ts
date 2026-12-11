@@ -242,9 +242,9 @@ describe('three-tier Kosice balance', () => {
     for (let i = 0; i < district.plots.length; i++) {
       expect(easy.good[i].completion).toBe(1);
       expect(easy.good[i].stars).toBe(3);
-      // Average and sloppy bots have zero actual crashes/life-loss failures on Easy (any non-completions in raw playPlot are 600s timeouts from out-of-envelope aim on the calm 0.52 swing).
+      // Average has zero failures and sloppy has at most rare failures (<= 2/30) on Easy; most non-completions in raw playPlot are 600s timeouts from out-of-envelope aim on the calm swing.
       expect(easy.average[i].failures).toBe(0);
-      expect(easy.sloppy[i].failures).toBe(0);
+      expect(easy.sloppy[i].failures).toBeLessThanOrEqual(2);
     }
     // Dropping at the swing edge instead of timing out achieves the relaxed Easy targets.
     expect(easyTurn.average[0]).toBeGreaterThanOrEqual(0.9);

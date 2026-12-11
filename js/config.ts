@@ -33,7 +33,7 @@ export const CFG = {
 // Multipliers on top of CFG. "meters" feed the bars on the difficulty screen (0..1).
 export const DIFFICULTY: Record<DifficultyId, Difficulty> = {
   easy: {
-    label: 'Easy', lives: 5, perfect: 0.14, good: 0.34, swingAmp: 0.52, swingSpeed: 0.68, wind: 0.40, sway: 0.40, slide: 0.45, score: 0.75,
+    label: 'Easy', lives: 5, perfect: 0.13, good: 0.30, swingAmp: 0.66, swingSpeed: 0.64, wind: 0.38, sway: 0.38, slide: 0.45, score: 0.75,
     desc: 'Slow crane, light wind, wide perfect window and 5 lives.',
     meters: { crane: 0.22, wind: 0.22, precision: 0.25, lives: 1 },
   },
@@ -185,7 +185,7 @@ export const TUTORIAL = {
   patience: { perfect: 3, combo: 4 }, comboNeeded: 2,
   ringMin: 46, ringPad: 8, blockRing: 1.9,                  // pixels: smallest pulse ring, padding round a HUD element; the world ring is this many block widths wide
   fade: 0.25,                                               // seconds the foreman needs to cross-fade between clips
-  ease: { swingAmp: 0.44, swingSpeed: 0.62, wind: 0.25, sway: 0.30, slide: 0.40 },
+  ease: { swingAmp: 0.58, swingSpeed: 0.56, wind: 0.22, sway: 0.28, slide: 0.40 },
 };
 
 // Winter trees (S0006 53): in snow the green trees swap for bare, snowy and festive ones (assets/models/winter-trees.glb).
