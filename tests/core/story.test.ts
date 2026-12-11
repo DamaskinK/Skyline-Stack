@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { PLOT_ORDER, sanitize, markSeen, replayed, startLine, endLine, flightLine, flightLineIndex, finaleDue, variantOf, endKey, FINALE_KEY, isSeen } from '../../js/core/story.js';
 import { buildFinale, type Waypoint } from '../../js/core/finale-path.js';
 import { STORY } from '../../js/config.js';
+import { S } from '../../js/strings.js';
 
 const fresh = sanitize(null);
 describe('story rules', () => {
@@ -48,6 +49,19 @@ describe('story rules', () => {
     expect(finaleDue(markSeen(fresh, FINALE_KEY), 'kosice', 'cathedral', true)).toBe(false);
   });
   it('replay makes every line new again', () => { expect(isSeen(replayed(), 'start:juzna')).toBe(false); expect(replayed().seen).toEqual([]); });
+  it('every plot has start, two flight subtitles and all four end lines, plus all three CC-BY credits', () => {
+    for (const p of PLOT_ORDER) {
+      expect(S.story.start[p]?.length).toBeGreaterThan(10);
+      expect(S.story.fly[p]?.length).toBe(2);
+      for (const l of S.story.fly[p]) expect(l.length).toBeGreaterThan(5);
+      for (const v of ['lost', 'one', 'two', 'three'] as const) expect(S.story.end[p]?.[v]?.length).toBeGreaterThan(10);
+    }
+    expect(S.story.finale.length).toBeGreaterThanOrEqual(3);
+    const allCredits = S.story.credits.flatMap((c) => c.lines).join('\n');
+    expect(allCredits).toContain('"Dvorak Polka" Kevin MacLeod (incompetech.com)');
+    expect(allCredits).toContain('"Neon Laser Horizon" Kevin MacLeod (incompetech.com)');
+    expect(allCredits).toContain('"City Ambiance (New York)" by knufds, https://freesound.org/s/345948, licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)');
+  });
 });
 
 describe('finale path', () => {

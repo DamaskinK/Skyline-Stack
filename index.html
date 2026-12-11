@@ -108,6 +108,17 @@
     <div class="tut-foot"><span id="tutProg"></span><span id="tutTap" aria-hidden="true"></span><button type="button" class="btn sm ghost" id="tutSkip"></button><button type="button" class="btn sm" id="tutNext"></button></div>
   </div>
 </div>
+<!-- ── story start dialogue with the foreman (S0006 08, js/story-ui.ts): live 3D Fero per plot ── -->
+<div id="story" hidden>
+  <div id="storyBack"></div>
+  <div id="storySpot" aria-hidden="true"></div>
+  <canvas id="storyFig" aria-hidden="true"></canvas>
+  <div id="storyBox" class="box" role="dialog" aria-labelledby="storyName">
+    <b id="storyName"></b>
+    <p id="storyLine" aria-live="off"></p>
+    <div class="tut-foot"><span id="storyTap" aria-hidden="true"></span><button type="button" class="btn sm ghost" id="storySkip"></button><button type="button" class="btn sm" id="storyNext"></button></div>
+  </div>
+</div>
 <!-- ── free camera (S0006 30): hint and return button while the camera flies; the rest of the HUD is hidden (js/freecam.ts, body.freecam) ── -->
 <div id="freeBar">
   <p id="freeHint" data-t="free.hint"></p>
@@ -183,6 +194,7 @@
       <div class="row"><span class="rl" data-t="set.shake"></span><div class="seg" data-set="shake"><button type="button" data-v="true" data-t="set.on"></button><button type="button" data-v="false" data-t="set.off"></button></div></div>
       <div class="row"><span class="rl" data-t="set.hints"></span><div class="seg" data-set="hints"><button type="button" data-v="true" data-t="set.on"></button><button type="button" data-v="false" data-t="set.off"></button></div></div>
       <div class="row"><span class="rl" data-t="set.tutorial"></span><button type="button" class="btn sm" id="btnTutorial" data-t="set.tutorialReplay"></button></div>
+      <div class="row"><span class="rl" data-t="set.story"></span><button type="button" class="btn sm" id="btnStory" data-t="set.storyReplay"></button></div>
       <div class="row"><span class="rl" data-t="set.scores"></span><button type="button" class="btn sm danger" id="btnReset" data-t="set.reset"></button></div>
     </div>
   </div>
@@ -228,6 +240,7 @@
     <h2 id="introCity"></h2>
     <div class="intro-plot" id="introPlot"></div>
   </div>
+  <div class="intro-sub" id="introSub" hidden><b id="introSubName"></b><span id="introSubText"></span></div>
   <div class="intro-skip" data-t="intro.skip"></div>
 </section>
 
@@ -259,6 +272,10 @@
     <div class="verdict" id="plotCount"></div>
     <div class="stars" id="plotStars" role="img"></div>
     <div class="stats" id="plotStats"></div>
+    <div class="box story-card" id="plotStory" hidden>
+      <img id="plotStoryPic" src="assets/ui/foreman.png" alt="">
+      <div class="story-body"><b id="plotStoryName"></b><p id="plotStoryLine"></p></div>
+    </div>
     <div class="resbox" id="plotDistrict"></div>
     <div class="actions"><button type="button" class="btn" id="btnPlotNext" data-t="plot.next" hidden></button><button type="button" class="btn ghost" id="btnPlotMap" data-t="plot.toMap"></button><button type="button" class="btn ghost" id="btnPlotRetry" data-t="plot.retry"></button></div>
   </div>
@@ -279,6 +296,21 @@
     <div class="actions"><button type="button" class="btn" id="btnAgain"></button><button type="button" class="btn ghost" id="btnMenu" data-t="over.menu"></button></div>
   </div>
 </section>
+<!-- ── story finale (S0006 08, js/story-ui.ts): sunset flyover, Fero's final words, scrolling credits, Skip / Close ── -->
+<div id="finale" hidden>
+  <div class="fin-credits" id="finCredits">
+    <div class="fin-roll" id="finRoll">
+      <h2 id="finTitle"></h2>
+      <p class="fin-sub" id="finSub"></p>
+      <div id="finList"></div>
+    </div>
+  </div>
+  <div id="finBox" class="box story-card" role="dialog" aria-labelledby="finName">
+    <img id="finPic" src="assets/ui/foreman.png" alt="">
+    <div class="story-body"><b id="finName"></b><p id="finLine" aria-live="polite"></p></div>
+  </div>
+  <button type="button" class="btn sm" id="finSkip"></button>
+</div>
 <!--/BODY-->
 <script type="module" src="js/main.js"></script>
 </body>

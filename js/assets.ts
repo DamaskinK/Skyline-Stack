@@ -29,6 +29,19 @@ export function loadGltf(url: string): Promise<GLTF> {
   return p;
 }
 
+// Loads a fresh, independent GLTF instance per caller (skinned characters like foreman.glb cannot share one scene node across multiple mixers/renderers).
+const gltfBytesCache = new Map<string, Promise<ArrayBuffer>>();
+export function loadFreshGltf(url: string): Promise<GLTF> {
+  let p = gltfBytesCache.get(url);
+  if (!p) {
+    p = fetch(url).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.arrayBuffer(); });
+    p.catch(() => gltfBytesCache.delete(url));
+    gltfBytesCache.set(url, p);
+  }
+  const base = url.slice(0, url.lastIndexOf('/') + 1);
+  return p.then((buf) => gltf.parseAsync(buf.slice(0), base));
+}
+
 function loadOne(a: Pick<AssetEntry, 'type' | 'url'>, onBytes: (loaded: number) => void): Promise<AssetValue> {
   const progress = (e: ProgressEvent) => onBytes(e.loaded || 0);
   switch (a.type) {

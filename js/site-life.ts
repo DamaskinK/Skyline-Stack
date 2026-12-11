@@ -60,7 +60,7 @@ const broomMat = new THREE.MeshStandardMaterial({ color: 0x8a6a3a, roughness: 0.
 const loadMat = { bricks: new THREE.MeshStandardMaterial({ color: 0xa4513a, roughness: 0.9 }), rebar: new THREE.MeshStandardMaterial({ color: 0x5a3b2a, roughness: 0.7, metalness: 0.4 }), bags: new THREE.MeshStandardMaterial({ color: 0xcfc9bb, roughness: 0.95 }) };
 
 /** The figure's mesh with the hard hat and the vest of the kit merged in (limb 0: they do not swing). */
-function dress(g: THREE.Group, gear: { hardhat: THREE.Object3D | null; vest: THREE.Object3D | null }, hat: number): void {
+export function dressWorker(g: THREE.Group, gear: { hardhat: THREE.Object3D | null; vest: THREE.Object3D | null }, hat: number): void {
   const body = g.userData.body as THREE.Mesh, geo = body.geometry as THREE.BufferGeometry;
   const parts: { p: ArrayLike<number>; n: ArrayLike<number>; c: ArrayLike<number> | null; tint: THREE.Color | null; count: number }[] = [];
   const take = (src: THREE.BufferGeometry, tint: THREE.Color | null): void => {
@@ -122,7 +122,7 @@ export class SiteLifeScene {
     const gear = this.site.userData.gear as { hardhat: THREE.Object3D | null; vest: THREE.Object3D | null };
     let g = makePerson(false, { noRobe: true, ...(sit ? { sit: true } : {}) });
     for (let i = 0; i < 8 && (g.userData.body as THREE.Mesh).scale.x < 0.95; i++) { g.removeFromParent(); (g.userData.body as THREE.Mesh).geometry.dispose(); g = makePerson(false, { noRobe: true, ...(sit ? { sit: true } : {}) }); }   // no children on a site
-    dress(g, gear, HAT[Math.floor(Math.random() * HAT.length)]);
+    dressWorker(g, gear, HAT[Math.floor(Math.random() * HAT.length)]);
     g.userData.worker = true; g.rotation.order = 'YXZ'; this.site.add(g);
     const u = g.userData.u; u.uAmp.value = 0; u.uPhase.value = 0; u.uRaise.value = 0;
     return g;

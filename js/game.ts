@@ -21,6 +21,7 @@ import { applyLevelAssets, level } from './level-scene.js';
 import type { Block, District, DifficultyId, Difficulty, Hook, Level, Plot, PlotResult, RunEvent, RunResult, Vec3, Wind, Weather, WeatherCycle, DistrictTotals, LevelAssets, OsmExtract } from './types.js';
 import type { Tower } from './physics.js';
 import type { Flight, ShotInfo } from './core/flight-path.js';
+import type { FinalePath } from './core/finale-path.js';
 
 type Mesh = ReturnType<typeof makeBlockMesh>;
 export type GameState = 'menu' | 'play' | 'over';
@@ -64,6 +65,7 @@ export class Game {
   // The camera pass before a plot (main.ts moves the camera; the UI creates it and is told when it ends)
   // the cinematic flight before a plot (S0006 05): `onShot` is called when a new shot of the flight begins (the hook for the subtitles of ticket 08)
   intro: { t: number; dur: number; flight: Flight; shot: number; done: () => void; onShot?: (shot: ShotInfo, index: number) => void } | null = null;
+  finale: { t: number; dur: number; path: FinalePath; done: () => void; update?: (rdt: number, t: number) => void } | null = null;
   diffKey: DifficultyId = settings.difficulty; diff: Difficulty = DIFFICULTY[settings.difficulty];
   // Both are set by main.js right after the game is made, before anything runs.
   ui = null as unknown as GameUi; camera: THREE.PerspectiveCamera | null = null;
@@ -146,7 +148,7 @@ export class Game {
     for (const d of this.debris) scene.remove(d.mesh);
     if (this.blockView) scene.remove(this.blockView.mesh);
     People.clear();
-    this.objects = []; this.debris = []; this.floorMeshes = []; this.floorViews = []; this.blockView = null; this.run = null;
+    this.objects = []; this.debris = []; this.floorMeshes = []; this.floorViews = []; this.blockView = null; this.run = null; this.finale = null;
   }
 
   drop(): void { if (this.state === 'play' && !this.paused && this.run) this.run.drop(); }

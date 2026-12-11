@@ -3,11 +3,12 @@ import * as THREE from 'three';
 import { BUILDING_TYPES, buildingTypeById } from './building-types.js';
 import { CFG, DIFFICULTY, BTYPES, WEATHER, TUTORIAL, specialFor } from './config.js';
 import { createTutorial } from './tutorial-ui.js';
+import { createStory } from './story-ui.js';
 import { NAME_KEY, settings, setSetting, gfx, pickPreset, setGfx, enterCustom, loadScores, addScore, resetScores, loadProgress, saveLastCity } from './settings.js';
 import { levelById, cityById, nextLevel, DISTRICT_CITIES, LEVELS } from './levels.js';
 import { landmarkSpots, plotOffset } from './level-scene.js';
 import { buildFlight, toFrame, chooseStart, settlePose, departFrom } from './core/flight-path.js';
-import type { Poi, RoutePoint } from './core/flight-path.js';
+import type { Poi, RoutePoint, ShotInfo } from './core/flight-path.js';
 import { flightRoute, POIS } from './core/flight-data.js';
 import type { Pose } from './core/intro-path.js';
 import { plotBoxes } from './core/menu-clear.js';
@@ -134,6 +135,7 @@ export function createUI(game: Game): GameUi {
   // Back to the district map after a plot: the finished towers stand on their sites, the next open plot is selected.
   function toMap(cityId: string) {
     const plotId = game.plotId;
+    story.closeAll();
     game.clear(); game.state = 'menu'; game.paused = false;
     $('#hud').hidden = true; $('#wxCard').hidden = true;
     const info = districtMap.render(cityId, { focusNext: true });
@@ -202,10 +204,15 @@ export function createUI(game: Game): GameUi {
     if (real) try { boxes = plotBoxes(((await loadPlotExtract(cityId, plot.id)) as { buildings: { p: number[]; h?: number; lv?: number }[] }).buildings, landmarkRings(cityId, off)); } catch { /* no extract: the keys are not checked against buildings */ }
     const flight = buildFlight({ start, end: settlePose(game.camMode, plot.camYaw ?? 0, plot.camScale ?? 1), route, pois, ground, boxes });
     return new Promise((resolve) => {
-      const done = (): void => { if (!game.intro) return; game.intro = null; $('#introPoi').classList.remove('on'); Stills.request(plot.id); resolve(); };   // the last frame of the flight is the still of the plot for the next loader
+      const subHook = story.beginFlight(cityId, plot.id, flight.shots);
+      const done = (): void => { if (!game.intro) return; game.intro = null; $('#introPoi').classList.remove('on'); story.endFlight(); Stills.request(plot.id); resolve(); };   // the last frame of the flight is the still of the plot for the next loader
       const poiBar = $('#introPoi');
       // the lower bar names the point of interest the camera is passing (the same hook will carry the story lines of ticket 08)
-      const onShot = (shot: { kind: string; id: string }): void => { const name = shot.kind === 'reveal' ? S.poiNames[shot.id] : ''; poiBar.textContent = name ?? ''; poiBar.classList.toggle('on', !!name); };
+      const onShot = (shot: ShotInfo, index: number): void => {
+        const name = shot.kind === 'reveal' ? S.poiNames[shot.id] : '';
+        poiBar.textContent = name ?? ''; poiBar.classList.toggle('on', !!name);
+        subHook?.(shot, index);
+      };
       game.intro = { t: 0, dur: flight.dur, flight, shot: -1, done, onShot };
       $('#sIntro').onclick = done;
       stack = []; show('sIntro', false); onStart?.();
@@ -214,6 +221,7 @@ export function createUI(game: Game): GameUi {
   // plot mode: a district plot of `level` (a city id). Endless and the other modes run on the city centre plot (Kosice: the cathedral).
   async function startGame(mode: GameMode, diff: DifficultyId, level = 'kosice', plotId: string | null = null): Promise<void> {
     if (starting) return; starting = true;
+    story.closeAll();
     Sfx.init(); Sfx.uiOk(); stack = [];
     const plots = (DISTRICT_CITIES.find((c) => c.id === level) || {}).district?.plots;
     const pid = plotId || (plots ? plots[plots.length - 1].id : null);
@@ -384,6 +392,7 @@ export function createUI(game: Game): GameUi {
   syncMute();
 
   function toMenu() {
+    story.closeAll();
     game.clear(); game.state = 'menu'; game.paused = false;
     $('#hud').hidden = true; $('#wxCard').hidden = true;
     clearDistrictTowers();
@@ -417,10 +426,18 @@ export function createUI(game: Game): GameUi {
   let wxTimer = 0, bannerText = '', bannerT = 0;
 
   const tutorial = createTutorial(game); game.onEvent = tutorial.event;
+  const story = createStory(game);
   $('#btnTutorial').onclick = () => { Sfx.uiOk(); tutorial.replay(); void startGame('plot', settings.difficulty, TUTORIAL.cityId, TUTORIAL.plotId); };
+  let storyArm: number | null = null;
+  $('#btnStory').onclick = () => {
+    Sfx.uiOk(); story.replay();
+    $('#btnStory').textContent = S.resetDone;
+    if (storyArm) clearTimeout(storyArm);
+    storyArm = window.setTimeout(() => { $('#btnStory').textContent = UI['set.storyReplay']; storyArm = null; }, 2000);
+  };
   const ui: GameUi = {
     show, toMenu,
-    showHud() { hideScreens(); $('#hud').hidden = false; const d = DIFFICULTY[game.diffKey]; $('#hDiff').textContent = d.label; $('#hDiff').className = 'tag ' + game.diffKey; tutorial.maybeStart(); },
+    showHud() { hideScreens(); $('#hud').hidden = false; const d = DIFFICULTY[game.diffKey]; $('#hDiff').textContent = d.label; $('#hDiff').className = 'tag ' + game.diffKey; tutorial.maybeStart(); story.maybeStart(tutorial.active()); },
     popup(text, color, small) {
       const el = document.createElement('div'); el.className = 'pop' + (small ? ' small' : ''); el.textContent = text; el.style.color = color;
       el.style.marginTop = `${$('#popups').childElementCount * 36}px`;
@@ -461,8 +478,13 @@ export function createUI(game: Game): GameUi {
         + (r.goalReached ? `<div class="verdict ok"><b>${r.goalNew ? S.goalReached : S.goalReachedEarlier}</b> ${r.nextCity ? S.nextCityOpened(esc(r.nextCity.city)) : city.fictional ? S.noNextCity : S.nextCityOpenedPlain}</div>` : '');
       nextRef = nextPlotOf(loadDistrictProgress(), city, plot.id, nextLevel(city.id));
       $('#btnPlotNext').hidden = !nextRef;
-      stack = []; show('sPlot');
-      setTimeout(() => (nextRef ? $('#btnPlotNext') : $('#btnPlotMap')).focus({ preventScroll: true }), 40);
+      const present = (): void => {
+        story.showPlotEnd(r, city.id, plot.id);
+        stack = []; show('sPlot');
+        setTimeout(() => (nextRef ? $('#btnPlotNext') : $('#btnPlotMap')).focus({ preventScroll: true }), 40);
+      };
+      if (story.shouldRunFinale(city.id, plot.id, r.counts)) story.runFinale(city.id, plot.id, present);
+      else present();
     },
     gameOver(r, record) {
       $('#hud').hidden = true;
@@ -482,6 +504,7 @@ export function createUI(game: Game): GameUi {
     },
     update(rdt, camAz) {
       tutorial.update(rdt);
+      story.update(rdt);
       if (wxTimer > 0) { wxTimer -= rdt; if (wxTimer <= 0) $('#wxCard').hidden = true; }
       if (bannerT > 0) { bannerT -= rdt; setText('banner', bannerText); } else setText('banner', '');
       if ($('#hud').hidden) return;
