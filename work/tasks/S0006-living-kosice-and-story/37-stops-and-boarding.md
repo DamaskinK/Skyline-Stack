@@ -5,7 +5,7 @@
 **Blocked by:** 34, 36
 
 **Type:** bugfix
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Audit: 0 stops on a track or carriageway on all plots; screenshots of a tram stop at Terasa before/after.
 - [ ] Screenshots of people getting off and on.
