@@ -13,7 +13,8 @@ Frame: written in Blender's frame (z up, the character faces -y, his left hand a
 (y up, facing +z). 1 unit = 1 m, 1.80 m to the top of the helmet, origin between the soles.
 Nodes: `foreman` (armature root, skeleton below), `foreman_LOD0` (skinned mesh), `foreman_LOD1` (skinned mesh, fewer segments, no tiny details),
 both on one skin. One material `foreman` (vertex colours COLOR_0, no texture). Clips (glTF animations, 30 fps, all loop seamlessly):
-idle 4 s, talk 2 s, point 2 s, wave 2 s, cheer 1.33 s, facepalm 2.5 s. Bones for code: `head` (look at), `hand.R` / `index.R` (pointing tip),
+idle 4 s, talk 2 s, point 2 s, wave 2 s, cheer 1.33 s, facepalm 2.5 s, walk 0.8 s, think 2.4 s, thumbsup 1.6 s, worried 2.0 s, surprised 1.6 s.
+Bones for code: `head` (look at), `hand.R` / `index.R` (pointing tip),
 `clipboard` (hide it by scaling to 0), `mouth` (scale z opens the mouth, e.g. lip sync), `eye.L` / `eye.R` (scale z closes them: blink).
 """
 import os, sys, math, json
@@ -665,6 +666,68 @@ def clips():
             return (pc - fa * 0.05 - frame_q('R', fa, fc) @ c0 * 0.03, V(-1, 0.2, -0.6), fa, fc)
         return F(stand({'ik.R': ik}, curl('R', 14, 10, 20), head=('rel', X(20) @ Z(sh)), neck=('rel', X(6)), chest=('rel', X(7))), face(0.7, 0.1, -0.005))
     C['facepalm'] = [(0, palm(0)), (19, palm(7)), (38, palm(-7)), (56, palm(5)), (75, palm(0))]
+    # walk: brisk looping walk cycle (0.8 s = 24 frames), clipboard held steady, right arm & legs swinging naturally
+    def walk(ph):
+        s, c = math.sin(2 * PI * ph), math.cos(2 * PI * ph)
+        sR, cR = -s, -c
+        def leg(si, co):
+            th = -23 * co - 2
+            sh = max(2.0, 20 - 18 * si - 10 * co)
+            ft = -0.65 * th - 0.55 * sh + 4 * co
+            return th, sh, ft
+        thL, shL, ftL = leg(s, c)
+        thR, shR, ftR = leg(sR, cR)
+        bob = -0.025 * math.cos(4 * PI * ph)
+        ikR = (V(-0.295, -0.035 + 0.15 * c, 0.87 + 0.04 * abs(c)), V(-0.25, 1.0, 0.15), N(0.08, -0.15 + 0.35 * c, -0.95), N(1.0, -0.1, 0.0))
+        ikL = (V(0.115, -0.26 - 0.012 * c, 1.00 + 0.015 * s), V(1.0, 0.5, -0.6), N(-0.35, -0.93, 0.08), N(-0.95, 0.15, -0.25))
+        p = P({'ik.R': ikR, 'ik.L': ikL}, curl('R', 35, 25, 14), curl('L', 78, 74, 18), {
+            'thigh.L': ('rel', X(thL)), 'shin.L': ('rel', X(shL)), 'foot.L': ('rel', X(ftL)),
+            'thigh.R': ('rel', X(thR)), 'shin.R': ('rel', X(shR)), 'foot.R': ('rel', X(ftR)),
+            'hips': ('rel', Z(4 * c) @ Y(2.5 * s)), 'chest': ('rel', X(4) @ Z(-7 * c)),
+            'head': ('rel', Z(3 * c) @ X(-2)),
+        })
+        p['loc'] = {'root': (0, 0, bob)}; p['scale'] = {}
+        return F(p, face(1.15, 1.0, 0.002))
+    C['walk'] = [(k * 3, walk(k / 8)) for k in range(9)]
+    # think: right hand resting under chin, elbow down, thoughtful asymmetric brow
+    def think(ph):
+        sw = math.sin(2 * PI * ph)
+        def ik(D, pos):
+            ch = at_head(D, pos, V(-0.015 + 0.008 * sw, -0.165, 1.365))
+            fa = D['head'] @ N(0.45, 0.25, 0.85); fc = D['head'] @ N(0.55, -0.80, 0.20)
+            return (ch - fa * 0.085, V(-0.35, -0.85, -0.55), fa, fc)
+        p = stand({'ik.R': ik}, curl('R', 82, 42, 22),
+                  head=('rel', X(-5 + 2 * sw) @ Z(-7 + 3 * sw) @ Y(6)), neck=('rel', X(-2)), chest=('rel', Z(-4)))
+        return F(p, face(0.6, 0.92, 0.0), {'brow.L': (0, 0, 0.005), 'brow.R': (0, 0, -0.003)})
+    C['think'] = [(0, think(0)), (18, think(0.25)), (36, think(0.5)), (54, think(0.75)), (72, think(1.0))]
+    # thumbsup: right fist raised forward-right with thumb proudly straight up
+    def thumbsup(b):
+        fa = N(0.55, -0.83, -0.05 + 0.06 * b); fc = N(0.83, 0.55, -0.05)
+        ik = (V(-0.30, -0.35, 1.32 + 0.045 * b), V(-0.35, 0.3, -0.9), fa, fc)
+        p = stand({'ik.R': ik}, curl('R', 110, 110, -8),
+                  head=('rel', X(-3 - 3 * b) @ Z(-5)), chest=('rel', X(-3 * b) @ Z(-5)))
+        return F(p, face(2.1, 0.85, 0.006))
+    C['thumbsup'] = [(0, thumbsup(0)), (12, thumbsup(1)), (24, thumbsup(0.3)), (36, thumbsup(0.9)), (48, thumbsup(0))]
+    # worried: right hand scratching the side of the hard hat, shoulders hunched
+    def worried(ph):
+        sc_ = math.sin(2 * PI * ph)
+        def ik(D, pos):
+            rim = at_head(D, pos, V(-0.195, -0.02 + 0.024 * sc_, 1.65))
+            fa = D['head'] @ N(0.65, -0.15, 0.72); fc = D['head'] @ N(0.65, 0.35, -0.65)
+            return (rim - fa * 0.09, V(-0.9, -0.25, 0.2), fa, fc)
+        p = stand({'ik.R': ik}, curl('R', 72, 42, 30),
+                  head=('rel', Z(-8) @ Y(-6) @ X(5 + 2 * sc_)), chest=('rel', X(4)))
+        return F(p, face(0.52, 0.95, -0.003))
+    C['worried'] = [(0, worried(0)), (15, worried(0.25)), (30, worried(0.5)), (45, worried(0.75)), (60, worried(1.0))]
+    # surprised: slight recoil back, open right hand up, wide eyes and open mouth
+    def surprised(b):
+        ikR = (V(-0.39, -0.24 - 0.03 * b, 1.30 + 0.05 * b), V(-0.4, 0.5, -0.8), N(0.15, -0.42, 0.89), N(0.85, -0.35, 0.35))
+        ikL = (V(0.16, -0.29, 1.07 + 0.03 * b), V(1.0, 0.4, -0.6), N(-0.35, -0.93, 0.08), N(-0.95, 0.15, -0.25))
+        p = P({'ik.R': ikR, 'ik.L': ikL}, curl('R', 12, 8, 5), curl('L', 78, 74, 18),
+              head=('rel', X(-10 - 3 * b)), chest=('rel', X(-8 * b)), hips=('rel', X(4 * b)))
+        p['loc'] = {'root': (0, 0, 0.02 * b)}; p['scale'] = {}
+        return F(p, face(2.5, 1.2, 0.009))
+    C['surprised'] = [(0, surprised(0.2)), (12, surprised(1.0)), (28, surprised(0.45)), (48, surprised(0.2))]
     return C
 
 # ------------------------------------------------------------------ main
@@ -748,7 +811,9 @@ if PREVIEWS or PORTRAIT:
             render_view(os.path.join(PREVIEWS, f'idle_{nm}.png'), eye, (0, 0.95, 0), lens=50)
         sc.render.resolution_x, sc.render.resolution_y = 600, 760; shots = []
         for name, keys in CL.items():
-            for j, fr in enumerate({'idle': (0, 64), 'talk': (5, 15), 'point': (0, 30), 'wave': (0, 15), 'cheer': (0, 12), 'facepalm': (0, 38)}[name]):
+            fr_map = {'idle': (0, 64), 'talk': (5, 15), 'point': (0, 30), 'wave': (0, 15), 'cheer': (0, 12), 'facepalm': (0, 38),
+                      'walk': (0, 12), 'think': (18, 54), 'thumbsup': (12, 36), 'worried': (15, 45), 'surprised': (12, 28)}
+            for j, fr in enumerate(fr_map[name]):
                 pose_at(name, fr); pth = os.path.join(PREVIEWS, f'clip_{name}_{fr}.png'); shots.append(pth)
                 render_view(pth, (-1.3, 1.25, 3.0) if j else (0.9, 1.2, 3.1), (0, 0.98 + (0.08 if name == 'cheer' else 0), 0), lens=42)
         sheet(shots, os.path.join(PREVIEWS, 'clips_sheet.png'), 4)

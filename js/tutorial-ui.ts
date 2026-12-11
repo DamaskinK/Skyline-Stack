@@ -31,22 +31,34 @@ export function tutorialAllowed(): boolean {
 export function createTutorial(game: Game) {
   let st: TutState | null = null;          // null: no tutorial is running
   let run: unknown = null;                 // the run it belongs to: a new run (restart, menu) ends it without marking it seen
-  let shown = '', shownStep = '', heldByMe = false;
+  let shown = '', shownStep = '', heldByMe = false, session = 0;
   const tut = $('tut'), ring = $('tutRing'), line = $('tutLine'), box = $('tutBox'), tapEl = $('tutTap'), nextBtn = $<HTMLButtonElement>('tutNext'), skipBtn = $('tutSkip');
   $('tutName').textContent = S.tutorial.name; skipBtn.textContent = S.tutorial.skip;
 
   // ── the dialogue: the live foreman and the typing text (js/dialogue-ui.ts) ──
-  const dlg = createDialogue({ canvas: $<HTMLCanvasElement>('tutFig'), line });
+  const dlg = createDialogue({ canvas: $<HTMLCanvasElement>('tutFig'), line, panel: box, spot: $('tutSpot') });
 
   // ── world to screen ──
   const v3 = new THREE.Vector3();
-  function ringAtWorld(x: number, y: number, z: number, width: number): boolean {
-    const cam = game.camera; if (!cam) return false;
+  function projectWorld(x: number, y: number, z: number): { x: number; y: number; dist: number; inView: boolean } | null {
+    const cam = game.camera; if (!cam) return null;
     v3.set(x, y, z); const dist = cam.position.distanceTo(v3); v3.project(cam);
-    if (v3.z > 1 || Math.abs(v3.x) > 1.1 || Math.abs(v3.y) > 1.1) return false;
-    const px = width * innerHeight / (2 * dist * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)));
-    setRing((v3.x + 1) / 2 * innerWidth, (1 - v3.y) / 2 * innerHeight, Math.max(TUTORIAL.ringMin, px), Math.max(TUTORIAL.ringMin, px), false);
+    if (v3.z > 1) return null;
+    return { x: (v3.x + 1) / 2 * innerWidth, y: (1 - v3.y) / 2 * innerHeight, dist, inView: Math.abs(v3.x) <= 1.1 && Math.abs(v3.y) <= 1.1 };
+  }
+  function ringAtWorld(x: number, y: number, z: number, width: number): boolean {
+    const p = projectWorld(x, y, z); if (!p || !p.inView || !game.camera) return false;
+    const px = width * innerHeight / (2 * p.dist * Math.tan(THREE.MathUtils.degToRad(game.camera.fov / 2)));
+    setRing(p.x, p.y, Math.max(TUTORIAL.ringMin, px), Math.max(TUTORIAL.ringMin, px), false);
     return true;
+  }
+  function targetScreenPoint(target: Target): { x: number; y: number } | null {
+    const T = game.tower, b = game.blockView;
+    if (target === 'block' && b && game.block) { const p = projectWorld(b.mesh.position.x, b.mesh.position.y, b.mesh.position.z); return p ? { x: p.x, y: p.y } : null; }
+    if (target === 'marker' && T) { const top = T.n ? T.top() : { x: T.bx, z: T.bz }; const p = projectWorld(top.x, T.topY(), top.z); return p ? { x: p.x, y: p.y } : null; }
+    const el = HUD_TARGETS[target]?.();
+    if (el) { const r = el.getBoundingClientRect(); if (r.width) return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }
+    return null;
   }
   let rx = -1, ry = -1, rw = -1, rh = -1;
   function setRing(x: number, y: number, w: number, h: number, rect: boolean): void {
@@ -84,7 +96,15 @@ export function createTutorial(game: Game) {
     holdGame(holds(s)); box.classList.toggle('up', PANEL_TARGETS.includes(d.target));
     // the same step re-rendered because "Continue" appeared: keep what is typed, only the text grows; a new step starts a fresh line
     const key = `${s.step}`;
-    if (key !== shownStep) { shownStep = key; nextBtn.hidden = true; tapEl.textContent = ''; dlg.say(text, d.clip, () => lineDone()); }
+    if (key !== shownStep) {
+      shownStep = key; nextBtn.hidden = true; tapEl.textContent = '';
+      const target = d.target;
+      const point = target === 'none' || target === 'foreman' ? null : () => targetScreenPoint(target);
+      dlg.say(text, { clip: d.clip, mood: d.mood, point, onDone: () => lineDone() });
+      if (d.id === 'perfect') dlg.react('surprised', 0.55);
+      else if (d.clip === 'thumbsup') dlg.react('thumbsup', 0.65);
+      else if (d.clip === 'facepalm') dlg.react('facepalm', 0.75);
+    }
     else if (stuck && !dlg.typing()) dlg.show(text);
     shown = `${s.step}|${stuck}`;
     box.classList.toggle('typing', dlg.typing());
@@ -97,16 +117,21 @@ export function createTutorial(game: Game) {
     tapEl.textContent = holds(st) ? S.tutorial.tapHint : '';
     if (!nextBtn.hidden && holds(st)) nextBtn.focus({ preventScroll: true });
   }
-  function end(): void {
+  function end(fast = false, immediate = false): void {
     if (st) saveTutorialSeen(stored(st));
-    game.run?.setTutorialEase(false);
-    st = null; run = null; shown = ''; shownStep = ''; tut.hidden = true; ring.classList.remove('on'); holdGame(false); dlg.close();
+    run?.setTutorialEase(false);
+    session++;
+    st = null; run = null; shown = ''; shownStep = ''; ring.classList.remove('on'); tut.classList.remove('hold'); holdGame(false);
+    if (immediate) { tut.hidden = true; dlg.close(); return; }
+    const g = session;
+    void dlg.exit(fast).then(() => { if (!st && session === g) tut.hidden = true; });
   }
-  function advance(): void { if (!st) return; const was = st.step; st = next(st); Sfx.ui(); if (!isRunning(st)) { end(); return; } if (st.step !== was) render(); }
-  function doSkip(): void { if (!st) return; st = skip(st); Sfx.uiBack(); end(); }
+  function advance(): void { if (!st) return; const was = st.step; st = next(st); Sfx.ui(); if (!isRunning(st)) { end(false); return; } if (st.step !== was) render(); }
+  function doSkip(): void { if (!st) return; st = skip(st); Sfx.uiBack(); end(true); }
 
   tut.addEventListener('click', (e) => {
     if (!st) return;
+    if (dlg.entering()) { dlg.skipEnter(); return; }
     const t = e.target as Element;
     if (t.closest('#tutSkip')) { doSkip(); return; }
     if (t.closest('#tutNext')) { if (!dlg.finish()) advance(); return; }
@@ -115,6 +140,11 @@ export function createTutorial(game: Game) {
   // while a tap step holds the game: Space and Enter go on, every other key is kept from the game (no pause, no free camera, no drop)
   window.addEventListener('keydown', (e) => {
     if (!st || !holds(st)) return;
+    if (dlg.entering()) {
+      if (e.code === 'Space' || e.key === 'Enter') dlg.skipEnter();
+      if (e.key !== 'Tab') { e.preventDefault(); e.stopPropagation(); }
+      return;
+    }
     if (e.code === 'Space' || e.key === 'Enter') { if ((e.target as Element | null)?.closest?.('#tutSkip')) doSkip(); else if (!dlg.finish()) advance(); }
     if (e.key !== 'Tab') { e.preventDefault(); e.stopPropagation(); }
   }, true);
@@ -122,11 +152,13 @@ export function createTutorial(game: Game) {
   return {
     /** Called when a run starts (the HUD shows): begins the tutorial on a first Terasa run. */
     maybeStart(): void {
-      if (st) end();
+      if (st) end(true, true);
       if (!tutorialAllowed() || !shouldRun(loadTutorialSeen(), { mode: game.mode, cityId: game.cityId, plotId: game.plotId })) return;
       st = begin(); run = game.run; tut.hidden = false;
-      game.run?.setTutorialEase(true);
-      dlg.open(); render();
+      run?.setTutorialEase(true);
+      const g = ++session;
+      tut.classList.toggle('hold', holds(st)); holdGame(holds(st));
+      void dlg.enter().then(() => { if (st && session === g) render(); });
     },
     /** Every run event, from Game.handle. */
     event(ev: RunEvent): void {
@@ -137,15 +169,21 @@ export function createTutorial(game: Game) {
       else if (ev.type === 'lifeLost') e = { type: 'lifeLost' };
       if (!e) return;
       const was = st.step; st = onEvent(st, e);
-      if (!isRunning(st)) { end(); return; }
+      if (!isRunning(st)) { end(false); return; }
       if (st.step !== was || `${st.step}|${!holds(st) && canContinue(st)}` !== shown) render();
+      if (ev.type === 'land') {
+        if (ev.kind === 'perfect') dlg.react(ev.combo >= 2 ? 'cheer' : 'thumbsup', 1.0);
+        else if (ev.kind === 'risky') dlg.react('worried', 1.15);
+      } else if (ev.type === 'lifeLost') {
+        dlg.react('facepalm', 1.25);
+      }
     },
     /** Every frame, also while the game holds still. */
     update(rdt: number): void {
-      if (!st) return;
-      if (game.state !== 'play' || game.run !== run) { end(); return; }   // the run was left or restarted: the tutorial starts again next time
+      if (st && (game.state !== 'play' || game.run !== run)) { end(true, true); return; }   // the run was left or restarted: close immediately
+      if (!st && dlg.isOpen() && game.state !== 'play') { tut.hidden = true; dlg.close(); return; }
       dlg.update(rdt);
-      const d = stepOf(st); if (d) drawRing(d.target);
+      const d = st && stepOf(st); if (d && !dlg.entering()) drawRing(d.target);
     },
     /** Settings: play it again; the next first-run check finds it unseen. */
     replay(): void { saveTutorialSeen({ v: 1, done: false }); },
