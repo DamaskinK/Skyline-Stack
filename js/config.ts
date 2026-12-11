@@ -180,8 +180,14 @@ export const FREECAM = {
 export const TUTORIAL = {
   cityId: 'kosice', plotId: 'terasa',
   patience: { perfect: 3, combo: 4 }, comboNeeded: 2,
-  foremanDist: 5.5, foremanTurn: -62, foremanTurnTall: 100, foremanScale: 1.6, foremanFace: 0.45,   // metres from the tower base, degrees round it from the camera line (and on a tall phone screen, where the view is narrow), how far he turns from the camera toward the tower (0..1)
-  lodNear: 25,                                              // metres from the camera: the full figure within, the light one beyond
   ringMin: 46, ringPad: 8, blockRing: 1.9,                  // pixels: smallest pulse ring, padding round a HUD element; the world ring is this many block widths wide
   fade: 0.25,                                               // seconds the foreman needs to cross-fade between clips
+};
+
+// The foreman dialogue (S0006 52, js/dialogue-ui.ts; shared with the story, ticket 08): typing speed, pauses (ms), the voice of Fero, and his look.
+export const DIALOGUE = {
+  cps: 48, pauseComma: 110, pauseEnd: 260, pauseSoft: 150,   // characters per second; extra wait after a comma, a full stop, a colon
+  restClip: 'idle', blipEvery: 2,                                              // every 2nd letter gets a voice blip
+  voice: { base: 150, spread: 0.18, dur: 0.055, vol: 0.09 },   // Hz, pitch spread per letter (fraction), seconds, volume
+  figure: { fov: 24, fill: 1.12, turn: 0.35 },   // camera field of view, frame height over body height, how far he turns toward the text (rad); his size on screen is in css/style.css (#tutFig)
 };
