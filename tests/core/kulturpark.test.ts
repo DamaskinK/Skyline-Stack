@@ -125,4 +125,41 @@ describe('Kulturpark rebuilt from the satellite (S0006 44)', () => {
     expect(roofs.filter((r) => plan.site.buildings.some((b) => pointInRing(b.r, r.at[0], r.at[1]))).length).toBe(3);
   });
 });
+
+// S0006 50: parked rows (Kukucinova, Vojvodska, east car park), street trees along Rastislavova and Vojvodska, varied wood crowns, no bogus pool west of the court
+describe('Kulturpark street edges, trees, parking and pool fix (S0006 50)', () => {
+  const plan = planOf(), osm = extract('kulturpark');
+  const cityP = (cx: number, cz: number): [number, number] => [cx - off.x, cz - off.z];
+  it('has no basin inside the paved squares west of the court', () => {
+    const paved = pavedRings('kosice', off);
+    for (const b of plan.site.basins) {
+      const n = b.r.length / 2; let bx = 0, bz = 0;
+      for (let i = 0; i < b.r.length; i += 2) { bx += b.r[i] / n; bz += b.r[i + 1] / n; }
+      expect(paved.some((r) => pointInRing(r, bx, bz))).toBe(false);
+    }
+  });
+  it('places parked rows along Kukucinova, Vojvodska and the east car park with clean audit', () => {
+    const near = (cx: number, cz: number, rad: number) => {
+      const [px, pz] = cityP(cx, cz);
+      return plan.cars.filter(([x, , z]) => Math.hypot(x - px, z - pz) < rad).length;
+    };
+    expect(near(-152, 722, 55)).toBeGreaterThanOrEqual(15);   // Kukucinova south side
+    expect(near(56, 807, 75)).toBeGreaterThanOrEqual(15);     // Vojvodska edge strip
+    expect(near(122, 818, 50)).toBeGreaterThanOrEqual(30);    // east car park
+    expect(auditObjects(plan.site, plan.placed).length).toBe(0);
+    expect(countGeo(geometryAudit(plan, landmarkRings('kosice', off)))).toEqual({});
+  });
+  it('places street trees along Rastislavova and Vojvodska and mixes wood crown sizes and variants', () => {
+    const woods = woodRings('kosice', off);
+    const woodTrees = plan.trees.filter((t) => woods.some((w) => pointInRing(w, t[0], t[1])));
+    expect(new Set(woodTrees.map((t) => t[3])).size).toBe(3);
+    const scales = woodTrees.map((t) => t[2]);
+    expect(Math.max(...scales) - Math.min(...scales)).toBeGreaterThan(0.8);
+    // street trees along Rastislavova and Vojvodska
+    const [rx, rz] = cityP(-215, 810), [vx, vz] = cityP(52, 800);
+    expect(plan.trees.filter((t) => Math.hypot(t[0] - rx, t[1] - rz) < 40).length).toBeGreaterThanOrEqual(4);
+    expect(plan.trees.filter((t) => Math.hypot(t[0] - vx, t[1] - vz) < 45).length).toBeGreaterThanOrEqual(4);
+    expect(osm.roads.some((r) => /Rastislavova/i.test(r.n || ''))).toBe(true);
+  });
+});
 const polyAreaOf = (p: number[]): number => { let a = 0; for (let i = 0; i < p.length; i += 2) { const j = (i + 2) % p.length; a += p[i] * p[j + 1] - p[j] * p[i + 1]; } return a / 2; };

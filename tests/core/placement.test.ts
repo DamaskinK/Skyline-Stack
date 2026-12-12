@@ -140,3 +140,24 @@ describe('Newtown', () => {
     for (const s of sites) for (const r of site.carriage) expect(ringLine(boxRing(s.x, s.z, 9, 9, 0), r.p)).toBeGreaterThan(r.w / 2);
   });
 });
+
+describe('parking strips and paved basins (S0006 50)', () => {
+  it('places cars along narrow parallel bays and single-row strips without road or footway overlap, and drops small water inside paved squares', () => {
+    const osm: OsmExtract = {
+      half: 200,
+      roads: [{ k: 'street', w: 7, n: 'Rastislavova', p: [-60, 50, 60, 50] }],
+      parking: [
+        { p: [-40, 53.3, 40, 53.3, 40, 56.0, -40, 56.0] },
+        { p: [-30, 41.5, 30, 41.5, 30, 45.7, -30, 45.7] },
+      ],
+      buildings: [],
+      parks: [],
+      water: [{ p: [-20, -20, -14, -20, -14, -14, -20, -14] }],
+    };
+    const paved = [[-25, -25, -10, -25, -10, -10, -25, -10]];
+    const plan = planNearRing(osm, { paved });
+    expect(plan.site.basins.length).toBe(0);
+    expect(plan.cars.length).toBeGreaterThanOrEqual(12);
+    expect(countByCategory(auditPlan(plan))).toEqual({});
+  });
+});

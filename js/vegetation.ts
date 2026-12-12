@@ -42,21 +42,26 @@ function merge(parts: Part[]): THREE.BufferGeometry {
   return out;
 }
 const LUMPS: [number, number, number, number][] = [[0, 3.3, 0, 1.7], [1.05, 3.85, 0.45, 1.25], [-0.95, 3.7, -0.5, 1.3], [0.15, 4.75, -0.15, 1.1], [-0.35, 3.0, 1.0, 1.15], [0.7, 3.05, -1.0, 1.1]];
-const GREENS = [0x3f8f3a, 0x4fa548, 0x2f7a3a], TINTS = [0xffffff, 0xf2ffd8, 0xe4f4c8, 0xffeec8, 0xdfeedf];   // tints multiply: yellower, cooler, autumn hints
+const GREENS = [0x29582a, 0x3a7032, 0x82823e];
+const TINTS = [
+  [0xffffff, 0xdce8d0, 0xc4d8c0, 0xe4eed4],                         // dark forest green
+  [0xffffff, 0xe8f2c8, 0xd0e2b8, 0xf2e49a, 0xc8dcb8],               // mid olive green
+  [0x78a858, 0x9ab868, 0xdcc85c, 0xffe06e, 0xc87d44],               // mixed olive, autumn yellow, russet brown
+];
 export function treeGeometry(v: number): THREE.BufferGeometry {
   const det = settings.quality === 'low' ? 0 : 1, rot = v * 2.1;
   const parts: Part[] = [[new THREE.CylinderGeometry(0.22, 0.38, 2.6, 6).translate(0, 1.3, 0), 0x7a5230, false]];
   LUMPS.forEach(([x, y, z, r], i) => {
-    const c = Math.cos(rot), s = Math.sin(rot), k = 1 + 0.12 * Math.sin(i * 2.7 + v);
-    parts.push([new THREE.IcosahedronGeometry(r * k, det).scale(1, 0.88, 1).translate(x * c - z * s, y + (v - 1) * 0.12, x * s + z * c), GREENS[v], true]);
+    const c = Math.cos(rot), s = Math.sin(rot), k = 1 + 0.16 * Math.sin(i * 2.7 + v * 1.3);
+    parts.push([new THREE.IcosahedronGeometry(r * k, det).scale(1, 0.88, 1).translate(x * c - z * s, y + (v - 1) * 0.14, x * s + z * c), GREENS[v], true]);
   });
   return merge(parts);
 }
 // Cheap trees of the far ring (S0005 15): `mid` = trunk and two crowns (about 50 triangles), `blob` = one crown (20 triangles, no trunk) for the crowd beyond 2 km.
 export function farTreeGeometry(blob: boolean): THREE.BufferGeometry {
-  if (blob) return merge([[new THREE.IcosahedronGeometry(2.6, 0).scale(1, 1.15, 1).translate(0, 4.6, 0), 0x3f8f3a, true]]);
+  if (blob) return merge([[new THREE.IcosahedronGeometry(2.6, 0).scale(1, 1.15, 1).translate(0, 4.6, 0), 0x33692e, true]]);
   return merge([[new THREE.CylinderGeometry(0.22, 0.36, 2.6, 5).translate(0, 1.3, 0), 0x7a5230, false],
-    [new THREE.IcosahedronGeometry(2.1, 0).scale(1, 1.1, 1).translate(0, 4.0, 0), 0x3f8f3a, true], [new THREE.IcosahedronGeometry(1.5, 0).translate(0.7, 5.6, 0.3), 0x4fa548, true]]);
+    [new THREE.IcosahedronGeometry(2.1, 0).scale(1, 1.1, 1).translate(0, 4.0, 0), 0x2f5e2c, true], [new THREE.IcosahedronGeometry(1.5, 0).translate(0.7, 5.6, 0.3), 0x457834, true]]);
 }
 // Trees are [x, z, scale, variant]; returns the instanced meshes added to `group`.
 export type TreeSpec = [number, number, number, number];
@@ -66,12 +71,12 @@ export function addTrees(group: THREE.Object3D, trees: TreeSpec[], baseY: number
   const o = new THREE.Object3D(), c = new THREE.Color();
   for (let t = 0; t < 3; t++) {
     const list = trees.filter((q) => q[3] === t); if (!list.length) continue;
-    const im = new THREE.InstancedMesh(treeGeometry(t), mat, list.length);
+    const im = new THREE.InstancedMesh(treeGeometry(t), mat, list.length), pal = TINTS[t];
     list.forEach(([x, z, s], i) => {
       entry.spots.push([x, z, null as unknown as THREE.Matrix4]);
       const h = Math.abs(Math.sin(x * 12.9 + z * 78.2) * 43758.5) % 1;
-      o.position.set(x, baseY, z); o.scale.set(s * (0.9 + h * 0.25), s * (0.85 + ((h * 7) % 1) * 0.4), s * (0.9 + h * 0.25)); o.rotation.y = x; o.updateMatrix(); im.setMatrixAt(i, o.matrix); entry.spots[entry.spots.length - 1][2] = o.matrix.clone();
-      im.setColorAt(i, c.setHex(TINTS[Math.floor(h * 997) % TINTS.length]));
+      o.position.set(x, baseY, z); o.scale.set(s * (0.86 + h * 0.32), s * (0.82 + ((h * 7) % 1) * 0.44), s * (0.86 + h * 0.32)); o.rotation.y = x; o.updateMatrix(); im.setMatrixAt(i, o.matrix); entry.spots[entry.spots.length - 1][2] = o.matrix.clone();
+      im.setColorAt(i, c.setHex(pal[Math.floor(h * 997) % pal.length]));
     });
     im.castShadow = true; im.receiveShadow = true; im.onBeforeRender = tick; im.userData.tree = true; im.userData.placed = 'tree'; group.add(im); entry.greens.push(im);
   }

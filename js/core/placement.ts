@@ -267,7 +267,7 @@ function stopBays(osm: OsmExtract): OsmExtract {
   return changed ? { ...osm, roads } : osm;
 }
 
-export function trimNetwork(osm: OsmExtract, towers: Circle[] = [], padArea?: Box4): OsmExtract {
+export function trimNetwork(osm: OsmExtract, towers: Circle[] = [], padArea?: Box4, paved: Ring[] = []): OsmExtract {
   const P = padBox(padArea);
   const edge: Box4 = [-osm.half, -osm.half, osm.half, osm.half];
   // the pad grows by half the width of what is cut, so a ribbon never reaches into the plaza with its corners
@@ -284,7 +284,13 @@ export function trimNetwork(osm: OsmExtract, towers: Circle[] = [], padArea?: Bo
   const small = (w: OsmPoly): boolean => Math.abs(polyArea(w.p)) < BASIN_MAX;
   const touchesPad = (w: OsmPoly): boolean => { for (let i = 0; i < w.p.length; i += 2) if (w.p[i] > P[0] - 2 && w.p[i] < P[2] + 2 && w.p[i + 1] > P[1] - 2 && w.p[i + 1] < P[3] + 2) return true; return pointInRing(w.p, 0, 0); };
   const onTower = (w: OsmPoly): boolean => towers.some((t) => ringRing(w.p, circleRing(t.x, t.z, t.r + TOWER_MARGIN + RIM_W, 12)) === 0);
-  return { ...osm, roads, rails, water: osm.water.filter((w) => !(small(w) && (touchesPad(w) || onTower(w)))) };
+  const onPaved = (w: OsmPoly): boolean => {
+    if (!paved.length || w.p.length < 6) return false;
+    let cx = 0, cz = 0; const n = w.p.length / 2;
+    for (let i = 0; i < w.p.length; i += 2) { cx += w.p[i] / n; cz += w.p[i + 1] / n; }
+    return paved.some((r) => pointInRing(r, cx, cz));
+  };
+  return { ...osm, roads, rails, water: osm.water.filter((w) => !(small(w) && (touchesPad(w) || onTower(w) || onPaved(w)))) };
 }
 
 // Indices of the footprints that become houses: none within CLEAR of the tower, and where two footprints overlap (OpenStreetMap often
@@ -505,7 +511,7 @@ export function trimCorners(osm: OsmExtract, pts: number[]): OsmExtract {
 
 export function planNearRing(osm00: OsmExtract, opts: { towers?: Circle[]; landmarks?: Ring[]; modelParks?: Ring[]; paved?: Ring[]; trims?: number[]; woods?: Ring[]; hide?: Set<string> | null } = {}): Plan {
   const osm0 = carvePassages(trimCorners(stopBays(evenWidths(osm00)), opts.trims || [])).osm, towers = opts.towers || [], lms = opts.landmarks || [], kept = keptBuildings(osm0, towers, lms), pad = planPad(osm0, kept, towers, lms);
-  const osm = clipNetwork(trimNetwork(osm0, towers, pad), kept, towers, lms), site = { ...makeSite(osm, kept, towers, lms, opts.modelParks || [], opts.paved || [], opts.woods || []), pad };
+  const osm = clipNetwork(trimNetwork(osm0, towers, pad, opts.paved || []), kept, towers, lms), site = { ...makeSite(osm, kept, towers, lms, opts.modelParks || [], opts.paved || [], opts.woods || []), pad };
   const plan: Plan = {
     source: { roads: osm0.roads, rails: osm0.rails || [] },
     osm, site, trees: [], hedges: [], beds: [], bushes: [], lamps: [], cars: [], carKinds: [], bikeLanes: [], walks: [], bikeRoutes: [], items: { bin: [], bollard: [], rack: [], planter: [], kiosk: [], stop: [], sign: [] }, benches: [],
@@ -556,17 +562,19 @@ export function planNearRing(osm00: OsmExtract, opts: { towers?: Circle[]; landm
     for (let x = x0; x < x1; x += step) for (let z = z0; z < z1; z += step) {
       const jx = x + (hash(x, z) - 0.5) * step * 0.8, jz = z + (hash(z, x) - 0.5) * step * 0.8;
       if (!bbIn(jx, jz, 10) || clearPlaza(jx, jz) || !pointInRing(g.p, jx, jz)) continue;
-      if (solidFree('tree', jx, jz)) plan.trees.push([jx, jz, 0.8 + hash(jx, jz) * 0.7, Math.floor(hash(jz, jx) * 3)]);
+      if (solidFree('tree', jx, jz)) plan.trees.push([jx, jz, 0.8 + hash(jx, jz) * 0.7, [0, 0, 1, 1, 2][Math.floor(hash(jz, jx) * 5)]]);
     }
     for (let i = 0; i < g.p.length; i += 12) if (plan.bushes.length < 70 && bbIn(g.p[i], g.p[i + 1], 10) && !clearPlaza(g.p[i], g.p[i + 1])) { if (solidFree('bush', g.p[i], g.p[i + 1])) plan.bushes.push([g.p[i], g.p[i + 1]]); }
   }
-  // S0006 44: the wooded part of Kulturpark (dense crowns between the halls on the satellite)
+  // S0006 44, 50: the wooded parts of Kulturpark (mixed dark-green & autumn crowns, denser NW band around SteelPark; thin verge strips stay avenue-only)
   for (const w of site.woods ?? []) {
-    const [x0, z0, x1, z1] = w.box, step = 6;
+    const area = Math.abs(polyArea(w.r)), perim = lineLen([...w.r, w.r[0], w.r[1]]) || 1;
+    if (2 * area / perim < 15) continue;
+    const [x0, z0, x1, z1] = w.box, step = area < 2500 ? 4.4 : 5.2;
     for (let x = x0; x < x1; x += step) for (let z = z0; z < z1; z += step) {
       const jx = x + (hash(x, z) - 0.5) * step * 0.9, jz = z + (hash(z, x) - 0.5) * step * 0.9;
-      if (hash(jx, jz) < 0.18 || !bbIn(jx, jz, 10) || clearPlaza(jx, jz) || !pointInRing(w.r, jx, jz)) continue;
-      if (solidFree('tree', jx, jz)) plan.trees.push([jx, jz, 0.9 + hash(jx, jz) * 0.8, Math.floor(hash(jz, jx) * 3)]);
+      if (hash(jx, jz) < 0.14 || !bbIn(jx, jz, 10) || clearPlaza(jx, jz) || !pointInRing(w.r, jx, jz)) continue;
+      if (solidFree('tree', jx, jz)) plan.trees.push([jx, jz, 0.68 + hash(jx, jz) * 1.15, [0, 0, 1, 2, 2][Math.floor(hash(jz, jx) * 5)]]);
     }
   }
   // hedge rows: lumps 1.3 m apart, half a metre inside the kerb, on about every second long edge of the bigger parks
@@ -618,30 +626,134 @@ export function planNearRing(osm00: OsmExtract, opts: { towers?: Circle[]; landm
       acc = ((acc - l) % gap + gap) % gap;
     }
   });
-  // parked cars in the car parks: bays in rows along the long side of the lot, about two thirds taken
-  for (const g of osm.parking || []) {
-    if (Math.abs(polyArea(g.p)) < 120) continue;
-    const n = g.p.length / 2; let cx = 0, cz = 0, sxx = 0, szz = 0, sxz = 0;
-    for (let i = 0; i < n; i++) { cx += g.p[2 * i]; cz += g.p[2 * i + 1]; } cx /= n; cz /= n;
-    for (let i = 0; i < n; i++) { const dx = g.p[2 * i] - cx, dz = g.p[2 * i + 1] - cz; sxx += dx * dx; szz += dz * dz; sxz += dx * dz; }
-    const th = 0.5 * Math.atan2(2 * sxz, sxx - szz), ux = Math.cos(th), uz = Math.sin(th), vx = -uz, vz = ux;
-    let u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9;
-    for (let i = 0; i < n; i++) { const dx = g.p[2 * i] - cx, dz = g.p[2 * i + 1] - cz, u = dx * ux + dz * uz, v = dx * vx + dz * vz; u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); }
-    for (let v = v0 + 2.8; v < v1 - 2.4; v += 5.4) for (let u = u0 + 1.6; u < u1 - 1.6; u += 2.7) {
-      const x = cx + ux * u + vx * v, z = cz + uz * u + vz * v;
-      if (hash(x * 1.3, z * 0.7) > 0.66 || !bbIn(x, z, 8) || clearPlaza(x, z) || !pointInRing(g.p, x, z)) continue;
-      const ok = [[1.2, 0], [-1.2, 0], [0, 2.4], [0, -2.4]].every(([a, b]) => pointInRing(g.p, x + ux * a + vx * b, z + uz * a + vz * b));
-      const crot = Math.atan2(vx, vz) + (hash(z, x) < 0.5 ? 0 : Math.PI);
-      if (ok && solidFree('carLot', x, z, crot)) { plan.cars.push([x, 0.074, z, crot]); plan.carKinds.push('lot'); }
-    }
-  }
+  // parked cars in car parks and street-side parking bays (wide lots, single-row perpendicular/echelon strips, narrow parallel strips)
+  planLotCars(osm, site, plan, bbIn, clearPlaza, solidFree);
   const order = plan.cars.map((_, i) => i).sort((a, b) => Math.hypot(plan.cars[a][0], plan.cars[a][2]) - Math.hypot(plan.cars[b][0], plan.cars[b][2]));
   plan.cars = order.map((i) => plan.cars[i]); plan.carKinds = order.map((i) => plan.carKinds[i]);
 
   planWalkRoutes(osm, plan);
   planStreetLife(osm, plan, bbIn, clearPlaza, solidFree, opts.hide);
+  planStreetTrees(osm, plan, bbIn, clearPlaza, solidFree);
   planRoutes(osm, plan);
   return plan;
+}
+
+/** Places parked cars inside OSM `amenity=parking` polygons (wide car parks, single-row street-side bays, and narrow parallel strips). */
+function planLotCars(osm: OsmExtract, site: Site, plan: Plan, bbIn: (x: number, z: number, m?: number) => boolean, clearPlaza: (x: number, z: number) => boolean,
+  solidFree: (kind: Kind, x: number, z: number, rot?: number, own?: number, ring?: Ring) => boolean): void {
+  for (const g of osm.parking || []) {
+    if (Math.abs(polyArea(g.p)) <= 40) continue;
+    const n = g.p.length / 2; let cx = 0, cz = 0, sxx = 0, szz = 0, sxz = 0;
+    for (let i = 0; i < n; i++) { cx += g.p[2 * i]; cz += g.p[2 * i + 1]; } cx /= n; cz /= n;
+    if (site.paved?.some((p) => pointInRing(p.r, cx, cz))) continue;
+    for (let i = 0; i < n; i++) { const dx = g.p[2 * i] - cx, dz = g.p[2 * i + 1] - cz; sxx += dx * dx; szz += dz * dz; sxz += dx * dz; }
+    const th = 0.5 * Math.atan2(2 * sxz, sxx - szz), ux = Math.cos(th), uz = Math.sin(th), vx = -uz, vz = ux;
+    const uv: [number, number][] = []; let u0 = 1e9, u1 = -1e9;
+    for (let i = 0; i < n; i++) { const dx = g.p[2 * i] - cx, dz = g.p[2 * i + 1] - cz, u = dx * ux + dz * uz, v = dx * vx + dz * vz; uv.push([u, v]); u0 = Math.min(u0, u); u1 = Math.max(u1, u); }
+    const tryPut = (x: number, z: number, crot: number, allowBayEdge = false): boolean => {
+      if (!bbIn(x, z, 8) || clearPlaza(x, z) || !pointInRing(g.p, x, z)) return false;
+      const lotMargin = [[0.85, 0], [-0.85, 0], [0, 0.85], [0, -0.85]].every(([dx, dz]) => pointInRing(g.p, x + dx, z + dz));
+      if (lotMargin && solidFree('carLot', x, z, crot)) { plan.cars.push([x, 0.074, z, crot]); plan.carKinds.push('lot'); return true; }
+      if (!allowBayEdge || site.carriage.some((s) => pointLine(x, z, s.p) < s.w / 2 - 0.35)) return false;
+      if (!solidFree('carStreet', x, z, crot)) return false;
+      plan.cars.push([x, 0.04, z, crot]); plan.carKinds.push('street'); return true;
+    };
+    const sliceAt = (u: number): { va: number; vb: number; tx: number; tz: number }[] => {
+      const hitsV: { v: number; tx: number; tz: number; len: number }[] = [];
+      for (let i = 0; i < n; i++) {
+        const [au, av] = uv[i], [bu, bv] = uv[(i + 1) % n];
+        if ((au <= u && bu > u) || (bu <= u && au > u)) {
+          const t = (u - au) / (bu - au), v = av + t * (bv - av);
+          let dx = g.p[2 * ((i + 1) % n)] - g.p[2 * i], dz = g.p[2 * ((i + 1) % n) + 1] - g.p[2 * i + 1];
+          const len = Math.hypot(dx, dz) || 1; dx /= len; dz /= len;
+          if (dx * ux + dz * uz < 0) { dx = -dx; dz = -dz; }
+          hitsV.push({ v, tx: dx, tz: dz, len });
+        }
+      }
+      hitsV.sort((a, b) => a.v - b.v);
+      const out: { va: number; vb: number; tx: number; tz: number }[] = [];
+      for (let i = 0; i + 1 < hitsV.length; i += 2) {
+        const a = hitsV[i], b = hitsV[i + 1], pick = a.len >= b.len ? a : b;
+        out.push({ va: a.v, vb: b.v, tx: pick.tx, tz: pick.tz });
+      }
+      return out;
+    };
+    for (let u = u0 + 1.5; u < u1 - 1.5; u += 2.65) {
+      for (const { va, vb, tx, tz } of sliceAt(u)) {
+        const vw = vb - va; if (vw < 1.9) continue;
+        const vm = (va + vb) / 2, nx = -tz, nz = tx, flip = hash(u * 1.7, vm * 0.9) < 0.5 ? 0 : Math.PI;
+        if (vw >= 10.5) {
+          const rows: number[] = []; for (let v = va + 2.5; v < vb - 2.4; v += 5.3) rows.push(v);
+          if (vw < 13 && rows.length === 1) rows.push(vb - 2.5);
+          for (const v of rows) {
+            const x = cx + ux * u + vx * v, z = cz + uz * u + vz * v;
+            if (hash(x * 1.3, z * 0.7) > 0.80) continue;
+            if ([[1.2, 0], [-1.2, 0], [0, 2.4], [0, -2.4]].every(([a, b]) => pointInRing(g.p, x + tx * a + nx * b, z + tz * a + nz * b))) {
+              tryPut(x, z, Math.atan2(nx, nz) + flip);
+            }
+          }
+        } else if (vw >= 3.6) {
+          if (hash(u * 1.3, vm * 0.7) > 0.84) continue;
+          const inLot = (x: number, z: number, crot: number): boolean => {
+            const c = Math.cos(crot), s = Math.sin(crot);
+            return [[-0.8, -1.85], [0.8, -1.85], [0.8, 1.85], [-0.8, 1.85]].every(([lx, lz]) => pointInRing(g.p, x + lx * c + lz * s, z - lx * s + lz * c));
+          };
+          const tryModes = (rots: number[], dvs: number[], checkBody: boolean, allowEdge = false): boolean => {
+            for (const crot of rots) for (const dv of dvs) {
+              const x = cx + ux * u + vx * (vm + dv), z = cz + uz * u + vz * (vm + dv);
+              if (checkBody && !inLot(x, z, crot)) continue;
+              if (tryPut(x, z, crot, allowEdge)) return true;
+            }
+            return false;
+          };
+          const perp = Math.atan2(nx, nz) + flip, par = Math.atan2(tx, tz) + flip;
+          if (!tryModes([perp], [0, 0.5, -0.5, 1.0, -1.0], true)) {
+            if (!tryModes([par - 0.46, par + 0.46], [0, 0.4, -0.4, 0.8, -0.8], true, vw < 5.5)) {
+              tryModes([par], [0, 0.4, -0.4, 0.8, -0.8], true, vw < 5.5);
+            }
+          }
+        } else {
+          if (hash(u * 1.3, vm * 0.7) > 0.85) continue;
+          const par = Math.atan2(tx, tz) + flip;
+          let placed = false;
+          for (const dv of [0, 0.35, -0.35, 0.65, -0.65, 0.9, -0.9]) {
+            if (tryPut(cx + ux * u + vx * (vm + dv), cz + uz * u + vz * (vm + dv), par, false)) { placed = true; break; }
+          }
+          if (!placed) for (const dv of [0, 0.35, -0.35, 0.65, -0.65, 0.9, -0.9]) {
+            if (tryPut(cx + ux * u + vx * (vm + dv), cz + uz * u + vz * (vm + dv), par, true)) break;
+          }
+        }
+      }
+    }
+  }
+}
+
+/** Places avenue tree lines along Rastislavova and Vojvodska verges (both sides, keeping clear of roads, footways, bike lanes, stops, signs, and cars). */
+function planStreetTrees(osm: OsmExtract, plan: Plan, bbIn: (x: number, z: number, m?: number) => boolean, clearPlaza: (x: number, z: number) => boolean,
+  solidFree: (kind: Kind, x: number, z: number, rot?: number, own?: number, ring?: Ring) => boolean): void {
+  const stops = osm.busStops || [];
+  for (const r of osm.roads) {
+    if (!r.n || !/Rastislavova|Vojvodsk/i.test(r.n) || lineLen(r.p) < 10) continue;
+    let acc = 5.5;
+    for (let i = 0; i + 3 < r.p.length; i += 2) {
+      const x0 = r.p[i], z0 = r.p[i + 1], dx = r.p[i + 2] - x0, dz = r.p[i + 3] - z0, l = Math.hypot(dx, dz);
+      if (l < 1) continue;
+      const tx = dx / l, tz = dz / l, nx = -tz, nz = tx;
+      for (let s = acc; s < l; s += 10.5) {
+        const px = x0 + tx * s, pz = z0 + tz * s;
+        for (const side of [-1, 1]) {
+          for (const d of [3.6, 4.4, 5.4, 6.6, 8.0, 9.5]) {
+            const off = r.w / 2 + d, x = px + nx * off * side, z = pz + nz * off * side;
+            if (!bbIn(x, z, 10) || clearPlaza(x, z)) continue;
+            if (stops.some((b) => Math.hypot(b.p[0] - x, b.p[1] - z) < 5)) continue;
+            if (plan.trees.some((t) => Math.hypot(t[0] - x, t[1] - z) < 5.5)) continue;
+            if (solidFree('tree', x, z)) { plan.trees.push([x, z, 0.88 + hash(x, z) * 0.52, [0, 0, 1, 2][Math.floor(hash(z, x) * 4)]]); break; }
+          }
+        }
+      }
+      acc = ((acc - l) % 10.5 + 10.5) % 10.5;
+    }
+  }
 }
 
 // ── street profile (S0004 18) ──

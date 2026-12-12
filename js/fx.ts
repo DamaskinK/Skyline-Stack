@@ -332,8 +332,8 @@ function along(r: Route, s: number): [number, number, number, number] {         
 type LifeKind = 'walkers' | 'sit' | 'stand' | 'bikes' | 'dogs' | 'cars' | 'parked' | 'trams';
 const MAX_LIFE: Record<string, Record<LifeKind, number>> = {     // walkers, seated, standing spots, cyclists, dog walkers, cars (moving), parked cars and trams at 5 finished plots
   low: { walkers: 14, sit: 3, stand: 3, bikes: 3, dogs: 1, cars: 24, parked: 24, trams: 1 },
-  medium: { walkers: 26, sit: 6, stand: 5, bikes: 5, dogs: 2, cars: 56, parked: 46, trams: 2 },
-  high: { walkers: 36, sit: 8, stand: 7, bikes: 7, dogs: 3, cars: 90, parked: 70, trams: 3 },
+  medium: { walkers: 26, sit: 6, stand: 5, bikes: 5, dogs: 2, cars: 56, parked: 260, trams: 2 },
+  high: { walkers: 36, sit: 8, stand: 7, bikes: 7, dogs: 3, cars: 90, parked: 560, trams: 3 },
 };
 const LIFE_SHARE = [0.3, 0.45, 0.62, 0.78, 0.9, 1];     // share of the maximum at 0..5 finished plots
 // S0006 45: the centre plots (js/core/shopfronts.ts CENTRE_PLOTS) have about twice the people on foot on High; the other presets stay inside their own budget
