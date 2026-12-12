@@ -18,7 +18,7 @@ export function membraneMaterial(kit: Kit): THREE.MeshStandardMaterial | null {
   if (!col) return null;
   for (const t of [col, nrm]) if (t) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = aniso(); t.needsUpdate = true; }
   if (nrm) nrm.colorSpace = THREE.NoColorSpace;
-  return new THREE.MeshStandardMaterial({ map: col, normalMap: nrm ?? null, normalScale: new THREE.Vector2(1, 1), roughness: 0.92, color: 0xe4e2dc });
+  return new THREE.MeshStandardMaterial({ map: col, normalMap: nrm ?? null, normalScale: new THREE.Vector2(1, 1), roughness: 0.92, vertexColors: true, color: 0xe4e2dc });
 }
 
 /** Tile-roof material: uneven clay plain tiles (4 m period, the roofs' UV runs along each slope). The house's roof colour (vertex colour) shifts the tiles' hue
@@ -67,7 +67,11 @@ function panelProps(r: RoofSite, put: (m: string, i: Inst) => void, low: boolean
   };
   const len = u1 - u0, vm = (v0 + v1) / 2, depth = v1 - v0;
   if (len < 6 || depth < 5) return;
-  const sections = Math.max(1, Math.round(len / 16)), tall = h > 17;
+  if (r.mech === 'vents') {
+    for (let k = 0; k < 3; k++) at('vents', u0 + (0.28 + 0.22 * k) * len, vm, 1.2);
+    return;
+  }
+  const sections = Math.max(1, Math.round(len / 16)), tall = h > 17 || r.mech === 'lift';
   for (let k = 0; k < sections; k++) {
     const uc = u0 + (k + 0.5) * len / sections, s = hash(uc * 0.31 + hv, vm), side = s > 0.5 ? 1 : -1;
     const v = vm + side * Math.min(1.2, depth * 0.12);
@@ -150,7 +154,7 @@ export function buildRoofProps(group: THREE.Object3D, roofs: RoofSite[], kit: Ki
   const put = (m: string, i: Inst) => { let l = lists.get(m); if (!l) { l = []; lists.set(m, l); } l.push(i); };
   for (const r of roofs) {
     if (r.dist > maxD) continue;
-    if ((r.kind === 'panel' || (r.kind === 'mid' && r.h > 12)) && r.p) panelProps(r, put, low);
+    if ((r.kind === 'panel' || (r.kind === 'mid' && (r.h > 12 || r.mech))) && r.p) panelProps(r, put, low);
     if (r.kind === 'tile' && r.roof && r.dist < (low ? 90 : 170)) tileProps(r, put, low, r.dist < (low ? 32 : 60));
   }
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });

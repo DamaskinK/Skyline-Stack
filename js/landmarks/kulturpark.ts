@@ -32,16 +32,22 @@ export function landmarkFootprints(rings: Record<string, number[]>): { id: strin
   return Object.keys(HEIGHT).filter((k) => rings[k]).map((k) => ({ id: k, ring: rings[k], h: HEIGHT[k] }));
 }
 
+function styleKulturpark(obj: THREE.Object3D): void {
+  obj.traverse((o) => {          // the court lies 3 cm over the ground: like the plaza slab it wins the depth test over the lawn layers (a 0.03 m step is below the depth resolution at 20 m)
+    const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
+    if (!m || Array.isArray(m)) return;
+    if (m.name === 'kulturpark_court') { m.polygonOffset = true; m.polygonOffsetFactor = -8; m.polygonOffsetUnits = -8; }
+    if (m.name === 'kulturpark_roof' || m.name === 'kphalls_roof') { m.color.setRGB(2.4, 3.1, 4.9); m.metalness = 0.6; }     // satellite: dark slate blue-grey standing seam, not charcoal
+  });
+}
+
 /** The main model as a group in the city frame (`model` turns a GLB into a THREE.LOD, js/landmarks/kosice.ts). */
 export function buildKulturpark(assets: LevelAssets | undefined, model: Model): THREE.Group | null {
   const glb = glbOf(assets, 'kulturpark');
   if (!glb) return null;
   const g = new THREE.Group(); g.name = 'kulturpark'; g.position.set(ORIGIN.x, 0, ORIGIN.z);
   const lod = model(glb, 'kulturpark', LOD_DIST); g.add(lod); g.userData.tris = lod.userData.tris;
-  lod.traverse((o) => {          // the court lies 3 cm over the ground: like the plaza slab it wins the depth test over the lawn layers (a 0.03 m step is below the depth resolution at 20 m)
-    const m = (o as THREE.Mesh).material as THREE.Material | undefined;
-    if (m?.name === 'kulturpark_court') { m.polygonOffset = true; m.polygonOffsetFactor = -8; m.polygonOffsetUnits = -8; }
-  });
+  styleKulturpark(lod);
   return g;
 }
 
@@ -168,7 +174,7 @@ export function buildKulturparkExtras(assets: LevelAssets | undefined, model: Mo
   const out: THREE.Group[] = [], low = settings.quality === 'low';
   const place = (name: string, a: At, lod: THREE.LOD): THREE.Group => { const g = new THREE.Group(); g.name = name; g.position.set(a.x, 0, a.z); g.rotation.y = a.rot; g.add(lod); g.userData.tris = lod.userData.tris; out.push(g); return g; };
   const halls = glbOf(assets, 'kulturpark-halls'), square = glbOf(assets, 'kulturpark-square');
-  if (halls) for (const h of HALLS) place(h.id, h.at, model(halls, h.node, h.dist));
+  if (halls) for (const h of HALLS) { const hg = place(h.id, h.at, model(halls, h.node, h.dist)); styleKulturpark(hg); }
   if (square) {
     place('kulturpark-canopy', CANOPY, model(square, 'kp_canopy', low ? [0, 45, 190] : [0, 120, 300]));        // LOD0 is 38 k triangles: Low drops to the 8.7 k LOD1 at 45 m
     out.push(canopyRoof(low));

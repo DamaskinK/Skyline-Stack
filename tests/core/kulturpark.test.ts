@@ -2,7 +2,8 @@
 // (the model carries them) and the grass out of the hulls.
 import { describe, expect, it } from 'vitest';
 import { cityById } from '../../js/levels.js';
-import { KOSICE_LANDMARKS, KULTURPARK_OUTLINE, KULTURPARK_CANOPY, landmarkRings, modelParkRings, pavedRings, buildingTrims, woodRings } from '../../js/core/landmark-sites.js';
+import { KOSICE_LANDMARKS, KULTURPARK_OUTLINE, KULTURPARK_CANOPY, landmarkRings, modelParkRings, pavedRings, buildingTrims, buildingRoofs, woodRings } from '../../js/core/landmark-sites.js';
+import { wingsFromBoxes } from '../../js/core/roof-wings.js';
 import { fitSiteOutline, outlineRing } from '../../js/core/site-outline.js';
 import { boxRing, pointInRing, ringRing } from '../../js/core/geometry2d.js';
 import { MODEL_OWNED, auditObjects, planNearRing, towerCircles } from '../../js/core/placement.js';
@@ -105,6 +106,23 @@ describe('Kulturpark rebuilt from the satellite (S0006 44)', () => {
   it('audits clean: no object on the squares, nothing over the roads', () => {
     expect(auditObjects(plan.site, plan.placed).length).toBe(0);
     expect(countGeo(geometryAudit(plan, landmarkRings('kosice', off)))).toEqual({});
+  });
+  it('matches the Kulturpark roof overrides (ARCUS, THE GREAT, Alfa, East Hall) with disjoint wings', () => {
+    const roofs = buildingRoofs('kosice', off);
+    expect(roofs.length).toBe(4);
+    for (const r of roofs) {
+      const hit = osm.buildings.filter((b) => pointInRing(b.p, r.at[0], r.at[1]));
+      expect(hit.length, `override at (${r.at[0].toFixed(1)}, ${r.at[1].toFixed(1)})`).toBe(1);
+      if (r.wings) {
+        const w = wingsFromBoxes(hit[0].p, r.wings.boxes, r.wings.anchor, r.wings.axis);
+        expect(w.length).toBe(r.wings.boxes.length);
+        for (let i = 0; i < r.wings.boxes.length; i++) for (let j = i + 1; j < r.wings.boxes.length; j++) {
+          const [a0, a1, b0, b1] = r.wings.boxes[i], [c0, c1, d0, d1] = r.wings.boxes[j];
+          expect(Math.min(a1, c1) - Math.max(a0, c0) > 1e-6 && Math.min(b1, d1) - Math.max(b0, d0) > 1e-6).toBe(false);
+        }
+      }
+    }
+    expect(roofs.filter((r) => plan.site.buildings.some((b) => pointInRing(b.r, r.at[0], r.at[1]))).length).toBe(3);
   });
 });
 const polyAreaOf = (p: number[]): number => { let a = 0; for (let i = 0; i < p.length; i += 2) { const j = (i + 2) % p.length; a += p[i] * p[j + 1] - p[j] * p[i + 1]; } return a / 2; };

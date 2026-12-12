@@ -52,6 +52,61 @@ export const woodRings = (id: string, off: { x: number; z: number }): number[][]
 export const pavedRings = (id: string, off: { x: number; z: number }): number[][] => (id === 'kosice' ? KULTURPARK_PAVED : []).map((r) => shifted(r, off));
 /** The corners to trim from the OSM buildings (see KULTURPARK_TRIMS), in the frame of the plot. */
 export const buildingTrims = (id: string, off: { x: number; z: number }): number[] => (id === 'kosice' ? shifted(KULTURPARK_TRIMS, off) : []);
+
+/** Per-building roof overrides (city frame, S0006 49): Kulturpark buildings whose satellite roofs differ from their generic OSM class. */
+export interface RoofOverride {
+  at: [number, number];
+  style?: 'old' | 'panel' | 'mid' | 'barracks' | 'resi' | 'office';
+  flatColor?: [number, number, number];
+  metalColor?: number;
+  wings?: { anchor: [number, number]; axis: [number, number]; boxes: [number, number, number, number][]; rhMax?: number };
+  mech?: 'lift' | 'vents';
+}
+const KP_AXIS: [number, number] = [Math.cos(-10.7 * Math.PI / 180), Math.sin(-10.7 * Math.PI / 180)];
+export const KULTURPARK_ROOFS: RoofOverride[] = [
+  // ARCUS (long school south of Skladna, 2204 m2): standing-seam teal/emerald green metal roof over the north main wings and three stepped SE wings
+  {
+    at: [-56.5, 935.0],
+    style: 'mid',
+    flatColor: [0.18, 0.56, 0.45],
+    metalColor: 0x33997d,
+    wings: {
+      anchor: [-56.54, 938.69],
+      axis: KP_AXIS,
+      boxes: [
+        [-63.5, -6.2, -18.1, -1.8],
+        [-6.2, 33.0, -15.9, 4.5],
+        [-15.1, -6.2, -1.8, 4.5],
+        [-11.0, 8.3, 4.5, 11.5],
+        [-2.6, 26.1, 11.5, 17.5],
+        [5.8, 23.5, 17.5, 23.4],
+      ],
+      rhMax: 3.6,
+    },
+  },
+  // THE GREAT block (north of Skladna, 1648 m2): flat tan/beige roof with roof mechanical boxes
+  { at: [-55.6, 891.8], flatColor: [2.15, 1.78, 1.40], mech: 'lift' },
+  // Main barracks block (Alfa, middle of Kulturpark): warm tan/beige flat roof with small central vents
+  { at: [-73.8, 805.0], flatColor: [2.18, 1.66, 1.32], mech: 'vents' },
+  // East hall along Vojvodska (1001 m2, barracks): dark blue-grey standing-seam pitched roof matching Kulturpark hall, SteelPark and LitPark
+  {
+    at: [10.0, 771.6],
+    flatColor: [0.55, 0.62, 0.76],
+    metalColor: 0x4d5b76,
+    wings: {
+      anchor: [10.04, 771.59],
+      axis: KP_AXIS,
+      boxes: [[-8.3, 9.0, -27.2, 25.6]],
+      rhMax: 3.2,
+    },
+  },
+];
+/** Per-building roof overrides in the frame of a plot whose site lies (off.x, off.z) from the city origin. */
+export const buildingRoofs = (id: string, off: { x: number; z: number }): RoofOverride[] => (id === 'kosice' ? KULTURPARK_ROOFS : []).map((r) => ({
+  ...r,
+  at: [r.at[0] - off.x, r.at[1] - off.z] as [number, number],
+  wings: r.wings ? { ...r.wings, anchor: [r.wings.anchor[0] - off.x, r.wings.anchor[1] - off.z] as [number, number] } : undefined,
+}));
 /** The parks whose props come from a model, in the frame of a plot whose site lies (off.x, off.z) from the city origin. */
 export const modelParkRings = (id: string, off: { x: number; z: number }): number[][] => (MODEL_PARKS[id] ?? []).map((r) => r.map((v, i) => v - (i % 2 ? off.z : off.x)));
 /** The rings of a city's landmarks in the frame of a plot whose site lies (off.x, off.z) from the city origin. */

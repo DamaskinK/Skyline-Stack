@@ -206,7 +206,7 @@ export function addHouse(kit: HouseKit, s: HouseSpec): Edge[] {
       // top: cornice (old, mid) / attic band (panel), with a parapet over flat roofs
       if (!near) continue;                                                 // beyond the detail radius the roof line is part of the flat plate
       if (style === 'old') { put('old_cornice', bay, h - 0.52, ov); if (!s.pitched) put('old_parapet', bay, h, ov); }
-      else if (style === 'mid') { put('mid_cornice', bay, h - 0.4, ov); put('mid_parapet', bay, h, ov); }
+      else if (style === 'mid') { put('mid_cornice', bay, h - 0.4, ov); if (!s.pitched) put('mid_parapet', bay, h, ov); }
       else if (style === 'barracks') { put('bk_cornice', bay, h - 0.5, ov); if (!s.pitched) put('old_parapet', bay, h, ov); }
       else if (style === 'resi') put('rs_edge', bay, h, ov);
       else if (style === 'office') put('of_edge', bay, h, ov);

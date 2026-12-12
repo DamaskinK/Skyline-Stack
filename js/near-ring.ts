@@ -15,7 +15,8 @@ import { planGround, pavedField } from './core/ground-plan.js';
 import { addLivingGround, earthMaterial, lawnGeometry, lawnMaterial } from './ground-life.js';
 import { GROUND, PAVED } from './config.js';
 import { settings } from './settings.js';
-import { roofWings } from './core/roof-wings.js';
+import { roofWings, wingsFromBoxes } from './core/roof-wings.js';
+import type { RoofOverride } from './core/landmark-sites.js';
 import { planNearRing, slabBox, PLAZA_HALF, PAD_HALF, BASIN_MAX, hash, insideRing, polyArea } from './core/placement.js';
 import { LAYER_Y } from './core/layers.js';
 import { offsetLine, offsetMitre, pointLine, ringBox, ringRing, roadLine } from './core/geometry2d.js';
@@ -30,13 +31,13 @@ import type { LevelAssets, OsmExtract } from './types.js';
 import { aniso } from './aniso.js';
 
 export { PLAZA_HALF, PAD_HALF, hash, insideRing, polyArea };
-/** A roof of the near ring: `tile` (pitched, with its ridge) or flat (`panel`, `old`, `mid`, with the footprint and its winding sign). */
-export interface RoofSite { kind: 'tile' | 'panel' | 'old' | 'mid'; h: number; dist: number; hv: number; roof?: RoofInfo; color?: THREE.Color; p?: number[]; sign?: number; gable?: boolean; inner?: boolean[] }
+/** A roof of the near ring: `tile` (pitched, with its ridge), `metal` (standing-seam pitched) or flat (`panel`, `old`, `mid`, with the footprint and its winding sign). */
+export interface RoofSite { kind: 'tile' | 'metal' | 'panel' | 'old' | 'mid'; h: number; dist: number; hv: number; roof?: RoofInfo; color?: THREE.Color; p?: number[]; sign?: number; gable?: boolean; inner?: boolean[]; mech?: 'lift' | 'vents' }
 
 export const OLD_PALETTE = [0xefe2c4, 0xe8c9b4, 0xe9d89a, 0xc9ddc6, 0xc3d2de, 0xe4a99a, 0xf0ebe0];   // pastel plaster of the historic centre
 export const PLAIN_PALETTE = [0xe6e1d6, 0xd6d9d2, 0xdcd3c1];
 // S0004 13 modern kit: white plaster and dark metal roofs of the renovated barracks, white / grey render with cladding of the new flats, office frames and fins (Aupark green)
-const BK_PALETTE = [0xf3f1eb, 0xeeebe3, 0xf6f4ef], BK_ROOF = [0x4a4e53, 0x55595e, 0x40444a];
+const BK_PALETTE = [0xf3f1eb, 0xeeebe3, 0xf6f4ef], BK_ROOF = [0x48556e, 0x52607a, 0x424e66];
 const RS_PALETTE = [0xf2f2ef, 0xe8e8e5, 0xdcdddb, 0xefebe3], RS_CLAD = [0x3c4046, 0x8a5e40, 0xb0533c, 0x6b7076];
 const OF_PALETTE = [0xc9ccd0, 0xb9b5ae, 0xdedfdc, 0x9da3aa], OF_FIN = [0x7fb23a, 0xa9afb5, 0xe6e6e2, 0x3d4a5a];
 const MID_PALETTE = [0xe6e1d6, 0xdcd3c1, 0xe8dcc0, 0xd7c9a8, 0xe3d6c4, 0xd3d8cf];   // 1930s-50s blocks: plaster in pale ochre and grey
@@ -71,7 +72,7 @@ export class Builder {
 }
 const UP: Vec = [0, 1, 0];
 
-export function fillPoly(b: Builder, p: number[], y: number, scale: number, n: Vec = UP, grow = 0): void {
+export function fillPoly(b: Builder, p: number[], y: number, scale: number, n: Vec = UP, grow = 0, color?: THREE.Color): void {
   const pts: THREE.Vector2[] = []; for (let i = 0; i < p.length; i += 2) pts.push(new THREE.Vector2(p[i], p[i + 1]));
   if (pts.length < 3) return;
   const tris = THREE.ShapeUtils.triangulateShape(pts, []);
@@ -80,7 +81,7 @@ export function fillPoly(b: Builder, p: number[], y: number, scale: number, n: V
   const gp = (a: THREE.Vector2, c: { x: number; y: number }): Vec => { if (!grow) return [a.x, y, a.y]; const dx = a.x - c.x, dz = a.y - c.y, d = Math.hypot(dx, dz) || 1; return [a.x + dx / d * grow, y, a.y + dz / d * grow]; };
   for (const [i, j, k] of tris) {
     const c = { x: (pts[i].x + pts[j].x + pts[k].x) / 3, y: (pts[i].y + pts[j].y + pts[k].y) / 3 };
-    b.tri(gp(pts[i], c), gp(pts[j], c), gp(pts[k], c), n, uvf);
+    b.tri(gp(pts[i], c), gp(pts[j], c), gp(pts[k], c), n, uvf, color);
   }
 }
 // a polyline with a width, as one flat strip: both edges are mitred offsets of the line (js/core/geometry2d.ts), so bends have no gaps, no wedges and no
@@ -197,7 +198,7 @@ export function rectAxis(p: number[]): [number, number] | null {
   return Math.abs(polyArea(p)) / Math.max(1, (u1 - u0) * (v1 - v0)) > 0.85 ? ax : null;
 }
 // hip roof over a roughly convex footprint: the ridge runs along the long axis, eave ring at height h
-export function pitchedRoof(b: Builder, p: number[], h: number, color: THREE.Color, rhFixed = 0, eave = 0, inner?: boolean[]): RoofInfo {   // inner[i]: edge i runs against the next wing of an L / U roof (S0006 41): no eave and no fascia there
+export function pitchedRoof(b: Builder, p: number[], h: number, color: THREE.Color, rhFixed = 0, eave = 0, inner?: boolean[], rhMax = 5.5): RoofInfo {   // inner[i]: edge i runs against the next wing of an L / U roof (S0006 41): no eave and no fascia there
   const n = p.length / 2; let cx = 0, cz = 0, sxx = 0, szz = 0, sxz = 0;
   for (let i = 0; i < n; i++) { cx += p[2 * i]; cz += p[2 * i + 1]; } cx /= n; cz /= n;
   for (let i = 0; i < n; i++) { const dx = p[2 * i] - cx, dz = p[2 * i + 1] - cz; sxx += dx * dx; szz += dz * dz; sxz += dx * dz; }
@@ -205,7 +206,7 @@ export function pitchedRoof(b: Builder, p: number[], h: number, color: THREE.Col
   let hu = 0, hv = 0;
   for (let i = 0; i < n; i++) { const dx = p[2 * i] - cx, dz = p[2 * i + 1] - cz; hu = Math.max(hu, Math.abs(dx * c + dz * s)); hv = Math.max(hv, Math.abs(-dx * s + dz * c)); }
   let ax: [number, number] = [c, s]; if (hv > hu) { ax = [-s, c]; [hu, hv] = [hv, hu]; }
-  const rh = rhFixed || Math.min(5.5, Math.max(1.6, hv * 0.7)), rl = Math.max(0, hu - hv);
+  const rh = rhFixed || Math.min(rhMax, Math.max(1.6, hv * 0.7)), rl = Math.max(0, hu - hv);
   const E: Vec[] = [], T: Vec[] = [], sg = polyArea(p) >= 0 ? 1 : -1;
   for (let i = 0; i < n; i++) {
     const dx = p[2 * i] - cx, dz = p[2 * i + 1] - cz, u = Math.max(-rl, Math.min(rl, dx * ax[0] + dz * ax[1]));
@@ -383,7 +384,7 @@ const WIN = {
 // `towers`: circles round the sites of the finished towers of the other plots inside this extract (towerCircles in js/core/placement.ts).
 // Every placement rule (what may stand where) lives in js/core/placement.ts; this file only draws the plan. The plan is on `group.userData.plan`
 // so the browser audit can compare it with the objects of the scene.
-export function buildNearRing(osm0: OsmExtract, kit: LevelAssets = {}, hide: Set<string> | null = null, towers: Circle[] = [], landmarks: number[][] = [], modelParks: number[][] = [], extras: { paved?: number[][]; woods?: number[][]; trims?: number[] } = {}): THREE.Group {
+export function buildNearRing(osm0: OsmExtract, kit: LevelAssets = {}, hide: Set<string> | null = null, towers: Circle[] = [], landmarks: number[][] = [], modelParks: number[][] = [], extras: { paved?: number[][]; woods?: number[][]; trims?: number[]; roofs?: RoofOverride[] } = {}): THREE.Group {
   const plan = planNearRing(osm0, { towers, landmarks, modelParks, paved: extras.paved, trims: extras.trims, woods: extras.woods }), osm = plan.osm;
   const group = new THREE.Group(); group.name = 'near-ring'; group.userData.plan = plan;
 
@@ -502,7 +503,7 @@ export function buildNearRing(osm0: OsmExtract, kit: LevelAssets = {}, hide: Set
   const spots: Record<string, { x: number; z: number; h: number; storeys: number; d: number }> = {}; group.userData.houseSpots = spots;     // nearest house of each style (screenshot poses)
   const roofs: RoofSite[] = []; group.userData.roofs = roofs;        // every roof that stands: perches for the pigeons (js/birds.ts), roof props (js/roof-props.ts)
   const frameR = settings.quality === 'low' ? 75 : 110, kitR = settings.quality === 'low' ? 32 : 48;     // window frames only where the camera can see them; cornices and plinths everywhere
-  const PLINTH = new THREE.Color(0x8c8579), SILL = new THREE.Color(0xf1ece0), tint = new THREE.Color(), band = new THREE.Color();
+  const PLINTH = new THREE.Color(0x8c8579), SILL = new THREE.Color(0xf1ece0), FLAT_WHITE = new THREE.Color(0xffffff), flatCol = new THREE.Color(), tint = new THREE.Color(), band = new THREE.Color();
   // S0004 02: houses are assembled from the Blender module kit (js/house-kit.ts); `?houses=procedural` or a kit that failed to load keeps the procedural facades
   const hk = new URLSearchParams(location.search).get('houses') === 'procedural' ? null : HouseKit.from(kit.housekit as THREE.Object3D | undefined, kit.modernkit as THREE.Object3D | undefined);
   const far = new FacadeBuilder();                          // houses beyond the kit radius: baked atlas walls (js/baked-facades.ts)
@@ -534,9 +535,10 @@ export function buildNearRing(osm0: OsmExtract, kit: LevelAssets = {}, hide: Set
     const v = Math.floor(hv * 1000) % OLD_PALETTE.length;
     const W = old ? wallB('old', bd.k === 'church' ? 99 : v) : wallB('plain', Math.floor(hv * 977) % PLAIN_PALETTE.length);
     // S0006 41: L-shaped and courtyard footprints of the old town get one hip roof per rectangular wing, a slanted convex one a single hip roof (red tiles, not a flat grey lid)
+    const ov = extras.roofs?.find((r) => insideRing(p, r.at[0], r.at[1]));
     const simple = (old || modern === 'barracks') && area < 1500 && convexish(p, area) && rectAxis(p) !== null;
-    const wings = !simple && old && !modern && !tiny && area < 2200 ? roofWings(p) : null, slanted = !simple && !wings && old && !modern && area < 1500 && convexish(p, area);
-    const pitched = simple || !!wings || slanted, wk = old ? 'old' : 'plain', dist = Math.hypot(cx, cz);
+    const wings = !ov?.wings && !simple && old && !modern && !tiny && area < 2200 ? roofWings(p) : null, slanted = !ov?.wings && !simple && !wings && old && !modern && area < 1500 && convexish(p, area);
+    const pitched = simple || !!wings || slanted || !!ov?.wings, wk = old ? 'old' : 'plain', dist = Math.hypot(cx, cz);
     const shade = 0.93 + 0.13 * hash(cx * 3.1, cz * 1.7), warm = (hash(cz, cx * 2.3) - 0.5) * 0.06;     // slight plaster variation per building
     tint.setRGB(shade * (1 + warm), shade, shade * (1 - warm));
     band.setHex(bd.k === 'church' ? 0xdad3c3 : old ? OLD_PALETTE[v] : PLAIN_PALETTE[Math.floor(hv * 977) % PLAIN_PALETTE.length]).multiplyScalar(1.06 * shade);
@@ -547,7 +549,7 @@ export function buildNearRing(osm0: OsmExtract, kit: LevelAssets = {}, hide: Set
       const base = modern ? MP[mi % MP.length] : old ? OLD_PALETTE[v] : panel ? PANEL_SCHEMES[sc][0] : MID_PALETTE[mi % MID_PALETTE.length];
       const plaster = new THREE.Color(base).multiply(tint), roofCol = ROOF_COLORS[Math.floor(hv * 7919) % ROOF_COLORS.length];
       const accent = modern ? new THREE.Color(MA[Math.floor(hv * 7919) % MA.length]) : old ? roofCol : new THREE.Color(PANEL_SCHEMES[sc][1]);
-      const short = addHouse(hk, { p, sign, style: modern ?? (old ? 'old' : panel ? 'panel' : 'mid'), storeys, h, pitched, near: dist < kitR, plaster, accent, seed: hv, loggia: hash(cz * 1.3, cx) > (modern === 'barracks' ? 0.3 : modern === 'office' ? 0.35 : 0.5), gate: hash(cx * 2.1, cz) > 0.45, far });
+      const short = addHouse(hk, { p, sign, style: ov?.style ?? modern ?? (old ? 'old' : panel ? 'panel' : 'mid'), storeys, h, pitched, near: dist < kitR, plaster, accent, seed: hv, loggia: hash(cz * 1.3, cx) > (modern === 'barracks' ? 0.3 : modern === 'office' ? 0.35 : 0.5), gate: hash(cx * 2.1, cz) > 0.45, far });
       {                                                      // shadow proxy: the footprint ring pushed inwards along the mitred normals (deeper than the loggias)
         const q: number[] = [];
         for (let i = 0; i < n; i++) {
@@ -598,9 +600,17 @@ export function buildNearRing(osm0: OsmExtract, kit: LevelAssets = {}, hide: Set
       }
     }
     }
-    if (wings) {
+    if (ov?.flatColor) flatCol.setRGB(ov.flatColor[0], ov.flatColor[1], ov.flatColor[2]); else flatCol.copy(FLAT_WHITE);
+    if (ov?.wings) {
+      const mw = wingsFromBoxes(p, ov.wings.boxes, ov.wings.anchor, ov.wings.axis), mc = new THREE.Color(ov.metalColor ?? 0x4d5b76);
+      fillPoly(flats, p, h - 0.06, 8, UP, 0, flatCol);
+      for (let k = 0; k < mw.length; k++) {
+        const w = mw[k], rcw = mc.clone().multiplyScalar(0.95 + 0.1 * hash(cx + k * 7.1, cz - k * 3.3)), roof = pitchedRoof(metal, w.r, h, rcw, 0, 0.5, w.inner, ov.wings.rhMax ?? 5.5);
+        roofs.push({ kind: 'metal', h, roof, dist, hv: hv + k * 0.137, color: rcw, p: w.r, sign, inner: w.inner });
+      }
+    } else if (wings) {
       const rc = ROOF_COLORS[Math.floor(hv * 7919) % ROOF_COLORS.length], plasterC = new THREE.Color(OLD_PALETTE[v]).multiply(tint);
-      fillPoly(flats, p, h - 0.06, 8);                        // under the wings: slivers between them never show the sky
+      fillPoly(flats, p, h - 0.06, 8, UP, 0, FLAT_WHITE);                        // under the wings: slivers between them never show the sky
       for (let k = 0; k < wings.length; k++) {
         const w = wings[k], rcw = rc.clone().multiplyScalar(0.94 + 0.12 * hash(cx + k * 7.1, cz - k * 3.3)), roof = pitchedRoof(tiles, w.r, h, rcw, 0, 0.5, w.inner);
         if (hk && dist < kitR) addDormers(hk, roof, rcw, plasterC, hv + k * 0.137);
@@ -610,10 +620,10 @@ export function buildNearRing(osm0: OsmExtract, kit: LevelAssets = {}, hide: Set
       const rc = modern ? new THREE.Color(BK_ROOF[Math.floor(hv * 7919) % BK_ROOF.length]) : ROOF_COLORS[Math.floor(hv * 7919) % ROOF_COLORS.length], plasterC = new THREE.Color(OLD_PALETTE[v]).multiply(tint);
       const gable = hk && hash(cx * 1.9, cz * 0.7) < 0.4 ? gableRoof(modern ? metal : tiles, fill, p, h, rc, plasterC) : null, roof = gable ?? pitchedRoof(modern ? metal : tiles, p, h, rc, 0, 0.5);
       if (hk && dist < kitR && !modern) addDormers(hk, roof, rc, plasterC, hv);       // the barracks have plain metal roofs
-      roofs.push({ kind: 'tile', h, roof, dist, hv, color: rc, p, sign, gable: !!gable });
+      roofs.push({ kind: modern ? 'metal' : 'tile', h, roof, dist, hv, color: rc, p, sign, gable: !!gable });
     } else {
-      fillPoly(flats, p, h, 8);
-      roofs.push({ kind: panel ? 'panel' : old ? 'old' : 'mid', h, p, sign, dist, hv });
+      fillPoly(flats, p, h, 8, UP, 0, flatCol);
+      roofs.push({ kind: panel ? 'panel' : old ? 'old' : 'mid', h, p, sign, dist, hv, mech: ov?.mech });
       if (!hk) for (let i = 0; i < n; i++) { const j = (i + 1) % n; stripe(relief, p[2 * i], p[2 * i + 1], p[2 * j], p[2 * j + 1], 0.22, h, h + 0.5, band); }   // parapet
     }
   }
@@ -634,7 +644,7 @@ export function buildNearRing(osm0: OsmExtract, kit: LevelAssets = {}, hide: Set
   mesh(garage.walls, material(null, { vertexColors: true, roughness: 0.95 }), group, true);
   mesh(garage.roof, material(tile(roofTex), { color: 0x57534e, roughness: 0.95 }), group);       // bitumen membrane
   mesh(relief, material(null, { vertexColors: true, roughness: 0.9 }), group, false);   // no shadow casting: the details are too small to show in the shadow map
-  mesh(flats, membraneMaterial(kit) ?? material(tile(roofTex), { color: 0xb8b8b8 }), group);
+  mesh(flats, membraneMaterial(kit) ?? material(tile(roofTex), { color: 0xb8b8b8, vertexColors: true }), group);
   buildRoofProps(group, roofs, kit);                         // S0004 16: machine rooms, vents, masts, dishes, chimneys, roof windows, gutters (js/roof-props.ts)
 
   // ── trees in parks, bushes on park corners, street lights, parked cars: all placed by the plan (js/core/placement.ts) ──

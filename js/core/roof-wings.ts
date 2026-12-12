@@ -91,3 +91,27 @@ export function roofWings(p: number[]): Wing[] | null {
   }
   return wings.length ? wings : null;
 }
+
+/**
+ * Explicit rectangular roof wings from `[u0, u1, v0, v1]` boxes in `(anchor, axis)` coordinates, with `inner` flags set
+ * wherever a wing edge runs inside the footprint or another wing (no eave or fascia there). Pure geometry, deterministic.
+ */
+export function wingsFromBoxes(p: number[], boxes: readonly [number, number, number, number][], anchor: readonly [number, number], axis: readonly [number, number]): Wing[] {
+  const sign = ringArea(p) >= 0 ? 1 : -1, [ax, az] = axis, bx = -az, bz = ax, [ox, oz] = anchor;
+  const W = (u: number, v: number): [number, number] => [ox + ax * u + bx * v, oz + az * u + bz * v];
+  const inAny = (x: number, z: number, skip: number): boolean => {
+    const u = (x - ox) * ax + (z - oz) * az, v = (x - ox) * bx + (z - oz) * bz;
+    return boxes.some(([u0, u1, v0, v1], idx) => idx !== skip && u > u0 && u < u1 && v > v0 && v < v1);
+  };
+  return boxes.map(([u0, u1, v0, v1], idx) => {
+    const c: [number, number][] = [W(u0, v0), W(u1, v0), W(u1, v1), W(u0, v1)];
+    if (sign < 0) c.reverse();
+    const r = c.flat(), inner: boolean[] = [];
+    for (let e = 0; e < 4; e++) {
+      const f = (e + 1) % 4, ex = r[2 * f] - r[2 * e], ez = r[2 * f + 1] - r[2 * e + 1], l = Math.hypot(ex, ez) || 1;
+      const qx = (r[2 * e] + r[2 * f]) / 2 + ez / l * sign * 0.45, qz = (r[2 * e + 1] + r[2 * f + 1]) / 2 - ex / l * sign * 0.45;
+      inner.push(pointInRing(p, qx, qz) || inAny(qx, qz, idx));
+    }
+    return { r, inner };
+  });
+}

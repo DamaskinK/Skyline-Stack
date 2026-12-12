@@ -126,7 +126,7 @@ export function addFacadeWall(w: FacadeWall): void {
   }
   if (w.lean) return;                                                           // the middle ring leaves out the cornices and parapets: they are a few pixels there
   if (w.style === 'old') { q(top - cap, top, 'old_cornice'); if (!w.pitched) q(top, top + 0.5, 'old_parapet'); }
-  else if (w.style === 'mid') { q(top - cap, top, 'mid_cornice'); q(top, top + 0.56, 'mid_parapet'); }
+  else if (w.style === 'mid') { q(top - cap, top, 'mid_cornice'); if (!w.pitched) q(top, top + 0.56, 'mid_parapet'); }
   else q(top, top + 0.82, 'pn_edge');
 }
 
