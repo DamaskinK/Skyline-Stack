@@ -48,8 +48,8 @@ describe('buildCustomRunSpec', () => {
     expect(spec.themedPlotId).toBe('kulturpark');
     expect(spec.buildingType).toBe('hotel');
     expect(spec.windScale).toBe(0.9);
-    expect(spec.plot.camYaw).toBe(140);
-    expect(spec.plot.camScale).toBe(1.6);
+    expect(spec.plot.camYaw).toBe(120);
+    expect(spec.plot.camScale).toBe(1.45);
     expect(spec.endless).toBe(false);
     expect(spec.target).toBe(12);
     expect(spec.level.target).toBe(12);
