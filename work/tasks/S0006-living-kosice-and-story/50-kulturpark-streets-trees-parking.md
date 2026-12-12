@@ -9,7 +9,7 @@
 **Blocked by:** None
 
 **Type:** feature
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Compare shot north-up beside the satellite: parked rows, tree lines, mixed wood visible (`shots/50`, local), looked at.
 - [ ] Pool checked against OSM, result noted in Comments; audit 0, `npm test`, `check.mjs all` pass (draw calls and Low fps unchanged within 5 %).
