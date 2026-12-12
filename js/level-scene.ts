@@ -11,7 +11,7 @@ import type { DemMeta, Dem2Meta, RiverData } from './far-ring.js';
 import { setFarCity } from './far-city.js';
 import { setLand } from './far-land.js';
 import { initFacades } from './baked-facades.js';
-import { setTowerKit } from './entities.js';
+import { setTowerKit, setPlotTowerKits } from './entities.js';
 import { landmarkHide, buildLandmarks, landmarkClear } from './landmarks/index.js';
 import { cityById } from './levels.js';
 import { towerCircles } from './core/placement.js';
@@ -70,6 +70,7 @@ export function applyLevelAssets(id: string, assets: LevelAssets, plot: Plot | n
   disposeGroup(group); group.clear(); lmRoot = null;
   initFacades(assets);
   setTowerKit(assets.tower as THREE.Object3D | undefined);
+  setPlotTowerKits(assets);
   level.id = id; level.plotId = plot ? plot.id : null; level.env = assets.sky ?? null; People.setCity(id);
   envRT?.dispose(); envRT = null;
   if (assets.sky) {

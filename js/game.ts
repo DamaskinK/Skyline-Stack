@@ -126,7 +126,7 @@ export class Game {
     this.prevBest = 0; this.state = 'play'; this.paused = false; this.saved = false;
     People.setWalkers(9);
     this.run = new Run(this.diff, { level: this.levelDef, endless: false, windScale: plot.windScale, weatherProfile: WEATHER_PROFILES[plot.id], weatherSeed: newWeatherSeed() });
-    this.objects.push(makeFoundation(0, 0, plot.buildingType, city.city));
+    this.objects.push(makeFoundation(0, 0, plot.buildingType, city.city, plotId));
     this.ui.showHud();
   }
 
@@ -168,7 +168,8 @@ export class Game {
       case 'spawn': {
         const bt = BTYPES[ev.block];
         const color = ev.block !== 'normal' ? bt.color : ENDLESS_COLORS[Math.floor(ev.floor / 5) % ENDLESS_COLORS.length];
-        this.blockView = { mesh: makeBlockMesh(color, bt.golden, ev.floor % 3, ev.block === 'normal' ? this.facadeStyle() : ''), appear: 0 };
+        const themed = ev.block === 'normal' || !!bt.golden;
+        this.blockView = { mesh: makeBlockMesh(color, bt.golden, ev.floor % 3, ev.block === 'normal' ? this.facadeStyle() : '', undefined, themed ? this.plotId : null), appear: 0 };
         break;
       }
       case 'drop': Sfx.drop(); this.clearPadDebris(); break;
@@ -300,7 +301,7 @@ export class Game {
     };
     if (result.completed) {
       const top = this.floorMeshes[this.floorMeshes.length - 1];
-      if (top) { const crown = makeCrown(plot.buildingType); crown.position.y = CFG.H / 2; top.add(crown); }
+      if (top) { const crown = makeCrown(plot.buildingType, this.plotId); crown.position.y = CFG.H / 2; top.add(crown); }
     }
     if (counts) Sfx.fanfare(); else Sfx.over();
     setTimeout(() => { if (this.state === 'over') this.ui.plotDone(this.lastResult as PlotGameResult, plot, city); }, 1400);

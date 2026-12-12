@@ -65,13 +65,13 @@ function mergeByMaterial(src: THREE.Object3D): THREE.Group {
 function realTower(plot: Plot, floors: number, x: number, y: number, z: number, cityName: string): THREE.Group {
   const g = new THREE.Group();
   const bt = BUILDING_TYPES[plot.buildingType] || BUILDING_TYPES.panel;
-  g.add(makeFoundation(0, 0, plot.buildingType, cityName));
+  g.add(makeFoundation(0, 0, plot.buildingType, cityName, plot.id));
   let top: THREE.Object3D | null = null;
   for (let i = 0; i < floors; i++) {
-    const m = makeBlockMesh(ENDLESS_COLORS[Math.floor(i / 5) % ENDLESS_COLORS.length], false, i % 3, bt.facade);
+    const m = makeBlockMesh(ENDLESS_COLORS[Math.floor(i / 5) % ENDLESS_COLORS.length], false, i % 3, bt.facade, undefined, plot.id);
     m.position.set(0, CFG.FOUND_H + CFG.H * (i + 0.5), 0); g.add(m); top = m;
   }
-  if (top) { const crown = makeCrown(plot.buildingType); crown.position.y = CFG.H / 2; top.add(crown); }
+  if (top) { const crown = makeCrown(plot.buildingType, plot.id); crown.position.y = CFG.H / 2; top.add(crown); }
   const merged = mergeByMaterial(g); merged.position.set(x, y, z);
   return merged;
 }

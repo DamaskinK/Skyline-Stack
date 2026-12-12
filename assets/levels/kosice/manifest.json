@@ -206,6 +206,36 @@
       "bytes": 46744
     },
     {
+      "id": "tower-terasa",
+      "type": "gltf",
+      "url": "assets/levels/kosice/tower-terasa.glb",
+      "bytes": 59804
+    },
+    {
+      "id": "tower-juzna",
+      "type": "gltf",
+      "url": "assets/levels/kosice/tower-juzna.glb",
+      "bytes": 81784
+    },
+    {
+      "id": "tower-kulturpark",
+      "type": "gltf",
+      "url": "assets/levels/kosice/tower-kulturpark.glb",
+      "bytes": 208604
+    },
+    {
+      "id": "tower-business",
+      "type": "gltf",
+      "url": "assets/levels/kosice/tower-business.glb",
+      "bytes": 57480
+    },
+    {
+      "id": "tower-oldtown",
+      "type": "gltf",
+      "url": "assets/levels/kosice/tower-oldtown.glb",
+      "bytes": 109428
+    },
+    {
       "id": "roof_membrane_col",
       "type": "texture",
       "url": "assets/levels/kosice/roof_membrane_col.webp",

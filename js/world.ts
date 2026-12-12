@@ -588,7 +588,7 @@ function updateEnvIntensity(v: number): void {
     envScan = 60; envMats.clear();
     scene.traverse((o) => { const m = (o as THREE.Mesh).material; if (m) for (const x of Array.isArray(m) ? m : [m]) if ((x as THREE.MeshStandardMaterial).isMeshStandardMaterial) envMats.add(x as THREE.MeshStandardMaterial); });
   }
-  for (const m of envMats) m.envMapIntensity = v;
+  for (const m of envMats) m.envMapIntensity = v * ((m.userData.envScale as number | undefined) ?? 1);
 }
 
 // Point the sun (and its shadow box) at the area around `focus`. The box is a square of half width `half` metres (the
@@ -699,7 +699,7 @@ export function updateWorld(dt: number, ph: Weather, wind: { x: number; z: numbe
   hillMat.emissive.copy(atm.bot).multiplyScalar(0.3 + 0.65 * atm.night);   // self-lit toward the fog colour so they stay visible but soft in the dark
   const glow = Math.min(1.4, atm.night * 1.4);
   for (const arr of blockMats.values()) arr[0].emissiveIntensity = arr[0].userData.gold ? 0.25 + glow : glow;
-  for (const m of sceneryMats) m.emissiveIntensity = glow;
+  for (const m of sceneryMats) m.emissiveIntensity = ((m.userData.dayGlow as number | undefined) ?? 0) + glow;
   for (const m of winterLights) m.emissiveIntensity = glow * 1.6;
   lampHeadMat.emissiveIntensity = atm.night * 2.5; poolMat.opacity = atm.night * 0.55;
 
