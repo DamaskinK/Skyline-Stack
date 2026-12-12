@@ -22,7 +22,7 @@
 **Blocked by:** None (runs cleanly in parallel; themed tower blocks arrive when ticket 29 merges)
 
 **Type:** feature
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Custom mode UI replaces Endless on `#sNew` (location, weather Auto or fixed, floor target presets + Infinite, difficulty), responsive on desktop and phone, selection persisted in `skyline_custom_v1`.
 - [ ] `js/core/custom.ts` + `Game.startCustom` + `tests/core/custom.test.ts` pass; finite target completes cleanly without touching district progress; `game.start('endless', ...)` remains compatible.
