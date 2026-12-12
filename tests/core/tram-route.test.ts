@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { need } from './helpers.js';
-import { joinWays, makeRoute, project, snapStops, makeSchedule, cutPolyline, pointAt } from '../../js/core/tram-route.js';
+import { joinWays, makeRoute, project, snapStops, makeSchedule, makeSignalSchedule, cutPolyline, pointAt } from '../../js/core/tram-route.js';
 
 describe('joinWays', () => {
   it('chains ways that share an end, in either direction', () => {
@@ -55,5 +55,15 @@ describe('an open line (S0006 34)', () => {
     expect(maxJump).toBeLessThan(3);             // no teleport
     expect(sch.at(0).s).toBeCloseTo(-440, 5);    // the run starts far out of sight
     expect(sch.at(sch.period - 1).s).toBeCloseTo(760, 5);        // and ends far out of sight
+  });
+  it('makeSignalSchedule never stalls indefinitely at a stop mark after braking or starting slowly', () => {
+    const sch = makeSignalSchedule(400, [189.4, 350], { span: 29.7, speed: 8.5, dwell: 10, pause: 30, from: -430.3, to: 860, cycle: 32, stopFor: () => Infinity });
+    expect(sch.period).toBeLessThan(400);
+    let dwelled189 = 0;
+    for (let t = 0; t < sch.period; t += 0.25) {
+      const q = sch.at(t);
+      if (!q.moving && Math.abs(q.s - 189.4) < 0.5) dwelled189++;
+    }
+    expect(dwelled189 * 0.25).toBeGreaterThanOrEqual(10);
   });
 });

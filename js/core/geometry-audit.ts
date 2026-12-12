@@ -12,7 +12,7 @@ import { pointAt } from './tram-route.js';
 import { asphaltTester } from './path-clip.js';
 import { junctionFills } from './junction-fill.js';
 import { onBikeLane } from './hlavna.js';
-import { continuations, padBox, slabBox, slabRing, type Plan } from './placement.js';
+import { continuations, footprint, padBox, platformRing, slabBox, slabRing, type Plan } from './placement.js';
 import { kerbEdge, kerbPieces } from './street-detail.js';
 import type { OsmRoad } from '../types.js';
 import { fitSiteOutline, outlineRing, type SiteOutline } from './site-outline.js';
@@ -207,9 +207,11 @@ export function auditLevel(plan: Plan, layers: { road: number; lot: number; bed:
   plan.walks.forEach((w) => add(layers.path, w.p, w.w));
   plan.bikeLanes.forEach((l) => add(layers.bike, l.p, l.w));
   plan.tramBeds.forEach((b) => add(layers.bed, b.p, BED_W));
+  const bedFills = (plan.bedFills || []).map((f) => ({ f, box: ringBox(f) }));
   const top = (x: number, z: number): number => {
     let y = layers.road;
     for (const s of strips) if (s.y > y && x > s.box[0] - s.hw && x < s.box[2] + s.hw && z > s.box[1] - s.hw && z < s.box[3] + s.hw && pointLine(x, z, s.line) < s.hw) y = s.y;
+    if (layers.bed > y) for (const bf of bedFills) if (x > bf.box[0] && x < bf.box[2] && z > bf.box[1] && z < bf.box[3] && pointInRing(bf.f, x, z)) { y = layers.bed; break; }
     if (layers.lot > y) for (const l of lots) if (x > l.box[0] && x < l.box[2] && z > l.box[1] && z < l.box[3] && pointInRing(l.r, x, z)) { y = layers.lot; break; }
     return y;
   };
@@ -266,22 +268,44 @@ export function auditNotches(plan: Plan): GeoFinding[] {
 }
 
 
-/** `platform-on-road` / `platform-on-track`: a tram platform (14 m by 2.4 m beside its track, js/core/placement.ts `planTram`) over a carriageway, or over the bed of any other track. */
+/** `platform-on-road` / `platform-on-track` / `platform-on-bike`: a tram platform (beside its track, js/core/placement.ts `planTram`) over a carriageway, over any track bed (own or other), or over a bike lane. */
 export function auditPlatforms(plan: Plan): GeoFinding[] {
   const out: GeoFinding[] = [];
   for (const pl of plan.platforms) {
     const r = plan.tramLines[pl.line]; if (!r) continue;
-    const [, , dx, dz] = pointAt(r, pl.s), ring = boxRing(pl.x, pl.z, 1.2, 7, Math.atan2(dx, dz)), box = ringBox(ring);
+    const off = pl.off ?? 2.75, w = pl.w ?? 2.4, halfL = pl.r || 7, [tx, tz, dx, dz] = pointAt(r, pl.s);
+    const expX = tx - dz * pl.side * off, expZ = tz + dx * pl.side * off;
+    const ring = Math.hypot(pl.x - expX, pl.z - expZ) < 0.15 ? platformRing(r, pl.s, pl.side, off, w, halfL) : boxRing(pl.x, pl.z, w / 2, halfL, Math.atan2(dx, dz)), box = ringBox(ring);
     for (const g of plan.site.carriage) if (boxHit(box, g.box, 0) && ringLine(ring, g.p, box, g.w / 2) < g.w / 2 - 0.05) { out.push({ cat: 'platform-on-road', x: pl.x, z: pl.z, with: `road ${g.id}` }); break; }
-    plan.site.tram.forEach((g) => { if (g.id !== -1 - pl.line && boxHit(box, g.box, 0) && ringLine(ring, g.p, box, g.w / 2) < g.w / 2 - 0.05) out.push({ cat: 'platform-on-track', x: pl.x, z: pl.z, with: `track ${-1 - g.id}` }); });
+    for (const g of plan.site.tram) if (boxHit(box, g.box, 0) && ringLine(ring, g.p, box, g.w / 2) < g.w / 2 - 0.05) { out.push({ cat: 'platform-on-track', x: pl.x, z: pl.z, with: `track ${-1 - g.id}` }); break; }
+    for (const b of plan.site.bikes) if (boxHit(box, b.box, 0) && ringLine(ring, b.p, box, b.w / 2) < b.w / 2 - 0.05) { out.push({ cat: 'platform-on-bike', x: pl.x, z: pl.z, with: `bike ${b.id}` }); break; }
   }
   return out;
 }
 
+/** `stop-on-road` / `stop-on-track` / `stop-on-bike`: a bus stop shelter (footprint of `stop`, js/core/placement.ts) over a carriageway, a tram track bed, or a bike lane. */
+export function auditBusStops(plan: Plan): GeoFinding[] {
+  const out: GeoFinding[] = [], seen = new Set<string>();
+  const spots: { x: number; z: number; rot: number }[] = [
+    ...(plan.items?.stop ?? []).map(([x, , z, rot]) => ({ x, z, rot })),
+    ...(plan.busStops ?? []).map((b) => ({ x: b.x, z: b.z, rot: b.rot })),
+  ];
+  for (const s of spots) {
+    const k = `${Math.round(s.x * 10)},${Math.round(s.z * 10)}`; if (seen.has(k)) continue; seen.add(k);
+    const ring = footprint('stop', s.x, s.z, s.rot), box = ringBox(ring);
+    for (const g of plan.site.carriage) if (boxHit(box, g.box, 0) && ringLine(ring, g.p, box, g.w / 2) < g.w / 2 - 0.05) { out.push({ cat: 'stop-on-road', x: s.x, z: s.z, with: `road ${g.id}` }); break; }
+    for (const g of plan.site.tram) if (boxHit(box, g.box, 0) && ringLine(ring, g.p, box, g.w / 2) < g.w / 2 - 0.05) { out.push({ cat: 'stop-on-track', x: s.x, z: s.z, with: `track ${-1 - g.id}` }); break; }
+    for (const b of plan.site.bikes) if (boxHit(box, b.box, 0) && ringLine(ring, b.p, box, b.w / 2) < b.w / 2 - 0.05) { out.push({ cat: 'stop-on-bike', x: s.x, z: s.z, with: `bike ${b.id}` }); break; }
+  }
+  return out;
+}
+
+/** Combined stop audit (`auditPlatforms` + `auditBusStops`): every bus shelter and tram platform beside the track/kerb, never on it. */
+export const auditStops = (plan: Plan): GeoFinding[] => [...auditPlatforms(plan), ...auditBusStops(plan)];
 
 /** `path-on-road`: a footway or sidewalk piece as drawn (`plan.paths`) with its centre line more than 0.3 m inside a carriageway, a junction fill or a paved track bed. */
 export function auditPaths(plan: Plan, paths = plan.paths): GeoFinding[] {
-  const out: GeoFinding[] = [], on = asphaltTester(plan.osm.roads, plan.fills, plan.tramBeds);
+  const out: GeoFinding[] = [], on = asphaltTester(plan.osm.roads, plan.fills, plan.tramBeds, plan.bedFills);
   paths.forEach((q, qi) => {
     for (let i = 0; i + 3 < q.p.length; i += 2) {
       const x0 = q.p[i], z0 = q.p[i + 1], l = Math.hypot(q.p[i + 2] - x0, q.p[i + 3] - z0), k = Math.max(1, Math.ceil(l));
@@ -348,5 +372,5 @@ export function auditLayers(layers: Record<string, Layer>): GeoFinding[] {
   return out;
 }
 
-export const geometryAudit = (plan: Plan, landmarks: Ring[] = [], layers: Record<string, Layer> = {}): GeoFinding[] => [...auditKerbs(plan), ...auditFootprints(plan, landmarks), ...auditRoadOverlap(plan), ...auditSite(plan), ...auditWidthSteps(plan), ...auditPlatforms(plan), ...auditPaths(plan), ...auditWalkers(plan), ...auditNotches(plan), ...auditMarkings(plan), ...(layers.road && layers.lot && layers.bed && layers.path && layers.bike ? auditLevel(plan, { road: layers.road.y, lot: layers.lot.y, bed: layers.bed.y, path: layers.path.y, bike: layers.bike.y }) : []), ...auditLayers(layers)];
+export const geometryAudit = (plan: Plan, landmarks: Ring[] = [], layers: Record<string, Layer> = {}): GeoFinding[] => [...auditKerbs(plan), ...auditFootprints(plan, landmarks), ...auditRoadOverlap(plan), ...auditSite(plan), ...auditWidthSteps(plan), ...auditStops(plan), ...auditPaths(plan), ...auditWalkers(plan), ...auditNotches(plan), ...auditMarkings(plan), ...(layers.road && layers.lot && layers.bed && layers.path && layers.bike ? auditLevel(plan, { road: layers.road.y, lot: layers.lot.y, bed: layers.bed.y, path: layers.path.y, bike: layers.bike.y }) : []), ...auditLayers(layers)];
 export const countGeo = (f: GeoFinding[]): Record<string, number> => { const o: Record<string, number> = {}; for (const x of f) o[x.cat] = (o[x.cat] || 0) + 1; return o; };

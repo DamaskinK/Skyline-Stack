@@ -136,22 +136,40 @@ describe('level roads (S0006 38): even widths and flush surfaces', () => {
   });
 });
 
-describe('junctions, markings and tram platforms (S0006 38)', () => {
-  it.each(plots.map((p) => p.id))('%s: junction fills, markings on every carriageway over 20 m, platforms beside the track', async (id) => {
-    const { auditNotches, auditMarkings, auditPlatforms } = await import('../../js/core/geometry-audit.js');
+describe('junctions, markings and stops (S0006 37 / 38)', () => {
+  it.each(plots.map((p) => p.id))('%s: junction fills, markings on every carriageway over 20 m, platforms and bus stops beside the track/kerb', async (id) => {
+    const { auditNotches, auditMarkings, auditStops } = await import('../../js/core/geometry-audit.js');
     const { plan } = planOf(id);
-    expect([...auditNotches(plan), ...auditMarkings(plan), ...auditPlatforms(plan)]).toEqual([]);
+    expect([...auditNotches(plan), ...auditMarkings(plan), ...auditStops(plan)]).toEqual([]);
     if (id !== 'cathedral') expect(plan.fills.length).toBeGreaterThan(5);      // the plazas have no car roads to join
   });
-  it('the checks see a platform on a carriageway and a carriageway without paint', async () => {
-    const { auditMarkings, auditPlatforms } = await import('../../js/core/geometry-audit.js');
-    const { plan } = planOf('hlavna-south'), bad = clone(plan);
+  it('the stop and marking audits see a platform on a road/track/bike lane, a shelter on road/track/bike lane, and an unmarked carriageway', async () => {
+    const { auditMarkings, auditPlatforms, auditBusStops, auditStops } = await import('../../js/core/geometry-audit.js');
+    const { plan } = planOf('hlavna-south');
+    const cloneStops = (over: Partial<Plan>): Plan => ({ ...clone(plan), items: { ...plan.items, stop: [...plan.items.stop] }, busStops: [...plan.busStops], platforms: [...plan.platforms], ...over });
     expect(plan.platforms.length).toBeGreaterThan(0);
     const road = plan.site.carriage.find((c) => c.w >= 6 && Math.abs(c.p[2]) < 100) as NonNullable<typeof plan.site.carriage[number]>;
-    bad.platforms = [{ ...plan.platforms[0], x: road.p[2], z: road.p[3] }];
-    expect(auditPlatforms(bad).some((f) => f.cat === 'platform-on-road')).toBe(true);
-    bad.detail = { ...plan.detail, dashes: [] };
-    expect(auditMarkings(bad).length).toBeGreaterThan(0);
+    const track = plan.site.tram[0];
+    const bike = plan.site.bikes[0];
+
+    // Tram platform on carriageway, own track, and bike lane
+    const platOnRoad = cloneStops({ platforms: [{ ...plan.platforms[0], x: road.p[2], z: road.p[3] }] });
+    expect(auditPlatforms(platOnRoad).some((f) => f.cat === 'platform-on-road')).toBe(true);
+    const platOnTrack = cloneStops({ platforms: [{ ...plan.platforms[0], off: 0 }] });
+    expect(auditPlatforms(platOnTrack).some((f) => f.cat === 'platform-on-track')).toBe(true);
+    const platOnBike = cloneStops({ platforms: [{ ...plan.platforms[0], x: bike.p[0], z: bike.p[1] }] });
+    expect(auditPlatforms(platOnBike).some((f) => f.cat === 'platform-on-bike')).toBe(true);
+
+    // Bus shelter on carriageway, tram track, and bike lane (detected by auditBusStops & auditStops)
+    const stopOnRoad = cloneStops({ busStops: [{ x: road.p[2], z: road.p[3], rot: 0, name: 'test-road' }], items: { ...plan.items, stop: [] } });
+    expect(auditBusStops(stopOnRoad).some((f) => f.cat === 'stop-on-road')).toBe(true);
+    const stopOnTrack = cloneStops({ busStops: [{ x: track.p[0], z: track.p[1], rot: 0, name: 'test-track' }], items: { ...plan.items, stop: [] } });
+    expect(auditStops(stopOnTrack).some((f) => f.cat === 'stop-on-track')).toBe(true);
+    const stopOnBike = cloneStops({ busStops: [{ x: bike.p[0], z: bike.p[1], rot: 0, name: 'test-bike' }], items: { ...plan.items, stop: [] } });
+    expect(auditStops(stopOnBike).some((f) => f.cat === 'stop-on-bike')).toBe(true);
+
+    const noMark = clone(plan); noMark.detail = { ...plan.detail, dashes: [] };
+    expect(auditMarkings(noMark).length).toBeGreaterThan(0);
   });
   it('no footway or sidewalk is drawn on a carriageway, and the check sees one', async () => {
     const { auditPaths } = await import('../../js/core/geometry-audit.js');

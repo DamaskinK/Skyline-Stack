@@ -109,3 +109,43 @@ export function junctionFills(roads: OsmRoad[], half = 1e9): Fill[] {
   }
   return out;
 }
+
+/** Narrow divided-street intersection medians crossed by a tram track (e.g., Terasa junction 1 Toryská slivers): bridges the facing inner edges of parallel crossing carriageways
+ *  where crossroad arms meet at both ends and a track bed runs across the median (< 2.8 m gap). Returns rings at carriageway height (no outer kerbs). */
+export function medianFills(roads: OsmRoad[], beds: Line[], half = 1e9): Ring[] {
+  if (!beds.length) return [];
+  const cars = roads.map((r, i) => ({ r, i, l: roadLine(r.p, r.w) })).filter((c) => (c.r.k === 'main' || c.r.k === 'street') && c.r.p.length >= 4);
+  const out: Ring[] = [];
+  for (let a = 0; a < cars.length; a++) {
+    for (let b = a + 1; b < cars.length; b++) {
+      const A = cars[a], B = cars[b], la = A.l;
+      if (A.r.n && B.r.n && A.r.n !== B.r.n) continue;
+      const totA = lineLength(la); if (totA < 3 || totA > 40) continue;
+      const sx = la[0], sz = la[1], ex = la[la.length - 2], ez = la[la.length - 1];
+      const mx = (sx + ex) / 2, mz = (sz + ez) / 2;
+      if (Math.abs(mx) > half - 6 || Math.abs(mz) > half - 6) continue;
+      const dB = pointLine(mx, mz, B.l), gap = dB - (A.r.w / 2 + B.r.w / 2);
+      if (gap <= -0.1 || gap >= 2.8) continue;
+      if (!beds.some((bp) => pointLine(mx, mz, bp) < gap + 4)) continue;
+      const cross0 = cars.some((c) => c.i !== A.i && c.i !== B.i && pointLine(sx, sz, c.l) < c.r.w / 2 + 1 && pointLine(sx, sz, B.l) < 16);
+      const cross1 = cars.some((c) => c.i !== A.i && c.i !== B.i && pointLine(ex, ez, c.l) < c.r.w / 2 + 1 && pointLine(ex, ez, B.l) < 16);
+      if (!cross0 || !cross1) continue;
+      for (let i = 0; i + 3 < la.length; i += 2) {
+        const x0 = la[i], z0 = la[i + 1], x1 = la[i + 2], z1 = la[i + 3], l = Math.hypot(x1 - x0, z1 - z0); if (l < 0.2) continue;
+        const smx = (x0 + x1) / 2, smz = (z0 + z1) / 2, sdB = pointLine(smx, smz, B.l);
+        if (sdB - (A.r.w / 2 + B.r.w / 2) >= 2.8) continue;
+        let bx = smx, bz = smz, best = 1e9;
+        for (let k = 0; k + 3 < B.l.length; k += 2) {
+          const dx = B.l[k + 2] - B.l[k], dz = B.l[k + 3] - B.l[k + 1], l2 = dx * dx + dz * dz || 1;
+          const t = Math.max(0, Math.min(1, ((smx - B.l[k]) * dx + (smz - B.l[k + 1]) * dz) / l2));
+          const qx = B.l[k] + dx * t, qz = B.l[k + 1] + dz * t, d = Math.hypot(qx - smx, qz - smz);
+          if (d < best) { best = d; bx = qx; bz = qz; }
+        }
+        const nx = -(z1 - z0) / l, nz = (x1 - x0) / l, sg = ((bx - smx) * nx + (bz - smz) * nz >= 0) ? 1 : -1;
+        const o0 = sg * (A.r.w / 2 - 0.5), o1 = sg * (sdB - B.r.w / 2 + 0.5);
+        out.push([x0 + nx * o0, z0 + nz * o0, x1 + nx * o0, z1 + nz * o0, x1 + nx * o1, z1 + nz * o1, x0 + nx * o1, z0 + nz * o1]);
+      }
+    }
+  }
+  return out;
+}

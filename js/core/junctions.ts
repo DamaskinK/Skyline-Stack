@@ -82,7 +82,7 @@ function connector(pl: Plan, solids: Solid[]): Route | null {
 /** Metres from the tower beyond which the end of a street is the end of the loaded city: the street goes on out of sight there (placement keeps the streets whose nearest point lies within 330 m, so the neighbours of a kept street that were left out start about here). Without this only the few ends on the rim of the bounding box counted as edges and the whole near network was judged a trap. */
 export const EDGE_RADIUS = 70;
 /** Adds the connectors of every end to `routes` (in place; earlier connectors are dropped first) and sets `exits` on the streets. `edge(x, z)` tells a point at the edge of the extract. */
-export function linkRoutes(routes: Route[], solids: Solid[] = []): void {
+export function linkRoutes(routes: Route[], solids: Solid[] = [], rails: number[][] = []): void {
   for (let i = routes.length - 1; i >= 0; i--) if (routes[i].link) routes.splice(i, 1);
   const streets = routes.length, add = (c: Route | null, to: Route): number => { if (!c) return -1; (c.link as { to: number }).to = routes.indexOf(to); routes.push(c); return routes.length - 1; };
   let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9;
@@ -212,15 +212,15 @@ export function linkRoutes(routes: Route[], solids: Solid[] = []): void {
       const r = routes[k], b = box[k];
       for (const d of r.ow ? [1] : [1, -1]) {
         if ((k === lk.to && d === lk.d) || (src && k === src[0] && d === src[1])) continue;
-        let n = 0, s0 = 1e9, s1 = -1e9;
+        let n = 0, s0 = 1e9, s1 = -1e9, c1 = 0;
         for (let q = 0; q < pts.length; q += 4) {
           const x = pts[q], z = pts[q + 1]; if (x < b[0] || x > b[2] || z < b[1] || z > b[3]) continue;
           const nr = nearest(r, x, z); if (nr.dist > 8) continue;
           routeAt(r, nr.s, d, refLane(r), at0); const lx = at0.x, lz = at0.z, ltx = at0.tx, ltz = at0.tz;
           if (Math.hypot(x - lx, z - lz) > (r.ow ? r.w / r.ln / 2 : r.w / 4) + 1.0 || pts[q + 2] * ltx + pts[q + 3] * ltz > 0.92) continue;
-          n++; s0 = Math.min(s0, nr.s); s1 = Math.max(s1, nr.s);
+          n++; s0 = Math.min(s0, nr.s); s1 = Math.max(s1, nr.s); c1 = Math.max(c1, (c.enter ?? 0) + (q / 4) * 1.2);
         }
-        if (n >= 2) (c.through as { r: number; d: number; s0: number; s1: number }[]).push({ r: k, d, s0, s1 });
+        if (n >= 2) (c.through as { r: number; d: number; s0: number; s1: number; c1: number }[]).push({ r: k, d, s0, s1, c1 });
       }
     }
     // where the vehicle waits before the connector (S0006 36): its nose must be clear of the lanes the connector crosses (two bodies side by side need 2.5 m between the lane centres), else the vehicle that has the way
@@ -275,19 +275,53 @@ export function linkRoutes(routes: Route[], solids: Solid[] = []): void {
   // the swept paths of the other connectors (S0006 36): the body that waits at the mark (a car of 4.8 m with its mirrors) must not stand within 2.2 m of the path of a connector that leaves another lane or lands in this one
   // (it would touch the vehicle that is on its way across, and the two wait for each other). It waits further back, in front of the first free place.
   const sweep = cs.map((c) => { const out: number[] = []; const [c0, c1] = c.curve as [number, number]; for (let s = c0; s <= c1 + 1; s += 1.5) { routeAt(c, s, 1, 0, at0); out.push(at0.x, at0.z); } return out; });       // the curve itself: before and after it the connector is the street lane
+  const railSweep = rails.map((p) => {
+    const out: number[] = [];
+    for (let i = 0; i + 3 < p.length; i += 2) {
+      const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], l = Math.hypot(dx, dz), n = Math.max(1, Math.ceil(l / 1.5));
+      for (let s = 0; s < n; s++) out.push(p[i] + dx * s / n, p[i + 1] + dz * s / n);
+    }
+    if (p.length >= 2) out.push(p[p.length - 2], p[p.length - 1]);
+    return out;
+  });
   for (let k = 0; k < streets; k++) for (const end of [0, 1]) {
     const d = end ? 1 : -1;
     for (const e of (routes[k].exits as [Exit[], Exit[]])[end]) {
-      const [mx, mz] = lanePoint(routes[k], e.at, d); const near: number[][] = [];
+      const [mx, mz] = lanePoint(routes[k], e.at, d); const near: number[][] = [], nearRail: number[][] = [];
       cs.forEach((c, j) => { const sj = srcEnd.get(streets + j); if (streets + j === e.conn || (sj && sj[0] === k && sj[1] === d)) return; const w = sweep[j]; for (let q = 0; q < w.length; q += 2) if (Math.hypot(w[q] - mx, w[q + 1] - mz) < 40) { near.push(w); return; } });
-      if (!near.length) continue;
+      for (const w of railSweep) for (let q = 0; q < w.length; q += 2) if (Math.hypot(w[q] - mx, w[q + 1] - mz) < 30) { nearRail.push(w); break; }
       let back = e.back ?? 0;
-      for (; back <= 16; back++) {
-        const [ax, az] = lanePoint(routes[k], e.at - d * (0.6 + back), d), [bx, bz] = lanePoint(routes[k], e.at - d * (0.6 + back + 4.8), d), sx = bx - ax, sz = bz - az, l2 = sx * sx + sz * sz || 1; let hit = false;
-        for (const w of near) { for (let q = 0; q < w.length && !hit; q += 2) { const t = Math.max(0, Math.min(1, ((w[q] - ax) * sx + (w[q + 1] - az) * sz) / l2)); if (Math.hypot(w[q] - ax - sx * t, w[q + 1] - az - sz * t) < SWEPT) hit = true; } if (hit) break; }
-        if (!hit) break;
+      if (near.length) {
+        let b0 = back;
+        for (; b0 <= 16; b0++) {
+          const [ax, az] = lanePoint(routes[k], e.at - d * (0.6 + b0), d), [bx, bz] = lanePoint(routes[k], e.at - d * (0.6 + b0 + 4.8), d), sx = bx - ax, sz = bz - az, l2 = sx * sx + sz * sz || 1; let hit = false;
+          for (const w of near) { for (let q = 0; q < w.length && !hit; q += 2) { const t = Math.max(0, Math.min(1, ((w[q] - ax) * sx + (w[q + 1] - az) * sz) / l2)); if (Math.hypot(w[q] - ax - sx * t, w[q + 1] - az - sz * t) < SWEPT) hit = true; } if (hit) break; }
+          if (!hit) break;
+        }
+        if (b0 > back && b0 <= 16) back = b0;
       }
-      if (back > (e.back ?? 0) && back <= 16) e.back = back;
+      if (nearRail.length) {
+        const r = routes[k], offs = r.ow && r.ln > 1 ? [-refLane(r), refLane(r)] : [refLane(r)];
+        const minRailDist = (bVal: number): number => {
+          let best = 1e9;
+          for (const off of offs) {
+            routeAt(r, e.at - d * (0.6 + bVal), d, off, at0); const ax = at0.x, az = at0.z;
+            routeAt(r, e.at - d * (0.6 + bVal + 4.8), d, off, at0); const bx = at0.x, bz = at0.z;
+            const sx = bx - ax, sz = bz - az, l2 = sx * sx + sz * sz || 1;
+            for (const w of nearRail) for (let q = 0; q < w.length; q += 2) { const t = Math.max(0, Math.min(1, ((w[q] - ax) * sx + (w[q + 1] - az) * sz) / l2)); best = Math.min(best, Math.hypot(w[q] - ax - sx * t, w[q + 1] - az - sz * t)); }
+          }
+          return best;
+        };
+        if (minRailDist(back) < 2.0) {
+          let b1 = back;
+          for (; b1 <= 16; b1++) if (minRailDist(b1) >= 2.25) break;
+          const stopAt = e.at - d * (0.6 + b1), ms = merges.get(`${k}:${d}`) ?? [];
+          const crossesMerge = ms.some((m) => (stopAt - m.at) * d < 2 && (e.at - m.at) * d > -2);
+          const room = d > 0 ? e.at - (0.6 + b1 + 4.8) : routes[k].len - (e.at + 0.6 + b1 + 4.8);
+          if (b1 > back && b1 <= 16 && room >= 4 && !crossesMerge) back = b1;
+        }
+      }
+      if (back > (e.back ?? 0)) e.back = back;
     }
   }
 }

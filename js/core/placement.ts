@@ -13,8 +13,8 @@ import {
 } from './geometry2d.js';
 import type { Box4, Line, Ring } from './geometry2d.js';
 import { planCrossings, planMarkings } from './street-detail.js';
-import { junctionFills } from './junction-fill.js';
 import { asphaltTester, clipPath } from './path-clip.js';
+import { junctionFills, medianFills } from './junction-fill.js';
 import type { Detail } from './street-detail.js';
 import type { OsmBuilding, OsmExtract, OsmPoly, OsmRoad, Site as MapSite } from '../types.js';
 import { fitSiteOutline, PAD_MARGIN } from './site-outline.js';
@@ -116,6 +116,28 @@ export function continuations(roads: OsmRoad[]): [number, number][] {
   }
   return out;
 }
+/** Platform sizes tried from wide to compact when fitting beside a tram track (inner edge >= 1.65 m from track center, clear of rails, car body, and BED_W/2 = 1.60 m). */
+export const PLATFORM_SPECS: readonly { off: number; w: number; shelterW: number }[] = [
+  { off: 2.75, w: 2.2, shelterW: 1.3 },
+  { off: 2.55, w: 1.8, shelterW: 1.0 },
+  { off: 2.35, w: 1.4, shelterW: 0.7 },
+  { off: 2.25, w: 1.2, shelterW: 0.6 },
+];
+
+/** Curved footprint polygon of a tram platform along `r` at distance `s`, side `side`, offset `off`, width `w`, half-length `halfL`. Shared by placement & audit. */
+export function platformRing(r: Route, s: number, side: 1 | -1, off = 2.75, w = 2.2, halfL = 7): Ring {
+  const hw = w / 2, pts: number[] = [], n = 8;
+  for (let i = 0; i <= n; i++) {
+    const q = pointAt(r, s - halfL + (2 * halfL * i) / n);
+    pts.push(q[0] - q[3] * side * (off - hw), q[1] + q[2] * side * (off - hw));
+  }
+  for (let i = n; i >= 0; i--) {
+    const q = pointAt(r, s - halfL + (2 * halfL * i) / n);
+    pts.push(q[0] - q[3] * side * (off + hw), q[1] + q[2] * side * (off + hw));
+  }
+  return pts;
+}
+
 /** Carriageways that continue into each other keep ONE width over the whole run: OpenStreetMap counts lanes per way, so the width jumps at the node and the drawn edge and kerb get
  *  a square step there (S0006 38). The widest lane count wins. */
 export function evenWidths(osm: OsmExtract): OsmExtract {
@@ -125,6 +147,123 @@ export function evenWidths(osm: OsmExtract): OsmExtract {
   osm.roads.forEach((r, i) => { if (car(r)) { const g = find(i); width.set(g, Math.max(width.get(g) ?? 0, r.w)); } });
   let changed = false;
   const roads = osm.roads.map((r, i) => { const w = car(r) ? width.get(find(i)) as number : r.w; if (w === r.w) return r; changed = true; return { ...r, w, p: r.p.slice() }; });
+  return changed ? { ...osm, roads } : osm;
+}
+
+/** Smoothly deflects a carriageway (including colinear connected street segments across OSM nodes) outward away from an OSM tram stop bay
+ *  where track-to-road edge clearance is below ~3.55 m, keeping intersections, cross-streets, and widths untouched (S0006 37). */
+function stopBays(osm: OsmExtract): OsmExtract {
+  const stops = osm.stops || [], rails = (osm.rails || []).filter((rl) => rl.p.length >= 4);
+  if (!stops.length || !rails.length) return osm;
+  const NEED = 3.55, FLAT = 8.0, TAPER = 12.0;
+  const railsRt = rails.map((rl) => makeRoute(rl.p));
+  const buildings = osm.buildings.map((b) => ({ r: b.p, box: ringBox(b.p) }));
+  const roads = osm.roads.map((r) => ({ ...r, p: r.p.slice() }));
+  const clearRoad = (p: Line, w: number): boolean => {
+    const m = w / 2 + 3.8;
+    for (let i = 0; i + 1 < p.length; i += 2) {
+      const x = p[i], z = p[i + 1];
+      for (const b of buildings) if (x > b.box[0] - m && x < b.box[2] + m && z > b.box[1] - m && z < b.box[3] + m && pointInRing(b.r, x, z)) return false;
+    }
+    return true;
+  };
+  let changed = false;
+
+  for (const [sx, sz] of stops) {
+    let railPt: [number, number, number, number] | null = null, bestR = 1e9;
+    for (const rr of railsRt) {
+      const d = pointLine(sx, sz, rr.p);
+      if (d < bestR && d < 3) {
+        bestR = d;
+        let bs = 0, bd = 1e9;
+        for (let s = 0; s <= rr.len; s += 2) { const p = pointAt(rr, s), dd = Math.hypot(p[0] - sx, p[1] - sz); if (dd < bd) { bd = dd; bs = s; } }
+        railPt = pointAt(rr, bs);
+      }
+    }
+    if (!railPt) continue;
+    const [rx, rz, rdx, rdz] = railPt, rightNx = -rdz, rightNz = rdx;
+
+    // Pick the nearest parallel carriageway on the door side (+rightN) that comes within NEED + w/2
+    let bestPush = 0, targetW = 0, bayRoadIdx = -1;
+    for (let ri = 0; ri < roads.length; ri++) {
+      const r = roads[ri];
+      if ((r.k !== 'main' && r.k !== 'street') || r.p.length < 4) continue;
+      const dRoad = pointLine(rx, rz, r.p);
+      if (dRoad >= r.w / 2 + NEED) continue;
+      const rt = makeRoute(r.p);
+      let bestS = 0, bestD = 1e9;
+      for (let s = 0; s <= rt.len; s += 2) { const p = pointAt(rt, s), dd = Math.hypot(p[0] - rx, p[1] - rz); if (dd < bestD) { bestD = dd; bestS = s; } }
+      const rp = pointAt(rt, bestS);
+      if ((rp[0] - rx) * rightNx + (rp[1] - rz) * rightNz <= 0) continue;
+      if (Math.abs(rp[2] * rdx + rp[3] * rdz) < 0.85) continue;
+      const needPush = r.w / 2 + NEED - bestD + 0.15;
+      if (needPush > bestPush) { bestPush = Math.min(2.6, needPush); targetW = r.w; bayRoadIdx = ri; }
+    }
+    if (bayRoadIdx < 0 || bestPush < 0.15) continue;
+
+    // Clamp longitudinal reach [-limNeg .. +limPos] strictly clear of any cross-street or intersecting carriageway on this side
+    let limNeg = FLAT + TAPER, limPos = FLAT + TAPER;
+    for (const r of roads) {
+      if ((r.k !== 'main' && r.k !== 'street' && r.k !== 'lane') || r.p.length < 4) continue;
+      for (let i = 0; i + 3 < r.p.length; i += 2) {
+        const ax = r.p[i], az = r.p[i + 1], bx = r.p[i + 2], bz = r.p[i + 3], l = Math.hypot(bx - ax, bz - az) || 1;
+        const dot = Math.abs((bx - ax) / l * rdx + (bz - az) / l * rdz);
+        if (dot >= 0.72) continue;
+        const steps = Math.max(1, Math.ceil(l / 2));
+        for (let k = 0; k <= steps; k++) {
+          const px = ax + (bx - ax) * k / steps, pz = az + (bz - az) * k / steps;
+          const side = (px - rx) * rightNx + (pz - rz) * rightNz;
+          if (side < -1 || side > targetW + 6) continue;
+          const u = (px - rx) * rdx + (pz - rz) * rdz;
+          if (u < 0 && -u - r.w / 2 - 2 < limNeg) limNeg = Math.max(0, -u - r.w / 2 - 2);
+          if (u >= 0 && u - r.w / 2 - 2 < limPos) limPos = Math.max(0, u - r.w / 2 - 2);
+        }
+      }
+    }
+    const pNeg = Math.min(FLAT, Math.max(0, limNeg - 4)), pPos = Math.min(FLAT, Math.max(0, limPos - 4));
+    if (pNeg + pPos < 10 || limNeg - pNeg < 3 || limPos - pPos < 3) continue;
+
+    const bell = (u: number): number => {
+      if (u <= -limNeg || u >= limPos) return 0;
+      if (u >= -pNeg && u <= pPos) return 1;
+      const frac = u < -pNeg ? (u + limNeg) / Math.max(1e-3, limNeg - pNeg) : (limPos - u) / Math.max(1e-3, limPos - pPos);
+      return 0.5 * (1 - Math.cos(Math.PI * frac));
+    };
+
+    // Apply corridor bay displacement uniformly across every colinear carriageway chunk on the bay side so shared OSM nodes stay sealed
+    const nextRoads = roads.map((r) => {
+      if ((r.k !== 'main' && r.k !== 'street') || r.p.length < 4 || Math.abs(r.w - targetW) > 1.5) return null;
+      let touchesBay = false;
+      const out: number[] = [];
+      for (let i = 0; i + 3 < r.p.length; i += 2) {
+        const ax = r.p[i], az = r.p[i + 1], bx = r.p[i + 2], bz = r.p[i + 3], l = Math.hypot(bx - ax, bz - az);
+        const ua = (ax - rx) * rdx + (az - rz) * rdz, ub = (bx - rx) * rdx + (bz - rz) * rdz;
+        const sa = (ax - rx) * rightNx + (az - rz) * rightNz, sb = (bx - rx) * rightNx + (bz - rz) * rightNz;
+        const aligned = l > 0.1 && Math.abs((bx - ax) / l * rdx + (bz - az) / l * rdz) >= 0.85;
+        const inLat = Math.min(sa, sb) > 0 && Math.max(sa, sb) < r.w / 2 + NEED + 4;
+        const inLon = Math.max(ua, ub) > -limNeg && Math.min(ua, ub) < limPos;
+        const step = aligned && inLat && inLon ? Math.max(1, Math.ceil(l / 3)) : 1;
+        if (step > 1) touchesBay = true;
+        for (let k = 0; k < step; k++) {
+          const px = ax + (bx - ax) * k / step, pz = az + (bz - az) * k / step;
+          const u = (px - rx) * rdx + (pz - rz) * rdz, side = (px - rx) * rightNx + (pz - rz) * rightNz;
+          const b = aligned && side > 0 && side < r.w / 2 + NEED + 4 ? bell(u) * bestPush : 0;
+          out.push(px + rightNx * b, pz + rightNz * b);
+        }
+      }
+      const ex = r.p[r.p.length - 2], ez = r.p[r.p.length - 1];
+      const eu = (ex - rx) * rdx + (ez - rz) * rdz, eside = (ex - rx) * rightNx + (ez - rz) * rightNz;
+      const lastSeg = r.p.length >= 4 ? Math.hypot(ex - r.p[r.p.length - 4], ez - r.p[r.p.length - 3]) : 0;
+      const endAligned = lastSeg > 0.1 && Math.abs((ex - r.p[r.p.length - 4]) / lastSeg * rdx + (ez - r.p[r.p.length - 3]) / lastSeg * rdz) >= 0.85;
+      const eb = endAligned && eside > 0 && eside < r.w / 2 + NEED + 4 ? bell(eu) * bestPush : 0;
+      out.push(ex + rightNx * eb, ez + rightNz * eb);
+      return touchesBay ? out : null;
+    });
+
+    const ok = nextRoads.every((p, ri) => !p || clearRoad(p, roads[ri].w));
+    if (!ok) continue;
+    nextRoads.forEach((p, ri) => { if (p) { roads[ri].p = p; changed = true; } });
+  }
   return changed ? { ...osm, roads } : osm;
 }
 
@@ -320,10 +459,11 @@ export interface Plan {
   sit: { x: number; z: number; rot: number }[]; stand: { x: number; z: number; rot: number; mate: boolean }[];
   tramLines: Route[]; tramBeds: { p: Line; paved: boolean }[];
   oldTracks: Line[]; hlavnaWalks: Line[];             // S0006 40: the old tram tracks of Hlavna set in the paving (no tram, no stop) and its pedestrian lanes beyond the bike lanes (js/core/hlavna.ts)
-  poles: [number, number, number][]; platforms: { x: number; z: number; r: number; s: number; line: number; side: 1 | -1 }[];
+  poles: [number, number, number][]; platforms: { x: number; z: number; r: number; s: number; line: number; side: 1 | -1; off?: number; w?: number }[];
   busStops: { x: number; z: number; rot: number; name: string }[];      // shelters at the real bus stops of the extract: centre, direction of the front (toward the street) and name
   paths: { p: Line; w: number }[];                    // the footways of the extract and the sidewalks as drawn: cut at every carriageway, junction fill and paved bed (js/core/path-clip.ts)
   fills: Ring[];                                       // junction asphalt beyond the road ribbons: rounded corners and width tapers (js/core/junction-fill.ts)
+  bedFills: Ring[];                                    // paved tram-bed turnout aprons bridging nearby paved track beds across OSM switches (js/core/placement.ts)
   detail: Detail;                                      // kerbs, crossings, markings, manholes, traffic lights (js/core/street-detail.ts)
   placed: Placed[];                                    // every object above as a footprint, for the audit
   crossings: Crossing[];                               // S0006 36: the zebras walkers cross on (js/core/crossings.ts)
@@ -364,12 +504,12 @@ export function trimCorners(osm: OsmExtract, pts: number[]): OsmExtract {
 }
 
 export function planNearRing(osm00: OsmExtract, opts: { towers?: Circle[]; landmarks?: Ring[]; modelParks?: Ring[]; paved?: Ring[]; trims?: number[]; woods?: Ring[]; hide?: Set<string> | null } = {}): Plan {
-  const osm0 = carvePassages(trimCorners(evenWidths(osm00), opts.trims || [])).osm, towers = opts.towers || [], lms = opts.landmarks || [], kept = keptBuildings(osm0, towers, lms), pad = planPad(osm0, kept, towers, lms);
+  const osm0 = carvePassages(trimCorners(stopBays(evenWidths(osm00)), opts.trims || [])).osm, towers = opts.towers || [], lms = opts.landmarks || [], kept = keptBuildings(osm0, towers, lms), pad = planPad(osm0, kept, towers, lms);
   const osm = clipNetwork(trimNetwork(osm0, towers, pad), kept, towers, lms), site = { ...makeSite(osm, kept, towers, lms, opts.modelParks || [], opts.paved || [], opts.woods || []), pad };
   const plan: Plan = {
     source: { roads: osm0.roads, rails: osm0.rails || [] },
     osm, site, trees: [], hedges: [], beds: [], bushes: [], lamps: [], cars: [], carKinds: [], bikeLanes: [], walks: [], bikeRoutes: [], items: { bin: [], bollard: [], rack: [], planter: [], kiosk: [], stop: [], sign: [] }, benches: [],
-    shops: [], terraces: [], alleys: [], centre: false, musicians: [], sit: [], stand: [], tramLines: [], tramBeds: [], oldTracks: [], hlavnaWalks: [], poles: [], platforms: [], busStops: [], paths: [], fills: [], detail: null as unknown as Detail, crossings: [], placed: [], routes: { car: [], carInfo: [], walk: [], bike: [] }, dropped: {},
+    shops: [], terraces: [], alleys: [], centre: false, musicians: [], sit: [], stand: [], tramLines: [], tramBeds: [], oldTracks: [], hlavnaWalks: [], poles: [], platforms: [], busStops: [], paths: [], fills: [], bedFills: [], detail: null as unknown as Detail, crossings: [], placed: [], routes: { car: [], carInfo: [], walk: [], bike: [] }, dropped: {},
   };
   const bbIn = (x: number, z: number, m = 0): boolean => Math.abs(x) < osm.half - m && Math.abs(z) < osm.half - m;
   const clearPlaza = (x: number, z: number): boolean => x > pad[0] - 2 && x < pad[2] + 2 && z > pad[1] - 2 && z < pad[3] + 2;
@@ -636,11 +776,16 @@ function applyFills(plan: Plan, bbIn: (x: number, z: number, m?: number) => bool
     for (let j = 0; j < n; j++) d.kerbs.push([k[0] + (k[2] - k[0]) * j / n, k[1] + (k[3] - k[1]) * j / n, k[0] + (k[2] - k[0]) * (j + 1) / n, k[1] + (k[3] - k[1]) * (j + 1) / n]);
   }
   plan.fills = fills.map((f) => f.ring);
+  for (const r of medianFills(plan.osm.roads, plan.site.tram.map((t) => t.p), plan.osm.half)) {
+    let ok = true;
+    for (let i = 0; i < r.length; i += 2) if (!bbIn(r[i], r[i + 1], 4) || clearPlaza(r[i], r[i + 1]) || inPad(r[i], r[i + 1], 1)) { ok = false; break; }
+    if (ok) plan.fills.push(r);
+  }
 }
 
 /** The footways and sidewalks that are drawn, off the asphalt (S0006 38). */
 function planPaths(plan: Plan): void {
-  const on = asphaltTester(plan.osm.roads, plan.fills, plan.tramBeds), out: { p: Line; w: number }[] = [];
+  const on = asphaltTester(plan.osm.roads, plan.fills, plan.tramBeds, plan.bedFills), out: { p: Line; w: number }[] = [];
   for (const r of plan.osm.roads) if (r.k === 'walk' || r.k === 'path') for (const p of clipPath(roadLine(r.p, r.w, false), r.w, on)) out.push({ p, w: r.w });
   for (const w of plan.walks) for (const p of clipPath(w.p, w.w, on)) out.push({ p, w: w.w });
   plan.paths = out;
@@ -681,22 +826,77 @@ function planTram(osm: OsmExtract, plan: Plan, bbIn: (x: number, z: number, m?: 
       if (free('pole', px, pz)) plan.poles.push([px, pz, Math.atan2(dz * side, -dx * side)]);
     }
   });
-  // stops: a platform on one side of the line with a small shelter
+  // turnout aprons: fill triangular gaps between converging or parallel paved track beds (<= 5.2 m apart centre-to-centre) at OSM switches
+  const pavedSample = (p: Line): [number, number][] => {
+    const pts: [number, number][] = [];
+    for (let i = 0; i + 3 < p.length; i += 2) {
+      const x0 = p[i], z0 = p[i + 1], dx = p[i + 2] - x0, dz = p[i + 3] - z0, l = Math.hypot(dx, dz), k = Math.max(1, Math.ceil(l / 2));
+      for (let s = 0; s < k; s++) pts.push([x0 + dx * s / k, z0 + dz * s / k]);
+    }
+    if (p.length >= 2) pts.push([p[p.length - 2], p[p.length - 1]]);
+    return pts;
+  };
+  const pavedRuns = plan.tramBeds.filter((b) => b.paved && b.p.length >= 4).map((b) => ({ pts: pavedSample(b.p), box: ringBox(b.p) }));
+  const P = padBox(site.pad), insideSiteObstacle = (x: number, z: number): boolean => !bbIn(x, z, 2) || (x > P[0] - 2 && x < P[2] + 2 && z > P[1] - 2 && z < P[3] + 2)
+    || site.buildings.some((b) => x > b.box[0] && x < b.box[2] && z > b.box[1] && z < b.box[3] && pointInRing(b.r, x, z))
+    || (site.landmarks ?? []).some((b) => x > b.box[0] && x < b.box[2] && z > b.box[1] && z < b.box[3] && pointInRing(b.r, x, z));
+  for (let a = 0; a < pavedRuns.length; a++) {
+    for (let b = a + 1; b < pavedRuns.length; b++) {
+      const A = pavedRuns[a], B = pavedRuns[b];
+      if (!boxHit(A.box, B.box, 6.6)) continue;
+      // Only bridge pairs of paved track beds that come close (< 4.0 m) at a switch/parallel pair, filling diverging wedges up to 6.4 m without paving wide road islands
+      let minPair = 1e9;
+      for (const qa of A.pts) for (const qb of B.pts) { const d = Math.hypot(qa[0] - qb[0], qa[1] - qb[1]); if (d < minPair) minPair = d; }
+      if (minPair > 4.0) continue;
+      const nearB = (px: number, pz: number): { d: number; x: number; z: number } => {
+        let best = 1e9, bx = 0, bz = 0;
+        for (const q of B.pts) { const d = Math.hypot(q[0] - px, q[1] - pz); if (d < best) { best = d; bx = q[0]; bz = q[1]; } }
+        return { d: best, x: bx, z: bz };
+      };
+      for (let i = 0; i + 1 < A.pts.length; i++) {
+        const [ax0, az0] = A.pts[i], [ax1, az1] = A.pts[i + 1];
+        const n0 = nearB(ax0, az0), n1 = nearB(ax1, az1);
+        if (n0.d > 6.4 || n1.d > 6.4 || Math.max(n0.d, n1.d) < 1.1) continue;
+        const bSpan = Math.hypot(n1.x - n0.x, n1.z - n0.z);
+        if (bSpan > 6.5) continue;
+        const mx = (ax0 + ax1 + n0.x + n1.x) / 4, mz = (az0 + az1 + n0.z + n1.z) / 4;
+        if (insideSiteObstacle(mx, mz)) continue;
+        if (bSpan < 0.08) { plan.bedFills.push([ax0, az0, ax1, az1, n0.x, n0.z]); continue; }
+        const sameDir = (ax1 - ax0) * (n1.x - n0.x) + (az1 - az0) * (n1.z - n0.z) >= 0;
+        plan.bedFills.push(sameDir ? [ax0, az0, ax1, az1, n1.x, n1.z, n0.x, n0.z] : [ax0, az0, ax1, az1, n0.x, n0.z, n1.x, n1.z]);
+      }
+    }
+  }
+  // stops: match each OSM stop point to its own track first (<= 2.2 m) so double-track corridors don't steal the wrong line's stop,
+  // then fit the widest clean platform beside the track and completely outside carriageways, tram beds (own and other), and bike lanes.
+  const stopsByLine: [number, number][][] = lines.map(() => []), extraStops: [number, number][] = [];
+  for (const st of osm.stops || []) {
+    let best = -1, bestD = Infinity;
+    lines.forEach((r, li) => { const d = pointLine(st[0], st[1], r.p); if (d < bestD) { bestD = d; best = li; } });
+    if (best >= 0 && bestD <= 2.2) stopsByLine[best].push(st); else extraStops.push(st);
+  }
   lines.forEach((r, li) => {
-    for (const s0 of snapStops(r, osm.stops || [], 16, 60)) {
-      // the platform and its shelter are straight: it stands where the line turns less than 10 degrees over its 14 m, moved along the line (up to 9 m) when the stop itself is on a bend
-      for (const shift of [0, 3, -3, 6, -6, 9, -9]) {
-        const s = s0 + shift; if (s < 8 || s > r.len - 8) continue;
-        const a = pointAt(r, s - 7), b = pointAt(r, s + 7); if (a[2] * b[2] + a[3] * b[3] < Math.cos(10 * Math.PI / 180)) continue;
-        const [x, z, dx, dz] = pointAt(r, s), first: 1 | -1 = Math.sin(r.len * 12.9 + s * 0.37) > 0 ? 1 : -1;
-        let done = false;
-        for (const side of [first, -first as 1 | -1]) {         // the platform stands beside its track on the free side: never on a carriageway or on another track (S0006 38)
-          const nx = -dz * side, nz = dx * side, o = 2.7, ring = boxRing(x + nx * o, z + nz * o, 1.2, 7, Math.atan2(dx, dz));
-          if (plan.platforms.some((q) => Math.hypot(q.x - (x + nx * o), q.z - (z + nz * o)) < 15)) break;      // two platforms never overlap
-          if (!free('platform', x + nx * o, z + nz * o, 0, -1 - li, ring)) continue;
-          plan.platforms.push({ x: x + nx * o, z: z + nz * o, r: 7, s, line: li, side }); done = true; break;
+    const owned = stopsByLine[li].length ? stopsByLine[li] : extraStops;
+    for (const s0 of snapStops(r, owned, 16, 60)) {
+      // prefer straight spots near s0; Vario LF2+ trams have doors on their right side (+1), so try +1 before -1
+      let placed = false;
+      for (const spec of PLATFORM_SPECS) {
+        for (const shift of [0, 3, -3, 6, -6, 9, -9, 12, -12, 15, -15]) {
+          const s = Math.max(8, Math.min(r.len - 8, s0 + shift));
+          if (Math.abs(s - s0) > 15.5) continue;
+          const a = pointAt(r, s - 7), b = pointAt(r, s + 7); if (a[2] * b[2] + a[3] * b[3] < Math.cos(10 * Math.PI / 180)) continue;
+          const [x, z, dx, dz] = pointAt(r, s);
+          for (const side of [1, -1] as (1 | -1)[]) {
+            const nx = -dz * side, nz = dx * side, px = x + nx * spec.off, pz = z + nz * spec.off;
+            if (plan.platforms.some((q) => Math.hypot(q.x - px, q.z - pz) < 15)) continue;
+            const ring = platformRing(r, s, side, spec.off, spec.w, 7);
+            if (!free('platform', px, pz, 0, undefined, ring)) continue;
+            plan.platforms.push({ x: px, z: pz, r: 7, s, line: li, side, off: spec.off, w: spec.w });
+            placed = true; break;
+          }
+          if (placed) break;
         }
-        if (done) break;
+        if (placed) break;
       }
     }
   });
@@ -760,8 +960,8 @@ function planStreetLife(osm: OsmExtract, plan: Plan, bbIn: (x: number, z: number
     if (ul < 0.5) { ux = -near.tz; uz = near.tx; } else { ux /= ul; uz /= ul; }          // toward the street (a post on the carriageway: toward its nearer side)
     const rot = Math.atan2(ux, uz), tx = near.tx, tz = near.tz, base = near.w / 2 + 1.25 + 0.0;
     let placed = false;
-    for (const out of [0, 0.4, 0.9, 1.6]) {
-      for (const slide of [0, 2, -2, 4, -4, 6, -6]) {
+    for (const out of [0, 0.4, 0.9, 1.6, 2.2]) {
+      for (const slide of [0, 2, -2, 4, -4, 6, -6, 9, -9, 12, -12]) {
         const x = near.qx - ux * (base + out) + tx * slide, z = near.qz - uz * (base + out) + tz * slide;
         if (clearPlaza(x, z) || !bbIn(x, z, 3) || !free('stop', x, z, rot)) continue;
         items.stop.push([x, Y, z, rot]); plan.busStops.push({ x, z, rot, name: b.n || '' }); placed = true; break;
