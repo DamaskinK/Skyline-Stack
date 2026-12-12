@@ -20,19 +20,18 @@ You are the main session for the Skyline Stack project (read CLAUDE.md first). T
 3. The open tickets in `work/tasks/S0006-living-kosice-and-story/`. Status is in each file; read the Comments.
    - Reference photos are in `ref/`; screenshots go to `shots/`. Both are local and must never be committed.
 
-## State (2026-12-12 10:52 CET)
+## State (2026-12-12 16:12 CET)
 
-Done and checked by the main session: 25, 26, 28, 30, 33, 38, 34, 39, 40, 41, 43, 44, 42, 45, 46, 35, 47, 32, 15, 13, 07, 53, 52, 54, 56, 55, 36, 08, 29, 57, 37, 48, 49, 50.
-Checks on S0006 (10:50): `npm test` 558 green (51 files, 54 s),
-`check.mjs all` High PASS (60 fps, 980 draw calls, depth flicker 0.94 %, 0 findings) and Low PASS (60 fps, 235 draw calls, depth flicker 1.00 %, 0 findings). Note: two soak edge cases from 48 (`crossings.ts` stopped-car zebra wait + `tramView` edge-track sparse) folded into ticket 51.
+Done and checked by the main session: 25, 26, 28, 30, 33, 38, 34, 39, 40, 41, 43, 44, 42, 45, 46, 35, 47, 32, 15, 13, 07, 53, 52, 54, 56, 55, 36, 08, 29, 57, 37, 48, 49, 50, 51.
+Checks on S0006 (16:11): `npm test` 559 green (51 files, 56.5 s),
+`check.mjs all` High PASS (60 fps, 998 draw calls, depth flicker 0.94 %, 0 findings) and Low PASS (60 fps, 232 draw calls, depth flicker 0.99 %, 0 findings), `s6-34-traffic-soak.mjs --seed 1` PASS High & Low across all 5 plots.
 
-Last developer wishes (2026-12-11): entrance/exit, emotions and accurate UI pointing for Fero (55, done); calm tutorial swing and Easy/Normal/Hard rebalance (56, done).
+Last developer wishes (2026-12-11): entrance/exit, emotions and accurate UI pointing for Fero (55, done); calm tutorial swing and Easy/Normal/Hard rebalance (56, done); Custom mode replacing Endless (57, done).
 
 Queue of open tickets, in this order:
 
 | # | Ticket |
 |---|---|
-| 51 | Business centre traffic + Zizkova tram (after 36) |
 | 27 | Juzna moves by Namestie osloboditelov; wire the Aupark and memorial models; site >= 600 m2 |
 | 31 | City detail along the flight corridors |
 | 14 | Christmas Kosice (only if time is left; 53 winter trees are a start) |
