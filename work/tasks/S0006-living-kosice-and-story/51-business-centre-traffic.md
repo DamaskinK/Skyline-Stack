@@ -9,7 +9,7 @@ Do not start before ticket 36 (pedestrians cross) is merged: both edit `js/core/
 **Blocked by:** 36
 
 **Type:** feature
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] 12 or more vehicles within 150 m on average after 40 s, at least 3 in the camera 0 frame at floor 0 (`s6-47-shots.mjs`, screenshot looked at).
 - [ ] A tram crosses the view at least once in 120 s (frame strip looked at); `s6-34-traffic-soak.mjs --plots 3` High and Low 0 on every counter for three seeds; `npm test`, `check.mjs all` pass.
