@@ -21,7 +21,7 @@ export interface StopMark { s: number; d: number; id: number }
 export interface Exit { conn: number; at: number; back?: number; bus: boolean; uturn: boolean; turn: boolean; noCar?: boolean; car?: boolean }       // car / bus: a vehicle of that kind may take it (the street it leads into can be driven on to a way out, no U-turn ever)
 /** A connector route (S0006 24): `link` is where its vehicles go on (route index, arc length of the front, direction, lane offset and lane there), `enter` the arc length where they start, `vmax` the speed in its bend. */
 /** A lane of a street that a connector crosses (not the lane it leaves or joins): the stretch [s0, s1] of the street where the paths meet. */
-export interface Through { r: number; d: number; s0: number; s1: number }
+export interface Through { r: number; d: number; s0: number; s1: number; c1?: number }
 export interface Link { to: number; s: number; d: number; lane: number; rl: number }
 export interface Route { p: number[]; raw: number[]; cum: number[]; len: number; ow: number; w: number; ln: number; turn: number; wide: number; stops: StopMark[]; line?: boolean; dead?: boolean; edgeExit?: boolean; endsHere?: boolean; exits?: [Exit[], Exit[]]; conflicts?: number[]; curve?: [number, number]; trap?: boolean; carTrap?: boolean; busRoute?: boolean; edge?: [boolean, boolean]; link?: Link; enter?: number; vmax?: number; live?: [boolean, boolean]; liveBus?: [boolean, boolean]; rank?: number; bend?: number; tight?: number; through?: Through[]; zones?: [number, number][][]; merges?: { conn: number; at: number }[][]; cspan?: Record<number, [number, number]>; merge?: number; tail?: { r: number; d: number; at: number } }   // through: the street lanes a connector crosses (S0006 36)   // dead: a one-way street whose exit leads nowhere (a free end inside the extract): nothing drives there, a vehicle that came to its end would stand in view for good   // line: lies on a real bus line (undefined: no bus line data)
 export interface RouteInfo { ow?: number; w?: number; ln?: number; endsHere?: boolean; rank?: number }      // endsHere: set by extendOneWay when no one-way street goes on from the exit
@@ -247,15 +247,15 @@ export class TrafficSim {
   }
   private rnd(): number { this.seed = (this.seed * 16807) % 2147483647; return (this.seed - 1) / 2147483646; }
 
-  junctions = true; private solids: Solid[] = [];
+  junctions = true; private solids: Solid[] = []; private rails: number[][] = [];
   /** Junction connectors on (the game) or off (the behaviour of before S0006 24, for the browser checks to compare with). */
   setJunctions(on: boolean): void {
     this.junctions = on; const R = this.routes; for (let i = R.length - 1; i >= 0; i--) if (R[i].link) R.splice(i, 1);
     for (const r of R) { r.exits = undefined; r.edge = undefined; r.busRoute = undefined; r.trap = undefined; r.zones = undefined; r.merges = undefined; }
-    if (on) linkRoutes(R, this.solids);
+    if (on) linkRoutes(R, this.solids, this.rails);
     markDeadEnds(R); for (const v of this.veh) v.active = false;
   }
-  setRoutes(routes: Route[], solids: Solid[] = []): void { for (let i = routes.length - 1; i >= 0; i--) if (!routes[i].link && (routes[i].turn > HAIRPIN || routes[i].wide > WIDE_TURN || (routes[i].tight ?? 0) > TIGHT_TURN)) routes.splice(i, 1); this.routes = routes; this.solids = solids; if (this.junctions) linkRoutes(routes, solids); markDeadEnds(routes); this.reset(); }
+  setRoutes(routes: Route[], solids: Solid[] = [], rails: number[][] = []): void { for (let i = routes.length - 1; i >= 0; i--) if (!routes[i].link && (routes[i].turn > HAIRPIN || routes[i].wide > WIDE_TURN || (routes[i].tight ?? 0) > TIGHT_TURN)) routes.splice(i, 1); this.routes = routes; this.solids = solids; this.rails = rails; if (this.junctions) linkRoutes(routes, solids, rails); markDeadEnds(routes); this.reset(); }
   setTarget(n: number): void { this.target = n; }
   setObstacles(list: Obstacle[]): void { this.obstacles = list; }
 
@@ -382,7 +382,7 @@ export class TrafficSim {
       const entry = vd > 0 ? z0 - ZONE_M : z1 + ZONE_M, toEntry = (entry - nose) * vd; if (toEntry < -0.5 || toEntry > 40 || !beforeExit(entry)) continue;
       for (const o of this.veh) {       // a vehicle that has taken a connector across this stretch goes first (it was let in because the way was free): the street vehicle waits for it before the stretch
         if (o === v || !o.active || o.ghost) continue; const orr = this.routes[o.r];
-        if (orr.link && o.s <= (orr.curve?.[1] ?? 0) + o.back + 1 && orr.through?.some((t) => t.r === vr && t.d === vd && t.s0 === z0 && t.s1 === z1)) return safeSpeed(toEntry - LINE_GAP);
+        if (orr.link) { const th = orr.through?.find((t) => t.r === vr && t.d === vd && t.s0 === z0 && t.s1 === z1); if (th && o.s <= Math.max(orr.curve?.[1] ?? 0, th.c1 ?? 0) + o.back + 1) return safeSpeed(toEntry - LINE_GAP); }
       }
       const a = vd > 0 ? z0 : z1, b = vd > 0 ? z1 + 8 : z0 - 8;       // from the entry to a body length beyond the exit
       for (let k = 0; k <= 6; k++) {
@@ -415,12 +415,12 @@ export class TrafficSim {
     if (!r.link && (v.s > r.len + 1 || v.s < -1)) return LOOK;       // S0006 47: running on past the end of its street (out of the loaded city): nothing to yield to, and nobody yields to it (below)
     const loc = this.local; loc.length = 0; this.inZone = false;
     if (this.obstacles.length) {
-      for (const o of this.obstacles) if (Math.abs(o.x - v.mx) < LOOK + 30 && Math.abs(o.z - v.mz) < LOOK + 30) { loc.push(o); if (Math.hypot(o.x - v.mx, o.z - v.mz) < o.r + v.rad) for (let b = 0; b < v.n; b++) if (Math.hypot(o.x - v.dx[b], o.z - v.dz[b]) < o.r + v.half) { this.inZone = true; break; } }
+      for (const o of this.obstacles) if (Math.abs(o.x - v.mx) < LOOK + 30 && Math.abs(o.z - v.mz) < LOOK + 30) { loc.push(o); if (o.zone && Math.hypot(o.x - v.mx, o.z - v.mz) < o.r + v.rad) for (let b = 0; b < v.n; b++) if (Math.hypot(o.x - v.dx[b], o.z - v.dz[b]) < o.r + v.half) { this.inZone = true; break; } }
     }
     this.leaderV = 0;
     for (let L = 0.5; L <= LOOK; L += 1) {
       this.ahead(v, r, f + L, at); const px = at.x, pz = at.z;
-      for (const o of loc) if ((!o.zone || !this.inZone) && Math.hypot(px - o.x, pz - o.z) < pr + o.r) { this.blockerId = -2; return L; }       // a tram: always yielded to
+      for (const o of loc) if ((!o.zone || !this.inZone) && Math.hypot(px - o.x, pz - o.z) < (o.zone ? pr : v.half * Math.SQRT2 + 0.15) + o.r) { this.blockerId = -2; return L; }       // a tram: always yielded to
       let pm = false, pmx = 0, pmz = 0, prad = 0;
       if (L <= BODY_LOOK) {       // S0006 36: the whole body moved L metres on along the way it will drive (the exact test the move itself ends in): what the point probe misses at an angle or in a bend
         const a = v.fwd - v.half, step = (v.fwd + v.back - 2 * v.half) / Math.max(1, v.n - 1);
@@ -440,7 +440,7 @@ export class TrafficSim {
         if (!hit && !bodyHit) continue;
         const dot = at.tx * o.hx + at.tz * o.hz;
         if (this.waitsFor(o, v) && v.id < o.id && o.v < 0.4) continue;       // we wait for each other (two connectors that meet): the lower id goes
-        if (dot > 0.55 || dot < -0.55) { this.blockerId = o.id; this.leaderV = dot > 0 ? o.v : 0; return L; }       // in my lane (or head on)
+        if (dot > 0.55 || dot < -0.55) { const sameWay = dot > 0 && (o.r === v.r || r.link?.to === o.r || this.routes[o.r].link?.to === v.r || (v.pick >= 0 && r.exits?.[v.d > 0 ? 1 : 0][v.pick]?.conn === o.r)); this.blockerId = o.id; this.leaderV = sameWay ? o.v : 0; return L; }       // in my lane (or head on)
         // crossing: I yield to a lower id, and to one that stands in the way - unless it waits for me (then I go first), or I have waited so long that it is a jam (the move itself
         // is still refused when the bodies would touch)
         if (o.id < v.id || (o.v < 0.4 && !this.waitsFor(o, v) && !(v.stuck > PATIENCE && o.id > v.id))) { this.blockerId = o.id; return L; }
@@ -476,8 +476,9 @@ export class TrafficSim {
       const nl = r.ow ? r.ln : 1, want = this.rnd() < 0.5 ? 1 : -1, d = r.ow || (liveOf(r, want) ? want : -want); if (!liveOf(r, d)) continue; const rl = r.ow ? (bus ? nl - 1 : Math.min(nl - 1, Math.floor(this.rnd() * nl))) : 0, off = laneOffset(r, rl);      // a bus keeps to the right-hand lane (the stops are there)
       // the whole body inside the route: the tail of a bus (16 m) must not hang out over the end of the street
       let lo = ROUTE_END + 2 + (d > 0 ? v.back : 0), hi = r.len - ROUTE_END - 2 - (d < 0 ? v.back : 0);
-      const marks = r.exits?.[d > 0 ? 1 : 0]; if (marks?.length) { if (d > 0) hi = Math.min(hi, marks[0].at - 1); else lo = Math.max(lo, marks[0].at + 1); }       // never inside a junction: before the mark of the way out
-      if (hi <= lo) continue;
+      let bk = 0;
+      const marks = r.exits?.[d > 0 ? 1 : 0]; if (marks?.length) { bk = Math.max(0, ...marks.map((m) => m.back ?? 0)); if (d > 0) hi = Math.min(hi, marks[0].at - 1 - bk); else lo = Math.max(lo, marks[0].at + 1 + bk); }       // never inside a junction or across its waiting stop-back zone: before the mark of the way out
+      if (hi <= lo || (bk > 0 && hi - lo < 10)) continue;
       const s = lo + this.rnd() * (hi - lo);
       this.discs(v, r, s, d, off, this.tx, this.tz);
       if (!this.hiddenVeh(v, this.tx, this.tz, view)) continue;

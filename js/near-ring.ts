@@ -657,8 +657,8 @@ export function buildNearRing(osm0: OsmExtract, kit: LevelAssets = {}, hide: Set
   buildOldTracks(plan, group);       // S0006 40: the old tracks of Hlavna (no tram runs on them)
   // bus stops (S0005 09): the bus lines and stops of the extract go to the traffic; people wait at the shelters and the tram platforms
   traffic.setStops(plan.busStops, plan.routes.car, (osm.busLines || []).map((l) => l.p));
-  traffic.setSolids([...plan.site.buildings, ...plan.site.landmarks]);       // S0006 24: no turn at a junction runs through a house or a landmark
-  StopLife.use(group, plan.busStops, group.userData.tram);
+  traffic.setSolids([...plan.site.buildings, ...plan.site.landmarks], (group.userData.tram as { activeRails?: number[][] } | null)?.activeRails ?? []);       // S0006 24 / 37: no turn through a building, and waiting cars clear crossing tram tracks
+  StopLife.use(group, plan.busStops, group.userData.tram, plan);
   // street furniture, bike lanes, seats and standing spots for the people (js/street-life.js)
   const life = buildStreetLife(osm, kit, { group, plan });
   group.userData.life = life;

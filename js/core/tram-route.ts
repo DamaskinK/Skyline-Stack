@@ -11,25 +11,44 @@ const dist = (a: Pt, b: Pt): number => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const ends = (p: Polyline): [Pt, Pt] => [[p[0], p[1]], [p[p.length - 2], p[p.length - 1]]];
 const reverse = (p: Polyline): Polyline => { const q: number[] = []; for (let i = p.length - 2; i >= 0; i -= 2) q.push(p[i], p[i + 1]); return q; };
 
-// Joins ways that share an end point (within tol metres) into longer lines. A way is only reversed when it must be, so
-// the direction of travel the data gives stays as it is wherever the ways agree.
+// Joins ways that share an end point (within tol metres) into longer lines, preferring the straightest continuation at switches
+// and refusing acute hairpin reversals (> 65 deg). Longest ways go first so through routes stay whole across turnouts.
 export function joinWays(ways: Polyline[], tol = 0.6): Polyline[] {
   const rest = ways.filter((p) => p.length >= 4).map((p) => p.slice()), lines: Polyline[] = [];
+  const dirAt = (p: Polyline, start: boolean): Pt => {
+    if (start) {
+      for (let i = 2; i < p.length; i += 2) { const dx = p[i] - p[0], dz = p[i + 1] - p[1], l = Math.hypot(dx, dz); if (l > 0.05) return [dx / l, dz / l]; }
+    } else {
+      const n = p.length;
+      for (let i = n - 4; i >= 0; i -= 2) { const dx = p[n - 2] - p[i], dz = p[n - 1] - p[i + 1], l = Math.hypot(dx, dz); if (l > 0.05) return [dx / l, dz / l]; }
+    }
+    return [1, 0];
+  };
+  const COS_MIN = Math.cos(65 * Math.PI / 180);
+  rest.sort((a, b) => b.length - a.length);
   while (rest.length) {
     let line = rest.shift() as Polyline, grew = true;
     while (grew) {
       grew = false;
+      const [a, b] = ends(line), da = dirAt(line, true), db = dirAt(line, false);
+      let best: { i: number; add: Polyline; front: boolean; score: number } | undefined;
       for (let i = 0; i < rest.length; i++) {
-        const [a, b] = ends(line), [c, d] = ends(rest[i]);
-        let add: Polyline | null = null, front = false;
-        if (dist(b, c) <= tol) add = rest[i];
-        else if (dist(a, d) <= tol) { add = rest[i]; front = true; }
-        else if (dist(b, d) <= tol) add = reverse(rest[i]);
-        else if (dist(a, c) <= tol) { add = reverse(rest[i]); front = true; }
-        if (!add) continue;
-        line = front ? add.concat(line.slice(2)) : line.concat(add.slice(2));
-        rest.splice(i, 1); grew = true; break;
+        const w = rest[i], [c, d] = ends(w), dc = dirAt(w, true), dd = dirAt(w, false);
+        const cands: [boolean, boolean, number, number][] = [
+          [false, false, dist(b, c), db[0] * dc[0] + db[1] * dc[1]],
+          [true, false, dist(a, d), da[0] * dd[0] + da[1] * dd[1]],
+          [false, true, dist(b, d), -(db[0] * dd[0] + db[1] * dd[1])],
+          [true, true, dist(a, c), -(da[0] * dc[0] + da[1] * dc[1])],
+        ];
+        for (const [front, doRev, ptDist, dot] of cands) {
+          if (ptDist > tol || dot < COS_MIN) continue;
+          const score = dot - (doRev ? 0.05 : 0);
+          if (!best || score > best.score) best = { i, add: doRev ? reverse(w) : w, front, score };
+        }
       }
+      if (!best) break;
+      line = best.front ? best.add.concat(line.slice(2)) : line.concat(best.add.slice(2));
+      rest.splice(best.i, 1); grew = true;
     }
     lines.push(line);
   }
@@ -99,12 +118,12 @@ export function makeSignalSchedule(len: number, stopsS: number[], { span = 0, sp
   let s = from, v = 0, t = 0, k = 0;
   while (k < marks.length && t < 3600) {
     const dm = marks[k] - s, stand = k === marks.length - 1 ? pause : dwell;
-    if (dm < 0.35 && v < 0.35) {                                   // at the mark: stand (the last mark is the end of the line)
+    if (dm < 0.35 && (v < 0.45 || dm <= 0.05)) {                                   // at the mark: stand (the last mark is the end of the line)
       s = marks[k]; v = 0;
       for (let u = 0; u < stand; u += DT) { ss.push(s); mv.push(0); t += DT; }
       k++; continue;
     }
-    let target = Math.min(speed, Math.sqrt(2 * decel * Math.max(0, dm - 0.1)) + 0.4);
+    let target = Math.min(speed, dm < 0.35 ? 0.15 : Math.sqrt(2 * decel * Math.max(0, dm - 0.1)) + 0.4);
     const d = stopFor(s, t); if (d !== Infinity) target = Math.min(target, Math.sqrt(2 * decel * Math.max(0, d - 1.5)));
     v = target > v ? Math.min(target, v + accel * DT) : Math.max(target, v - decel * 1.6 * DT);
     s = Math.min(marks[k], s + v * DT); t += DT; ss.push(s); mv.push(1);

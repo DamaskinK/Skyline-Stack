@@ -10,13 +10,15 @@ export const PATH_MIN = 1.5;          // m: a piece shorter than this is dropped
 export const BED_PAVED_W = 3.2;       // m: width of a track bed (js/core/placement.ts BED_W)
 export interface PathPiece { p: Line; w: number }
 
-/** Is the point on asphalt: a carriageway (main road, street, parking aisle) deeper than `depth` m inside its edge, a junction fill, or a paved track bed. */
-export function asphaltTester(roads: OsmRoad[], fills: Ring[], beds: { p: Line; paved: boolean }[]): (x: number, z: number, depth?: number) => boolean {
+/** Is the point on asphalt: a carriageway (main road, street, parking aisle) deeper than `depth` m inside its edge, a junction fill, or a paved track bed / turnout apron. */
+export function asphaltTester(roads: OsmRoad[], fills: Ring[], beds: { p: Line; paved: boolean }[], bedFills: Ring[] = []): (x: number, z: number, depth?: number) => boolean {
   const car = roads.filter((r) => r.k === 'main' || r.k === 'street' || r.k === 'lane').map((r) => ({ l: roadLine(r.p, r.w), h: r.w / 2 })).map((c) => ({ ...c, box: ringBox(c.l) }));
   const fb = fills.map((f) => ({ f, box: ringBox(f) })), pb = beds.filter((b) => b.paved).map((b) => ({ l: b.p, box: ringBox(b.p) }));
+  const bfb = bedFills.map((f) => ({ f, box: ringBox(f) }));
   return (x, z, depth = 0.1) => {
     for (const c of car) if (x > c.box[0] - c.h && x < c.box[2] + c.h && z > c.box[1] - c.h && z < c.box[3] + c.h && pointLine(x, z, c.l) < c.h - depth) return true;
     for (const f of fb) if (x > f.box[0] && x < f.box[2] && z > f.box[1] && z < f.box[3] && pointInRing(f.f, x, z)) return true;
+    for (const f of bfb) if (x > f.box[0] && x < f.box[2] && z > f.box[1] && z < f.box[3] && pointInRing(f.f, x, z)) return true;
     const hb = BED_PAVED_W / 2 - depth; for (const b of pb) if (x > b.box[0] - hb && x < b.box[2] + hb && z > b.box[1] - hb && z < b.box[3] + hb && pointLine(x, z, b.l) < hb) return true;
     return false;
   };
