@@ -272,6 +272,16 @@ function stopInfo() {
     const r1 = (n: number) => Math.round(n * 10) / 10;
     const frustum = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)), _fs = new THREE.Vector3(), near150 = new Set<number>(), inView = new Set<number>();
     let tramView = 0; const dead0 = trafficSim.stats.deadlocks;
+    const tramTrackInView = (Trams.line?.activeRails ?? []).some((p) => {
+      for (let i = 0; i < p.length - 2; i += 2) {
+        const ax = p[i], az = p[i + 1], bx = p[i + 2], bz = p[i + 3], len = Math.hypot(bx - ax, bz - az), steps = Math.max(1, Math.ceil(len / 4));
+        for (let k = 0; k <= steps; k++) {
+          const u = k / steps, x = ax + (bx - ax) * u, z = az + (bz - az) * u;
+          if (Math.hypot(x, z) <= 210 && frustum.containsPoint(_fs.set(x + ox, 2, z + oz))) return true;
+        }
+      }
+      return false;
+    });
     const streetsNear = traffic.routes.filter((r) => !r.link && r.p.some((v, k) => k % 2 === 0 && Math.hypot(v, r.p[k + 1]) < 150)), liveNear = streetsNear.filter((r) => r.live && (r.live[0] || r.live[1])).length;
     const plan = near?.userData.plan as Plan | undefined, asph = plan ? asphaltTester(plan.osm.roads, plan.fills, plan.tramBeds) : null, zebras = plan?.crossings ?? [];
     const out = { seconds, frames: 0, uturns: 0, redRuns: 0, overlaps: 0, jams: 0, peak: 0, sum: 0, buses: 0, trams: 0, tramUturns: 0, tramRedRuns: 0, jumps: 0, walkerOff: 0, conflicts: 0, crossers: 0, crossed: 0, waited: 0, onZebraFrames: 0, samples: [] as { what: string; id: number; x: number; z: number; t: number; extra?: number }[] };
@@ -353,7 +363,7 @@ function stopInfo() {
       });
     }
     camera.position.copy(saveP); camera.quaternion.copy(saveQ); camera.updateMatrixWorld();
-    return { ...out, liveShare: streetsNear.length ? r1(liveNear / streetsNear.length) : 1, streetsNear: streetsNear.length, near150: near150.size, inView: inView.size, tramView, deadlocks: trafficSim.stats.deadlocks - dead0, deadLog: trafficSim.deadLog.slice(), mean: r1(out.sum / out.frames), buses: buses.size };
+    return { ...out, liveShare: streetsNear.length ? r1(liveNear / streetsNear.length) : 1, streetsNear: streetsNear.length, near150: near150.size, inView: inView.size, tramView, tramTrackInView, deadlocks: trafficSim.stats.deadlocks - dead0, deadLog: trafficSim.deadLog.slice(), mean: r1(out.sum / out.frames), buses: buses.size };
   };
 const simVeh = (id: number) => { const v = trafficSim.veh[id]; const r = trafficSim.routes[v.r]; return { wf: v.waitFor, off: +v.off.toFixed(2), lane: v.lane, rl: v.rl, r: v.r, s: v.s, d: v.d, v: v.v, vt: v.vt, why: v.why, state: v.state, hold: v.holdWhy, hb: v.holdBy, pick: v.pick, stuck: v.stuck, wait: v.wait, touch: v.touchId, bw: v.blockWhy, zw: v.zw, link: r.link, len: r.len, near: trafficSim.veh.filter((o) => o !== v && o.active).map((o) => { let m = 1e9; for (let a = 0; a < v.n; a++) for (let b = 0; b < o.n; b++) m = Math.min(m, Math.hypot(v.dx[a] - o.dx[b], v.dz[a] - o.dz[b]) - v.half - o.half); return { id: o.id, d: +m.toFixed(2), r: o.r, s: +o.s.toFixed(1), v: +o.v.toFixed(1) }; }).sort((a, b) => a.d - b.d).slice(0, 3), n: v.n, obs: trafficSim.obstacles.filter((o) => Math.hypot(o.x - v.mx, o.z - v.mz) < 20).map((o) => ({ x: +o.x.toFixed(1), z: +o.z.toFixed(1), r: o.r, zone: o.zone })), me: [v.mx, v.mz, v.hx, v.hz, v.rad, v.half, v.fwd, v.back, v.dx[0], v.dz[0], v.dx[v.n - 1], v.dz[v.n - 1]].map((q) => +q.toFixed(2)), stats: trafficSim.stats }; };
 const stepOnce = () => { Trams.update(1 / 30); traffic.update(1 / 30); };

@@ -89,11 +89,12 @@ export function planCrossings(osm: OsmExtract, ctx: Ctx): Detail {
   const nearJ = junctions.filter((j) => ctx.bbIn(j.x, j.z, 14) && !ctx.clearPlaza(j.x, j.z)).sort((a, b) => dist0(a.x, a.z) - dist0(b.x, b.z));
   let lit = 0;
   for (const j of nearJ) {
-    // S0006 01: every junction of two main roads (and where a third street joins) runs a signal cycle
-    const wide = j.arms.filter((a) => a.w >= 6.5).length, big = wide >= 2 && j.arms.length >= 3 && j.arms.every((a) => a.w >= 4.5 || a.w <= 3);
+    // S0006 01: every junction of two main roads (and where a third street joins) runs a signal cycle; skip straight roads with only a narrow side lane (no opposing signal arm)
+    const wide = j.arms.filter((a) => a.w >= 6.5).length, first = j.arms.find((a) => a.w >= 6.5) || j.arms[0];
+    const hasCross = j.arms.some((a) => a.w >= 5.5 && Math.abs(a.tx * first.tx + a.tz * first.tz) <= 0.6);
+    const big = wide >= 2 && hasCross && j.arms.length >= 3 && j.arms.every((a) => a.w >= 4.5 || a.w <= 3);
     const wantLight = big && lit < MAX_SIGNALS && dist0(j.x, j.z) < 300;
     const lightArms: LightArm[] = [];
-    const first = j.arms.find((a) => a.w >= 6.5) || j.arms[0];
     for (const a of j.arms) {
       if (a.w < 5.5) continue;
       let cx = 0, cz = 0, tx = 0, tz = 0, rot = 0, ok = false, used = 0;

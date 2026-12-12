@@ -86,7 +86,7 @@ export function linkRoutes(routes: Route[], solids: Solid[] = [], rails: number[
   for (let i = routes.length - 1; i >= 0; i--) if (routes[i].link) routes.splice(i, 1);
   const streets = routes.length, add = (c: Route | null, to: Route): number => { if (!c) return -1; (c.link as { to: number }).to = routes.indexOf(to); routes.push(c); return routes.length - 1; };
   let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9;
-  for (let k = 0; k < streets; k++) { const r = routes[k]; r.exits = [[], []]; r.zones = undefined; r.merges = undefined; for (let i = 0; i < r.raw.length; i += 2) { x0 = Math.min(x0, r.raw[i]); x1 = Math.max(x1, r.raw[i]); z0 = Math.min(z0, r.raw[i + 1]); z1 = Math.max(z1, r.raw[i + 1]); } }
+  for (let k = 0; k < streets; k++) { const r = routes[k]; r.exits = [[], []]; r.zones = undefined; r.railZones = undefined; r.merges = undefined; for (let i = 0; i < r.raw.length; i += 2) { x0 = Math.min(x0, r.raw[i]); x1 = Math.max(x1, r.raw[i]); z0 = Math.min(z0, r.raw[i + 1]); z1 = Math.max(z1, r.raw[i + 1]); } }
   const atEdge = (x: number, z: number): boolean => Math.min(x - x0, x1 - x, z - z0, z1 - z) < 6;       // the street goes on out of the extract there
   for (let k = 0; k < streets; k++) { const r = routes[k]; r.edge = [atEdge(r.raw[0], r.raw[1]), atEdge(r.raw[r.raw.length - 2], r.raw[r.raw.length - 1])]; }
   for (let k = 0; k < streets; k++) {
@@ -215,7 +215,7 @@ export function linkRoutes(routes: Route[], solids: Solid[] = [], rails: number[
         let n = 0, s0 = 1e9, s1 = -1e9, c1 = 0;
         for (let q = 0; q < pts.length; q += 4) {
           const x = pts[q], z = pts[q + 1]; if (x < b[0] || x > b[2] || z < b[1] || z > b[3]) continue;
-          const nr = nearest(r, x, z); if (nr.dist > 8) continue;
+          const nr = nearest(r, x, z); if (nr.dist > 8 || nr.s < 0.05 || nr.s > r.len - 0.05) continue;
           routeAt(r, nr.s, d, refLane(r), at0); const lx = at0.x, lz = at0.z, ltx = at0.tx, ltz = at0.tz;
           if (Math.hypot(x - lx, z - lz) > (r.ow ? r.w / r.ln / 2 : r.w / 4) + 1.0 || pts[q + 2] * ltx + pts[q + 3] * ltz > 0.92) continue;
           n++; s0 = Math.min(s0, nr.s); s1 = Math.max(s1, nr.s); c1 = Math.max(c1, (c.enter ?? 0) + (q / 4) * 1.2);
@@ -312,9 +312,9 @@ export function linkRoutes(routes: Route[], solids: Solid[] = [], rails: number[
           }
           return best;
         };
-        if (minRailDist(back) < 2.0) {
+        if (minRailDist(back) < 2.45) {
           let b1 = back;
-          for (; b1 <= 16; b1++) if (minRailDist(b1) >= 2.25) break;
+          for (; b1 <= 16; b1++) if (minRailDist(b1) >= 2.65) break;
           const stopAt = e.at - d * (0.6 + b1), ms = merges.get(`${k}:${d}`) ?? [];
           const crossesMerge = ms.some((m) => (stopAt - m.at) * d < 2 && (e.at - m.at) * d > -2);
           const room = d > 0 ? e.at - (0.6 + b1 + 4.8) : routes[k].len - (e.at + 0.6 + b1 + 4.8);
@@ -322,6 +322,35 @@ export function linkRoutes(routes: Route[], solids: Solid[] = [], rails: number[
         }
       }
       if (back > (e.back ?? 0)) e.back = back;
+    }
+  }
+  if (railSweep.length) {
+    const railBoxes = railSweep.map((w) => { let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (let i = 0; i < w.length; i += 2) { a = Math.min(a, w[i]); c = Math.max(c, w[i]); b = Math.min(b, w[i + 1]); d = Math.max(d, w[i + 1]); } return [a - 8, b - 8, c + 8, d + 8]; });
+    for (let k = 0; k < routes.length; k++) {
+      const r = routes[k];
+      let rx0 = 1e9, rz0 = 1e9, rx1 = -1e9, rz1 = -1e9;
+      for (let i = 0; i < r.p.length; i += 2) { rx0 = Math.min(rx0, r.p[i]); rx1 = Math.max(rx1, r.p[i]); rz0 = Math.min(rz0, r.p[i + 1]); rz1 = Math.max(rz1, r.p[i + 1]); }
+      const nearW = railSweep.filter((_, ri) => { const rb = railBoxes[ri]; return rx1 >= rb[0] && rx0 <= rb[2] && rz1 >= rb[1] && rz0 <= rb[3]; });
+      if (!nearW.length) continue;
+      const offs = r.link ? [0] : r.ow && r.ln > 1 ? [-refLane(r), refLane(r)] : [refLane(r)];
+      const rzs: [number, number][][] = [[], []];
+      for (const d of r.link || r.ow ? [1] : [-1, 1]) {
+        const list: [number, number][] = [];
+        let start = -1, last = -1;
+        for (let s = 0; s <= r.len + 0.5; s += 1.5) {
+          const ss = Math.min(s, r.len); let hit = false;
+          for (const off of offs) {
+            routeAt(r, ss, d, off, at0);
+            for (const w of nearW) for (let q = 0; q < w.length && !hit; q += 2) if (Math.hypot(w[q] - at0.x, w[q + 1] - at0.z) < 2.65) hit = true;
+            if (hit) break;
+          }
+          if (hit) { if (start < 0) start = ss; last = ss; }
+          else if (start >= 0) { if (last - start <= 18) list.push([start, last]); start = -1; }
+        }
+        if (start >= 0 && last - start <= 18) list.push([start, last]);
+        if (list.length) rzs[d > 0 ? 1 : 0] = list;
+      }
+      if (rzs[0].length || rzs[1].length) r.railZones = rzs;
     }
   }
 }

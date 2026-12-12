@@ -77,6 +77,16 @@ describe('the cars yield', () => {
     expect(rayGap(c, 0.9, -10, 0, 1)).toBeCloseTo(10 - 2, 0); expect(rayGap(c, 0.9, 0, 0, 1)).toBe(-1); expect(rayGap(c, 15, -10, 0, 1)).toBe(Infinity);
     expect(carVsZebra(c, car(0.5, 0)).inside).toBe(true);
   });
+  it('a car stopped within BODY_MARGIN of an unsignalled zebra never causes a mutual wait with a waiting walker', () => {
+    const zClose = car(-2.41, 0), zYield = car(-3.0, 0);
+    const body = (q: CarNear): CarNear => ({ ...q, dx: [q.fx, q.fx], dz: [q.fz - 0.95, q.fz - 2.95], n: 2, half: 0.95 });
+    // inside STOP_BODY_MARGIN (0.71 m before stripes): walker waits on the kerb, so zebraYield lets the car clear instead of holding both forever
+    expect(mayCross(c, null, 0, scanOf(body(zClose)), 6)).toBe(false);
+    expect(zebraYield(zs(0, 1), zClose.fx, zClose.fz, 0, 1, 45)).toBe(Infinity);
+    // stopped just outside STOP_BODY_MARGIN yet inside BODY_MARGIN (1.3 m before stripes): walker can safely cross while zebraYield holds the car
+    expect(mayCross(c, null, 0, scanOf(body(zYield)), 6)).toBe(true);
+    expect(zebraYield(zs(0, 1), zYield.fx, zYield.fz, 0, 1, 45)).toBeLessThan(2);
+  });
 });
 
 describe('the walker', () => {

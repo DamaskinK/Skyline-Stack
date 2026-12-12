@@ -12,6 +12,7 @@ export const WAIT_BEYOND = 0.9;          // m: a waiting walker stands this far 
 export const MIN_LEAD = 1.4, MAX_LEAD = 2.6;     // m: pavement room beyond each end of the zebra a crossing needs / uses
 export const EDGE_MARGIN = 0.4;          // m: the carriageway counts as crossed from this far beyond the end of the zebra
 export const BODY_MARGIN = 1.6;          // m: a walker does not step off the kerb while a vehicle body is closer than this (beyond its own half width) to the zebra
+export const STOP_BODY_MARGIN = 1.05;    // m: clearance before the zebra inside which a stopped car blocks walkers (and past which an unsignalled yield clears it so neither holds the other)
 export const CAR_STOP_V = 0.5;           // m/s: a car slower than this stands
 export const FAR_TIME = 2.5;             // s: a car must need this much longer than the walker to reach the zebra to count as far
 export const YIELD_SLACK = 0.4;          // m: cars stop this much farther from the zebra edge than the driving rule asks (so a standing car is never within 1.5 m of a walker)
@@ -78,7 +79,12 @@ export function armOf(lights: Light[] | null | undefined, c: { x: number; z: num
 export function carVsZebra(c: Crossing, car: CarNear): { inside: boolean; gap: number } {
   // the body: its discs (a disc of radius `half` on the stripes or the road strip beyond them is inside), else the line from the front bumper back past the centre (sampled every 1.5 m)
   let inside = false;
-  if (car.dx && car.dz && car.n) for (let k = 0; k < car.n && !inside; k++) inside = onZebra(c, car.dx[k], car.dz[k], BODY_MARGIN + (car.half ?? 0));
+  if (car.dx && car.dz && car.n) {
+    if (car.v <= CAR_STOP_V) {
+      inside = onZebra(c, car.fx, car.fz, STOP_BODY_MARGIN);
+      for (let k = 1; k < car.n && !inside; k++) inside = onZebra(c, car.dx[k], car.dz[k], BODY_MARGIN + (car.half ?? 0));
+    } else for (let k = 0; k < car.n && !inside; k++) inside = onZebra(c, car.dx[k], car.dz[k], BODY_MARGIN + (car.half ?? 0));
+  }
   const rx0 = 2 * car.mx - car.fx, rz0 = 2 * car.mz - car.fz, n = Math.min(16, Math.ceil(Math.hypot(car.fx - rx0, car.fz - rz0) / 1.5));
   for (let k = 0; k <= n && !inside && !car.dx; k++) { const u = n ? k / n : 0; inside = onZebra(c, car.fx + (rx0 - car.fx) * u, car.fz + (rz0 - car.fz) * u, 0.3); }
   return { inside, gap: rayGap(c, car.fx, car.fz, car.hx, car.hz) };
@@ -128,9 +134,11 @@ export function zebraYield(zs: ZebraState[], bx: number, bz: number, hx: number,
     let gap = rayGap(z.c, bx, bz, hx, hz);
     if (probe) {       // the way the vehicle will drive, a turn included: where its bumper first reaches the stripes (or the road strip beyond them)
       gap = Infinity;
-      for (let L = 0; L <= reach; L += 1.5) { probe(L, q); if (onZebra(z.c, q[0], q[1], PROBE_GROW)) { gap = L === 0 ? -1 : L; break; } }
+      for (let L = 0; L <= reach; L += L < 8 ? 0.5 : 1.5) { probe(L, q); if (onZebra(z.c, q[0], q[1], PROBE_GROW)) { gap = L === 0 ? -1 : L; break; } }
     }
     if (gap === Infinity || gap < -0.3 || gap > reach) continue;
+    // a car already inside STOP_BODY_MARGIN of an empty unsignalled zebra keeps walkers on the kerb via carVsZebra, so it clears the crossing instead of mutual-waiting
+    if (!strict && z.on === 0 && onZebra(z.c, bx, bz, STOP_BODY_MARGIN)) continue;
     if (gap - YIELD_SLACK < best) best = gap - YIELD_SLACK;
   }
   return best;
@@ -178,6 +186,6 @@ export function stepCrossWalker(w: CrossWalker, dt: number, t: number, scan: Car
   if (p0 < l.wait && p >= l.wait) { if (!mayCross(w.c, w.arm, t, scan, need)) { p = l.wait; w.state = 'wait'; } }
   else if (p0 >= l.wait && p0 <= l.wait + 1e-9 && w.stood) { if (!mayCross(w.c, w.arm, t, scan, need)) { p = l.wait; w.state = 'wait'; } }
   w.stood = w.state === 'wait';
-  if (p >= l.len) { w.s = w.d > 0 ? l.len : 0; w.d = (-w.d) as 1 | -1; w.rest = 3 + w.rng() * 6; w.state = 'rest'; w.stood = false; return; }
+  if (p >= l.len) { w.s = w.d > 0 ? l.len : 0; w.d = (-w.d) as 1 | -1; w.rest = (w.c.half > 4.5 ? w.c.half + 1 : 3) + w.rng() * 6; w.state = 'rest'; w.stood = false; return; }
   w.s = w.d > 0 ? p : l.len - p;
 }

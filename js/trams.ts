@@ -205,22 +205,24 @@ export function buildTramLine(osm: OsmExtract, { group, plan, model }: TramHost)
 
   // trams: the lines nearest to the tower first; each tram runs one way along its line, stands at the stops and starts again at the start
   const dOf = (r: Route) => { let d = 1e9; for (let i = 0; i < r.p.length; i += 2) d = Math.min(d, Math.hypot(r.p[i], r.p[i + 1])); return d; };
-  const RUN = 460, END_FAR = 240, GAP = 30;       // metres of straight extension past an end (more than the fog); how far from the tower a line has to end to run; seconds out of sight between two runs
+  const END_FAR = 240, GAP = 4;       // how far from the tower a line has to end to run; seconds out of sight between two runs
+  const edgeRun = (x: number, z: number) => Math.max(50, 370 - Math.hypot(x, z));       // straight extension past an end so every tram enters and leaves past FOG_FAR (320 m)
+  const runBounds = (r: Route) => ({ from: -edgeRun(r.p[0], r.p[1]) + LEN, to: r.len + edgeRun(r.p[r.p.length - 2], r.p[r.p.length - 1]) });
   const span = LEN, kit = model ? tramParts(model) : null;
-  // A line is open at both ends: a tram comes in from far past the start along the straight extension of the line, runs it with its stops and drives out far past the end, where nobody sees it (RUN
-  // metres is more than the fog), stands there a while and comes in again. Only a line whose ends are both outside the view runs (a line cut at the tower or a plot edge nearer than END_FAR would
+  // A line is open at both ends: a tram comes in from past the start along the straight extension of the line (outside fog), runs it with its stops and drives out past the end,
+  // where nobody sees it, stands there a while and comes in again. Only a line whose ends are both outside the view runs (a line cut at the tower or a plot edge nearer than END_FAR would
   // show a tram appear from nowhere): its track is laid all the same. Nothing is ever put back to the start in view and nothing reverses.
   const endsFar = (r: Route): boolean => { const n = r.p.length; return Math.min(Math.hypot(r.p[0], r.p[1]), Math.hypot(r.p[n - 2], r.p[n - 1])) >= END_FAR; };
   const runs = kit ? lines.filter((r) => r.len > span + 40 && endsFar(r)).sort((a, b) => dOf(a) - dOf(b)).slice(0, 4)
-    .map((r) => ({ r, sch: makeSchedule(r.len, stopsOf(r), { span, speed: 8.5, dwell: 10, pause: GAP, from: -RUN + span, to: r.len + RUN }) })) : [];
+    .map((r) => ({ r, sch: makeSchedule(r.len, stopsOf(r), { span, speed: 8.5, dwell: 10, pause: GAP, ...runBounds(r) }) })) : [];
   const trams: TramRun[] = [], MAX = 3;
   const mk = (p: { geo: THREE.BufferGeometry; mat: THREE.Material }): THREE.InstancedMesh => {
     const im = new THREE.InstancedMesh(p.geo, p.mat, MAX); im.castShadow = !(p.mat as THREE.Material).transparent; im.receiveShadow = true; im.frustumCulled = false; im.count = 0; im.name = 'tram'; group.add(im); return im;
   };
   const secIms = kit ? kit.sections.map((list) => list.map(mk)) : [], panIms = kit ? kit.pan.map(mk) : [];
   if (runs.length) for (let i = 0; i < MAX; i++) {
-    const run = runs[i % runs.length], onSame = Math.floor(i / runs.length);
-    trams.push({ sections: PIVOTS.map(() => new THREE.Object3D()), run, sch: run.sch, phase: onSame * run.sch.period * 0.5 + i * 11.3, visible: false, still: 0, dwellId: 0 });
+    const run = runs[i % runs.length], slot = runs.length === 1 ? i / MAX : i === 0 ? 0 : i === 1 ? 0.95 : 0.5;
+    trams.push({ sections: PIVOTS.map(() => new THREE.Object3D()), run, sch: run.sch, phase: slot * run.sch.period, visible: false, still: 0, dwellId: 0 });
   }
   let clock = 0, want = 1;
   const TRAM_DWELL = 10;
@@ -290,7 +292,15 @@ export function buildTramLine(osm: OsmExtract, { group, plan, model }: TramHost)
         return Array.from({ length: n + 1 }, (_, j) => { const u = -half + (2 * half) * j / n; return { x: m.position.x + sx * u, z: m.position.z + sz * u, r: 1.85, zone: false }; });
       });
       const at = t.at as { s: number; moving: boolean }, ahead: { x: number; z: number; r: number; zone: boolean }[] = [];
-      if (at.moving) for (let d = 4; d <= 26; d += 2) { const q = pointAtExt(t.run.r, at.s + d); ahead.push({ x: q[0], z: q[1], r: 1.9, zone: true }); }       // the track it sweeps in the next 3 s: a car waits before it
+      if (at.moving || (t.still >= 7 && atStopMark(t))) {
+        for (let d = 4; d <= 36; d += 2) { const q = pointAtExt(t.run.r, at.s + d); ahead.push({ x: q[0], z: q[1], r: 2.0, zone: true }); }       // the track it sweeps in the next 4 s: a car has room to brake clear of the curve
+        for (let d = 6; d <= 36; d += 2) {       // on curves, the rigid nose and tail overhangs swing laterally off the rail centreline
+          const sf = at.s + d, f = pointAtExt(t.run.r, sf - PIVOTS[0][0]), b = pointAtExt(t.run.r, sf - PIVOTS[0][1]), q1 = pointAtExt(t.run.r, sf - 1), q2 = pointAtExt(t.run.r, sf - PIVOTS[0][1] - 2);
+          const dx = f[0] - b[0], dz = f[1] - b[1], l = Math.hypot(dx, dz) || 1, nx = f[0] + dx / l * 2.0, nz = f[1] + dz / l * 2.0, rx = b[0] - dx / l * 2.0, rz = b[1] - dz / l * 2.0;
+          if (Math.hypot(nx - q1[0], nz - q1[1]) > 0.15) ahead.push({ x: nx, z: nz, r: 1.9, zone: true });
+          if (Math.hypot(rx - q2[0], rz - q2[1]) > 0.15) ahead.push({ x: rx, z: rz, r: 1.9, zone: true });
+        }
+      }
       return [...real, ...ahead];
     }),
     rects: () => trams.filter((t) => t.visible && onTrack(t)).flatMap((t) => t.sections.map((m, k) => ({ x: m.position.x, z: m.position.z, ux: Math.sin(m.rotation.y), uz: Math.cos(m.rotation.y), a: k === 0 ? 9.4 : 6.5, b: 1.33 }))),
@@ -299,7 +309,7 @@ export function buildTramLine(osm: OsmExtract, { group, plan, model }: TramHost)
         if (!lights?.length) { t.sch = t.run.sch; continue; }
         const r = t.run.r, stops = stopsOf(r);
         // the lights run on the scene clock; this tram's table runs on clock + phase
-        t.sch = makeSignalSchedule(r.len, stops, { span, speed: 8.5, dwell: 10, pause: GAP, from: -RUN + span, to: r.len + RUN, cycle: PHASE.period, stopFor: (s, tt) => { const q = pointAtExt(r, s); return stopAhead(lights, tt - t.phase, q[0], q[1], q[2], q[3], 45, TRAM_CLEAR); } });
+        t.sch = makeSignalSchedule(r.len, stops, { span, speed: 8.5, dwell: 10, pause: GAP, ...runBounds(r), cycle: PHASE.period, stopFor: (s, tt) => { const q = pointAtExt(r, s); return stopAhead(lights, tt - t.phase, q[0], q[1], q[2], q[3], 45, TRAM_CLEAR); } });
       }
       trams.forEach((t) => { if (t.visible) place(t); }); flush();
     },

@@ -1192,7 +1192,7 @@ function planRoutes(osm: OsmExtract, plan: Plan): void {
   const have = new Set(cars.map((q) => q.r));
   for (const q of osm.roads.filter((r) => !have.has(r) && isBusRoad(r)).map((r) => ({ r, d: dOf(r.p) })).filter((q) => q.d < 300).sort((a, b) => a.d - b.d).slice(0, 16)) cars.push(q);
   plan.routes.car = cars.map((q) => q.r.p);
-  plan.routes.carInfo = cars.map(({ r }) => ({ ow: r.ow || 0, w: r.w, ln: r.ln || Math.max(1, Math.round(r.w / 3.4)), rank: r.k === 'main' ? 2 : r.k === 'street' ? 1 : 0 }));       // rank: who has the right of way at a junction without lights (S0006 34)
+  plan.routes.carInfo = cars.map(({ r }) => ({ ow: r.ow || 0, w: r.w, ln: r.ln || Math.max(1, Math.round(r.w / 3.4)), rank: r.k === 'main' || (r.k === 'street' && (r.w >= 10 || (r.ow && r.w >= 8))) ? 2 : r.k === 'street' ? 1 : 0 }));       // rank: who has the right of way at a junction without lights (S0006 34)
   plan.routes.bike = plan.bikeRoutes.map((r) => r.p);
 }
 
