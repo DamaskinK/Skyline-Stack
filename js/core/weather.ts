@@ -11,7 +11,8 @@ const periodOf = (segs: WeatherSegment[]): number => segs[segs.length - 1].fromF
 export function weatherAt(level: WeatherLevel, n: number, loop = false): WeatherPhase {
   const segs = segsOf(level);
   if (!segs) { const ph = phaseAt(n); return { ...ph, seg: Math.floor(n / PHASE_LEN) }; }
-  const period = periodOf(segs), cyc = loop ? Math.floor(n / period) : 0, m = loop ? n % period : n;
+  const doLoop = loop && segs.length > 1;
+  const period = periodOf(segs), cyc = doLoop ? Math.floor(n / period) : 0, m = doLoop ? n % period : n;
   let idx = 0;
   for (let i = 0; i < segs.length; i++) if (segs[i].fromFloor <= m) idx = i;
   return { ...WEATHER[segs[idx].kind], idx, mult: 1 + 0.2 * cyc, seg: cyc * segs.length + idx };
@@ -21,6 +22,7 @@ export function weatherAt(level: WeatherLevel, n: number, loop = false): Weather
 export function nextWeather(level: WeatherLevel, n: number, loop = false): NextWeather | null {
   const segs = segsOf(level);
   if (!segs) { const left = PHASE_LEN - (n % PHASE_LEN); return { at: n + left, left, wx: phaseAt(n + left) }; }
+  if (segs.length <= 1) return null;
   const period = periodOf(segs), cyc = loop ? Math.floor(n / period) : 0, m = loop ? n % period : n;
   const j = segs.findIndex((s) => s.fromFloor > m);
   let at;

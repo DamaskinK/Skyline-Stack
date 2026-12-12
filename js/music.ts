@@ -155,7 +155,7 @@ class MusicDirector {
       else if (now() < this.dropUntil) want = 'dropout';
       else if (this.danger) want = 'danger';
       else want = g.combo >= 2 ? 'streak' : 'calm';
-      if (g.state === 'over' && this.won && g.plotId === 'cathedral') id = 'finale';   // the last plot is won: the finale carries the result screen
+      if (g.state === 'over' && this.won && g.mode === 'plot' && g.plotId === 'cathedral') id = 'finale';   // the last plot is won: the finale carries the result screen
     }
     if (this.forced) id = this.forced;
     this.want = want;

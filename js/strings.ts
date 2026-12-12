@@ -8,7 +8,7 @@ export const UI: Record<string, string> = {
   'title.foot': 'Enter to choose · arrow keys to move · Esc to go back',
   'menu.play': 'Play', 'menu.scores': 'High scores', 'menu.settings': 'Settings', 'menu.help': 'How to play',
 
-  'new.title': 'New Game', 'new.endless': 'Endless', 'new.districts': 'Districts', 'new.difficulty': 'Difficulty', 'new.start': 'Start game',
+  'new.title': 'New Game', 'new.custom': 'Custom run', 'new.location': 'Location', 'new.weather': 'Weather', 'new.floors': 'Floors', 'new.districts': 'Districts', 'new.difficulty': 'Difficulty', 'new.start': 'Start game',
   'diff.easy': 'Easy', 'diff.normal': 'Normal', 'diff.hard': 'Hard',
 
   'set.title': 'Settings', 'set.difficulty': 'Default difficulty', 'set.music': 'Music', 'set.sfx': 'Sound effects',
@@ -175,10 +175,10 @@ export const S = {
   // title and new game
   bestTower: (score: number, floors: number): string => `Best tower <b>${score}</b> · ${floors} floors`,
   noRecords: 'No records yet. Be the first.',
-  endlessNote: (newtown: boolean): string =>
-    `Endless: one tower on the ${newtown ? 'Newtown plaza' : 'Kosice city centre plot'}, as high as you can. The weather keeps changing as you climb. Play districts from the cards below.`,
-  endlessKosice: ['Endless · Kosice', 'No target, as high as you can'] as const,
-  endlessNewtown: ['Endless · Newtown', 'The made-up city, open from the start'] as const,
+  customNote: (loc: string, btype: string, weather: string, target: number | null): string =>
+    `${loc} · ${btype} · ${weather === 'Auto' ? 'Dynamic weather' : `Fixed ${weather}`} · ${target != null ? `Target ${target} floors` : 'Infinite'}`,
+  customComplete: (loc: string): string => `${loc} complete`,
+  customFailed: (loc: string): string => `${loc} failed`,
   districtCard: (fictional: boolean, country: string, goal: number): string => `${fictional ? 'Made-up city' : country} · 5 plots · goal ${goal} residents`,
   districtClosed: (country: string): string => `${country} · opened, not built yet`,
   meterLbl: { crane: 'Crane', wind: 'Wind', precision: 'Precision', lives: 'Lives' },

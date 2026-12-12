@@ -395,7 +395,7 @@ export function createStory(game: Game) {
     /** Called at showHud: draws the start line of the current Kosice plot if unseen and tutorial is not active. */
     maybeStart(tutorialActive: boolean): void {
       if (activeStart) endStart(true, true);
-      if (!storyAllowed()) return;
+      if (game.mode !== 'plot' || !storyAllowed()) return;
       const sl = startLine(loadStorySeen(), game.cityId, game.plotId, tutorialActive);
       if (!sl) return;
       activeStart = sl; runRef = game.run;

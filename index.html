@@ -147,13 +147,26 @@
   <div class="foot"><span class="desk" data-t="title.foot"></span></div>
 </section>
 
-<!-- ── new game: endless, districts, difficulty ── -->
+<!-- ── new game: custom run, districts, difficulty ── -->
 <section class="screen" id="sNew" hidden>
   <div class="panel wide">
     <header><button type="button" class="back" data-back data-t-aria="common.back"></button><h2 data-t="new.title"></h2></header>
-    <h3 data-t="new.endless"></h3>
-    <div class="cards two" role="group" data-t-aria="new.endless" id="modeCards"></div>
-    <p class="note" id="modeNote"></p>
+    <h3 data-t="new.custom"></h3>
+    <div class="custom-box">
+      <div class="custom-grp">
+        <div class="lbl" data-t="new.location"></div>
+        <div class="cards loc-grid" role="group" data-t-aria="new.location" id="customLocs"></div>
+      </div>
+      <div class="custom-grp">
+        <div class="lbl" data-t="new.weather"></div>
+        <div class="chips" role="group" data-t-aria="new.weather" id="customWeather"></div>
+      </div>
+      <div class="custom-grp">
+        <div class="lbl" data-t="new.floors"></div>
+        <div class="chips" role="group" data-t-aria="new.floors" id="customTarget"></div>
+      </div>
+      <p class="note" id="customNote"></p>
+    </div>
     <h3 data-t="new.districts"></h3>
     <div class="cards two" role="group" data-t-aria="new.districts" id="districtCards"></div>
     <h3 data-t="new.difficulty"></h3>

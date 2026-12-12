@@ -13,6 +13,7 @@ import { S } from './strings.js';
 import { settings, loadScores, loadDistrictProgress, saveDistrictResult } from './settings.js';
 import { levelById, cityById, nextLevel } from './levels.js';
 import { resultCounts, plotStars, plotResidents, towerBonuses, districtTotals, nextPlot, plotOf } from './core/district.js';
+import { buildCustomRunSpec, type CustomConfig, type CustomRunSpec } from './core/custom.js';
 import { cityProgress } from './core/district-progress.js';
 import { showDistrictTowers, clearDistrictTowers } from './district-towers.js';
 import { loadLevelAssets, loadPlotExtract } from './assets.js';
@@ -25,7 +26,7 @@ import type { FinalePath } from './core/finale-path.js';
 
 type Mesh = ReturnType<typeof makeBlockMesh>;
 export type GameState = 'menu' | 'play' | 'over';
-export type GameMode = 'endless' | 'level' | 'plot';
+export type GameMode = 'endless' | 'level' | 'plot' | 'custom';
 interface BlockView { mesh: Mesh; appear: number }
 interface FloorView { vis: { x: number; z: number }; squash: number }
 interface Debris { mesh: Mesh; p: THREE.Vector3; v: Vec3; av: Vec3; t: number; landed?: boolean; lt?: number; fade?: number }
@@ -71,6 +72,7 @@ export class Game {
   ui = null as unknown as GameUi; camera: THREE.PerspectiveCamera | null = null;
   run: Run | null = null; floorMeshes: Mesh[] = []; floorViews: FloorView[] = []; blockView: BlockView | null = null;
   cityId: string | null = null; plotId: string | null = null; plotDef: Plot | null = null; levelDef: Level | null = null;
+  customSpec: CustomRunSpec | null = null;
   onEvent: ((ev: RunEvent) => void) | null = null;   // a listener for every core event (the tutorial, S0006 07)
   prevBest = 0; saved = false; lastResult: GameResult | PlotGameResult | null = null;
 
@@ -120,7 +122,7 @@ export class Game {
     const city = cityById(cityId) as Level, plot = (city.district as District).plots.find((p) => p.id === plotId) as Plot;
     this.clear();
     this.mode = 'plot'; this.diffKey = diffKey; this.diff = DIFFICULTY[diffKey] || DIFFICULTY.normal;
-    this.cityId = cityId; this.plotId = plotId; this.plotDef = plot;
+    this.cityId = cityId; this.plotId = plotId; this.plotDef = plot; this.customSpec = null;
     // a level-shaped definition from the city (day arc, grade) with the plot's own target, type and weather; no events yet
     this.levelDef = { ...city, target: plot.target, weather: plot.weather, buildingType: plot.buildingType, events: [] };
     this.prevBest = 0; this.state = 'play'; this.paused = false; this.saved = false;
@@ -130,8 +132,27 @@ export class Game {
     this.ui.showHud();
   }
 
+  /** Starts a custom run (S0006 57): chosen Kosice plot or Newtown, Auto or fixed weather, finite floor target or Infinite. */
+  startCustom(rawCfg: CustomConfig | Partial<CustomConfig>, diffKey: DifficultyId = settings.difficulty): void {
+    const spec = buildCustomRunSpec(rawCfg);
+    this.clear();
+    this.mode = 'custom'; this.diffKey = diffKey; this.diff = DIFFICULTY[diffKey] || DIFFICULTY.normal;
+    this.cityId = spec.cityId; this.plotId = spec.plotId; this.plotDef = spec.plot; this.customSpec = spec;
+    // Finite targets populate levelDef for HUD Target N / T and completion; Infinite leaves it null for endless high scores.
+    this.levelDef = spec.target != null ? spec.level : null;
+    this.prevBest = spec.target == null ? (loadScores(spec.cityId)[0]?.score || 0) : 0;
+    this.state = 'play'; this.paused = false; this.saved = false;
+    People.setWalkers(9);
+    this.run = new Run(this.diff, {
+      level: spec.level, endless: spec.endless, windScale: spec.windScale,
+      weatherProfile: spec.weatherProfile, weatherSeed: newWeatherSeed(),
+    });
+    this.objects.push(makeFoundation(0, 0, spec.buildingType, spec.city.city, spec.themedPlotId));
+    this.ui.showHud();
+  }
+
   start(mode: GameMode = this.mode, diffKey: DifficultyId = settings.difficulty, levelId = 'kosice'): void {
-    this.clear(); this.plotDef = null; this.plotId = null;
+    this.clear(); this.plotDef = null; this.plotId = null; this.customSpec = null;
     this.mode = mode; this.diffKey = diffKey; this.diff = DIFFICULTY[diffKey] || DIFFICULTY.normal;
     this.cityId = levelId; this.levelDef = mode === 'level' ? cityById(levelId) : null;
     this.prevBest = mode === 'level' ? 0 : (loadScores(levelId)[0]?.score || 0);
@@ -311,9 +332,21 @@ export class Game {
     if (this.state === 'over' || this.state === 'menu') return;
     this.state = 'over';
     this.lastResult = { ...result, diff: this.diffKey };
-    if (this.plotDef) { this.finishPlot(result); return; }
-    Sfx.over();
-    setTimeout(() => { if (this.state === 'over') this.ui.gameOver(this.lastResult as GameResult, !this.levelDef && (this.lastResult as GameResult).score > this.prevBest && (this.lastResult as GameResult).score > 0); }, 1400);
+    if (this.mode === 'plot' && this.plotDef) { this.finishPlot(result); return; }
+    if (this.mode === 'custom' && result.completed) {
+      const top = this.floorMeshes[this.floorMeshes.length - 1];
+      if (top) {
+        const btype = this.customSpec?.buildingType ?? this.run?.buildingType ?? 'panel';
+        const crown = makeCrown(btype, this.customSpec?.themedPlotId ?? null);
+        crown.position.y = CFG.H / 2;
+        top.add(crown);
+      }
+      Sfx.fanfare();
+    } else {
+      Sfx.over();
+    }
+    const canRecord = !this.levelDef && result.score > this.prevBest && result.score > 0;
+    setTimeout(() => { if (this.state === 'over') this.ui.gameOver(this.lastResult as GameResult, canRecord); }, 1400);
   }
 }
 

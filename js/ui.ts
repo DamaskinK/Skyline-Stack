@@ -4,7 +4,8 @@ import { BUILDING_TYPES, buildingTypeById } from './building-types.js';
 import { CFG, DIFFICULTY, BTYPES, WEATHER, TUTORIAL, specialFor } from './config.js';
 import { createTutorial } from './tutorial-ui.js';
 import { createStory } from './story-ui.js';
-import { NAME_KEY, settings, setSetting, gfx, pickPreset, setGfx, enterCustom, loadScores, addScore, resetScores, loadProgress, saveLastCity } from './settings.js';
+import { NAME_KEY, settings, setSetting, gfx, pickPreset, setGfx, enterCustom, loadScores, addScore, resetScores, loadProgress, saveLastCity, loadCustomConfig, saveCustomConfig } from './settings.js';
+import { CUSTOM_LOCATIONS, CUSTOM_WEATHERS, CUSTOM_TARGETS, buildCustomRunSpec, type CustomConfig, type CustomLocationId, type CustomWeatherId, type CustomTarget } from './core/custom.js';
 import { levelById, cityById, nextLevel, DISTRICT_CITIES, LEVELS } from './levels.js';
 import { landmarkSpots, plotOffset } from './level-scene.js';
 import { buildFlight, toFrame, chooseStart, settlePose, departFrom } from './core/flight-path.js';
@@ -94,10 +95,30 @@ export function createUI(game: Game): GameUi {
     const go = target.closest<HTMLElement>('[data-go]'); if (go) { Sfx.init(); Sfx.uiOk(); show(go.dataset.go as string); return; }
     if (target.closest('[data-back]')) back();
   });
-  for (const b of $$('.mi, .card-opt, .seg button, .tabs button')) b.addEventListener('pointerenter', () => { if (document.activeElement !== b) { b.focus({ preventScroll: true }); Sfx.ui(); } });
+  for (const b of $$('.mi, .card-opt, .chip-opt, .seg button, .tabs button')) b.addEventListener('pointerenter', () => { if (document.activeElement !== b) { b.focus({ preventScroll: true }); Sfx.ui(); } });
 
   // ── new game ──
-  let pickDiff = settings.difficulty, pickMode: GameMode = 'endless', pickCity = 'kosice';
+  let pickDiff = settings.difficulty, pickCustom: CustomConfig = loadCustomConfig();
+  const locEl = $('#customLocs'), wxEl = $('#customWeather'), tgtEl = $('#customTarget');
+  for (const loc of CUSTOM_LOCATIONS) {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'card-opt'; b.dataset.customLoc = loc.id;
+    b.innerHTML = `<b>${esc(loc.label)}</b><span class="sub">${esc(loc.sub)}</span>`;
+    b.onclick = () => { pickCustom = { ...pickCustom, location: loc.id as CustomLocationId }; saveCustomConfig(pickCustom); Sfx.ui(); syncNew(); };
+    locEl.appendChild(b);
+  }
+  for (const w of CUSTOM_WEATHERS) {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'chip-opt'; b.dataset.customWeather = w.id;
+    b.innerHTML = `${w.id !== 'auto' ? (WX_ICONS[w.label] ?? '') : ''}<span>${esc(w.label)}</span>`;
+    b.onclick = () => { pickCustom = { ...pickCustom, weather: w.id as CustomWeatherId }; saveCustomConfig(pickCustom); Sfx.ui(); syncNew(); };
+    wxEl.appendChild(b);
+  }
+  for (const t of CUSTOM_TARGETS) {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'chip-opt';
+    b.dataset.customTarget = t.value === null ? 'infinite' : String(t.value);
+    b.textContent = t.label;
+    b.onclick = () => { pickCustom = { ...pickCustom, target: t.value as CustomTarget }; saveCustomConfig(pickCustom); Sfx.ui(); syncNew(); };
+    tgtEl.appendChild(b);
+  }
   const dc = $('#diffCards');
   for (const [k, d] of Object.entries(DIFFICULTY)) {
     const b = document.createElement('button'); b.type = 'button'; b.className = `card-opt d-${k}`; b.dataset.diff = k;
@@ -108,16 +129,19 @@ export function createUI(game: Game): GameUi {
   }
   function syncNew() {
     for (const b of $$('[data-diff]')) b.setAttribute('aria-pressed', String(b.dataset.diff === pickDiff));
-    for (const b of $$('[data-endless]')) b.setAttribute('aria-pressed', String(b.dataset.endless === pickCity));
-    $('#modeNote').textContent = S.endlessNote(pickCity === 'newtown');
+    for (const b of $$('[data-custom-loc]')) b.setAttribute('aria-pressed', String(b.dataset.customLoc === pickCustom.location));
+    for (const b of $$('[data-custom-weather]')) b.setAttribute('aria-pressed', String(b.dataset.customWeather === pickCustom.weather));
+    const tgtKey = pickCustom.target === null ? 'infinite' : String(pickCustom.target);
+    for (const b of $$('[data-custom-target]')) b.setAttribute('aria-pressed', String(b.dataset.customTarget === tgtKey));
+    const loc = CUSTOM_LOCATIONS.find((l) => l.id === pickCustom.location) ?? CUSTOM_LOCATIONS[0];
+    const bty = buildingTypeById(loc.buildingType)?.label ?? loc.buildingType;
+    const wx = CUSTOM_WEATHERS.find((w) => w.id === pickCustom.weather)?.label ?? 'Auto';
+    $('#customNote').textContent = S.customNote(loc.label, bty, wx, pickCustom.target);
   }
   syncNew();
-  // Mode cards: Kosice level (with its best stars) and Endless. The world map (ticket 20) will replace this.
+  // Custom run controls + Districts list.
   function renderModes() {
-    $('#modeCards').innerHTML =
-      `<button type="button" class="card-opt" data-mode="endless" data-endless="kosice"><b>${S.endlessKosice[0]}</b><span class="sub">${S.endlessKosice[1]}</span></button>`
-      + `<button type="button" class="card-opt" data-mode="endless" data-endless="newtown"><b>${S.endlessNewtown[0]}</b><span class="sub">${S.endlessNewtown[1]}</span></button>`;
-    for (const b of $$('[data-endless]')) b.onclick = () => { pickMode = 'endless'; pickCity = b.dataset.endless as string; Sfx.ui(); syncNew(); };
+    pickCustom = loadCustomConfig();
     syncNew();
     $('#districtCards').innerHTML = DISTRICT_CITIES.filter((c) => c.built).map((c) =>
       `<button type="button" class="card-opt" data-district="${c.id}"><b>${c.city}</b><span class="sub">${S.districtCard(!!c.fictional, c.country, (c.district as District).goal)}</span></button>`).join('');
@@ -127,6 +151,7 @@ export function createUI(game: Game): GameUi {
       `<button type="button" class="card-opt" disabled><b>${c.city}</b><span class="sub">${S.districtClosed(c.country)}</span></button>`).join('');
     for (const b of $$('[data-district]')) b.onclick = () => { Sfx.init(); Sfx.uiOk(); districtMap.render(b.dataset.district); show('sMap'); };
   }
+  renderModes();
   // District map (S0002 05). Play loads the scene of the plot and runs it with the plot's rules.
   const districtMap = createDistrictMap({
     onPlay: (cityId, plotId) => startGame('plot', pickDiff, cityId, plotId),
@@ -143,7 +168,7 @@ export function createUI(game: Game): GameUi {
     stack = ['sTitle', 'sNew']; show('sMap');
     return info;
   }
-  $('#btnStart').onclick = () => startGame(pickMode, pickDiff, pickCity);
+  $('#btnStart').onclick = () => startGame('custom', pickDiff, undefined, undefined, pickCustom);
   let starting = false;
   // ── menu scene and transitions ──
   // The veil is a black layer between the 3D scene and the screens: a scene swap happens while it is opaque.
@@ -218,11 +243,13 @@ export function createUI(game: Game): GameUi {
       stack = []; show('sIntro', false); onStart?.();
     });
   }
-  // plot mode: a district plot of `level` (a city id). Endless and the other modes run on the city centre plot (Kosice: the cathedral).
-  async function startGame(mode: GameMode, diff: DifficultyId, level = 'kosice', plotId: string | null = null): Promise<void> {
+  // plot mode: a district plot of `level` (a city id). Custom mode runs on the chosen Kosice plot or Newtown plaza.
+  async function startGame(mode: GameMode, diff: DifficultyId, level = 'kosice', plotId: string | null = null, customCfg?: CustomConfig): Promise<void> {
     if (starting) return; starting = true;
     story.closeAll();
     Sfx.init(); Sfx.uiOk(); stack = [];
+    const customSpec = mode === 'custom' ? buildCustomRunSpec(customCfg ?? pickCustom) : null;
+    if (customSpec) { level = customSpec.cityId; plotId = customSpec.plotId; }
     const plots = (DISTRICT_CITIES.find((c) => c.id === level) || {}).district?.plots;
     const pid = plotId || (plots ? plots[plots.length - 1].id : null);
     await menuWorld.hold(true);   // the menu stops cycling; a swap in progress finishes first
@@ -246,10 +273,16 @@ export function createUI(game: Game): GameUi {
     }
     else veilOff();
     hideScreens();
-    if (mode === 'plot') game.startPlot(level, pid as string, diff); else game.start(mode, diff, level);
+    if (mode === 'plot') game.startPlot(level, pid as string, diff);
+    else if (mode === 'custom') game.startCustom(customSpec ? customSpec.config : pickCustom, diff);
+    else game.start(mode, diff, level);
     void menuWorld.hold(false); starting = false;
   }
-  const restart = () => (game.mode === 'plot' ? startGame('plot', game.diffKey, game.cityId ?? undefined, game.plotId) : startGame(game.mode, game.diffKey, game.cityId ?? undefined));
+  const restart = () => {
+    if (game.mode === 'plot') return startGame('plot', game.diffKey, game.cityId ?? undefined, game.plotId);
+    if (game.mode === 'custom') return startGame('custom', game.diffKey, undefined, undefined, game.customSpec?.config ?? pickCustom);
+    return startGame(game.mode, game.diffKey, game.cityId ?? undefined);
+  };
   // Loading screen with progress. A failed asset is named on screen and the game goes on with what it has.
   const loadLevel = (level: string) => loadWith((setP) => game.loadLevel(level, setP));
   const loadPlot = (level: string, pid: string) => loadWith((setP) => game.loadPlot(level, pid, setP));
@@ -488,13 +521,21 @@ export function createUI(game: Game): GameUi {
     },
     gameOver(r, record) {
       $('#hud').hidden = true;
-      const lv = !!game.levelDef;   // a failed level run: result screen, no high-score form
-      $('#overTitle').textContent = lv ? S.levelFailed((game.levelDef as Level).city) : S.gameOver;
+      const lv = !!game.levelDef;   // a finite-target or level run: result screen, no high-score form
+      const customFinite = game.mode === 'custom' && lv;
+      const locName = game.customSpec?.location.label ?? (game.levelDef as Level | null)?.city ?? '';
+      $('#overTitle').textContent = customFinite
+        ? (r.completed ? S.customComplete(locName) : S.customFailed(locName))
+        : lv ? S.levelFailed((game.levelDef as Level).city) : S.gameOver;
       $('#newRecord').hidden = lv || !record;
       $('#saveForm').hidden = lv; $('#overHs').hidden = lv;
-      $('#btnAgain').textContent = lv ? S.retry : S.playAgain;
+      $('#btnAgain').textContent = (lv && !r.completed) ? S.retry : S.playAgain;
       const st = (label: string, v: string): string => `<div><span class="lbl">${label}</span><b>${v}</b></div>`;
-      $('#overStats').innerHTML = lv ? st(S.stat.height, S.floorsShort(r.floors)) + st(S.stat.stars, '0 / 3')
+      $('#overStats').innerHTML = customFinite
+        ? st(S.stat.score, String(r.score)) + st(S.stat.height, S.floorsShort(r.floors)) + st(S.stat.stars, `${r.stars} / 3`)
+          + st(S.stat.residents, String(r.pop)) + st(S.stat.perfects, `${r.perfects}/${r.landings}`)
+          + (r.worstWeather ? st(S.stat.worstWeather, WEATHER[r.worstWeather].name) : '')
+        : lv ? st(S.stat.height, S.floorsShort(r.floors)) + st(S.stat.stars, '0 / 3')
         : st(S.stat.score, String(r.score)) + st(S.stat.height, S.floorsShort(r.floors)) + st(S.stat.residents, String(r.pop)) + (r.worstWeather ? st(S.stat.worstWeather, WEATHER[r.worstWeather].name) : '');
       $<HTMLButtonElement>('#btnSave').disabled = false; $('#btnSave').textContent = UI['over.save'];
       try { $<HTMLInputElement>('#name').value = localStorage.getItem(NAME_KEY) || S.defaultName; } catch { /* storage blocked */ }
@@ -510,7 +551,7 @@ export function createUI(game: Game): GameUi {
       if ($('#hud').hidden) return;
       const T = game.tower, n = T ? T.n : 0, ph = shownWeather(game.weather), w = game.wind;
       setText('hTarget', game.levelDef ? S.hudTarget(n, game.levelDef.target) : '');
-      const pd = game.plotDef, rr = game.run as Run;   // a plot run always has its run
+      const pd = game.mode === 'plot' ? game.plotDef : null, rr = game.run as Run;   // a plot run always has its run
       setText('hReq', !pd ? '' : [pd.require.maxLivesLost != null ? S.hudLivesMax(pd.require.maxLivesLost, rr.diff.lives - rr.lives) : '',
         pd.require.minPerfectShare != null ? S.hudPerfect(Math.round(pd.require.minPerfectShare * 100), rr.landings ? Math.round(100 * rr.perfects / rr.landings) : 0) : ''].filter(Boolean).join(' · ') || S.hudNoReq);
       $('#hReq').classList.toggle('bad', !!pd && ((pd.require.maxLivesLost != null && rr.diff.lives - rr.lives > pd.require.maxLivesLost) || (pd.require.minPerfectShare != null && rr.landings >= 4 && rr.perfects / rr.landings < pd.require.minPerfectShare)));

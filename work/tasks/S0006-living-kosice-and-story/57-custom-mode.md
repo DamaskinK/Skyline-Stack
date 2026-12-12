@@ -22,10 +22,15 @@
 **Blocked by:** None (runs cleanly in parallel; themed tower blocks arrive when ticket 29 merges)
 
 **Type:** feature
-**Status:** claimed
+**Status:** done
 
-- [ ] Custom mode UI replaces Endless on `#sNew` (location, weather Auto or fixed, floor target presets + Infinite, difficulty), responsive on desktop and phone, selection persisted in `skyline_custom_v1`.
-- [ ] `js/core/custom.ts` + `Game.startCustom` + `tests/core/custom.test.ts` pass; finite target completes cleanly without touching district progress; `game.start('endless', ...)` remains compatible.
-- [ ] `npm test`, `check.mjs all`, and `s6-57-custom.mjs` PASS; local screenshots in `shots/57/` inspected.
+- [x] Custom mode UI replaces Endless on `#sNew` (location, weather Auto or fixed, floor target presets + Infinite, difficulty), responsive on desktop and phone, selection persisted in `skyline_custom_v1`.
+- [x] `js/core/custom.ts` + `Game.startCustom` + `tests/core/custom.test.ts` pass; finite target completes cleanly without touching district progress; `game.start('endless', ...)` remains compatible.
+- [x] `npm test`, `check.mjs all`, and `s6-57-custom.mjs` PASS; local screenshots in `shots/57/` inspected.
 
 ## Comments
+
+- Added pure module `js/core/custom.ts` (`CUSTOM_KEY = 'skyline_custom_v1'`, `CUSTOM_LOCATIONS`, `CUSTOM_WEATHERS`, `CUSTOM_TARGETS`, `sanitizeCustom`, `buildCustomRunSpec`) resolving all 5 Kosice plots plus Newtown plaza, `Auto` (`WEATHER_PROFILES`) vs fixed weather lock, and finite target presets (`12`, `16`, `20`, `30`, `50`) vs `Infinite` (`null`).
+- Updated `js/core/weather.ts` (`weatherAt`, `nextWeather`) so single-segment fixed weather never loops or returns a next-weather countdown even when `endless` is `true` (Infinite height + fixed weather).
+- Added `loadCustomConfig` / `saveCustomConfig` in `js/settings.ts` and `Game.startCustom` in `js/game.ts` while keeping `Game.start('endless', ...)` compatible. Guarded `story-ui.ts` (`maybeStart`), `music.ts` (`finale`), `ui.ts` (`#hReq`), and `game.ts` (`finishPlot`) on `mode === 'plot'` so custom runs use the plot's scene, camera framing, music, and themed blocks without triggering tutorial/story or mutating district progress.
+- Replaced `#modeCards` on `#sNew` (`index.html`, `css/style.css`, `js/ui.ts`, `js/strings.ts`) with responsive Custom run controls; verified on desktop `1280x720` and phone `375x812` via `tests/browser/s6-57-custom.mjs`.
