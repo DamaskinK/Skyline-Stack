@@ -10,7 +10,7 @@ Use the existing per-building trim hook (`buildingTrims` in `js/core/landmark-si
 **Blocked by:** None
 
 **Type:** feature
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Top-down shot beside the satellite: ARCUS green, barracks block tan, halls dark blue-grey (`shots/49`, local), looked at.
 - [ ] Street-level shot of ARCUS from Skladna; `placementAudit` 0, `npm test`, `check.mjs all` (High and Low) pass.
