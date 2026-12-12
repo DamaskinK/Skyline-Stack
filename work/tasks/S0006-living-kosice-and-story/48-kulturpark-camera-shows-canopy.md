@@ -8,7 +8,7 @@ Check floor 0 and floor 20 (camera follows the top); the canopy must stay in fra
 **Blocked by:** None (one builder at a time; traffic ticket 36 touches other files)
 
 **Type:** feature
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Camera 0 at floor 0 shows the canopy with its pillars and hanging ties readable, at least a sixth of the screen width (screenshot looked at, `shots/48`, local).
 - [ ] Floor 20 shot: canopy still in frame or the reason noted.
