@@ -102,7 +102,7 @@ export const S = {
         lost: 'The street gave us a hard time. Shake it off, have a coffee, and we go again.',
         one: 'Juzna trieda has a new tower. It is not pretty yet, but it is ours. Next stop: Kulturpark!',
         two: 'Good, solid floors. The tram drivers are waving at us. On we go!',
-        three: 'Perfect work. Even the Steel Arena looks a bit jealous. Kulturpark next!',
+        three: 'Perfect work on Juzna trieda. Even Aupark Tower looks a bit jealous. Kulturpark next!',
       },
       kulturpark: {
         lost: 'The old barracks held its ground this time. We learn from it. One more go?',
@@ -127,7 +127,7 @@ export const S = {
     // two subtitles for the flight into a plot: the first over the way, the second when the new plot shows its sights
     fly: {
       terasa: ['Back to where it all began.', 'Terasa, the panel blocks. Almost home.'],
-      juzna: ['Off we go, along the tram lines of Trieda SNP.', 'Juzna trieda ahead. See how wide the street is?'],
+      juzna: ['Off we go, down Sturova towards the old town edge.', 'Juzna trieda ahead — the monument and Aupark across the road.'],
       kulturpark: ['Along Sturova and Zizkova. Kosice is a city of long streets.', 'Kulturpark, the old barracks. Now a park.'],
       'hlavna-south': ['Straight down Sturova, to the business centre.', 'Glass towers! Ours will be taller. Almost.'],
       cathedral: ['Through the old streets, to the heart of the city.', 'There is St Elisabeth. Our last plot lies right below her.'],
@@ -202,7 +202,7 @@ export const S = {
   // the points of interest named in the lower bar while the camera passes them (S0006 05; ids of js/core/flight-data.ts)
   poiNames: {
     'galeria': 'OC Galeria', 'trade-center': 'Trade Center Kosice, SIEMENS', 'magistrat': 'Magistrat of Kosice',
-    'steel-arena': 'Steel Arena', 'zizkova-block': 'Zizkova street',
+    'steel-arena': 'Steel Arena', 'osloboditelov': 'Namestie osloboditelov monument', 'aupark': 'Aupark',
     'kulturpark-charlie': 'Kulturpark, the old barracks', 'kulturpark-court': 'Kulturpark, the court',
     'business-centre-kosice': 'Business Centre Kosice', 'krajsky-sud': 'Regional court',
     'st-elisabeth': 'St Elisabeth Cathedral', 'fountain': 'The singing fountain', 'state-theatre': 'State Theatre',

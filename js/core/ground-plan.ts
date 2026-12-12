@@ -221,10 +221,11 @@ export function planGround(plan: Plan, cfg: GroundCfg): GroundPlan {
   for (const [x, z, sc] of out.shrubs) stampDisc(solid, x, z, 0.55 * sc);
   for (const [x, z, rot, l, w] of out.beds) stampRing(solid, boxRing(x, z, l / 2, w / 2, rot), 0.2);
   rebuild(); out.area = 0; for (let k = 0; k < N; k++) if (cover[k] && !solid[k]) out.area += c * c;
+  const onPark = (x: number, z: number): boolean => parks.some((g) => x >= g.box[0] && x <= g.box[2] && z >= g.box[1] && z <= g.box[3] && pointInRing(g.p, x, z));
   const clumps: Rec[] = [], flowers: Rec[] = [];
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
     const k = j * nx + i; if (!cover[k] || solid[k] || foot[k]) continue;
-    const x = cx(i) + (hash(i, j) - 0.5) * c, z = cz(j) + (hash(j + 3, i) - 0.5) * c, free = lawn.clear(x, z); if (free < 0.7) continue;
+    const x = cx(i) + (hash(i, j) - 0.5) * c, z = cz(j) + (hash(j + 3, i) - 0.5) * c, free = lawn.clear(x, z); if (free < 0.7 || !onPark(x, z)) continue;
     const mow = kind[k] / 255, meadow = smooth(0.3, 0.72, vnoise(x / 10, z / 10, 1)), edge = 1 + 1.6 * smooth(4, 1.2, free);
     const wild = (1 - 0.7 * mow) * (0.5 + 1.3 * meadow) * edge;
     if (hash(x * 1.7, z * 0.9) < cfg.clump / 100 * c * c * wild) clumps.push([x, z, 0.75 + hash(z, x) * 0.7, hash(x + 1, z) * 6.283, hash(x, z + 9)]);
@@ -234,7 +235,7 @@ export function planGround(plan: Plan, cfg: GroundCfg): GroundPlan {
       const col = Math.floor(hash(x, z + 5) * 6), n = 4 + Math.floor(hash(z, x + 2) * 6);
       for (let q = 0; q < n; q++) {
         const a = hash(x + q, z) * 6.283, r = Math.sqrt(hash(q + 7, z + x)) * 1.1, fx = x + Math.cos(a) * r, fz = z + Math.sin(a) * r;
-        if (lawn.clear(fx, fz) < 0.55) continue;
+        if (lawn.clear(fx, fz) < 0.55 || !onPark(fx, fz)) continue;
         flowers.push([fx, fz, 0.8 + hash(fx, fz) * 0.6, hash(fz, fx) * 6.283, hash(q, x) < 0.8 ? col : (col + 2) % 6]);
       }
     }

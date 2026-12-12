@@ -42,7 +42,7 @@ describe('plot camera yaw', () => {
   });
   it('is set per plot on the landmark in view; the cathedral plot keeps the standard cameras', () => {
     const yaw = (id: string) => plots.find((p) => p.id === id)?.camYaw;
-    expect(terasa.camYaw).toBe(-95); expect(yaw('juzna')).toBe(185); expect(yaw('kulturpark')).toBe(120); expect(yaw('hlavna-south')).toBe(195); expect(yaw('cathedral')).toBeUndefined();
+    expect(terasa.camYaw).toBe(-95); expect(yaw('juzna')).toBe(-125); expect(yaw('kulturpark')).toBe(120); expect(yaw('hlavna-south')).toBe(195); expect(yaw('cathedral')).toBeUndefined();
     expect(plots.filter((p) => p.camYaw !== undefined).map((p) => p.id)).toEqual(['terasa', 'juzna', 'kulturpark', 'hlavna-south']);
   });
 });

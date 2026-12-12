@@ -9,8 +9,8 @@ export const STORY_ORDER = ['terasa', 'juzna', 'kulturpark', 'hlavna-south', 'ca
 
 // One leg joins two plots that follow each other in the story order, listed from the first plot to the next one. `name` starts a named stretch (a shot of the flight).
 const LEGS: Waypoint[][] = [
-  [{ x: -1607, z: 880, name: 'Trieda SNP' }, { x: -1622, z: 818 }, { x: -1634, z: 767 }, { x: -1663, z: 643, name: 'Laborecka' }, { x: -1590, z: 622 }, { x: -1412, z: 583 }, { x: -1215, z: 556 }, { x: -985, z: 563, name: 'Sturova' }, { x: -790, z: 568 }],             // Terasa -> Juzna: north along Trieda SNP from the site (S0006 25: the lot lies at the Toryska junction), east on Laborecka past the Galeria, then Sturova to Zizkova
-  [{ x: -560, z: 560, name: 'Zizkova' }, { x: -340, z: 508, name: 'Sturova' }, { x: -175, z: 520 }, { x: -100, z: 600, name: 'Zborovska', spur: true }],                                       // Juzna -> Kulturpark: back to Sturova, east, south into the park
+  [{ x: -1607, z: 880, name: 'Trieda SNP' }, { x: -1622, z: 818 }, { x: -1634, z: 767 }, { x: -1663, z: 643, name: 'Laborecka' }, { x: -1590, z: 622 }, { x: -1412, z: 583 }, { x: -1215, z: 556 }, { x: -985, z: 563, name: 'Sturova' }, { x: -650, z: 530 }, { x: -340, z: 508 }, { x: -80, z: 515 }, { x: 160, z: 507, name: 'Namestie osloboditelov' }, { x: 255, z: 545, spur: true }],   // Terasa -> Juzna: north along Trieda SNP, east along Laborecka and Sturova past Business Centre to Namestie osloboditelov and the start of Juzna trieda
+  [{ x: 255, z: 545, spur: true }, { x: 225, z: 508 }, { x: 40, z: 515, name: 'Sturova' }, { x: -175, z: 520 }, { x: -100, z: 600, name: 'Zborovska', spur: true }],                                       // Juzna -> Kulturpark: back onto Sturova, west, south into the park
   [{ x: -90, z: 585, spur: true }, { x: -170, z: 515, name: 'Sturova' }, { x: -300, z: 500 }],                                                                                                   // Kulturpark -> Business centre: back along Sturova
   [{ x: -300, z: 500 }, { x: -190, z: 480, name: 'Tajovskeho' }, { x: -210, z: 330 }, { x: -120, z: 312, name: 'Timonova' }, { x: -48, z: 300, name: 'Bocna' }, { x: -70, z: 170 }, { x: -20, z: 120, name: 'Alzbetina' }],   // Business centre -> Cathedral: Tajovskeho, Timonova, Bocna and Alzbetina to the old town
 ];
@@ -35,8 +35,8 @@ export const POIS: Record<string, Poi[]> = {
     { id: 'magistrat', x: -1767, z: 759, h: 14, dist: 120, up: 52 },
   ],
   juzna: [
-    { id: 'steel-arena', x: -700, z: 653, h: 14, dist: 130, up: 50 },
-    { id: 'zizkova-block', x: -508, z: 677, h: 18, dist: 105, up: 50 },
+    { id: 'osloboditelov', x: 229, z: 464, h: 6, dist: 110, up: 48 },
+    { id: 'aupark', x: 390, z: 365, h: 16, dist: 145, up: 55 },
   ],
   kulturpark: [
     { id: 'kulturpark-charlie', x: -158, z: 792, h: 12, dist: 95, up: 48 },   // the old barracks

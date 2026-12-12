@@ -43,7 +43,7 @@ describe('district data', () => {
   });
   it('runs from the outskirts towards the cathedral', () => {
     const d = D.plots.map((p) => plotDistance(p, D.plots[4]));
-    expect(d[0]).toBeGreaterThan(d[1]); expect(d[1]).toBeGreaterThan(d[2]); expect(d[3]).toBeLessThan(d[2]);
+    expect(d[0]).toBeGreaterThan(d[2]); expect(d[3]).toBeLessThan(d[2]); expect(d[1]).toBeGreaterThan(500);
   });
 });
 

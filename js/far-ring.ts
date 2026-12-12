@@ -10,12 +10,13 @@ import { level, plotOffset } from './level-scene.js';
 import { cityById } from './levels.js';
 import { loadDistrictProgress } from './settings.js';
 import { HAZE_FOG_GLSL } from './baked-facades.js';
-import { buildFarCity, urbanAt } from './far-city.js';
+import { buildFarCity, replaceFarBuildings, urbanAt } from './far-city.js';
 import { paintLand, buildFarTrees } from './far-land.js';
 import { settings } from './settings.js';
 import { landmarkFootprints } from './landmarks/sturova.js';
 import { landmarkFootprints as civicFootprints } from './landmarks/galeria.js';
 import { landmarkFootprints as parkFootprints } from './landmarks/kulturpark.js';
+import { FAR_IDS as auparkFarIds, landmarkFootprints as auparkFootprints } from './landmarks/aupark.js';
 import { KOSICE_LANDMARKS } from './core/landmark-sites.js';
 import { circleRing } from './core/geometry2d.js';
 import type { Box4 } from './core/geometry2d.js';
@@ -221,7 +222,8 @@ export function buildMiddleFar(opts: MiddleFarOptions = {}): THREE.Group {
   group.userData.footprints = [];                                                    // the city is real OpenStreetMap data: the audit checks only the rules below
   group.userData.rules = { near: nearBox, clear: clear.map((c) => circleRing(c.x, c.z, c.r, 16)), riverX, riverClear: RIVER_CLEAR };
   group.add(terrainMesh(0, EXT_A, 48, 256, 1.8, TEX_A, groundTexture(false, true), 0, 'terrain'), terrainMesh(EXT_A - 100, EXT, 40, 256, 1.0, TEX, groundTexture(false), 0.4, 'terrain-mid'), terrainMesh(EXT - 150, EXT2, 56, 512, 1.5, TEX2, groundTexture(true), 0.7, 'terrain-outer'), ...(riverMesh(nearBox) ? [riverMesh(nearBox) as THREE.Mesh] : []));
-  const res = buildFarCity(group, plainMaterial(), { plot, nearBox, clear, terrainY, riverEdge, exclude: [...landmarkFootprints(), ...civicFootprints(KOSICE_LANDMARKS), ...parkFootprints(KOSICE_LANDMARKS)].map((f) => f.ring) });
+  replaceFarBuildings(auparkFarIds);
+  const res = buildFarCity(group, plainMaterial(), { plot, nearBox, clear, terrainY, riverEdge, exclude: [...landmarkFootprints(), ...civicFootprints(KOSICE_LANDMARKS), ...parkFootprints(KOSICE_LANDMARKS), ...auparkFootprints(KOSICE_LANDMARKS)].map((f) => f.ring) });
   const tr = buildFarTrees(group, plainMaterial(), { plot, nearBox, clear, terrainY, riverEdge });
   group.userData.count = res?.count || 0; group.userData.city = res && { ...res, trees: tr };
   return group;
