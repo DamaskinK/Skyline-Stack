@@ -5,7 +5,7 @@
 **Blocked by:** 26, 19
 
 **Type:** change
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Screenshots of the cameras with the monument and Aupark.
 - [ ] Audit 0, tests green.
