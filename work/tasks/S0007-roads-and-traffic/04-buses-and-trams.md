@@ -14,3 +14,10 @@ stop at the real bus stops and pull out again, and never run as a column. Trams 
 - [ ] Juzna trieda shows buses on both bus streets beside Aupark; shots looked at
 - [ ] No bus or tram overlaps, red-light runs or deadlocks in the soak
 - [ ] `npm test` green, `check.mjs all` PASS High and Low, no console errors
+
+## Notes from the 03 review (main session)
+- Until buses move here, a bus (old sim) and a road car only see each other as static discs: they can lock each other in a junction. Moving buses and trams onto the road sim removes this; the soak must count bus-car face-offs.
+- Bus lanes, shared lanes and dead-end lanes (Gudernova/Markusova loop, cw1 into j3) are not driven yet.
+- Use TRAFFIC_SEED (or the plot seed) for the road sim instead of the literal 20260524 in world.ts.
+- The 420 m run-on is left out of the overlap checks; include it in the core soak.
+- `advance` drops time above 6 steps per frame (0.2 s): fine for pauses, note it.
