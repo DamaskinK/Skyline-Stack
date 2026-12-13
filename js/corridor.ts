@@ -102,8 +102,7 @@ function kerbPiece(b: Builder, x0: number, z0: number, x1: number, z1: number): 
 }
 
 // ── ground: lawn where the land cover is green, earth elsewhere, one grid of K.cell metres ──
-function fillMask(mask: Uint8Array, nx: number, nz: number, gx0: number, gz0: number, rings: Float32Array[]): void {
-  const c = K.cell;
+function fillMask(mask: Uint8Array, nx: number, nz: number, gx0: number, gz0: number, c: number, rings: Float32Array[]): void {
   for (let j = 0; j < nz; j++) {
     const z = gz0 + (j + 0.5) * c, xs: number[] = [];
     for (const r of rings) for (let i = 0, n = r.length / 2, q = n - 1; i < n; q = i++) { const zi = r[2 * i + 1], zq = r[2 * q + 1]; if ((zi > z) !== (zq > z)) xs.push(r[2 * i] + (z - zi) / (zq - zi) * (r[2 * q] - r[2 * i])); }
@@ -111,26 +110,34 @@ function fillMask(mask: Uint8Array, nx: number, nz: number, gx0: number, gz0: nu
     for (let t = 0; t + 1 < xs.length; t += 2) for (let i = Math.max(0, Math.ceil((xs[t] - gx0) / c - 0.5)); i <= Math.min(nx - 1, Math.floor((xs[t + 1] - gx0) / c - 0.5)); i++) mask[j * nx + i] = 1;
   }
 }
+// Ground of a chunk: earth over all of it on a coarse grid (K.cell), the lawn on top where the land cover is green or the built-up density is low, on a fine grid (K.lawnCell) so its
+// edges are not blocky, in runs of up to K.lawnRun metres along a row (one quad each), both following the terrain.
 function groundMeshes(g: THREE.Group, cor: Cor, k: number, box: Box4, ext: Box4, mats: Mats): number {
-  const c = K.cell, gx0 = Math.floor(box[0] / c) * c, gz0 = Math.floor(box[1] / c) * c, nx = Math.ceil((box[2] - gx0) / c), nz = Math.ceil((box[3] - gz0) / c);
-  const green = new Uint8Array(nx * nz), land = landData();
+  const land = landData(), outside = (x: number, z: number): boolean => !(x > ext[0] && x < ext[2] && z > ext[1] && z < ext[3]) && chunkAt(cor, x, z) === k;   // the extract of the plot has its own ground
+  const emit = (m: { pos: number[]; uv: number[] }, x0: number, z0: number, x1: number, z1: number, lift: number): void => {
+    const a = [x0, terrainY(x0, z0) + lift, z0], b = [x1, terrainY(x1, z0) + lift, z0], d = [x1, terrainY(x1, z1) + lift, z1], e = [x0, terrainY(x0, z1) + lift, z1];
+    for (const v of [a, e, d, a, d, b]) { m.pos.push(v[0], v[1], v[2]); m.uv.push(v[0] / 2.6, v[2] / 2.6); }       // counter-clockwise seen from above
+  };
+  const lawn = { pos: [] as number[], uv: [] as number[] }, earth = { pos: [] as number[], uv: [] as number[] };
+  const C = K.cell, ex0 = Math.floor(box[0] / C) * C, ez0 = Math.floor(box[1] / C) * C;
+  for (let z = ez0; z < box[3]; z += C) for (let x = ex0; x < box[2]; x += C) if (outside(x + C / 2, z + C / 2)) emit(earth, x, z, x + C, z + C, LIFT.earth);
+  const c = K.lawnCell, gx0 = Math.floor(box[0] / c) * c, gz0 = Math.floor(box[1] / c) * c, nx = Math.ceil((box[2] - gx0) / c), nz = Math.ceil((box[3] - gz0) / c), green = new Uint8Array(nx * nz);
   if (land) for (const a of land.areas) {
     if (!GREEN.has(a.kind)) continue;
     let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity; const r0 = a.rings[0];
     for (let i = 0; i < r0.length; i += 2) { x0 = Math.min(x0, r0[i]); x1 = Math.max(x1, r0[i]); z0 = Math.min(z0, r0[i + 1]); z1 = Math.max(z1, r0[i + 1]); }
     if (x1 < box[0] || x0 > box[2] || z1 < box[1] || z0 > box[3]) continue;
-    fillMask(green, nx, nz, gx0, gz0, a.rings);
+    fillMask(green, nx, nz, gx0, gz0, c, a.rings);
   }
-  const hs = new Float32Array((nx + 1) * (nz + 1)).fill(NaN);
-  const H = (i: number, j: number, lift: number): number => { const q = j * (nx + 1) + i; if (Number.isNaN(hs[q])) hs[q] = terrainY(gx0 + i * c, gz0 + j * c); return hs[q] + lift; };
-  const lawn = { pos: [] as number[], uv: [] as number[] }, earth = { pos: [] as number[], uv: [] as number[] };
-  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
-    const cx = gx0 + (i + 0.5) * c, cz = gz0 + (j + 0.5) * c;
-    if (cx > ext[0] && cx < ext[2] && cz > ext[1] && cz < ext[3]) continue;               // the extract of the plot has its own ground
-    if (chunkAt(cor, cx, cz) !== k) continue;
-    const isLawn = green[j * nx + i] === 1 || (urbanAt(cx, cz) ?? 1) < K.lawnBelow, m = isLawn ? lawn : earth, lift = isLawn ? LIFT.lawn : LIFT.earth, x0 = gx0 + i * c, z0 = gz0 + j * c, x1 = x0 + c, z1 = z0 + c;
-    const a = [x0, H(i, j, lift), z0], b = [x1, H(i + 1, j, lift), z0], d = [x1, H(i + 1, j + 1, lift), z1], e = [x0, H(i, j + 1, lift), z1];
-    for (const v of [a, e, d, a, d, b]) { m.pos.push(v[0], v[1], v[2]); m.uv.push(v[0] / 2.6, v[2] / 2.6); }       // counter-clockwise seen from above
+  const maxRun = Math.max(1, Math.round(K.lawnRun / c));
+  for (let j = 0; j < nz; j++) {
+    let i0 = -1;
+    for (let i = 0; i <= nx; i++) {
+      let on = false;
+      if (i < nx) { const cx = gx0 + (i + 0.5) * c, cz = gz0 + (j + 0.5) * c; on = outside(cx, cz) && (green[j * nx + i] === 1 || (urbanAt(cx, cz) ?? 1) < K.lawnBelow); }
+      if (on && i0 < 0) i0 = i;
+      if (i0 >= 0 && (!on || i - i0 >= maxRun)) { emit(lawn, gx0 + i0 * c, gz0 + j * c, gx0 + i * c, gz0 + (j + 1) * c, LIFT.lawn); i0 = on ? i : -1; }
+    }
   }
   let tris = 0;
   for (const [m, mat, name] of [[lawn, mats.lawn, 'lawn'], [earth, mats.earth, 'earth']] as [typeof lawn, THREE.Material, string][]) {

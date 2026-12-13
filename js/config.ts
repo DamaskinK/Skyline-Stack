@@ -230,7 +230,7 @@ export const CORRIDOR = {
   // road classes of js/far-land.ts LINE kinds (motorway, primary, secondary, tertiary, street, tram): carriageway width, sidewalk width each side, centre dashes (m painted, m bare, see dashOn and dashOff)
   roadW: [15, 11, 9, 7.5, 6, 3.2], walkW: [0, 2.4, 2.2, 2, 1.8, 0], dashOn: 3, dashOff: 6,
   kerbW: 0.22, kerbH: 0.14, markW: 0.14, junction: 1.1,   // kerb stripe, painted line width, how far (x the other road's half width) a kerb or marking stays off another road
-  cell: 4, lawnBelow: 0.3,                              // ground grid of the lawn and earth of a chunk (m); ground is lawn where the land cover is green or the built-up density (js/far-city.ts urbanAt) is under this
+  cell: 8, lawnCell: 2, lawnRun: 16, lawnBelow: 0.3,    // ground grids of a chunk (m): earth everywhere, the lawn on top in finer cells and runs of at most lawnRun metres; lawn where the land cover is green or the built-up density (js/far-city.ts urbanAt) is under lawnBelow
   lampEvery: 34, treeEvery: 15,                         // metres between street lights and between street trees along a street (a tertiary street or wider carries them)
   maxTris: { high: 420000, medium: 300000, low: 160000 } as Record<string, number>,
 };
