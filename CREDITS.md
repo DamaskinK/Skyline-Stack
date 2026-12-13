@@ -54,6 +54,7 @@ Every external file used by the game, with its source and licence. Add a row whe
 | Winter trees: three bare deciduous trees with snow on the branches, two snowy spruces, a festive spruce with lights, baubles and a star, each with a LOD (own work, built by `scripts/blender/winter-trees.py`; stylised low-poly, vertex colours, no texture) | project | n/a | project | `assets/models/winter-trees.glb` |
 | Christmas market kit: three wooden market stalls (lit interior, bulbs on the eave) and the city Christmas tree with lights, baubles and a star, each with a LOD (own work, built by `scripts/blender/christmas-kit.py`; stylised low-poly, vertex colours, no texture) | project | n/a | project | `assets/models/christmas-market.glb` |
 | Christmas ice rink kit: board ring, straight, corner and gate modules, ice sheet, ticket hut and three skaters, each with a LOD (own work, built by `scripts/blender/christmas-kit.py`; stylised low-poly, vertex colours, no texture) | project | n/a | project | `assets/models/christmas-rink.glb` |
+| Christmas street garlands: light string across a street, star motif, garland pole, balcony garland and lamp-post spiral, each with a LOD (own work, built by `scripts/blender/christmas-kit.py`; vertex colours, no texture) | project | n/a | project | `assets/models/christmas-garlands.glb` |
 
 ## Credit lines to show on the credits screen (CC-BY 4.0)
 
