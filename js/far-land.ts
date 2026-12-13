@@ -11,11 +11,13 @@ import { hash } from './near-ring.js';
 
 export const AREA = { wood: 0, scrub: 1, park: 2, field: 3, allot: 4, cemetery: 5, industry: 6, resid: 7, comm: 8, water: 9, pitch: 10, wet: 11, mil: 12 } as const;
 export const LINE = { motorway: 0, primary: 1, secondary: 2, tertiary: 3, street: 4, tram: 5, rail: 6, river: 7 } as const;
-interface LandArea { kind: number; rings: Float32Array[] }
-interface LandLine { kind: number; p: Float32Array }
+export interface LandArea { kind: number; rings: Float32Array[] }
+export interface LandLine { kind: number; p: Float32Array }
 interface Land { areas: LandArea[]; lines: LandLine[]; radius: number }
 let LAND: Land | null = null, CANDIDATES: Candidates | null = null;
 export const landLoaded = (): boolean => !!LAND;
+/** The land cover polygons and the street and tram lines of the loaded city (city frame), for the detail along the flight routes (js/corridor.ts); null when no land file is loaded. */
+export const landData = (): { areas: LandArea[]; lines: LandLine[] } | null => LAND;
 
 export function setLand(buf: ArrayBuffer | undefined): void {
   LAND = null; CANDIDATES = null;

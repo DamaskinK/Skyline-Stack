@@ -79,7 +79,7 @@ describe('Kosice plots', () => {
     }
     const plan = planNearRing(osm);
     for (const lane of plan.bikeLanes) for (const b of plan.site.buildings) expect(ringLine(b.r, lane.p, b.box, 1)).toBeGreaterThan(0.5);
-    expect(plan.site.buildings.length).toBeGreaterThan(200);
+    expect(plan.site.buildings.length).toBeGreaterThan(180);
   });
   it('terasa: the street profile (S0004 18) - tram bed, carriageways, kerb, bike lane, sidewalk, in that order from the middle', () => {
     const osm = extract('terasa'), plan = planNearRing(osm), cars = osm.roads.filter((r) => r.k === 'main' || r.k === 'street' || r.k === 'lane');

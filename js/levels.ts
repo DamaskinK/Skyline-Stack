@@ -20,12 +20,12 @@ export const LEVELS: Level[] = [
     // District mode (S0002): five plots from the outskirts panel estate to the cathedral. Sites are OpenStreetMap
     // open spaces (parking lots, a park), picked 2026-11-22 from Overpass queries. goal = residents that open the next city.
     district: {
-      goal: 720,
+      goal: 740,   // S0006 27: Juzna now has two landmarks in view (view bonus), so three plots reach 730; 740 keeps "no three plots, four can"
       plots: [
         { id: 'terasa', name: 'Terasa', site: { lat: 48.71309, lon: 21.23482 }, buildingType: 'panel', target: 12, require: {},
           windScale: 0.6, weather: [{ fromFloor: 0, kind: 'clear' }], landmarksInView: ['magistrat', 'trade-center', 'police', 'galeria'], camYaw: -95 },     // S0006 25: the lawn at the north end of the long panel block, at the junction of Trieda SNP and Toryska, across Toryska from the Magistrat (the Magistrat lies 157 m north-west); camera 0 looks north-north-east at the police, Trade Center (SIEMENS) and Galeria (camYaw turns the cameras: -95 puts camera 0 on bearing 35 degrees); old picks 48.71489 / 21.23433 (S0006 18), 48.7191 / 21.23475
-        { id: 'juzna', name: 'Juzna trieda', site: { lat: 48.71440, lon: 21.24912 }, buildingType: 'panel', target: 14, require: {},
-          windScale: 0.7, weather: [{ fromFloor: 0, kind: 'clear' }, { fromFloor: 8, kind: 'rain' }], landmarksInView: [], camYaw: 185 },   // S0006 42: camYaw 185 puts camera 0 on bearing 316 degrees, the Steel Arena (115 m north-west) behind the tower; car park on the way in, south-west of the old town
+        { id: 'juzna', name: 'Juzna trieda', site: { lat: 48.71619, lon: 21.26157 }, buildingType: 'panel', target: 14, require: {},
+          windScale: 0.7, weather: [{ fromFloor: 0, kind: 'clear' }, { fromFloor: 8, kind: 'rain' }], landmarksInView: ['osloboditelov', 'aupark'], camYaw: -125, camScale: 1.25 },   // S0006 27: moved to the free lot at the start of Juzna trieda by Namestie osloboditelov (900 m2); camYaw -125 and camScale 1.25 look north past the tower with the monument on the left and Aupark + tower on the right
         { id: 'kulturpark', name: 'Kulturpark', site: { lat: 48.714199, lon: 21.257264 }, buildingType: 'hotel', target: 16, require: { maxLivesLost: 2 },
           windScale: 0.9, weather: [{ fromFloor: 0, kind: 'clear' }, { fromFloor: 9, kind: 'rain' }], landmarksInView: ['st-elisabeth'], camYaw: 120, camScale: 1.45 },   // S0006 48: moved 5 m west and 33 m north to the free lawn east of the hall/square (64 m from canopy, 900 m2, clean audit); camYaw 120 and camScale 1.45 put camera 0 ESE looking WNW so the canopy sits clear right of the crane at floor 0..20. S0006 44: moved to the lawn east of the barracks block; S0006 33: 650 m2; cathedral 600 m north
         { id: 'hlavna-south', name: 'Business centre', site: { lat: 48.71611, lon: 21.25159 }, buildingType: 'office', target: 20, require: { maxLivesLost: 2 },

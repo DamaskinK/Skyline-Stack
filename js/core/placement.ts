@@ -18,7 +18,7 @@ import { junctionFills, medianFills } from './junction-fill.js';
 import type { Detail } from './street-detail.js';
 import type { OsmBuilding, OsmExtract, OsmPoly, OsmRoad, Site as MapSite } from '../types.js';
 import { fitSiteOutline, PAD_MARGIN } from './site-outline.js';
-import { clipRoutes, onBikeLane, planHlavna } from './hlavna.js';
+import { clipRoutes, HLAVNA, onBikeLane, planHlavna, runsWhere } from './hlavna.js';
 import { crossPoint, pathLength, planCrossWalks } from './crossings.js';
 import type { Crossing } from './crossings.js';
 import { carvePassages, planAlleys } from './passages.js';
@@ -908,8 +908,10 @@ function planPaths(plan: Plan): void {
 function planOldTracks(osm: OsmExtract, plan: Plan): void {
   const { site } = plan, obs = [...site.buildings.map((b) => ({ r: b.r, box: b.box })), ...site.landmarks.map((b) => ({ r: b.r, box: b.box })), ...site.basins, ...site.river];
   const h = planHlavna(osm.roads, obs, [{ r: padRing(site.pad), box: ringBox(padRing(site.pad)) }]);
-  plan.oldTracks = h.tracks; plan.hlavnaWalks = h.walks;
-  h.tracks.forEach((p, i) => site.tram.push(strip(p, BED_W, -1000 - i)));
+  const inRing = (x: number, z: number): boolean => Math.abs(x) <= osm.half && Math.abs(z) <= osm.half;
+  plan.oldTracks = h.tracks.flatMap((q) => runsWhere(q, inRing, HLAVNA.minRun, 2));
+  plan.hlavnaWalks = h.walks.flatMap((q) => runsWhere(q, inRing, HLAVNA.minRun, 2));
+  plan.oldTracks.forEach((p, i) => site.tram.push(strip(p, BED_W, -1000 - i)));
 }
 
 function planTram(osm: OsmExtract, plan: Plan, bbIn: (x: number, z: number, m?: number) => boolean, free: (kind: Kind, x: number, z: number, rot?: number, own?: number, ring?: Ring) => boolean): void {

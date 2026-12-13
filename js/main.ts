@@ -20,6 +20,7 @@ import { S } from './strings.js';
 import { installDebug } from './debug.js';
 import { DISTRICT_CITIES } from './levels.js';
 import { menuWorld } from './menu-world.js';
+import { Corridor } from './corridor.js';
 import { Stills } from './plot-stills.js';
 import { setDistrictTowersVisible } from './district-towers.js';
 import { FreeCam } from './freecam.js';
@@ -108,7 +109,7 @@ function render(rdt: number) {
     // cinematic flight to the plot: the camera follows the shot list (skipped or finished by the UI)
     const it = game.intro; it.t += rdt;
     const q = it.flight.pose(it.t);
-    camPos.set(...q.p); camLook.set(...q.l); tmpLook.copy(camLook);
+    camPos.set(...q.p); camLook.set(...q.l); tmpLook.copy(camLook); Corridor.update(camPos);
     const si = shotAt(it.flight, it.t); if (si !== it.shot) { it.shot = si; it.onShot?.(it.flight.shots[si], si); }
     if (it.t >= it.dur) it.done();
   } else if (game.finale) {

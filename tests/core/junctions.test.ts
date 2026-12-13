@@ -58,7 +58,7 @@ describe('connectors', () => {
   });
   it('every two-way street end inside a Kosice extract has a way on or a turn, and every connector is continuous and clear of the houses', () => {
     for (const id of plots.map((q) => q.id)) {
-      const plan = planOf(id), routes = plan.routes.car.map((p, k) => makeRoute(p, plan.routes.carInfo[k])).filter((r) => r.len > 40);
+      const plan = planOf(id), routes = plan.routes.car.map((p, k) => makeRoute(p, plan.routes.carInfo[k])).filter((r) => r.len > 24);
       const solids = [...plan.site.buildings, ...plan.site.landmarks]; linkRoutes(routes, solids as never);
       const streets = routes.filter((r) => !r.link);
       for (const r of streets) {
@@ -92,7 +92,7 @@ describe('driving through junctions', () => {
   });
   it('on every Kosice plot, in view of a 160 m circle: no vehicle turns round on the spot, none jumps, none overlaps, and the standing ones are few', () => {
     for (const id of plots.map((q) => q.id)) {
-      const plan = planOf(id), routes = plan.routes.car.map((p, k) => makeRoute(p, plan.routes.carInfo[k])).filter((r) => r.len > 40);
+      const plan = planOf(id), routes = plan.routes.car.map((p, k) => makeRoute(p, plan.routes.carInfo[k])).filter((r) => r.len > 24);
       const sim = new TrafficSim(Array.from({ length: 60 }, (_, i) => ({ bus: i % 9 === 0, art: i % 18 === 0, len: 4.4, wid: 1.8 })));
       sim.setRoutes(routes, [...plan.site.buildings, ...plan.site.landmarks] as never); sim.setTarget(60);
       const view: View = { hidden: (x, z, r, m = 10) => Math.hypot(x, z) > 160 + r + m };
@@ -117,7 +117,7 @@ describe('the streets near the tower are driven (S0006 47)', () => {
   });
   it('on every Kosice plot at least 80 % of the streets within 150 m of the tower are live, and vehicles are met within 150 m', () => {
     for (const id of plots.map((q) => q.id)) {
-      const plan = planOf(id), routes = plan.routes.car.map((p, k) => makeRoute(p, plan.routes.carInfo[k])).filter((r) => r.len > 40);
+      const plan = planOf(id), routes = plan.routes.car.map((p, k) => makeRoute(p, plan.routes.carInfo[k])).filter((r) => r.len > 24);
       const sim = new TrafficSim(Array.from({ length: 40 }, (_, i) => ({ bus: i % 9 === 0, art: i % 18 === 0, len: 4.4, wid: 1.8 })));
       sim.setRoutes(routes, [...plan.site.buildings, ...plan.site.landmarks] as never); sim.setTarget(40);
       const nearest = (r: Route): number => { let m = 1e9; for (let i = 0; i < r.p.length; i += 2) m = Math.min(m, Math.hypot(r.p[i], r.p[i + 1])); return m; };

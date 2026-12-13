@@ -33,7 +33,7 @@ describe('the sites of the cathedral and the Kulturpark are full size', () => {
     const c = kosice?.site as { lat: number; lon: number }, p = plots.find((q) => q.id === id)?.site as { lat: number; lon: number };
     return { x: (p.lon - c.lon) * 111320 * Math.cos(c.lat * Math.PI / 180), z: -(p.lat - c.lat) * 111320 };
   };
-  it.each(['cathedral', 'kulturpark', 'terasa', 'hlavna-south'])('%s: the site holds at least 600 m2', (id) => {
+  it.each(['cathedral', 'kulturpark', 'terasa', 'hlavna-south', 'juzna'])('%s: the site holds at least 600 m2', (id) => {
     const osm = JSON.parse(fs.readFileSync(`assets/levels/kosice/plots/${id}.json`, 'utf8')) as OsmExtract;
     const o = fitSiteOutline(planNearRing(osm, { towers: towerCircles(kosice?.site, plots, id, osm.half), landmarks: landmarkRings('kosice', offsetOf(id)), paved: pavedRings('kosice', offsetOf(id)), trims: buildingTrims('kosice', offsetOf(id)), woods: woodRings('kosice', offsetOf(id)) }));
     expect(o.area).toBeGreaterThanOrEqual(600);

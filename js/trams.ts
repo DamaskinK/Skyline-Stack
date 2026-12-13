@@ -213,7 +213,7 @@ export function buildTramLine(osm: OsmExtract, { group, plan, model }: TramHost)
   // where nobody sees it, stands there a while and comes in again. Only a line whose ends are both outside the view runs (a line cut at the tower or a plot edge nearer than END_FAR would
   // show a tram appear from nowhere): its track is laid all the same. Nothing is ever put back to the start in view and nothing reverses.
   const endsFar = (r: Route): boolean => { const n = r.p.length; return Math.min(Math.hypot(r.p[0], r.p[1]), Math.hypot(r.p[n - 2], r.p[n - 1])) >= END_FAR; };
-  const runs = kit ? lines.filter((r) => r.len > span + 40 && endsFar(r)).sort((a, b) => dOf(a) - dOf(b)).slice(0, 4)
+  const runs = kit ? lines.filter((r) => r.len > span + 40 && endsFar(r)).sort((a, b) => (Math.floor(dOf(a) / 8) - Math.floor(dOf(b) / 8)) || b.len - a.len).slice(0, 4)
     .map((r) => ({ r, sch: makeSchedule(r.len, stopsOf(r), { span, speed: 8.5, dwell: 10, pause: GAP, ...runBounds(r) }) })) : [];
   const trams: TramRun[] = [], MAX = 3;
   const mk = (p: { geo: THREE.BufferGeometry; mat: THREE.Material }): THREE.InstancedMesh => {

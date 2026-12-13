@@ -563,7 +563,7 @@ export class TrafficSim {
       if (!v.active) continue;
       if (v.id >= this.target) { if (this.hiddenVeh(v, v.dx, v.dz, view)) this.despawn(v, view); continue; }
       const r = R[v.r]; v.age += dt; v.zw = 0;
-      const L = this.freeAhead(v), at = this.at; v.waitFor = this.blockerId; v.touchId = -1;
+      const L = this.freeAhead(v), at = this.at; v.waitFor = this.blockerId; v.touchId = -1; v.blockWhy = 0;
       routeAt(r, v.s + v.d * v.fwd, v.d, v.off, at);       // the front bumper
       const bx = at.x, bz = at.z, bhx = at.tx, bhz = at.tz;
       let vt = v.cruise, why: AgentState = 'drive';
@@ -583,7 +583,7 @@ export class TrafficSim {
       if (r.railZones) {
         const rzs = r.railZones[v.d > 0 ? 1 : 0];
         if (rzs.length) {
-          let stopDist = this.leaderV < 0.8 ? Math.max(0, L + 0.15 - FOLLOW.s0) : Infinity;
+          let stopDist = this.blockerId !== -1 && this.leaderV < 0.8 ? Math.max(0, L + 0.15 - FOLLOW.s0) : Infinity;
           if (sd < Infinity) stopDist = Math.min(stopDist, Math.max(0, sd - LINE_GAP));
           if (yd < Infinity) stopDist = Math.min(stopDist, Math.max(0, yd - ZEBRA_GAP));
           if (hold && eHold) stopDist = Math.min(stopDist, Math.max(0, (eHold.at - v.s) * v.d - v.fwd - 0.6 - (eHold.back ?? 0)));
@@ -624,7 +624,7 @@ export class TrafficSim {
       }
       if (!switched && !r.link) {
         // the end of a street at the edge of the extract (one-way exit, or either end of a two-way street) runs on straight until nobody sees it
-        const atEnd = v.d > 0 ? ns > r.len - ROUTE_END : ns < ROUTE_END, edge = r.ow > 0 ? !v.spec.bus && !r.dead : !!r.edge?.[v.d > 0 ? 1 : 0];
+        const atEnd = v.d > 0 ? ns > r.len - ROUTE_END : ns < ROUTE_END, edge = r.ow > 0 ? !r.dead && (v.spec.bus ? !!r.edge?.[1] : true) : !!r.edge?.[v.d > 0 ? 1 : 0];
         const runOn = atEnd && edge && (v.d > 0 ? ns < r.len + RUN_ON : ns > -RUN_ON);
         if (atEnd && edge && this.hiddenVeh(v, v.dx, v.dz, view)) { this.despawn(v, view); continue; }
         if (atEnd && !runOn) {
@@ -638,19 +638,27 @@ export class TrafficSim {
       const ghostNext = !R[nr].link && (ns > R[nr].len + 1 || ns < -1);       // S0006 36: a vehicle that has run on past its street end (out of the loaded city) takes part in nothing: it is not blocked by the vehicles it passes (they do not see it either)
       if (!ghostNext && this.overlaps(v, this.tx, this.tz, 0, mx, mz, rad)) { st.blocked++; v.v = 0; v.blockWhy = 1; v.zw = 3; } else if (!ghostNext && this.touches(v, this.tx, this.tz, mx, mz, rad)) { st.blocked++; v.v = 0; v.blockWhy = 2; v.zw = 4; }
       else { v.r = nr; v.s = ns; v.d = nd; v.off = noff; v.lane = nlane; if (switched) { v.at = -1; v.dwell = 0; v.yieldT = 0; v.token = false; } this.commit(v); }
-      if (v.v < 0.1) { v.stuck += dt; waiting++; } else if (v.v > 0.35) v.stuck = 0;
+      if (v.v < 0.1) { v.stuck += dt; waiting++; } else if (v.v > 0.5) v.stuck = 0;
       if (v.v < 0.25) { if (v.state !== 'dwell') v.wait += dt; } else if (v.v > 0.5) v.wait = 0;       // a 1-frame 0.1 m/s creep does not wipe junction wait priority (FAIR) or stuck time
       // S0006 47: two vehicles that each would touch the other's box when they moved on (their paths merge and each stands in the other's way) never get free: after MUTUAL_MAX s the one with the higher id is taken away
       if (v.touchId >= 0 && this.veh[v.touchId].active && ((v.stuck > MUTUAL_MAX && this.veh[v.touchId].stuck > MUTUAL_MAX / 2) || v.stuck > 2 * MUTUAL_MAX)) { const o = this.veh[v.touchId], gone = v.stuck > 2 * MUTUAL_MAX ? o : o.id > v.id ? o : v; this.logDead('touch', v, o);this.stats.deadlocks++; const seen = !this.hiddenVeh(gone, gone.dx, gone.dz, view, 0); this.despawn(gone, view); if (seen) this.stats.despawnedVisible--; if (gone === v) continue; }       // a deadlock is counted as such (stats.deadlocks), not as a vehicle that popped out of view by chance
       // S0006 47: a ring of vehicles that each wait for the next (a queue that spilled over the landing of a connector, a crossing nobody can clear): after RING_MAX s the one with the highest id is taken away
       if (v.stuck > RING_MAX) {
-        let q = v, hi = v.id, closed = false;
-        for (let k = 0; k < 12 && !closed; k++) {
-          const nx = q.holdWhy > 0 ? q.holdBy : q.blockWhy > 0 ? q.touchId : q.waitFor;
+        const seen: Veh[] = [v]; let q = v, cyc: Veh[] | null = null;
+        for (let k = 0; k < 12; k++) {
+          const nx = q.holdWhy > 0 ? q.holdBy : q.blockWhy > 0 && q.touchId >= 0 ? q.touchId : q.waitFor;
           if (nx < 0 || nx >= this.veh.length || !this.veh[nx].active || this.veh[nx].ghost || this.veh[nx].stuck < 2) break;
-          q = this.veh[nx]; if (q === v) { closed = true; break; } hi = Math.max(hi, q.id);
+          q = this.veh[nx]; const at = seen.indexOf(q);
+          if (at >= 0) { cyc = seen.slice(at); break; }
+          seen.push(q);
         }
-        if (closed) { const gone = this.veh[hi]; this.logDead('ring', v, this.veh[v.holdWhy > 0 ? v.holdBy : v.blockWhy > 0 ? v.touchId : v.waitFor]); this.stats.deadlocks++; const seen = !this.hiddenVeh(gone, gone.dx, gone.dz, view, 0); this.despawn(gone, view); if (seen) this.stats.despawnedVisible--; if (gone === v) continue; }
+        if (cyc) {
+          let gone = cyc[0]; for (const c of cyc) if (c.id > gone.id) gone = c;
+          const nx = gone.holdWhy > 0 ? gone.holdBy : gone.blockWhy > 0 && gone.touchId >= 0 ? gone.touchId : gone.waitFor;
+          this.logDead('ring', gone, nx >= 0 ? this.veh[nx] : undefined); this.stats.deadlocks++;
+          const vis = !this.hiddenVeh(gone, gone.dx, gone.dz, view, 0); this.despawn(gone, view);
+          if (vis) this.stats.despawnedVisible--; if (gone === v) continue;
+        }
       }
       // jam guard (S0006 01): a vehicle stuck for STUCK_MAX seconds is taken away when nobody sees it; one that is seen stays (never pop in view) and is counted
       if (v.stuck > STUCK_MAX) { if (this.hiddenVeh(v, v.dx, v.dz, view) || (v.stuck > STUCK_FAR && view.dist && view.dist(v.mx, v.mz) > FAR_RECYCLE)) this.despawn(v, view); else { stuckSeen++; st.longestStuckVisible = Math.max(st.longestStuckVisible, v.stuck); } }

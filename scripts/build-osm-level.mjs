@@ -182,7 +182,7 @@ function extract(site, keep, outId) {
       // one-way: 'yes' runs along the way, '-1' against it; roundabouts and motorway links are one-way by default (S0004 15)
       const ow = /^(yes|true|1)$/.test(t.oneway) || t.junction === 'roundabout' ? 1 : t.oneway === '-1' ? -1 : 0;
       const LANE_W = 3.4;                                              // a real city lane is 3.0 - 3.5 m; a carriageway is lanes x lane width (the tag `width` wins)
-      const wd = parseFloat(t.width) || (lanes > 0 && k !== 'path' ? Math.max(w0, lanes * LANE_W) : w0);
+      const wd = parseFloat(t.width) || (lanes > 0 && k !== 'path' ? (ow && lanes === 1 ? Math.max(6, lanes * LANE_W) : Math.max(w0, lanes * LANE_W)) : w0);
       const r = { k, w: r1(wd), p }; if (t.bridge) r.br = 1; if (t.tunnel) continue; if (t.name) r.n = t.name;
       if (ow && (k === 'main' || k === 'street' || k === 'lane')) r.ow = ow;
       if (lanes > 0 && (k === 'main' || k === 'street')) r.ln = lanes;                   // lanes of this way (all directions together)
@@ -201,6 +201,15 @@ function extract(site, keep, outId) {
 
   return { out, toXZ };
 }
+// S0006 27: on the Juzna plot the one-way Juzna trieda runs 25 m side by side with the one-way Namestie osloboditelov (6 m apart, both carriageways overlap) and only meets it at the far end: the cars of the two streets
+// stand on each other's lane and deadlock. The tail of Juzna trieda is cut where it comes within 8 m of the square street and ends on it (a normal side street merging into a one-way).
+function trimJuzna(out) {
+  const sq = out.roads.find((r) => r.n === 'Námestie osloboditeľov' && r.ow && r.w >= 10 && r.p[0] < -50 && r.p[1] < -20), jt = out.roads.find((r) => r.n === 'Južná trieda' && r.ow && r.p.length > 20 && Math.abs(r.p[r.p.length - 2] + 20) < 3 && Math.abs(r.p[r.p.length - 1] + 41) < 3);
+  if (!sq || !jt) return;
+  const dseg = (a, b, x, z) => { const dx = b[0] - a[0], dz = b[1] - a[1], l = dx * dx + dz * dz; let t = l ? ((x - a[0]) * dx + (z - a[1]) * dz) / l : 0; t = Math.max(0, Math.min(1, t)); return { d: Math.hypot(a[0] + t * dx - x, a[1] + t * dz - z), x: a[0] + t * dx, z: a[1] + t * dz }; };
+  const near = (x, z) => { let best = { d: 1e9 }; for (let k = 0; k < sq.p.length - 2; k += 2) { const q = dseg([sq.p[k], sq.p[k + 1]], [sq.p[k + 2], sq.p[k + 3]], x, z); if (q.d < best.d) best = q; } return best; };
+  for (let k = 0; k < jt.p.length; k += 2) { const q = near(jt.p[k], jt.p[k + 1]); if (q.d < 8) { jt.p = [...jt.p.slice(0, k), Math.round(q.x * 10) / 10, Math.round(q.z * 10) / 10]; return; } }
+}
 const here = path.dirname(fileURLToPath(import.meta.url));
 const levelDir = path.join(here, '..', 'assets', 'levels', id);
 if (plotsMode) {
@@ -208,6 +217,7 @@ if (plotsMode) {
   let total = 0;
   for (const pl of plotList) {
     const { out } = extract(pl.site, PLOT_KEEP, `${id}/${pl.id}`);
+    if (pl.id === 'juzna') trimJuzna(out);
     const s = JSON.stringify(out); fs.writeFileSync(path.join(dir, `${pl.id}.json`), s); total += s.length;
     console.log(`${pl.id}: ${(s.length / 1024).toFixed(0)} KB, roads ${out.roads.length}, buildings ${out.buildings.length} (apartments ${out.buildings.filter((b) => b.a).length}, height ${out.buildings.filter((b) => b.h).length}), parks ${out.parks.length}, water ${out.water.length}, rails ${out.rails.length}, tram stops ${out.stops.length}, car parks ${out.parking.length}; landmarks ${out.landmarks.map((l) => `${l.id} ${l.dist} m @${l.bearing}`).join(', ')}`);
   }

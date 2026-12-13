@@ -141,27 +141,37 @@ export function linkRoutes(routes: Route[], solids: Solid[] = [], rails: number[
     }
   }
   // Which ends can reach an edge of the city (S0006 34, 36): nobody turns round, so neither a dead end nor a closed sink cycle of streets with no way out is driven by cars.
-  // Buses keep loop routes (no one-way edge exits) by peeling only dead ends. Cars take every driveable connector; buses take the corners a bus can (and only bus streets).
+  // Buses keep loop routes and two-way edge exits; if a district has only divided one-way arterials (e.g. Juzna), allow one-way exits at `edge[1]` so buses still run. Cars take every driveable connector; buses take the corners a bus can (and only bus streets).
   const target = (e: Exit): Route => routes[(routes[e.conn].link as { to: number }).to];
   const targetEnd = (e: Exit): number => ((routes[e.conn].link as { d: number }).d > 0 ? 1 : 0);
   const idx = new Map<Route, number>(); for (let k = 0; k < streets; k++) idx.set(routes[k], k);
   const okTurn = (e: Exit): boolean => routes[e.conn].turn <= BUS_TURN;
-  const carLive = new Uint8Array(streets * 2), busLive = new Uint8Array(streets * 2);
-  for (let k = 0; k < streets; k++) {
-    const r = routes[k];
-    for (const end of [0, 1]) {
-      if (!(r.ow && end === 0) && r.edge?.[end]) carLive[k * 2 + end] = 1;
-      if (busOk(r) && !(r.ow && end === 0) && !(r.ow && r.edge?.[1])) busLive[k * 2 + end] = 1;
-    }
-  }
+  const carLive = new Uint8Array(streets * 2);
+  for (let k = 0; k < streets; k++) for (const end of [0, 1]) if (!(routes[k].ow && end === 0) && routes[k].edge?.[end]) carLive[k * 2 + end] = 1;
   for (let changed = true; changed;) {
     changed = false;
     for (let k = 0; k < streets; k++) for (const end of [0, 1]) {
       const r = routes[k], list = (r.exits as [Exit[], Exit[]])[end];
       if (!carLive[k * 2 + end] && !(r.ow && end === 0) && list.some((e) => !undrive.has(e) && carLive[idx.get(target(e)) as number * 2 + targetEnd(e)])) { carLive[k * 2 + end] = 1; changed = true; }
-      if (busLive[k * 2 + end] && !(r.edge?.[end] && !r.ow) && !list.some((e) => !undrive.has(e) && okTurn(e) && busLive[idx.get(target(e)) as number * 2 + targetEnd(e)])) { busLive[k * 2 + end] = 0; changed = true; }
     }
   }
+  const solveBusLive = (allowOwEdge: boolean): Uint8Array => {
+    const live = new Uint8Array(streets * 2);
+    for (let k = 0; k < streets; k++) for (const end of [0, 1]) {
+      const r = routes[k];
+      if (busOk(r) && !(r.ow && end === 0) && (allowOwEdge || !(r.ow && r.edge?.[1]))) live[k * 2 + end] = 1;
+    }
+    for (let changed = true; changed;) {
+      changed = false;
+      for (let k = 0; k < streets; k++) for (const end of [0, 1]) {
+        const r = routes[k], list = (r.exits as [Exit[], Exit[]])[end];
+        if (live[k * 2 + end] && !(r.edge?.[end] && (allowOwEdge ? !(r.ow && end === 0) : !r.ow)) && !list.some((e) => !undrive.has(e) && okTurn(e) && live[idx.get(target(e)) as number * 2 + targetEnd(e)])) { live[k * 2 + end] = 0; changed = true; }
+      }
+    }
+    return live;
+  };
+  let busLive = solveBusLive(false);
+  if (!busLive.some(Boolean)) busLive = solveBusLive(true);
   for (let k = 0; k < streets; k++) {
     const r = routes[k]; r.live = [carLive[k * 2] === 1, carLive[k * 2 + 1] === 1]; r.liveBus = [busLive[k * 2] === 1, busLive[k * 2 + 1] === 1];
     r.trap = !!r.ow && !r.live[1]; r.carTrap = r.trap; r.busRoute = r.liveBus[0] || r.liveBus[1];

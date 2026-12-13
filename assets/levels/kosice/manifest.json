@@ -116,6 +116,18 @@
       "bytes": 2326608
     },
     {
+      "id": "aupark",
+      "type": "gltf",
+      "url": "assets/levels/kosice/aupark.glb",
+      "bytes": 1162608
+    },
+    {
+      "id": "osloboditelov",
+      "type": "gltf",
+      "url": "assets/levels/kosice/osloboditelov.glb",
+      "bytes": 754064
+    },
+    {
       "id": "bench",
       "type": "gltf",
       "url": "assets/kits/kaykit-city/bench.gltf",

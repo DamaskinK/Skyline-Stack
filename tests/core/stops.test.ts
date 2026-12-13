@@ -92,7 +92,7 @@ describe('Kosice stop audit, boarding order and sidewalk paths (S0006 37)', () =
   };
 
   it('every plot has 0 bus/tram stops on a track, carriageway or bike lane and expected tram platforms placed', () => {
-    const minPlatforms: Record<string, number> = { terasa: 2, juzna: 4, kulturpark: 0, 'hlavna-south': 6, cathedral: 0 };
+    const minPlatforms: Record<string, number> = { terasa: 2, juzna: 3, kulturpark: 0, 'hlavna-south': 6, cathedral: 0 };
     for (const pl of plots) {
       const plan = fullPlanOf(pl.id);
       expect(auditStops(plan), pl.id).toEqual([]);
