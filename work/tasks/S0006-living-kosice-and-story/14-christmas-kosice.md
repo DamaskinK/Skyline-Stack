@@ -9,7 +9,7 @@ if a CC0 track is found. Stalls, tree and decorations are Blender models (modele
 **Blocked by:** 13 (snow), 08 (story lines).
 
 **Type:** feature
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Toggle in settings plus date rule (tested); screenshots of every plot and the market at night.
 - [ ] CREDITS.md updated for any asset.
