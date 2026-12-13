@@ -74,7 +74,7 @@ export function setFarCity(buf: ArrayBuffer | undefined): void {
 }
 
 // ── compact vertex buffer: positions (Float32) and colours (Uint8), flat shaded in the material, so no normals and no uvs ──
-class Buf {
+export class Buf {
   pos = new Float32Array(3 * 3 * 4096); col = new Uint8Array(3 * 3 * 4096); n = 0;                 // n = vertices
   private grow(): void { const p = new Float32Array(this.pos.length * 2); p.set(this.pos); this.pos = p; const c = new Uint8Array(this.col.length * 2); c.set(this.col); this.col = c; }
   tri(ax: number, ay: number, az: number, bx: number, by: number, bz: number, cx: number, cy: number, cz: number, c: number[], nx: number, ny: number, nz: number, c2?: number[]): void {
@@ -240,7 +240,7 @@ function hipRoof(buf: Buf, C: FarCity, i: number, y: number, ridge: number, col:
   return 6;
 }
 // a slim tower with a pyramid spire at one end of a church
-function spire(buf: Buf, C: FarCity, i: number, y: number, ty: number): number {
+export function spire(buf: Buf, C: FarCity, i: number, y: number, ty: number): number {
   const s = C.off[i], cx = C.cx[i], cz = C.cz[i], x = C.pts[s], z = C.pts[s + 1], d = Math.hypot(x - cx, z - cz) || 1, tx = cx + (x - cx) * 0.6, tz = cz + (z - cz) * 0.6, w = 3.2, hh = Math.max(y + 8, ty + 24) - 0, top = hh + 9;
   const w1 = rgb(0xdad3c3), w2 = rgb(0xdad3c3, 0.8), r = rgb(0x5e8f7c);
   void d;

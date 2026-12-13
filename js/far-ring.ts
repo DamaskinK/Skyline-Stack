@@ -150,7 +150,7 @@ function hazeFog<M extends THREE.Material>(m: M): M {
 }
 /** Vertex-coloured, flat-shaded material of the plain walls and roofs of the far city. */
 let plainMat: THREE.MeshStandardMaterial | null = null;
-const plainMaterial = (): THREE.MeshStandardMaterial => plainMat ??= hazeFog(new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.95, metalness: 0 }));
+export const plainMaterial = (): THREE.MeshStandardMaterial => plainMat ??= hazeFog(new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.95, metalness: 0 }));
 
 // a polar mesh round the plot between the radii r0 and r1 (rings follow (k / K) ^ pow); `span` is the half-size of the ground texture, `drop` sinks it under a neighbour
 function terrainMesh(r0: number, r1: number, K: number, A: number, pow: number, span: number, tex: THREE.Texture, drop: number, name: string): THREE.Mesh {

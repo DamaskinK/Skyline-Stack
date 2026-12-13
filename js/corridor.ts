@@ -10,8 +10,8 @@ import { CORRIDOR as K } from './config.js';
 import { settings } from './settings.js';
 import { corridorOf, chunkAt, chunkBox, chunkCount, splitByChunk, visibleChunks } from './core/corridor.js';
 import type { Corridor as Cor } from './core/corridor.js';
-import { rebuildFarCity, terrainY } from './far-ring.js';
-import { farCity, urbanAt } from './far-city.js';
+import { rebuildFarCity, terrainY, plainMaterial } from './far-ring.js';
+import { farCity, urbanAt, Buf, spire } from './far-city.js';
 import { landData, AREA } from './far-land.js';
 import { FacadeBuilder, addFacadeWall, facadesReady } from './baked-facades.js';
 import { PANEL_SCHEMES } from './house-kit.js';
@@ -29,7 +29,7 @@ interface Detail { group: THREE.Group; proxies: THREE.Mesh[]; tris: number }
 interface Road { kind: number; p: number[]; id: number; w: number }
 interface State { cor: Cor; off: Pt2; details: Detail[]; shown: boolean[] | null; parent: THREE.Object3D }
 let state: State | null = null;
-export interface CorridorInfo { chunks: number; length: number; buildings: number; roads: number; tris: number; ms: number }
+export interface CorridorInfo { chunks: number; length: number; buildings: number; churches: number; roads: number; tris: number; ms: number }
 let info: CorridorInfo | null = null;
 
 const UP: number[] = [0, 1, 0];
@@ -147,7 +147,7 @@ function groundMeshes(g: THREE.Group, cor: Cor, k: number, box: Box4, ext: Box4,
 // ── buildings: the same footprints, heights and colours as the far city, with the walls of the house kit and the roofs of the near ring ──
 function buildings(g: THREE.Group, list: { i: number; H: number }[], mats: Mats): { tris: number; rings: number[][] } {
   const C = farCity(); if (!C || !list.length) return { tris: 0, rings: [] };
-  const walls = new FacadeBuilder(), tiles = new Builder(), flats = new Builder(), rings: number[][] = [];
+  const walls = new FacadeBuilder(), tiles = new Builder(), flats = new Builder(), spires = new Buf(), rings: number[][] = [];
   const col = new THREE.Color();
   for (const { i, H } of list) {
     const cls = C.cls[i], s = C.off[i], k = C.np[i], cx = C.cx[i], cz = C.cz[i], seed = hash(cx * 0.37, cz * 0.91), ty = terrainY(cx, cz), p = Array.from(C.pts.subarray(s, s + 2 * k));
@@ -163,6 +163,7 @@ function buildings(g: THREE.Group, list: { i: number; H: number }[], mats: Mats)
       const wy0 = Math.min(y0, Math.min(terrainY(x0, z0), terrainY(x1, z1)) - 0.4);
       addFacadeWall({ b: walls, ox: x1, oz: z1, tx: -dx / l, tz: -dz / l, nx: dz / l, nz: -dx / l, len: l, y0: wy0, h: top - wy0, storeys, style: style === 'resi' || style === 'office' ? 'mid' : style, pitched: pitchedKind, loggia: hash(cz, cx + j) > 0.5, end: l < 7, eh: hash(cx + j, cz) > 0.5 ? 1 : 0, q0: Math.floor(hash(cx, cz * 1.3) * 4), plaster, accent, seed: seed * 50 + j });
     }
+    if (cls === 7 && C.area[i] > 220) spire(spires, C, i, top, ty);                      // the slim tower of a church, as in the far city
     // roofs: pitched tile roofs (one hip roof over a rectangular footprint, one per wing of an L or U) for houses, old-town blocks and churches, a flat membrane roof for the rest
     const area = Math.abs(C.area[i]), rc = ROOF_COLORS[Math.floor(seed * 7919) % ROOF_COLORS.length], ra = pitchedKind && area < 1500 ? rectAxis(p) : null;
     const wings = pitchedKind && !ra && area < 2200 ? roofWings(p) : null;
@@ -176,6 +177,7 @@ function buildings(g: THREE.Group, list: { i: number; H: number }[], mats: Mats)
     if (b.empty) continue;
     const m = new THREE.Mesh(b.geometry(), mat); m.name = name; m.receiveShadow = false; g.add(m); tris += b.pos.length / 9;
   }
+  const sp = spires.mesh(g, plainMaterial(), 'corridor-spires'); if (sp) { sp.frustumCulled = true; sp.geometry.computeBoundingSphere(); tris += sp.geometry.attributes.position.count / 3; }
   return { tris, rings };
 }
 
@@ -216,19 +218,19 @@ export const Corridor = {
         for (let i = 0; i + 3 < r.p.length; i += 2) index.add({ x0: r.p[i], z0: r.p[i + 1], x1: r.p[i + 2], z1: r.p[i + 3], id, hw: w / 2 });
       }
     });
-    let tris = 0, nb = 0;
+    let tris = 0, nb = 0, nc = 0;
     for (let k = 0; k < n; k++) {
       const g = new THREE.Group(); g.name = `corridor-${k}`;
       const members = far.result.members.get(k) ?? [];
       tris += groundMeshes(g, cor, k, chunkBox(cor, k), ext, mats);
-      const b = buildings(g, members, mats); tris += b.tris; nb += members.length;
+      const b = buildings(g, members, mats); tris += b.tris; nb += members.length; for (const m of members) if (C.cls[m.i] === 7 && C.area[m.i] > 220) nc++;
       tris += roads(g, runs[k], index, mats, b.rings, kit);
       far.group.add(g);
       details.push({ group: g, proxies: far.result.proxies.get(k) ?? [], tris: 0 });
       await new Promise((r) => setTimeout(r, 0));                                            // the loader stays alive between chunks
     }
     state = { cor, off, details, shown: null, parent: far.group };
-    info = { chunks: n, length: cor.length, buildings: nb, roads: nroads, tris, ms: performance.now() - t0 };
+    info = { chunks: n, length: cor.length, buildings: nb, churches: nc, roads: nroads, tris, ms: performance.now() - t0 };
     return info;
   },
   /** Shows the detail of the chunks near the camera (plot frame) and the far-city proxy of the others; call every frame of a flight. Returns the number of chunks with detail. */
