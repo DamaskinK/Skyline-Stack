@@ -31,6 +31,10 @@ describe('crossing places', () => {
     const tight = (x: number): boolean => Math.abs(x) > 3.6 && Math.abs(x) < 6;     // the strip right at the kerb: the waiting place would be on it
     expect(planCrossWalks([zebra], (x) => pave(x) && !tight(x), none, 160, 24, { over: tight })).toHaveLength(0);
   });
+  it('S0007 02: nobody waits on a thin strip of asphalt at the waiting place (the edge of a corner fill) that the 0.3 m sampling steps past', () => {
+    const strip = (x: number): boolean => Math.abs(x) > 4.35 && Math.abs(x) < 4.5;      // 0.85 .. 1.0 m beyond the ends, between two samples
+    expect(planCrossWalks([zebra], (x) => pave(x) && !strip(x), none)).toHaveLength(0);
+  });
   it('S0007 01: a crossing keeps the place of the zebra whose signal rules it (two zebras over a divided road walked as one)', () => {
     const c = planCrossWalks([{ ...zebra, ax: 1, az: 2 }], (x) => pave(x), none)[0];
     expect([c.ax, c.az]).toEqual([1, 2]);
