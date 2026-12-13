@@ -2,7 +2,7 @@
 // no route and no walking route runs through a house or a landmark hull.
 import { describe, expect, it } from 'vitest';
 import { chainRoutes, planNearRing, towerCircles } from '../../js/core/placement.js';
-import { boxRing, pointInRing, ringBox } from '../../js/core/geometry2d.js';
+import { boxRing, lineLength, pointInRing, ringBox } from '../../js/core/geometry2d.js';
 import { landmarkRings } from '../../js/core/landmark-sites.js';
 import { cityById } from '../../js/levels.js';
 import type { OsmExtract } from '../../js/types.js';
@@ -49,6 +49,7 @@ describe('chained bike routes', () => {
     };
     for (const r of plan.bikeRoutes) expect(inside(r.p), 'bike route').toBe(0);
     for (const r of plan.routes.walk) expect(inside(r), 'walking route').toBe(0);
-    expect(plan.bikeRoutes.length).toBeGreaterThan(0);
+    // S0007 02: bike lanes only where OSM has them (Kulturpark's extract has no cycleway and no tagged bike lane)
+    if (plan.osm.roads.some((r) => r.bike === 2 && lineLength(r.p) > 20)) expect(plan.bikeRoutes.length).toBeGreaterThan(0);
   });
 });

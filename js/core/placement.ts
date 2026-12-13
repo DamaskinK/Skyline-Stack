@@ -479,8 +479,8 @@ export interface Plan {
   dropped: Record<string, number>;
   roads?: RoadPlan | null;                             // S0007 01: the road plan of a plot drawn from it (js/core/road-plan.ts): its zebras, stop lines, markings and bike strips are the ones drawn
 }
-/** S0007 01: the plots whose roads are drawn from the road plan (the others keep the crossing, marking and bike-lane planners until S0007 02). */
-export const ROAD_PLAN_PLOTS: ReadonlySet<string> = new Set(['kosice/terasa']);
+/** S0007 01, 02: the plots whose roads are drawn from the road plan: all five Kosice plots (other extracts keep the old crossing, marking and bike-lane planners until S0007 06). */
+export const ROAD_PLAN_PLOTS: ReadonlySet<string> = new Set(['kosice/terasa', 'kosice/hlavna-south', 'kosice/kulturpark', 'kosice/juzna', 'kosice/cathedral']);
 
 const lineLen = lineLength;
 const dOf = (p: number[]): number => { let d = Infinity; for (let i = 0; i < p.length; i += 2) d = Math.min(d, Math.hypot(p[i], p[i + 1])); return d; };
@@ -539,7 +539,7 @@ export function planNearRing(osm00: OsmExtract, opts: { towers?: Circle[]; landm
   };
 
   // ── tram lines first (they are obstacles for everything else) ──
-  planTram(osm, plan, bbIn, solidFree);
+  const kerbGaps = planTram(osm, plan, bbIn, solidFree);
   planOldTracks(osm, plan);
   // ── street detail (S0004 03): crossings and lights first (the bike lanes stop short of them), kerbs and markings after the lanes ──
   const zebraRings: Ring[] = [];
@@ -559,8 +559,8 @@ export function planNearRing(osm00: OsmExtract, opts: { towers?: Circle[]; landm
   const zebras = roads ? roads.crossings.filter((c) => c.kind === 'zebra') : [];
   for (const zb of zebras) {       // the plan's zebras stand where OSM has them: nothing is planned on them (they are not moved for a lamp or a lane)
     const ring = boxRing(zb.x, zb.z, zb.w / 2, ZEBRA_DEPTH / 2, zb.rot);
-    // the zebra lies on its own carriageway; where OSM puts the crossing at the corner of another carriageway (within the zebra's depth of the node) its stripes may reach onto that one too
-    const owns = osm.roads.map((r, i) => i).filter((i) => roads!.carriageways[zb.cw].roads.includes(i) || (!zb.moved && (osm.roads[i].k === 'main' || osm.roads[i].k === 'street' || osm.roads[i].k === 'lane') && pointLine(zb.node[0], zb.node[1], osm.roads[i].p) < osm.roads[i].w / 2 + ZEBRA_DEPTH / 2));
+    // the zebra lies on its own carriageway; where OSM puts the crossing at the corner of another carriageway its stripes may reach onto that one too (`reach` of the plan)
+    const owns = [...roads!.carriageways[zb.cw].roads, ...(zb.reach ?? [])];
     plan.placed.push({ kind: 'zebra', x: zb.x, z: zb.z, rot: zb.rot, own: zb.road, owns, ring }); zebraRings.push(ring);
   }
   if (roads) for (const b of roads.bikes) site.bikes.push(strip(b.p, b.w, site.bikes.length + 1));      // the plan's bike strips are known before the signal poles look for room
@@ -569,6 +569,8 @@ export function planNearRing(osm00: OsmExtract, opts: { towers?: Circle[]; landm
   planMarkings(osm, dctx, plan.detail, !roads);
   if (roads) roadPaint(roads, plan.detail);
   applyFills(plan, bbIn, clearPlaza);
+  const drawnRoads = osm.roads.filter((r) => r.k === 'main' || r.k === 'street' || r.k === 'lane').map((r) => ({ w: r.w, p: roadLine(r.p, r.w), box: ringBox(r.p) })), fillBoxes = plan.fills.map((f) => ringBox(f));
+  kerbGaps((x, z) => drawnRoads.some((r) => x > r.box[0] - r.w && x < r.box[2] + r.w && z > r.box[1] - r.w && z < r.box[3] + r.w && pointLine(x, z, r.p) < r.w / 2) || plan.fills.some((f, i) => { const b = fillBoxes[i]; return x > b[0] && x < b[2] && z > b[1] && z < b[3] && pointInRing(f, x, z); }));      // (asphalt as drawn)
   planPaths(plan);
   plan.alleys = planAlleys(osm.roads, site.buildings.map((b) => ({ r: b.r, box: b.box })));      // S0006 45: narrow ways between house walls
 
@@ -950,7 +952,7 @@ function planOldTracks(osm: OsmExtract, plan: Plan): void {
   plan.oldTracks.forEach((p, i) => site.tram.push(strip(p, BED_W, -1000 - i)));
 }
 
-function planTram(osm: OsmExtract, plan: Plan, bbIn: (x: number, z: number, m?: number) => boolean, free: (kind: Kind, x: number, z: number, rot?: number, own?: number, ring?: Ring) => boolean): void {
+function planTram(osm: OsmExtract, plan: Plan, bbIn: (x: number, z: number, m?: number) => boolean, free: (kind: Kind, x: number, z: number, rot?: number, own?: number, ring?: Ring) => boolean): (asphalt: (x: number, z: number) => boolean) => void {
   const { site } = plan;
   const lines = joinWays((osm.rails || []).map((r) => r.p)).map(makeRoute).filter((r) => r.len > 12);
   plan.tramLines = lines;
@@ -1050,6 +1052,62 @@ function planTram(osm: OsmExtract, plan: Plan, bbIn: (x: number, z: number, m?: 
       }
     }
   });
+  return (on) => {      // S0007 02: the gaps between paved beds and carriageways, paved once the junction fills are known (applyFills)
+    const platformRings = plan.platforms.map((q) => platformRing(lines[q.line], q.s, q.side, q.off as number, q.w as number, q.r));
+    plan.bedFills.push(...bedKerbFills(plan.tramBeds, roads.filter((r) => r.k === 'main' || r.k === 'street'), (x, z) => insideSiteObstacle(x, z) || platformRings.some((g) => pointInRing(g, x, z)), on));
+  };
+}
+
+/** The strips of bare ground between a paved track bed and a carriageway beside it, narrower than KERB_GAP: quads from the bed edge to the carriageway edge (5 cm into each),
+ *  every metre along the bed where a carriageway runs parallel beside it (S0007 02). `blocked`: no strip over a house, the site or a platform. */
+export const KERB_GAP = 1.6;
+export function bedKerbFills(beds: { p: Line; paved: boolean }[], roads: OsmRoad[], blocked: (x: number, z: number) => boolean, asphalt: (x: number, z: number) => boolean = () => false): Ring[] {
+  const lines = roads.map((r) => ({ r, p: roadLine(r.p, r.w), box: ringBox(r.p) })), out: Ring[] = [];
+  for (const b of beds) {
+    if (!b.paved) continue;
+    // samples every metre along the bed: centre, unit direction
+    const pts: number[][] = [];
+    for (let i = 0; i + 3 < b.p.length; i += 2) {
+      const x0 = b.p[i], z0 = b.p[i + 1], dx = b.p[i + 2] - x0, dz = b.p[i + 3] - z0, l = Math.hypot(dx, dz); if (l < 1e-6) continue;
+      const k = Math.max(1, Math.ceil(l)); for (let j = 0; j < k; j++) pts.push([x0 + dx * j / k, z0 + dz * j / k, dx / l, dz / l]);
+      if (i + 4 >= b.p.length - 1) pts.push([b.p[i + 2], b.p[i + 3], dx / l, dz / l]);
+    }
+    for (const sg of [1, -1]) {
+      // for each sample: the carriageway edge point beside it on this side, when the gap is narrow and the street runs along the bed
+      const edge = pts.map(([x, z, tx, tz]) => {
+        const nx = -tz * sg, nz = tx * sg; let best: { ex: number; ez: number; gap: number; ri: number } | null = null;
+        lines.forEach((L, ri) => {
+          const reach = BED_W / 2 + L.r.w / 2 + KERB_GAP; if (x < L.box[0] - reach || x > L.box[2] + reach || z < L.box[1] - reach || z > L.box[3] + reach) return;
+          // the nearest point of this carriageway's line (a sample on the outside of a bend projects onto no segment, so the ends are clamped)
+          const p = L.p; let qx = 0, qz = 0, d = Infinity, along = 0;
+          for (let k = 0; k + 3 < p.length; k += 2) {
+            const ax = p[k], az = p[k + 1], dx = p[k + 2] - ax, dz = p[k + 3] - az, l2 = dx * dx + dz * dz; if (l2 < 1e-9) continue;
+            const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)), cx = ax + dx * t, cz = az + dz * t, dd = Math.hypot(cx - x, cz - z);
+            if (dd < d) { d = dd; qx = cx; qz = cz; along = Math.abs((dx * tx + dz * tz) / Math.sqrt(l2)); }
+          }
+          if (d === Infinity || (qx - x) * nx + (qz - z) * nz < 0.9 * d || along < 0.9) return;      // on this side, running along the bed
+          const gap = d - L.r.w / 2 - BED_W / 2; if (gap < 0.03 || gap > KERB_GAP) return;
+          if (!best || gap < best.gap) best = { ex: qx - (qx - x) / d * (L.r.w / 2 - 0.05), ez: qz - (qz - z) / d * (L.r.w / 2 - 0.05), gap, ri };
+        });
+        return best as { ex: number; ez: number; gap: number; ri: number } | null;
+      });
+      const quads: (Ring | null)[] = [];
+      for (let i = 0; i + 1 < pts.length; i++) {
+        const A = edge[i], B = edge[i + 1]; quads.push(null); if (!A || !B || A.ri !== B.ri) continue;
+        const [x0, z0, tx0, tz0] = pts[i], [x1, z1, tx1, tz1] = pts[i + 1], h = BED_W / 2 - 0.05;
+        const q: Ring = [x0 - tz0 * sg * h, z0 + tx0 * sg * h, x1 - tz1 * sg * h, z1 + tx1 * sg * h, B.ex, B.ez, A.ex, A.ez];
+        const mx = (q[0] + q[2] + q[4] + q[6]) / 4, mz = (q[1] + q[3] + q[5] + q[7]) / 4;
+        const gx = (q[0] + q[2]) / 4 + (q[4] + q[6]) / 4, gz = (q[1] + q[3]) / 4 + (q[5] + q[7]) / 4;      // (the middle of the gap: bare ground, not asphalt of a junction corner)
+        if (!blocked(mx, mz) && !blocked(q[4], q[5]) && !blocked(q[6], q[7]) && !asphalt(gx, gz)) quads[i] = q;
+      }
+      for (let i = 0; i < quads.length;) {          // runs of at least 3 m only (no loose teeth); where the street bends away the wider wedge stays ground, as an island
+        let j = i; while (j < quads.length && quads[j]) j++;
+        if (j - i >= 3) for (let k = i; k < j; k++) out.push(quads[k] as Ring);
+        i = Math.max(j, i + 1);
+      }
+    }
+  }
+  return out;
 }
 
 // ── street furniture, shops, cafe terraces, musicians ──

@@ -9,7 +9,7 @@ describe('street detail (S0004 03)', () => {
     it(`${f}: kerbs, crossings and markings are planned and the audit stays clean`, () => {
       const plan = planNearRing(JSON.parse(readFileSync(dir + f, 'utf8'))), d = plan.detail;
       expect(d.kerbs.length).toBeGreaterThan(500);
-      expect(d.zebras.length).toBeGreaterThan(5);
+      expect(d.zebras.length).toBeGreaterThanOrEqual(f === 'cathedral.json' ? 3 : 6);       // S0007 02: the real zebras (the cathedral square has four on carriageways)
       expect(d.dashes.length).toBeGreaterThan(20);
       expect(auditPlan(plan)).toEqual([]);
     });

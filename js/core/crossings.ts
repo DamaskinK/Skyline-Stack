@@ -56,6 +56,7 @@ export function planCrossWalks(zebras: { x: number; z: number; rot: number; w: n
     // each lateral line along the zebra (a pedestrian signal post may stand on one) has its own free room beyond both ends; up to three lines, 0.55 m or more apart, make the slots of a group
     const leadAt = (sg: number, lat: number): number => {
       let free = 0, before = 0, over = 0, after = 0;       // in steps of 0.3 m from 0.5 m beyond the end: the last free one, the last one before a bike strip, the strip, the pavement behind it
+      for (let e = 0.5; e <= WAIT_BEYOND + 0.1 + 1e-6; e += 0.1) if (!ok(q.x + ux * sg * (half + e) + tx * lat, q.z + uz * sg * (half + e) + tz * lat)) return 0;     // S0007 02: the waiting place itself, in fine steps
       for (let k = 0; 0.5 + 0.3 * k <= MAX_LEAD + 0.3 * over + 1e-6; k++) {
         const e = 0.5 + 0.3 * k, x = q.x + ux * sg * (half + e) + tx * lat, z = q.z + uz * sg * (half + e) + tz * lat;
         if (ok(x, z)) { free = e; if (over) after++; continue; }

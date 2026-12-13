@@ -41,8 +41,9 @@ describe('the cycle', () => {
       const plan = planNearRing(extract(q.id)), lights = plan.detail.lights;
       total += lights.length;
       for (const l of lights) {
-        // S0007 01: on a plot drawn from its road plan a node of a junction of divided roads may have one approach: it shares the cycle of the other nodes (within 25 m)
-        if (l.arms.length < 2) expect(lights.some((o) => o !== l && o.offset === l.offset && Math.hypot(o.x - l.x, o.z - l.z) < 25), `light at ${l.x},${l.z}`).toBe(true);
+        // S0007 01: on a plot drawn from its road plan a node of a junction of divided roads may have one approach: it shares the cycle of the other nodes (within 25 m);
+        // S0007 02: or it is a signalled pedestrian crossing (the one approach has its zebra: the cars stop while the walkers cross)
+        if (l.arms.length < 2) expect(l.arms[0]?.zx !== undefined || lights.some((o) => o !== l && o.offset === l.offset && Math.hypot(o.x - l.x, o.z - l.z) < 25), `light at ${l.x},${l.z}`).toBe(true);
         for (let t = 0; t < PHASE.period; t += 0.5) expect(lightState(l, 0, t) === 2 || lightState(l, 1, t) === 2).toBe(true);
       }
     }
