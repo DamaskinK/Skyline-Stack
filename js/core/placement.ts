@@ -15,6 +15,7 @@ import type { Box4, Line, Ring } from './geometry2d.js';
 import { planCrossings, planMarkings } from './street-detail.js';
 import { buildRoadPlan, dashPieces, ZEBRA_DEPTH } from './road-plan.js';
 import type { RoadPlan } from './road-plan.js';
+import { planParking } from './parking.js';
 import { asphaltTester, clipPath } from './path-clip.js';
 import { junctionFills, medianFills } from './junction-fill.js';
 import type { Detail, GivenCrossings } from './street-detail.js';
@@ -623,6 +624,12 @@ export function planNearRing(osm00: OsmExtract, opts: { towers?: Circle[]; landm
   }
 
   // ── street lights and parked cars along the streets ──
+  // S0007 05: on a road-plan plot every parked car stands in a bay of the plan (lot bays in the car parks, kerb bays beside the streets), placed before the lamps
+  if (roads) {
+    const pk = planParking(osm, roads, { free: (ring, x, z) => bbIn(x, z, 8) && !clearPlaza(x, z) && !hits(site, { kind: 'carStreet', x, z, ring }).length });
+    roads.bays = pk.bays; roads.carParks = pk.carParks;
+    for (const b of pk.bays) if (!b.life && solidFree('carStreet', b.x, b.z, b.rot, undefined, boxRing(b.x, b.z, b.w / 2 - 0.3, b.l / 2 - 0.3, b.rot))) { plan.cars.push([b.x, 0.074, b.z, b.rot]); plan.carKinds.push('lot'); }
+  }
   let carN = 0;
   osm.roads.forEach((r, ri) => {
     if (r.k !== 'main' && r.k !== 'street') return;
@@ -637,7 +644,7 @@ export function planNearRing(osm00: OsmExtract, opts: { towers?: Circle[]; landm
         const lx = x + nx * off * side, lz = z + nz * off * side;
         if (plan.lamps.length < 40 && bbIn(lx, lz, 8) && !clearPlaza(lx, lz) && solidFree('lamp', lx, lz)) plan.lamps.push([lx, 0.03, lz, Math.atan2(-nx * side, -nz * side)]);
         const t = hash(x, z);
-        if (t < 0.7 && carN < 120 && r.w >= 5.5) {
+        if (!roads && t < 0.7 && carN < 120 && r.w >= 5.5) {
           const cx = x + tx * 9 - nx * (r.w / 2 - 1.3) * side, cz = z + tz * 9 - nz * (r.w / 2 - 1.3) * side, crot = rot + (t < 0.27 ? 0 : Math.PI);
           if (bbIn(cx, cz, 8) && !clearPlaza(cx, cz) && solidFree('carStreet', cx, cz, crot, ri)) { plan.cars.push([cx, 0.04, cz, crot]); plan.carKinds.push('street'); carN++; }
         }
@@ -646,7 +653,7 @@ export function planNearRing(osm00: OsmExtract, opts: { towers?: Circle[]; landm
     }
   });
   // parked cars in car parks and street-side parking bays (wide lots, single-row perpendicular/echelon strips, narrow parallel strips)
-  planLotCars(osm, site, plan, bbIn, clearPlaza, solidFree);
+  if (!roads) planLotCars(osm, site, plan, bbIn, clearPlaza, solidFree);
   const order = plan.cars.map((_, i) => i).sort((a, b) => Math.hypot(plan.cars[a][0], plan.cars[a][2]) - Math.hypot(plan.cars[b][0], plan.cars[b][2]));
   plan.cars = order.map((i) => plan.cars[i]); plan.carKinds = order.map((i) => plan.carKinds[i]);
 

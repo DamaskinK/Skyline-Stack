@@ -15,6 +15,7 @@
 import { lineLength, pointInRing, pointLine, pointSeg, ringBox, roadLine } from './geometry2d.js';
 import type { Line, Ring } from './geometry2d.js';
 import type { OsmExtract, OsmRoad } from '../types.js';
+import type { Bay, CarPark } from './parking.js';
 
 export const EDGE_IN = 0.3;          // m: an edge line lies this far inside the carriageway edge
 export const DASH: [number, number] = [3, 6];       // m: dash and gap of a centre line or lane divider
@@ -50,6 +51,7 @@ export interface RoadPlan {
   carriageways: Carriageway[]; junctions: RoadJunction[]; crossings: RoadCrossing[]; stopLines: StopLine[]; markings: Marking[]; bikes: BikeStrip[];
   skipped: [number, number][];      // marked OSM crossings not drawn: on a junction node with no arm that has room for the stripes clear of the other carriageways, or squeezed by a track bed under ZEBRA_MIN_W
   lines: TransitLine[]; parking: ParkingBay[];
+  bays?: Bay[]; carParks?: CarPark[];      // S0007 05: the parking bays and the car parks with life (js/core/parking.ts, filled by the near-ring plan)
 }
 export interface RoadPlanOptions { clear?: (x: number, z: number) => boolean }       // clear: no lines or on-street bike lanes here (the construction site, the edge of the extract); cycleways follow their OSM ways
 
