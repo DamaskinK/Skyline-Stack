@@ -5,7 +5,7 @@
 **Blocked by:** 22
 
 **Type:** improve
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Frame strips of two flights before/after.
 - [ ] Perf: flight frame p95 <= 17 ms high, Low phone 60 fps.
