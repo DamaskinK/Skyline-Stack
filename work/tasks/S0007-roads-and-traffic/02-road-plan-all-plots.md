@@ -8,7 +8,7 @@ no longer used for drawing.
 **Blocked by:** 01
 
 **Type:** improve
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] All five plots' level data rebuilt; road-plan tests run on all five
 - [ ] Gap, kink, crossing and lane-count tests pass on all five plots
