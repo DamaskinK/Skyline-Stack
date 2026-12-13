@@ -44,7 +44,7 @@ for (const [from, to] of hops) {
     await page.waitForTimeout(30);
   }
   const fr = await page.evaluate(() => window.__fr), q = (a, p) => { const s = [...a].sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(p * s.length))]; };
-  const rec = { from, to, quality, dur: +dur.toFixed(1), loadMs, corridor: cor && { chunks: cor.chunks, length: Math.round(cor.length), buildings: cor.buildings, roads: cor.roads, tris: cor.tris, ms: Math.round(cor.ms) }, frames: fr.dt.length, p50: +q(fr.dt, 0.5).toFixed(1), p95: +q(fr.dt, 0.95).toFixed(1), max: +Math.max(...fr.dt).toFixed(1), callsMax: Math.max(...fr.calls), callsMed: q(fr.calls, 0.5), trisMax: Math.max(...fr.tris), trisMed: q(fr.tris, 0.5), spikes: fr.dt.map((d, i) => [d, fr.t[i]]).filter(([d]) => d > 12).slice(0, 8).map(([d, t]) => `${d.toFixed(0)}ms@${t.toFixed(2)}s`), errors: errors.slice(0, 3) };
+  const rec = { from, to, quality, dur: +dur.toFixed(1), loadMs, corridor: cor && { chunks: cor.chunks, length: Math.round(cor.length), buildings: cor.buildings, churches: cor.churches, roads: cor.roads, tris: cor.tris, ms: Math.round(cor.ms) }, frames: fr.dt.length, p50: +q(fr.dt, 0.5).toFixed(1), p95: +q(fr.dt, 0.95).toFixed(1), max: +Math.max(...fr.dt).toFixed(1), callsMax: Math.max(...fr.calls), callsMed: q(fr.calls, 0.5), trisMax: Math.max(...fr.tris), trisMed: q(fr.tris, 0.5), spikes: fr.dt.map((d, i) => [d, fr.t[i]]).filter(([d]) => d > 12).slice(0, 8).map(([d, t]) => `${d.toFixed(0)}ms@${t.toFixed(2)}s`), errors: errors.slice(0, 3) };
   console.log(JSON.stringify(rec)); result.push(rec); await page.close();
 }
 writeFileSync(join(out, `${tag}-${quality}.json`), JSON.stringify(result, null, 1)); await browser.close();
