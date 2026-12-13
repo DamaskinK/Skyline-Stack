@@ -1,6 +1,7 @@
 // The tutorial with the foreman (S0006 07): draws the steps of js/core/tutorial.ts. A speech bubble with his portrait, a pulse ring on the HUD element or the world
 // object the step is about, and Majster Fero himself (assets/models/foreman.glb) standing on the site. A step that waits for a tap holds the game still; a step that waits
 // for the player's action lets it run. The rules of the tutorial are in the core; nothing here changes the simulation.
+import { xmasOn } from './christmas.js';
 import * as THREE from 'three';
 import { CFG, TUTORIAL, BTYPES } from './config.js';
 import { createDialogue } from './dialogue-ui.js';
@@ -86,7 +87,7 @@ export function createTutorial(game: Game) {
     const s = st, d = s && stepOf(s);
     if (!s || !d) return;
     const total = STEPS.length, last = s.step === total - 1;
-    let text = d.id === 'done' ? S.tutorial.done(game.plotDef?.target ?? 12) : S.tutorial.steps[d.id];
+    let text = d.id === 'done' ? S.tutorial.done(game.plotDef?.target ?? 12) : (d.id === 'welcome' && xmasOn() ? S.xmas.tutorialWelcome : S.tutorial.steps[d.id]);
     if (d.id === 'nextblock') text += ' ' + S.tutorial.kinds(Object.values(BTYPES).map((t) => t.label));
     const stuck = !holds(s) && canContinue(s);
     if (stuck) text += ' ' + S.tutorial.stuck;

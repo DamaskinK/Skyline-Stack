@@ -13,6 +13,7 @@ import { asphaltTester } from './core/path-clip.js';
 import { onZebra, walkerOn, carVsZebra as carVsZebraD } from './core/crossings.js';
 import { StopLife } from './stop-life.js';
 import { Trams } from './trams.js';
+import { Christmas, xmasOn } from './christmas.js';
 const JAM_S = 45;       // seconds standing that make a jam: one full signal cycle (30 s) and a margin; waiting through one red is not a jam
 import { People } from './fx.js';
 import { SiteLife } from './site-life.js';
@@ -371,5 +372,5 @@ const exitsOf = (i: number) => { const r = trafficSim.routes[i]; return { len: r
 const poseCam = (pos: V3, look: V3) => { camera.position.set(...pos); camera.lookAt(...look); camera.updateMatrixWorld(); };
 // S0006 43: stop cyclist i on the spot (v = 0) and return where it stands and where it looks, so a shot can be framed round the bike
 const cyclistStop = (i = 0) => { People.setDistrictLife(5); const c = People.cyclists[i]; if (!c) return null; for (const o of People.cyclists) o.v = 0; People.update(1 / 30, { x: 0, z: 0, speed: 0 }, false); return { x: c.g.position.x, y: c.g.position.y, z: c.g.position.z, yaw: c.g.rotation.y, n: People.cyclists.length }; };
-window.__debug = { scene, cyclistStop, poseCam, exitsOf, stepOnce, simVeh, trafficAudit, trafficSoak, siteInfo, siteSoak, walkSoak, farCity, detailSpots, setHour, snap, flicker, info, loadPlot, placementAudit, landmarkHulls, trafficStats, signalInfo, vehicleSpots: () => traffic.spots(), houseSpots, houseStats, hideModules, busSpots, stopInfo, carInfo: () => ({ lastLod1, fleet: carFleetInfo(), parked: ParkedCars.latest?.spots() ?? [] }) };   // loadPlot(n): build the scene of Kosice plot n (0-4) around the tower
+window.__debug = { scene, christmas: Christmas.info, christmasOn: xmasOn, christmasClear: Christmas.audit, cyclistStop, poseCam, exitsOf, stepOnce, simVeh, trafficAudit, trafficSoak, siteInfo, siteSoak, walkSoak, farCity, detailSpots, setHour, snap, flicker, info, loadPlot, placementAudit, landmarkHulls, trafficStats, signalInfo, vehicleSpots: () => traffic.spots(), houseSpots, houseStats, hideModules, busSpots, stopInfo, carInfo: () => ({ lastLod1, fleet: carFleetInfo(), parked: ParkedCars.latest?.spots() ?? [] }) };   // loadPlot(n): build the scene of Kosice plot n (0-4) around the tower
 }

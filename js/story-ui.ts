@@ -1,5 +1,7 @@
 // The story with the foreman (S0006 08): start-of-plot dialogue (#story), flight subtitles (#introSub), end-of-plot card (#plotStory),
 // and the sunset finale over Kosice (#finale, rooftop crew, scrolling credits, Music.finale). Pure rules live in js/core/story.ts and js/core/finale-path.ts.
+import { dressFero, xmasOn } from './christmas.js';
+import { Fireworks } from './fireworks.js';
 import * as THREE from 'three';
 import { CFG, DIALOGUE, STORY } from './config.js';
 import { createDialogue, type Mood } from './dialogue-ui.js';
@@ -149,9 +151,10 @@ export function createStory(game: Game) {
   }, true);
 
   // ── finale helpers ──
+  const finaleLines = (): readonly string[] => (xmasOn() ? S.xmas.finale : S.story.finale);
   function startFinLine(idx: number): void {
     curFinIdx = idx;
-    finLineText = S.story.finale[idx] ?? '';
+    finLineText = finaleLines()[idx] ?? '';
     finSch = schedule(finLineText);
     finLineMs = 0; finLineShown = 0; finLineDone = !finLineText;
     finLine.textContent = '';
@@ -253,6 +256,7 @@ export function createStory(game: Game) {
       const lod1 = fig.getObjectByName('foreman_LOD1');
       if (lod1) lod1.visible = false;
       fig.traverse((o) => { if ((o as THREE.SkinnedMesh).isSkinnedMesh) o.frustumCulled = false; });
+      dressFero(fig);                                  // S0006 14: Santa hat in the Christmas version
       fig.position.set(-0.42, deckY, -2.28);
       fig.rotation.y = faceYaw;
       crewGroup.add(fig);
@@ -334,8 +338,10 @@ export function createStory(game: Game) {
     return { path: buildFinale(wps, STORY.finaleSec, ground, minAbove), faceYaw };
   }
 
+  let fireworks: Fireworks | null = null;      // S0006 14: the New Year fireworks of the Christmas finale
   function updateFinale(rdt: number, t: number): void {
     if (!finActive) return;
+    fireworks?.update(t);
     crewMixer?.update(rdt);
     for (const w of crewWorkers) {
       w.phase += rdt * 5.2;
@@ -343,7 +349,7 @@ export function createStory(game: Game) {
     }
     // Fero's finale lines (each line stays STORY.lineSec)
     const lineIdx = Math.floor(t / STORY.lineSec);
-    if (lineIdx < S.story.finale.length) {
+    if (lineIdx < finaleLines().length) {
       finBox.classList.remove('dlg-hide');
       if (lineIdx !== curFinIdx) startFinLine(lineIdx);
       if (!finLineDone) {
@@ -384,6 +390,7 @@ export function createStory(game: Game) {
     finEl.hidden = true;
     finBox.classList.remove('dlg-hide');
     cleanupCrew();
+    fireworks?.dispose(); fireworks = null;
     Music.finale(false);
     if (notifyDone) cb?.();
   }
@@ -409,7 +416,7 @@ export function createStory(game: Game) {
       void dlg.enter().then(() => {
         if (!activeStart || session !== g) return;
         storyBox.classList.add('typing');
-        dlg.say(S.story.start[sl.plot], {
+        dlg.say(xmasOn() ? S.xmas.start[sl.plot] ?? S.story.start[sl.plot] : S.story.start[sl.plot], {
           clip: 'talk',
           mood: START_MOODS[sl.plot] ?? 'happy',
           onDone: () => {
@@ -457,6 +464,7 @@ export function createStory(game: Game) {
       saveStorySeen(markSeen(loadStorySeen(), el.key));
       let line = S.story.end[el.plot]?.[el.variant] ?? '';
       if (el.note) line += ' ' + S.story.perfect(r.plot.perfects);
+      if (xmasOn() && el.variant !== 'lost') line += S.xmas.endWon;
       if (!line) return;
       plotStoryName.textContent = S.story.name;
       plotStoryPic.alt = S.story.portraitAlt;
@@ -490,6 +498,7 @@ export function createStory(game: Game) {
 
       const { path, faceYaw } = buildFinalePath(cityId, plotId);
       buildRoofCrew(faceYaw);
+      if (xmasOn()) { const top = game.tower?.top() ?? { x: 0, z: 0 }; fireworks = new Fireworks(scene, top.x, top.z, 0); }
       Music.finale(true);
       finEl.hidden = false;
       measureFin();

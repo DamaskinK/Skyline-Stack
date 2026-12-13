@@ -23,6 +23,7 @@ traffic.obstacles = () => Trams.line?.bodies() ?? [];       // S0006 24: the car
 import { setPerchSources } from './birds.js';
 import { buildConstructionSite } from './construction-site.js';
 import { Corridor } from './corridor.js';
+import { Christmas } from './christmas.js';
 import type { SiteOutline } from './core/site-outline.js';
 import type { LevelAssets, OsmExtract, Plot, Pt2, Site } from './types.js';
 
@@ -102,7 +103,8 @@ export function applyLevelAssets(id: string, assets: LevelAssets, plot: Plot | n
     traffic.cap = (plot && TRAFFIC_CAP[plot.id]) || 999;
     traffic.setLights(near.userData.streetLights || null); traffic.setRoutes(near.userData.carRoutes, near.userData.carInfo); People.setRoutes(near.userData.walkRoutes); People.heights = bakeWalkHeights([...People.routes, ...People.zebras.map((z) => ({ p: [...crossPoint(z.c, 0), ...crossPoint(z.c, pathLength(z.c))] }))], [near, lm]); People.signals = near.userData.streetLights || null;
     Trams.use(near.userData.tram); People.setParked(near.userData.parked);
-  }
+    Christmas.use(near, plot ? plot.id : null);       // S0006 14: market, tree, rink and garlands when the Christmas theme is on
+  } else Christmas.use(null, null);
   // Newtown: the procedural city is the scene; the whole city moves so the plot's site sits at the world origin
   if (!osm) {
     const off = plot ? plotOffset(id, plot) : { x: 0, z: 0 };

@@ -10,10 +10,11 @@ import { sanitize, recordLevel, recordEndless } from './core/stars.js';
 import { LEVELS, levelById, cityById, nextLevel } from './levels.js';
 import { sanitize as sanitizeTutorial, TUTORIAL_KEY, type TutStored } from './core/tutorial.js';
 import { sanitize as sanitizeStory, STORY_KEY, type StoryStored } from './core/story.js';
+import { sanitizeMode } from './core/christmas.js';
 import { sanitizeCustom, CUSTOM_KEY, type CustomConfig } from './core/custom.js';
 import { sanitizeDistrict, recordCityPlot, migrateFromLevels, cityProgress } from './core/district-progress.js';
 
-const DEFAULTS: Settings = { difficulty: 'normal', sfx: 0.7, music: 0.35, quality: 'medium', custom: false, gfx: { ...PRESETS.medium }, shake: true, hints: true, muted: false, camera: 0 };
+const DEFAULTS: Settings = { difficulty: 'normal', sfx: 0.7, music: 0.35, quality: 'medium', custom: false, gfx: { ...PRESETS.medium }, shake: true, hints: true, muted: false, camera: 0, xmas: 'auto' };
 
 function read(key: string): unknown { try { return JSON.parse(localStorage.getItem(key) ?? 'null'); } catch { return null; } }
 function write(key: string, v: unknown): void { try { localStorage.setItem(key, JSON.stringify(v)); } catch { /* storage blocked: settings last for this visit only */ } }
@@ -33,7 +34,7 @@ migrateOldKeys();
 
 export const settings: Settings = { ...DEFAULTS, ...((read(KEY) as Partial<Settings> | null) || {}) };
 if (!(settings.quality in PRESETS)) settings.quality = DEFAULTS.quality;
-settings.custom = settings.custom === true; settings.gfx = sanitizeGfx(settings.gfx, PRESETS[settings.quality]);   // storage can hold anything
+settings.xmas = sanitizeMode(settings.xmas); settings.custom = settings.custom === true; settings.gfx = sanitizeGfx(settings.gfx, PRESETS[settings.quality]);   // storage can hold anything
 const listeners: SettingsListener[] = [];
 export type SettingsListener = <K extends keyof Settings>(key: K, value: Settings[K]) => void;
 export function onSettings(fn: SettingsListener): void { listeners.push(fn); }

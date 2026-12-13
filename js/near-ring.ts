@@ -501,6 +501,7 @@ export function buildNearRing(osm0: OsmExtract, kit: LevelAssets = {}, hide: Set
   // Everything larger or taller: plain calm facade, flat roof.
   const walls = new Map<string, { kind: string; v: number; b: Builder }>(), tiles = new Builder(), metal = new Builder(), flats = new Builder(), relief = new Builder();   // metal: standing-seam roofs of the renovated barracks
   const spots: Record<string, { x: number; z: number; h: number; storeys: number; d: number }> = {}; group.userData.houseSpots = spots;     // nearest house of each style (screenshot poses)
+  const panels: { p: number[]; sign: number; storeys: number; seed: number }[] = []; group.userData.panels = panels;     // the panel blocks as the house kit drew them (S0006 14: balcony garlands of the Christmas theme)
   const roofs: RoofSite[] = []; group.userData.roofs = roofs;        // every roof that stands: perches for the pigeons (js/birds.ts), roof props (js/roof-props.ts)
   const frameR = settings.quality === 'low' ? 75 : 110, kitR = settings.quality === 'low' ? 32 : 48;     // window frames only where the camera can see them; cornices and plinths everywhere
   const PLINTH = new THREE.Color(0x8c8579), SILL = new THREE.Color(0xf1ece0), FLAT_WHITE = new THREE.Color(0xffffff), flatCol = new THREE.Color(), tint = new THREE.Color(), band = new THREE.Color();
@@ -549,6 +550,7 @@ export function buildNearRing(osm0: OsmExtract, kit: LevelAssets = {}, hide: Set
       const base = modern ? MP[mi % MP.length] : old ? OLD_PALETTE[v] : panel ? PANEL_SCHEMES[sc][0] : MID_PALETTE[mi % MID_PALETTE.length];
       const plaster = new THREE.Color(base).multiply(tint), roofCol = ROOF_COLORS[Math.floor(hv * 7919) % ROOF_COLORS.length];
       const accent = modern ? new THREE.Color(MA[Math.floor(hv * 7919) % MA.length]) : old ? roofCol : new THREE.Color(PANEL_SCHEMES[sc][1]);
+      if (panel && !old && !modern && !ov?.style) panels.push({ p, sign, storeys, seed: hv });
       const short = addHouse(hk, { p, sign, style: ov?.style ?? modern ?? (old ? 'old' : panel ? 'panel' : 'mid'), storeys, h, pitched, near: dist < kitR, plaster, accent, seed: hv, loggia: hash(cz * 1.3, cx) > (modern === 'barracks' ? 0.3 : modern === 'office' ? 0.35 : 0.5), gate: hash(cx * 2.1, cz) > 0.45, far });
       {                                                      // shadow proxy: the footprint ring pushed inwards along the mitred normals (deeper than the loggias)
         const q: number[] = [];

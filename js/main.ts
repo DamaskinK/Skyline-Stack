@@ -1,8 +1,9 @@
 // Entry point: wires the game to the interface and runs the frame loop (fixed 120 Hz simulation, free-running render).
 import * as THREE from 'three';
 import { updateLook, shownWeather, installWeatherPicker, stormFlash } from './weather-look.js';   // keep this the first game import: it patches the materials before any compiles
+import { xmasOn } from './christmas.js';
 import { updateWinterTrees } from './vegetation.js';
-import { CFG, CROWD_SHARE, MUSIC_STORM, STORY, camOffset, phaseAt } from './config.js';
+import { CFG, CHRISTMAS, CROWD_SHARE, MUSIC_STORM, STORY, camOffset, phaseAt } from './config.js';
 import { renderer, scene, camera, applyQuality, resize, updateWorld, setFlightShadow } from './world.js';
 import { dayAt } from './core/dayarc.js';
 import { shotAt } from './core/flight-path.js';
@@ -150,7 +151,7 @@ function render(rdt: number) {
   FreeCam.update(rdt); FreeCam.apply(camera, rdt, camLook);   // the free camera (S0006 30) replaces the game pose, or blends back to it
   const focus = FreeCam.active ? FreeCam.focus : camLook;
 
-  const day = fin ? { hour: STORY.sunsetHour, grade: game.run?.level?.grade ?? null }
+  const day = fin ? { hour: xmasOn() ? CHRISTMAS.fireworks.hour : STORY.sunsetHour, grade: game.run?.level?.grade ?? null }
     : !flying && game.state !== 'menu' && game.run ? dayAt(game.run.level, n, game.run.endless) : undefined;
   updateWorld(rdt, ph, (flying || fin) ? FLIGHT_WIND : game.wind, focus, game.flashV, day);
   game.flashV = Math.max(0, game.flashV - rdt * 2.5);

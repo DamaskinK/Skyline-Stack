@@ -18,7 +18,7 @@ export const UI: Record<string, string> = {
   'set.fxaa': 'FXAA', 'set.smaa': 'SMAA', 'set.msaa4': 'MSAA x4', 'set.p75': '75%', 'set.p100': '100%', 'set.p125': '125%', 'set.p150': '150%',
   'set.short': 'Short', 'set.long': 'Long',
   'set.camera': 'Camera', 'set.front': 'Front', 'set.side': 'Side', 'set.top': 'Top',
-  'set.shake': 'Screen shake', 'set.hints': 'Tips and hints', 'set.on': 'On', 'set.off': 'Off',
+  'set.xmas': 'Christmas Kosice', 'set.auto': 'Auto', 'set.shake': 'Screen shake', 'set.hints': 'Tips and hints', 'set.on': 'On', 'set.off': 'Off',
   'set.scores': 'High scores', 'set.reset': 'Reset',
   'set.tutorial': 'Tutorial with the foreman', 'set.tutorialReplay': 'Replay',
   'set.story': 'Story of the crew', 'set.storyReplay': 'Replay',
@@ -78,6 +78,25 @@ export const S = {
     tapHint: 'Tap to continue', tapFinish: 'Tap to skip the typing',
     done: (floors: number): string => `That's all I know! Build ${floors} floors and Terasa is done. I'll be on the site if you need me.`,
     progress: (i: number, n: number): string => `${i} / ${n}`,
+  },
+
+  // Christmas Kosice (S0006 14): festive variants of Fero's lines, used while the theme is on (js/christmas.ts `xmasOn`)
+  xmas: {
+    tutorialWelcome: "Ho ho ho, I'm Fero, your foreman, and yes, that is a Santa hat. Welcome to Terasa! I'll show you how to stack a tower. It won't take long.",
+    start: {
+      terasa: 'Merry Christmas from Terasa! Even the panel blocks wear lights tonight. Let us build something warm.',
+      juzna: 'Juzna trieda is all lit up. Fresh snow, wide street, tall plans. Keep the crane steady, builder.',
+      kulturpark: 'Kulturpark under the snow. The old barracks never looked so cosy. Up we go, floor by floor.',
+      'hlavna-south': 'Glass towers with Christmas lights, and not one crooked floor. Our tower must sparkle just as bright.',
+      cathedral: 'Cathedral square, the last plot, and the Christmas market is open. St Elisabeth is watching. Make this one a tower to remember.',
+    } as Record<string, string>,
+    endWon: ' Happy holidays from the whole crew!',
+    finale: [
+      'We did it! Look: five towers, and one road from the panel blocks to the old town.',
+      'My granddad laid panels in Terasa. He would have loved this view, with Kosice all lit up for Christmas.',
+      'Thank you, builder. The crane is yours whenever you want it. Merry Christmas and a Happy New Year!',
+      'Hush now, and look up. The fireworks are for you.',
+    ],
   },
 
   // the story with the foreman (S0006 08): Fero's crew builds across Kosice, from the panel blocks of Terasa to the old town. Original lines, short and friendly.

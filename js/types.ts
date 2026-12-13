@@ -127,6 +127,8 @@ export interface Settings {
   /** `quality` is the preset the content follows (crowds, models, effects); `custom` says the detailed fields in `gfx` replace the preset's own (js/core/gfx.ts). */
   difficulty: DifficultyId; sfx: number; music: number; quality: QualityId; custom: boolean; gfx: Gfx;
   shake: boolean; hints: boolean; muted: boolean; camera: number;
+  /** Christmas Kosice (S0006 14): Auto follows the date (1 Dec to 6 Jan), On and Off force it. */
+  xmas: 'auto' | 'on' | 'off';
 }
 
 // ---- Physics (js/physics.ts) ----

@@ -2,6 +2,7 @@
 // with entrance/exit walk animations, pointing IK, torso/head/eye look-at, face moods, blinking, lip sync, one-shot reactions,
 // and typing text with procedural voice blips (Sfx.blip). Used by the tutorial and by the story (ticket 08).
 // The overlay renders only while a dialogue is open or Fero walks out, so a game without a dialogue pays nothing.
+import { dressFero } from './christmas.js';
 import * as THREE from 'three';
 import { DIALOGUE, TUTORIAL } from './config.js';
 import { loadFreshGltf } from './assets.js';
@@ -22,6 +23,7 @@ export type PointFn = () => ScreenPoint | null;
 export interface SayOpts { clip?: string; restClip?: string; mood?: Mood; point?: PointFn | null; onDone?: () => void }
 export interface PoseInfo {
   open: boolean;
+  hat: boolean;      // the Santa hat of Christmas Kosice is on his head (S0006 14)
   ready: boolean;
   stage: 'closed' | 'entering' | 'ready' | 'exiting';
   mood: Mood;
@@ -131,6 +133,7 @@ export function createDialogue(els: DialogueEls, timing?: TypeTiming) {
       });
       for (const a of g.animations) actions.set(a.name, mixer.clipAction(a));
       scene!.add(fig);
+      dressFero(fig);                                  // S0006 14: the Santa hat while Christmas Kosice is on
       fit();
       if (stage === 'entering') {
         fig.position.set(offLeftX(), 0, 0);
@@ -480,12 +483,12 @@ export function createDialogue(els: DialogueEls, timing?: TypeTiming) {
 
   const api = {
     /** Opens immediately without walk-in (legacy compatibility). */
-    open(): void { open = true; stage = 'ready'; setPanelHidden(false); void loadFigure(); },
+    open(): void { open = true; stage = 'ready'; setPanelHidden(false); dressFero(fig); void loadFigure(); },
     /** Fero walks in from the left screen edge (~1 s), turns to the player, and reveals the panel on arrival. */
     enter(): Promise<void> {
       if (exitResolve) { const r = exitResolve; exitResolve = null; r(); }
       if (enterResolve) { const r = enterResolve; enterResolve = null; r(); }
-      open = true; stage = 'entering'; stageT = 0;
+      open = true; stage = 'entering'; stageT = 0; dressFero(fig);
       text = ''; els.line.textContent = ''; done = true; onDone = null; pendingSay = null;
       pointFn = null; pointMix = 0; reactTimer = 0; lastTarget = null; smoothTarget = null; lastRay = null;
       setPanelHidden(true);
@@ -588,6 +591,7 @@ export function createDialogue(els: DialogueEls, timing?: TypeTiming) {
     isOpen: (): boolean => open,
     poseInfo: (): PoseInfo => ({
       open,
+      hat: !!fig?.getObjectByName('santa_hat_xmas')?.visible,
       ready: !!fig,
       stage,
       mood: reactTimer > 0 ? reactMood : baseMood,

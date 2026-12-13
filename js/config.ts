@@ -197,6 +197,29 @@ export const WINTER_TREES = {
   tints: [0xffffff, 0xf6f9ff, 0xeef3fa, 0xfaf7ef] as number[],   // whiter than the green tints: the snow on the trees stays white
 };
 
+// Christmas Kosice (S0006 14): market, tree, rink, garlands, Santa hat, fireworks. Rules in js/core/christmas.ts, scene in js/christmas.ts.
+// Auto is on from 1 December to 6 January (local date); the URL flag ?xmas=1 / 0 / auto beats the setting (tests use it: under automation Auto stays off).
+export const CHRISTMAS = {
+  from: { month: 12, day: 1 }, to: { month: 1, day: 6 },
+  market: {
+    hx: 1.5, hz: 1.25, gap: 0.8, spacing: 1.3,   // stall half sizes (m), clear space round a stall, gap between two stalls
+    wayGap: 0.7, stallMin: 6.5, stallReach: 30, step: 1, max: { high: 16, medium: 12, low: 8 } as Record<string, number>,   // clear space to walk routes and the like; stalls stand this near the tree (m); search grid; stalls per preset
+    treeClear: 3.4, treeOpen: 8.2, treeReach: 34,                // free radius the big tree needs, the widest open space looked for, how far from the cathedral the tree may stand
+    rink: { hx: 10, hz: 6, gap: 1.2, wayGap: 0.5, reach: 140, skaters: 7 },   // ice half sizes (m), clear space round it and to walk routes, how far from the cathedral, skaters on the ice
+    hut: { hx: 1.1, hz: 0.9, gap: 0.8 },
+  },
+  garlands: {
+    every: 20, minSpan: 7, maxSpan: 20, height: 6, reach: 150,   // metres between spans along a street, shortest and longest span, hook height, how far from the tower site
+    pole: 4.2, poleGap: 0.4, hang: 0.9,                           // pole distance from the carriageway edge, clear space round a pole, sag of a span (model)
+    starEvery: 2, balconyShare: 0.3, posts: 12,                   // a star on every second span, share of the balconies, most lamp posts dressed
+    max: { high: 40, medium: 28, low: 14 } as Record<string, number>,
+    balconies: { high: 60, medium: 36, low: 16 } as Record<string, number>,
+    lodDist: 150,                                                 // beyond this many metres (and on Low) the `_lod` meshes are used
+  },
+  glow: { stall: 1.0, tree: 1.6 },                                // night glow: times the street glow, like the winter trees
+  fireworks: { hour: 20.4, bursts: 14, from: 4, every: 5.2, sparks: 120, size: 5.5, gain: 1.9, life: 3.4, speed: 34, rise: 1.1, gravity: 16, distMin: 90, distMax: 330, heightMin: 70, heightMax: 210, seed: 20261231 },   // finale: light of the evening, bursts, first at t seconds, spacing, sparks per burst, point size, brightness, life, spark speed (m/s)
+};
+
 // The foreman dialogue (S0006 52, js/dialogue-ui.ts; shared with the story, ticket 08): typing speed, pauses (ms), the voice of Fero, and his look.
 export const DIALOGUE = {
   cps: 48, pauseComma: 110, pauseEnd: 260, pauseSoft: 150,   // characters per second; extra wait after a comma, a full stop, a colon

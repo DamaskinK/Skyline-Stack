@@ -1,10 +1,11 @@
 // The city around the tower: renderer, sky, ground, roads, traffic, props, background and moving sky life.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { CFG, PHASES } from './config.js';
+import { CFG, PHASES, CHRISTMAS } from './config.js';
 import { settings, gfx } from './settings.js';
 import { NEWTOWN } from './levels.js';
 import { addTrees, addHedges, addFlowerBeds, winterLights } from './vegetation.js';
+import { xmasLights } from './christmas.js';
 import { surface } from './surfaces.js';
 import { updateBirds } from './birds.js';
 import { BusFleet, BUS } from './buses.js';
@@ -704,6 +705,8 @@ export function updateWorld(dt: number, ph: Weather, wind: { x: number; z: numbe
   for (const arr of blockMats.values()) arr[0].emissiveIntensity = arr[0].userData.gold ? 0.25 + glow : glow;
   for (const m of sceneryMats) m.emissiveIntensity = ((m.userData.dayGlow as number | undefined) ?? 0) + glow;
   for (const m of winterLights) m.emissiveIntensity = glow * 1.6;
+  for (const m of xmasLights.stall) m.emissiveIntensity = glow * CHRISTMAS.glow.stall;
+  for (const m of xmasLights.tree) m.emissiveIntensity = glow * CHRISTMAS.glow.tree;
   lampHeadMat.emissiveIntensity = atm.night * 2.5; poolMat.opacity = atm.night * 0.55;
 
   for (const c of clouds) {
