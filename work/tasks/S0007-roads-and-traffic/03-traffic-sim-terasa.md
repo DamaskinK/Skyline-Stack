@@ -9,7 +9,7 @@ overlay behind a URL flag draws lanes, junction phases and car states. Terasa ru
 **Blocked by:** 01
 
 **Type:** improve
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Soak test (Vitest, fixed step, no view) on Terasa for 10 game minutes over several seeds: zero cars stopped over 20 s away from a red light or a queue behind one, zero junction deadlocks, zero red-light runs, zero overlaps
 - [ ] Same seed twice gives the same car positions; frame rate does not change the result
