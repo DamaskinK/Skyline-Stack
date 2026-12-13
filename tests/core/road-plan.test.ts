@@ -75,6 +75,8 @@ describe('road plan: lanes as OSM tags them', () => {
     const two = buildRoadPlan(extract([{ k: 'street', w: 13.6, p: [0, 0, 100, 0], ln: 4, tg: { lanes: '4', 'lanes:forward': '2', 'lanes:backward': '2', 'bus:lanes:forward': '|designated', 'bus:lanes:backward': '|designated' } }]));
     expect(two.carriageways[0].parts[0].lanes.map((l) => `${l.dir}${l.kind}`)).toEqual(['-1bus', '-1general', '1general', '1bus']);
     expect(of(two, 'lane').every((m) => m.bus)).toBe(true);
+    expect(of(two, 'lane').every((m) => !m.dash)).toBe(true);        // the bus-lane divider is a solid line (developer default, S0007 02)
+    expect(of(two, 'centre').every((m) => m.dash)).toBe(true);
   });
 });
 
@@ -130,6 +132,23 @@ describe('road plan: a street crossing a divided road at a signal', () => {
   });
 });
 
+describe('road plan: a stop line beside a tram track in the street', () => {
+  // a 12 m street along x with a double track in its north half (centre z = -3, bed 3.2 m) and a signalled side street to the south at x = 0
+  const plan = buildRoadPlan(extract([
+    { k: 'street', w: 12, p: [-100, 0, 0, 0], ln: 2, tg: { lanes: '2' } }, { k: 'street', w: 12, p: [0, 0, 100, 0], ln: 2, tg: { lanes: '2' } },
+    { k: 'street', w: 7, p: [0, 0, 0, 80], ln: 2, tg: { lanes: '2' } },
+  ], { signals: [{ p: [0, 12] }], rails: [{ p: [-100, -3, 100, -3] }] } as Partial<OsmExtract>));
+  it('stops short of the track bed and keeps the stop lines clear of it', () => {
+    const lines = plan.stopLines.filter((s) => Math.abs(Math.sin(s.rot)) > 0.9);       // the stop lines across the main street
+    expect(lines.length).toBeGreaterThan(0);
+    for (const s of lines) {
+      const tx = Math.sin(s.rot), tz = Math.cos(s.rot);      // the line runs w m to the left of rot from (x, z)
+      for (let u = 0; u <= s.w; u += 0.1) { const pz = s.z - tx * u; expect(Math.abs(pz + 3), `stop line at ${s.x.toFixed(1)},${pz.toFixed(1)} on the bed`).toBeGreaterThan(1.6 - 0.01); void tz; }
+      expect(s.w).toBeGreaterThan(1.5);
+    }
+  });
+});
+
 describe('road plan: a cycleway across a street and up to a zebra', () => {
   // a cycleway north-south across an east-west street (no crossing there), on south to a side street with a zebra 5 m on, and a short stub between them
   const plan = buildRoadPlan(extract([
@@ -166,6 +185,27 @@ describe('road plan: a roundabout', () => {
     expect(Math.max(...turns(inner[0].p))).toBeLessThanOrEqual(KINK_DEG);
     expect(outer).toHaveLength(4);
     for (const m of outer) expect(Math.max(...turns(m.p))).toBeLessThanOrEqual(KINK_DEG);
+  });
+});
+
+describe('road plan: where carriageways end', () => {
+  // a street east-west; a one-way side street from the north that ends on its line between two of its nodes (a tail cut at the street it merges into); a one-way south from
+  // the street into a car park; a one-way that stops in open ground
+  const plan = buildRoadPlan(extract([
+    { k: 'street', w: 7, p: [-100, 0, 100, 0] },
+    { k: 'street', w: 6, ow: 1, p: [-30, -80, -30, 0] },
+    { k: 'street', w: 6, ow: 1, p: [30, 0, 30, 60] },
+    { k: 'street', w: 6, ow: 1, p: [-60, 120, 60, 120] },
+  ] as OsmRoad[], { parking: [{ p: [10, 62, 50, 62, 50, 100, 10, 100] }] }));
+  const at = (x: number, z: number) => need(plan.carriageways.find((c) => Math.hypot(c.p[0] - x, c.p[1] - z) < 0.5));
+  it('a way that ends on another carriageway between its nodes meets it in a junction', () => {
+    const j = plan.junctions.find((q) => Math.hypot(q.x + 30, q.z) < 0.5);
+    expect(j?.arms).toHaveLength(3);
+    expect(at(-30, -80).ends).toEqual(['dead', 'junction']);
+  });
+  it('a one-way into a car park ends there (traffic enters and leaves), one that stops in open ground is dead', () => {
+    expect(at(30, 0).ends).toEqual(['junction', 'parking']);
+    expect(at(-60, 120).ends).toEqual(['dead', 'dead']);
   });
 });
 
@@ -209,13 +249,13 @@ const tightBend = (p: number[], x: number, z: number, reach = 5): boolean => {
 };
 
 // what each plot's OSM data holds at least (counted from the extracts; the cathedral square has no signals, no bus or tram line and few lane tags)
-interface PlotMin { crossings: number; signals: number; bus: boolean; laneTags: number; marked: number; checked: number; lights: number; walks: number }
+interface PlotMin { crossings: number; signals: number; bus: boolean; laneTags: number; marked: number; checked: number; lights: number; walks: number; dead: number }
 const MIN: Record<string, PlotMin> = {
-  terasa: { crossings: 40, signals: 10, bus: true, laneTags: 50, marked: 25, checked: 50, lights: 10, walks: 2 },
-  'hlavna-south': { crossings: 80, signals: 10, bus: true, laneTags: 50, marked: 40, checked: 50, lights: 10, walks: 2 },
-  kulturpark: { crossings: 45, signals: 4, bus: true, laneTags: 20, marked: 25, checked: 20, lights: 2, walks: 2 },
-  juzna: { crossings: 75, signals: 15, bus: true, laneTags: 40, marked: 35, checked: 40, lights: 8, walks: 2 },
-  cathedral: { crossings: 12, signals: 0, bus: false, laneTags: 4, marked: 4, checked: 4, lights: 0, walks: 1 },
+  terasa: { crossings: 40, signals: 10, bus: true, laneTags: 50, marked: 25, checked: 50, lights: 10, walks: 2, dead: 0 },
+  'hlavna-south': { crossings: 80, signals: 10, bus: true, laneTags: 50, marked: 40, checked: 50, lights: 10, walks: 2, dead: 0 },
+  kulturpark: { crossings: 45, signals: 4, bus: true, laneTags: 20, marked: 25, checked: 20, lights: 2, walks: 2, dead: 0 },
+  juzna: { crossings: 75, signals: 15, bus: true, laneTags: 40, marked: 35, checked: 40, lights: 8, walks: 2, dead: 0 },
+  cathedral: { crossings: 12, signals: 0, bus: false, laneTags: 4, marked: 4, checked: 4, lights: 0, walks: 1, dead: 6 },
 };
 describe.each(Object.keys(MIN))('road plan of %s (real OSM data)', (id) => {
   const osm = plotData(id), plan = buildRoadPlan(osm), zebras = plan.crossings.filter((c) => c.kind === 'zebra'), min = MIN[id];
@@ -239,6 +279,10 @@ describe.each(Object.keys(MIN))('road plan of %s (real OSM data)', (id) => {
     for (const c of marked) expect(zebras.some((z) => onStripes(z, c.p[0], c.p[1]) || byJunction(z, c.p[0], c.p[1])) || plan.skipped.some((k) => k[0] === c.p[0] && k[1] === c.p[1]), `marked crossing at ${c.p}`).toBe(true);
     expect(plan.skipped.length).toBeLessThanOrEqual(2);
     for (const c of onRoad.filter((q) => !marked.includes(q))) expect(zebras.some((z) => onStripes(z, c.p[0], c.p[1])), `unmarked crossing at ${c.p}`).toBe(false);
+  });
+  it('every street ends at a junction, the edge of the extract or a car park (only the old-town streets of the cathedral square stop at the pedestrian zone)', () => {
+    const dead = plan.carriageways.filter((c) => c.k !== 'lane').flatMap((c) => c.ends.flatMap((e, k) => e === 'dead' ? [`${c.name ?? c.id} ${(k ? c.p.slice(-2) : c.p.slice(0, 2)).map(Math.round)}`] : []));
+    expect(dead.length, dead.join(' | ')).toBeLessThanOrEqual(min.dead);
   });
   it('the lanes of every carriageway match the OSM lane tags', () => {
     let checked = 0;

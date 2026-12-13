@@ -27,13 +27,17 @@ export const MIN_PIECE = 1.5;        // m: a marking piece shorter than this aft
 export const ZEBRA_DEPTH = 3.4;      // m: depth of the zebra stripes along the street
 export const MOVE_MAX = 12;          // m: a crossing OSM tags on a junction node is drawn at most this far out on an arm
 export const ZEBRA_MIN_W = 2.4;      // m: a zebra squeezed narrower than this (a track bed beside it) is not drawn
+export const STOP_MIN = 1.5;         // m: a stop line squeezed shorter than this by a track bed is not drawn
 export const BIKE_W = 1.5, BIKE_OFF = 0.15 + BIKE_W / 2;      // an on-street bike lane: width, and its centre from the carriageway edge (outside the kerb, the street profile of S0004 18)
 const STEP = 0.5;                    // m: sampling step of the cuts along a line
 
 export type Dir = 1 | -1 | 0;        // along the carriageway line, against it, both ways (a single shared lane)
 export interface PlanLane { dir: Dir; kind: 'general' | 'bus'; off: number; w: number }
 export interface CarriagewayPart { road: number; s0: number; s1: number; lanes: PlanLane[] }
-export interface Carriageway { id: number; k: OsmRoad['k']; roads: number[]; p: Line; w: number; oneway: boolean; closed: boolean; parts: CarriagewayPart[]; name?: string }
+export interface Carriageway { id: number; k: OsmRoad['k']; roads: number[]; p: Line; w: number; oneway: boolean; closed: boolean; parts: CarriagewayPart[]; ends: [EndKind, EndKind]; name?: string }
+/** What a carriageway's start and end lead to (S0007 02): a junction, out of the extract, into a car park (a parking polygon or a service road at its end: traffic enters and
+ *  leaves there), or nowhere (a street that stops at a pedestrian zone; a loop has none). */
+export type EndKind = 'junction' | 'edge' | 'parking' | 'dead';
 export interface JunctionArm { cw: number; s: number; sign: 1 | -1; tx: number; tz: number; w: number; clear: number; mouth: number; right: number; left: number; group: 0 | 1; stop?: number; sx?: number; sz?: number }    // s: arc of the node on the carriageway, sign: the arm runs toward +s or -s; clear: where its edges leave the other arms, mouth: where its lane lines start, right / left: where its edge line on that side starts (seen along the arm)
 export interface RoadJunction { x: number; z: number; arms: JunctionArm[]; signal: boolean; cluster: number }
 export interface RoadCrossing { x: number; z: number; rot: number; w: number; tx: number; tz: number; kind: 'zebra' | 'unmarked'; signal: boolean; node: [number, number]; road: number; cw: number; s: number; junction: number; arm: number; moved?: boolean; reach?: number[] }      // moved: OSM put the node in the middle of the junction, the zebra lies on the arm the footway crosses; reach: the OSM roads of other carriageways its stripes run onto (a crossing at a corner)
@@ -325,11 +329,12 @@ export function buildRoadPlan(osm: OsmExtract, opts: RoadPlanOptions = {}): Road
       parts.push({ road: c.road, s0: s, s1: Math.max(s, end), lanes }); s = Math.max(s, end);
       cwOf.set(c.road, id);
     });
-    plan.carriageways.push({ id, k: r0.k, roads: ch.map((c) => c.road), p, w, oneway: !!r0.ow, closed, parts, ...(r0.n ? { name: r0.n } : {}) });
+    plan.carriageways.push({ id, k: r0.k, roads: ch.map((c) => c.road), p, w, oneway: !!r0.ow, closed, parts, ends: ['dead', 'dead'], ...(r0.n ? { name: r0.n } : {}) });
   }
   const paths = plan.carriageways.map((c) => pathOf(c.p));
 
   planJunctions(plan, roads, paths, cwOf);
+  planEnds(plan, osm);
   planCrossings(plan, osm, paths, cwOf);
   planSignals(plan, osm, paths);
   planMarkings(plan, osm, paths, clear);
@@ -344,12 +349,20 @@ const radius = (w: number): number => (w >= 10 ? 6 : w >= 7 ? 4.5 : 3.2);     //
 function planJunctions(plan: RoadPlan, roads: OsmRoad[], paths: Path[], cwOf: Map<number, number>): void {
   // arms of the marked carriageways at every OSM node they pass or end at
   const nodes = new Map<string, { x: number; z: number; arms: JunctionArm[] }>();
+  // a way that ends on the line of another carriageway between its nodes (a tail cut at the street it merges into, as Juzna trieda by trimJuzna, S0007 02) meets it there too
+  const marked = roads.map((r, ri) => ({ r, ri, cw: cwOf.get(ri), box: ringBox(r.p) })).filter((o) => isMarked(o.r) && o.r.p.length >= 4 && o.cw !== undefined);
+  const extra = new Map<number, [number, number][]>();
+  for (const a of marked) for (const [x, z] of [[a.r.p[0], a.r.p[1]], [a.r.p[a.r.p.length - 2], a.r.p[a.r.p.length - 1]]]) for (const b of marked) {
+    if (b.cw === a.cw || x < b.box[0] - 1 || x > b.box[2] + 1 || z < b.box[1] - 1 || z > b.box[3] + 1 || pointLine(x, z, b.r.p) > 0.3) continue;
+    let vertex = false; for (let i = 0; i < b.r.p.length; i += 2) if (Math.hypot(b.r.p[i] - x, b.r.p[i + 1] - z) < 0.3) vertex = true;
+    if (!vertex) { const l = extra.get(b.ri) ?? []; l.push([x, z]); extra.set(b.ri, l); }
+  }
   roads.forEach((r, ri) => {
     if (!isMarked(r) || r.p.length < 4) return;
     const cw = cwOf.get(ri); if (cw === undefined) return;
-    const P = paths[cw], c = plan.carriageways[cw], n = r.p.length / 2;
+    const P = paths[cw], c = plan.carriageways[cw], pts = [...r.p, ...(extra.get(ri) ?? []).flat()], n = pts.length / 2;
     for (let i = 0; i < n; i++) {
-      const x = r.p[2 * i], z = r.p[2 * i + 1], key = keyOf(x, z);
+      const x = pts[2 * i], z = pts[2 * i + 1], key = keyOf(x, z);
       const { s } = project(P, x, z);
       const nd = nodes.get(key) || nodes.set(key, { x, z, arms: [] }).get(key) as { x: number; z: number; arms: JunctionArm[] };
       for (const sign of [1, -1] as const) {
@@ -383,6 +396,25 @@ function planJunctions(plan: RoadPlan, roads: OsmRoad[], paths: Path[], cwOf: Ma
     }
     plan.junctions.push({ x: nd.x, z: nd.z, arms: nd.arms, signal: false, cluster: -1 });
   }
+}
+
+/** The end kinds of every carriageway: a junction node with another carriageway's arm, beyond the extract (2 m inside its edge), a car park (within PARK_REACH of a parking
+ *  polygon, or touching a service road that is not part of a junction), else dead. */
+export const PARK_REACH = 8;
+function planEnds(plan: RoadPlan, osm: OsmExtract): void {
+  const lots = (osm.parking ?? []).filter((g) => g.p.length >= 6).map((g) => ({ r: g.p, loop: [...g.p, g.p[0], g.p[1]], box: ringBox(g.p) }));
+  plan.carriageways.forEach((c, ci) => {
+    if (c.closed) { c.ends = ['junction', 'junction']; return; }
+    c.ends = ([false, true] as const).map((atEnd): EndKind => {
+      const x = atEnd ? c.p[c.p.length - 2] : c.p[0], z = atEnd ? c.p[c.p.length - 1] : c.p[1];
+      if (Math.max(Math.abs(x), Math.abs(z)) > osm.half - 2) return 'edge';
+      if (plan.junctions.some((j) => Math.hypot(j.x - x, j.z - z) < 1 && j.arms.some((a) => a.cw !== ci))) return 'junction';
+      if (lots.some((g) => x > g.box[0] - PARK_REACH && x < g.box[2] + PARK_REACH && z > g.box[1] - PARK_REACH && z < g.box[3] + PARK_REACH && (pointInRing(g.r, x, z) || pointLine(x, z, g.loop) < PARK_REACH))) return 'parking';
+      if (plan.carriageways.some((o, oi) => oi !== ci && o.k === 'lane' && pointLine(x, z, o.p) < 1)) return 'parking';
+      if (plan.carriageways.some((o, oi) => oi !== ci && pointLine(x, z, o.p) < 1)) return 'junction';       // a service road meeting a service road, a lane at a street (no marked junction there)
+      return 'dead';
+    }) as [EndKind, EndKind];
+  });
 }
 
 // ── crossings: on the OSM crossing nodes of the carriageways ──
@@ -525,6 +557,7 @@ function trimZebra(c: RoadCrossing, o: RoadCrossing, withNode = false): boolean 
 // ── signals: a junction with an OSM traffic signal on one of its arms (or a signalled crossing near it) runs two phases ──
 export const SIGNAL_REACH = 30;      // m beyond the mouth: a signal node or signalled crossing this close on an arm belongs to the junction
 function planSignals(plan: RoadPlan, osm: OsmExtract, paths: Path[]): void {
+  const rails = segGrid((osm.rails ?? []).map((r, i) => ({ p: r.p, h: 1.6, owner: i })));
   const sigs = (osm.signals ?? []).map((g) => g.p), onArm = (j: RoadJunction, a: JunctionArm, x: number, z: number): number => {
     const P = paths[a.cw], q = project(P, x, z); if (q.d > a.w / 2 + 1) return -1;
     const along = (q.s - a.s) * a.sign; return along > -1 && along < a.mouth + SIGNAL_REACH ? along : -1;
@@ -573,7 +606,21 @@ function planSignals(plan: RoadPlan, osm: OsmExtract, paths: Path[]): void {
       const [cx, cz, tx, tz] = pointAt(P, s), o0 = Math.min(...inc.map((l) => l.off - l.w / 2)), o1 = Math.max(...inc.map((l) => l.off + l.w / 2));
       // in the arm's frame (away from the junction) the right normal is the path's right normal times sign
       const lo = a.sign > 0 ? o0 : -o1, hi = a.sign > 0 ? o1 : -o0;            // offsets right of the arm direction
-      const ax = tx * a.sign, az = tz * a.sign, rx = -az, rz = ax, inner = Math.max(lo, -c.w / 2 + EDGE_IN), outer = Math.min(hi, c.w / 2 - EDGE_IN);
+      const ax = tx * a.sign, az = tz * a.sign, rx = -az, rz = ax;
+      let inner = Math.max(lo, -c.w / 2 + EDGE_IN), outer = Math.min(hi, c.w / 2 - EDGE_IN);
+      // a track bed in the street (S0007 02): the line keeps to the longest stretch clear of it, none under STOP_MIN
+      const free = (u: number): boolean => !onGrid(rails, cx + rx * u, cz + rz * u, 0.15, () => false);
+      if (rails.segs.length) {
+        let best: [number, number] = [0, 0];
+        for (let u = inner; u <= outer + 1e-6;) {
+          if (!free(u)) { u += 0.05; continue; }
+          let v = u; while (v + 0.05 <= outer + 1e-6 && free(v + 0.05)) v += 0.05;
+          if (v - u > best[1] - best[0]) best = [u, v];
+          u = v + 0.05;
+        }
+        [inner, outer] = best;
+        if (outer - inner < STOP_MIN) return;
+      }
       // the renderer draws a stop line from (x, z) toward the left of rot over w: start at the right-most offset
       plan.stopLines.push({ x: cx + rx * outer, z: cz + rz * outer, rot: Math.atan2(ax, az), w: outer - inner, junction: ji, arm: ai });
     });
@@ -625,7 +672,7 @@ function planMarkings(plan: RoadPlan, osm: OsmExtract, paths: Path[], clear: (x:
       for (const [a, b] of runs(ln.s0, ln.s1, (s) => off(s) || folds(P, s, ln.off))) {
         if (b - a < MIN_PIECE) continue;
         const m: Marking = { kind: ln.kind, cw: ci, p: offsetRun(P, a, b, ln.off), w: PAINT_W };
-        if (ln.kind !== 'edge') { m.dash = DASH; m.phase = a; }
+        if (ln.kind === 'centre' || (ln.kind === 'lane' && !ln.bus)) { m.dash = DASH; m.phase = a; }       // edge lines and the bus-lane divider are solid
         if (ln.bus) m.bus = true;
         plan.markings.push(m);
       }
