@@ -479,8 +479,8 @@ export interface Plan {
   dropped: Record<string, number>;
   roads?: RoadPlan | null;                             // S0007 01: the road plan of a plot drawn from it (js/core/road-plan.ts): its zebras, stop lines, markings and bike strips are the ones drawn
 }
-/** S0007 01: the plots whose roads are drawn from the road plan (the others keep the crossing, marking and bike-lane planners until S0007 02). */
-export const ROAD_PLAN_PLOTS: ReadonlySet<string> = new Set(['kosice/terasa']);
+/** S0007 01, 02: the plots whose roads are drawn from the road plan: all five Kosice plots (other extracts keep the old crossing, marking and bike-lane planners until S0007 06). */
+export const ROAD_PLAN_PLOTS: ReadonlySet<string> = new Set(['kosice/terasa', 'kosice/hlavna-south', 'kosice/kulturpark', 'kosice/juzna', 'kosice/cathedral']);
 
 const lineLen = lineLength;
 const dOf = (p: number[]): number => { let d = Infinity; for (let i = 0; i < p.length; i += 2) d = Math.min(d, Math.hypot(p[i], p[i + 1])); return d; };
@@ -559,8 +559,8 @@ export function planNearRing(osm00: OsmExtract, opts: { towers?: Circle[]; landm
   const zebras = roads ? roads.crossings.filter((c) => c.kind === 'zebra') : [];
   for (const zb of zebras) {       // the plan's zebras stand where OSM has them: nothing is planned on them (they are not moved for a lamp or a lane)
     const ring = boxRing(zb.x, zb.z, zb.w / 2, ZEBRA_DEPTH / 2, zb.rot);
-    // the zebra lies on its own carriageway; where OSM puts the crossing at the corner of another carriageway (within the zebra's depth of the node) its stripes may reach onto that one too
-    const owns = osm.roads.map((r, i) => i).filter((i) => roads!.carriageways[zb.cw].roads.includes(i) || (!zb.moved && (osm.roads[i].k === 'main' || osm.roads[i].k === 'street' || osm.roads[i].k === 'lane') && pointLine(zb.node[0], zb.node[1], osm.roads[i].p) < osm.roads[i].w / 2 + ZEBRA_DEPTH / 2));
+    // the zebra lies on its own carriageway; where OSM puts the crossing at the corner of another carriageway its stripes may reach onto that one too (`reach` of the plan)
+    const owns = [...roads!.carriageways[zb.cw].roads, ...(zb.reach ?? [])];
     plan.placed.push({ kind: 'zebra', x: zb.x, z: zb.z, rot: zb.rot, own: zb.road, owns, ring }); zebraRings.push(ring);
   }
   if (roads) for (const b of roads.bikes) site.bikes.push(strip(b.p, b.w, site.bikes.length + 1));      // the plan's bike strips are known before the signal poles look for room

@@ -16,7 +16,7 @@ const extract = (id: string): OsmExtract => JSON.parse(fs.readFileSync(`assets/l
 describe('signal heads', () => {
   for (const q of plots) it(`${q.id}: heads map to their arm, facing and phase`, () => {
     const lights = planNearRing(extract(q.id)).detail.lights, heads = planHeads(lights);
-    expect(heads.length).toBeGreaterThan(0);
+    expect(heads.length > 0).toBe(lights.length > 0);       // (S0007 02: the cathedral square has no signal in OSM, so no light)
     for (const h of heads) {
       const l = lights[h.light], a = l.arms[h.arm]; expect(a).toBeTruthy();
       if (h.kind === 'car' || h.kind === 'mast') {
