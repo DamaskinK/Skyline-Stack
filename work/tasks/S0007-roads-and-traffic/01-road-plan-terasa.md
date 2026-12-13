@@ -12,7 +12,7 @@ Traffic keeps running on the old sim for now (adapt its inputs only as far as ne
 **Blocked by:** None (can start immediately)
 
 **Type:** improve
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Terasa level data rebuilt with the new OSM fields; the build script stays deterministic
 - [ ] Road-plan module is pure and covered by Vitest on Terasa's real data and small synthetic fixtures (one-way, bus lane, crossing near a signal, roundabout)
