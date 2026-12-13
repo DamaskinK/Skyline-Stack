@@ -7,7 +7,7 @@ cars per car park drive in and out through the lot exits on the new sim.
 **Blocked by:** 02, 03
 
 **Type:** improve
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Road-plan test: no parking bay overlaps a running lane on any plot
 - [ ] Galeria and Aupark car parks filled; cars drive in and out without overlaps or stalls in the soak
