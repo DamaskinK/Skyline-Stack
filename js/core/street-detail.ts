@@ -78,15 +78,15 @@ export function findJunctions(osm: OsmExtract): Junction[] {
   return out;
 }
 
-/** S0007 01: the crossings and signals of a road plan (js/core/road-plan.ts) for `planCrossings`: the zebras are the plan's (on OSM crossing nodes), a junction runs a
- *  signal cycle where the plan says so, and each of its arms has the plan's stop distance and zebra. */
-export interface GivenCrossings {
-  zebras: { x: number; z: number; rot: number; w: number }[];
-  junction(x: number, z: number): { signal: boolean; arms: { tx: number; tz: number; stop?: number; zebra?: number }[] } | null;
-}
+/** S0007 01: the signals of a road plan (js/core/road-plan.ts) for `planCrossings`: the plan decides which junctions run a cycle (every one OSM marks as signalled, no cap)
+ *  and the phases (`group` per arm, one cycle per `cluster`, the nodes of a junction of divided roads). Each arm has its stop distance, the stop point on the centre line
+ *  and its zebra, if any. The zebras and stop lines themselves are drawn from the plan. */
+export interface GivenArm { tx: number; tz: number; w: number; stop: number; sx: number; sz: number; group: 0 | 1; zebra?: { x: number; z: number; rot: number; w: number } }
+export interface GivenCrossings { junctions: { x: number; z: number; cluster: number; arms: GivenArm[] }[] }
 // Phase 1 (before the bike lanes, which stop short of the crossings): zebra crossings, stop lines and traffic lights at the junctions.
-// With `given` (a plot drawn from its road plan) no zebra or stop line is planned here: the lights are placed at the plan's signalled junctions, on its stop lines.
+// With `given` (a plot drawn from its road plan) no zebra or stop line is planned here: the lights stand at the plan's signalled junctions, on its stop lines.
 export function planCrossings(osm: OsmExtract, ctx: Ctx, given?: GivenCrossings): Detail {
+  if (given) { const d: Detail = { kerbs: [], zebras: [], stopLines: [], dashes: [], manholes: [], drains: [], lights: [], junctions: findJunctions(osm).length }; planGivenLights(given, ctx, d); planTramSignals(osm, ctx, d); return d; }
   const d: Detail = { kerbs: [], zebras: [], stopLines: [], dashes: [], manholes: [], drains: [], lights: [], junctions: 0 };
   const roads = osm.roads;
   const junctions = findJunctions(osm); d.junctions = junctions.length;
@@ -100,53 +100,42 @@ export function planCrossings(osm: OsmExtract, ctx: Ctx, given?: GivenCrossings)
     const wide = j.arms.filter((a) => a.w >= 6.5).length, first = j.arms.find((a) => a.w >= 6.5) || j.arms[0];
     const hasCross = j.arms.some((a) => a.w >= 5.5 && Math.abs(a.tx * first.tx + a.tz * first.tz) <= 0.6);
     const big = wide >= 2 && hasCross && j.arms.length >= 3 && j.arms.every((a) => a.w >= 4.5 || a.w <= 3);
-    const pj = given ? given.junction(j.x, j.z) : null;
-    const wantLight = (given ? !!pj?.signal : big) && lit < MAX_SIGNALS && dist0(j.x, j.z) < 300;
-    const lightArms: LightArm[] = [], taken: { x: number; z: number; tx: number; tz: number; hw: number }[] = [];
+    const wantLight = big && lit < MAX_SIGNALS && dist0(j.x, j.z) < 300;
+    const lightArms: LightArm[] = [];
     for (const a of j.arms) {
       if (a.w < 5.5) continue;
-      let cx = 0, cz = 0, tx = 0, tz = 0, rot = 0, ok = false, used = 0, sd = 0, zebra = true, zw = a.w / 2 - 0.35;
-      if (given) {         // the plan's zebra and stop line of this arm (an arm without a zebra still gets its stop line)
-        if (!wantLight) continue;
-        const pa = pj?.arms.find((q) => q.tx * a.tx + q.tz * a.tz > 0.9); if (!pa || pa.stop === undefined) continue;
-        sd = pa.stop; const [qx, qz] = walk(roads[a.ri].p, a.i, a.dir, sd), dx = qx - a.x, dz = qz - a.z, l = Math.hypot(dx, dz) || 1; tx = dx / l; tz = dz / l; rot = Math.atan2(tx, tz);
-        const zb = pa.zebra !== undefined ? given.zebras[pa.zebra] : undefined;
-        // a zebra that runs into the walkers' zone of a zebra another arm already shows its signal on (two crossings of a fork, OSM nodes a few metres apart) gets no signal of its own
-        const shared = zb && taken.some((o) => { const dx = zb.x - o.x, dz = zb.z - o.z; return Math.abs(dx * o.tx + dz * o.tz) < 4.1 && Math.abs(-dx * o.tz + dz * o.tx) < o.hw + 0.8; });
-        if (zb && !shared) { cx = zb.x; cz = zb.z; zw = zb.w / 2; taken.push({ x: cx, z: cz, tx, tz, hw: zw }); } else { zebra = false; cx = a.x + tx * (sd - 2.8); cz = a.z + tz * (sd - 2.8); }
-        ok = true;
-      } else for (const extra of [2.2, 3.4, 4.8]) {         // the crossing steps back from the junction until it clears the crossing street
+      let cx = 0, cz = 0, tx = 0, tz = 0, rot = 0, ok = false, used = 0;
+      for (const extra of [2.2, 3.4, 4.8]) {         // the crossing steps back from the junction until it clears the crossing street
         [cx, cz] = walk(roads[a.ri].p, a.i, a.dir, j.clear + extra);
         const dx = cx - a.x, dz = cz - a.z, l = Math.hypot(dx, dz) || 1; tx = dx / l; tz = dz / l; rot = Math.atan2(tx, tz);
         if (ctx.place('zebra', cx, cz, rot, a.ri, boxRing(cx, cz, a.w / 2 - 0.35, 1.7, rot), true)) { ok = true; used = extra; break; }
       }
       if (ok) {
-        if (!given) d.zebras.push({ x: cx, z: cz, rot, w: a.w - 0.7 });
+        d.zebras.push({ x: cx, z: cz, rot, w: a.w - 0.7 });
         if (wantLight) {
           let poled = false;
           // stop line a little before the zebra; the pole stands beside the carriageway on the incoming traffic's right
-          if (!given) sd = j.clear + used + 2.8;
-          const sx = a.x + tx * sd, sz = a.z + tz * sd;
-          if (!given) d.stopLines.push({ x: sx, z: sz, rot, w: Math.max(1.2, a.w / 2 - 1.9) });      // stops short of the bike lane at the kerb
+          const sd = j.clear + used + 2.8, sx = a.x + tx * sd, sz = a.z + tz * sd;
+          d.stopLines.push({ x: sx, z: sz, rot, w: Math.max(1.2, a.w / 2 - 1.9) });      // stops short of the bike lane at the kerb
           const side = tx * first.tz - tz * first.tx >= 0 ? 1 : -1;      // tie-break only: both sides are tried
           let pole: LightArm | null = null;
           // (S0006 35 tried more spots for the 1-4 bare arms per plot: each one landed on a bike lane in some plot, so they stay without a pole)
           for (const [dAlong, dLat] of [[-0.4, 0.9]]) {
             for (const sgn of [side, -side]) {
               const lat = a.w / 2 + dLat, px = a.x + tx * (sd + dAlong) - tz * sgn * lat, pz = a.z + tz * (sd + dAlong) + tx * sgn * lat;
-              if (ctx.place('tlight', px, pz, rot, undefined, circleRing(px, pz, 0.25, 6), true)) { pole = { x: px, z: pz, rot, tx, tz, group: 0, stop: sd, ...(zebra ? { zx: cx, zz: cz, zw } : {}), mx: a.w / 4 + sgn * lat }; poled = true; break; }
+              if (ctx.place('tlight', px, pz, rot, undefined, circleRing(px, pz, 0.25, 6), true)) { pole = { x: px, z: pz, rot, tx, tz, group: 0, stop: sd, zx: cx, zz: cz, zw: a.w / 2 - 0.35, mx: a.w / 4 + sgn * lat }; poled = true; break; }
             }
             if (poled) break;
           }
           if (pole) lightArms.push(pole);
           // pedestrian signals at both ends of the zebra, facing the walkers who wait at the other end
           const peds: PedPost[] = [];
-          if (zebra) for (const s of [1, -1]) for (const dAlong of [0, 1.2, -1.2]) {
+          for (const s of [1, -1]) for (const dAlong of [0, 1.2, -1.2]) {
             const lat = a.w / 2 + 0.8, px = cx - tz * s * lat + tx * dAlong, pz = cz + tx * s * lat + tz * dAlong;
             if (ctx.place('tlight', px, pz, rot, undefined, circleRing(px, pz, 0.2, 6), true)) { peds.push({ x: px, z: pz, rot: Math.atan2(tz * s, -tx * s) }); break; }
           }
           if (pole) pole.peds = peds;
-          if (!poled) lightArms.push({ x: a.x + tx * sd, z: a.z + tz * sd, rot, tx, tz, group: 0, stop: sd, ...(zebra ? { zx: cx, zz: cz, zw } : {}), bare: true, peds });
+          if (!poled) lightArms.push({ x: a.x + tx * sd, z: a.z + tz * sd, rot, tx, tz, group: 0, stop: sd, zx: cx, zz: cz, zw: a.w / 2 - 0.35, bare: true, peds });
         }
       }
     }
@@ -173,6 +162,37 @@ const segCross = (ax: number, az: number, bx: number, bz: number, cx: number, cz
   const t = ((cx - ax) * (dz - cz) - (cz - az) * (dx - cx)) / r, u = ((cx - ax) * (bz - az) - (cz - az) * (bx - ax)) / r;
   return t > 0.02 && t < 0.98 && u > 0.02 && u < 0.98 ? [t, u] : null;
 };
+/** The lights of a road plan's signalled junctions (S0007 01): one light per junction node, an arm per approach with a stop line, the pole beside the carriageway on the
+ *  incoming traffic's right (left when there is no room), pedestrian signals at both ends of the arm's zebra. The nodes of one cluster share the cycle offset. */
+function planGivenLights(given: GivenCrossings, ctx: Ctx, d: Detail): void {
+  const offsets = new Map<number, number>();
+  for (const j of given.junctions.slice().sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z))) {       // the cycle offset of a cluster from its node nearest the tower (as the old planner numbered them)
+    const lightArms: LightArm[] = [], taken: { x: number; z: number; tx: number; tz: number; hw: number }[] = [];
+    for (const a of j.arms) {
+      const dx = a.sx - j.x, dz = a.sz - j.z, sd = Math.hypot(dx, dz), far = sd > 1;        // the arm direction toward its stop point (a curved arm), at the node when that is very close
+      const tx = far ? dx / sd : a.tx, tz = far ? dz / sd : a.tz, rot = Math.atan2(tx, tz), zb = a.zebra;
+      // a zebra that runs into the walkers' zone of a zebra another arm already shows its signal on (two crossings of a fork, OSM nodes a few metres apart) gets no signal of its own
+      const shared = !!zb && taken.some((o) => { const ex = zb.x - o.x, ez = zb.z - o.z; return Math.abs(ex * o.tx + ez * o.tz) < 4.1 && Math.abs(-ex * o.tz + ez * o.tx) < o.hw + 0.8; });
+      const zebra = !!zb && !shared, zw = zb ? zb.w / 2 : 0, z0 = zebra && zb ? { zx: zb.x, zz: zb.z, zw } : {};
+      if (zebra && zb) taken.push({ x: zb.x, z: zb.z, tx, tz, hw: zw });
+      let pole: LightArm | null = null;
+      for (const sgn of [-1, 1]) {        // -1: the incoming traffic's right (the arm points away from the junction)
+        const lat = a.w / 2 + 0.9, px = a.sx - tx * 0.4 - tz * sgn * lat, pz = a.sz - tz * 0.4 + tx * sgn * lat;
+        if (ctx.place('tlight', px, pz, rot, undefined, circleRing(px, pz, 0.25, 6), true)) { pole = { x: px, z: pz, rot, tx, tz, group: a.group, stop: sd, ...z0, mx: a.w / 4 + sgn * lat }; break; }
+      }
+      const peds: PedPost[] = [];
+      if (zebra && zb) for (const s of [1, -1]) for (const dAlong of [0, 1.2, -1.2]) {
+        const lat = zw + 0.35 + 0.8, px = zb.x - tz * s * lat + tx * dAlong, pz = zb.z + tx * s * lat + tz * dAlong;
+        if (ctx.place('tlight', px, pz, rot, undefined, circleRing(px, pz, 0.2, 6), true)) { peds.push({ x: px, z: pz, rot: Math.atan2(tz * s, -tx * s) }); break; }
+      }
+      if (pole) { pole.peds = peds; lightArms.push(pole); } else lightArms.push({ x: a.sx, z: a.sz, rot, tx, tz, group: a.group, stop: sd, ...z0, bare: true, peds });
+    }
+    if (!lightArms.length) continue;
+    if (!offsets.has(j.cluster)) offsets.set(j.cluster, Math.floor(hash(j.x, j.z) * PHASE.period));
+    d.lights.push({ x: j.x, z: j.z, arms: lightArms, offset: offsets.get(j.cluster) as number });
+  }
+}
+
 /** Where a tram line crosses a carriageway away from any junction: a signal with two road arms (group 0, poles at the kerb) and two tram arms (group 1, no pole). */
 export function planTramSignals(osm: OsmExtract, ctx: Ctx, d: Detail): void {
   const taken = (x: number, z: number): boolean => d.lights.some((l) => Math.hypot(l.x - x, l.z - z) < 28), jx = findJunctions(osm);

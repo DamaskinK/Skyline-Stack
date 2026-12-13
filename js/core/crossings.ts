@@ -25,6 +25,7 @@ export interface Crossing {
   lead0: number; lead1: number;           // pavement room beyond the zebra end on side 0 / side 1 (free along every line of `lats`)
   lats: number[];                         // lateral offsets along the street of the free lines over the zebra (the slots of a group at the kerb)
   d: number;                              // distance of the centre from the tower
+  ax?: number; az?: number;               // S0007 01: the place of the zebra whose signal rules the crossing, when it is not the centre (two zebras over a divided road walked as one)
 }
 export interface CarNear { fx: number; fz: number; mx: number; mz: number; hx: number; hz: number; v: number; dx?: ArrayLike<number>; dz?: ArrayLike<number>; n?: number; half?: number }       // dx/dz/n/half: the discs of the body (they follow a bend; without them the body is the line front-centre-rear)
 /** Calls `visit` for every moving or standing vehicle within `r` m of (x, z): its front bumper, its centre, heading and speed. */
@@ -43,7 +44,9 @@ export function onZebra(c: Crossing, x: number, z: number, grow = 0): boolean {
 
 /** The crossings of a plan's zebras. `ok(x, z)` tells whether a walker may stand there (not on asphalt, a bike lane, in a house, on a pole ...); the pavement beyond a zebra end is sampled
  *  at 0.5 .. MAX_LEAD m beyond it on three lateral offsets, `lead` is the farthest distance that is free all the way, a crossing needs MIN_LEAD on both ends. `bed(x, z)`: a tram track lies there. */
-export function planCrossWalks(zebras: { x: number; z: number; rot: number; w: number }[], ok: (x: number, z: number) => boolean, bed: (x: number, z: number) => boolean, reach = 160, max = 24): Crossing[] {
+export const OVER_MAX = 3;      // m: the widest bike strip a crossing line steps over (S0007 01)
+export function planCrossWalks(zebras: { x: number; z: number; rot: number; w: number; ax?: number; az?: number }[], ok: (x: number, z: number) => boolean, bed: (x: number, z: number) => boolean, reach = 160, max = 24,
+  opt: { over?: (x: number, z: number) => boolean } = {}): Crossing[] {      // over: a bike strip the line may step over beyond the waiting place (never ending, waiting or resting on it)
   const out: Crossing[] = [];
   for (const q of zebras) {
     const tx = Math.sin(q.rot), tz = Math.cos(q.rot), ux = tz, uz = -tx, half = q.w / 2, d = Math.hypot(q.x, q.z);
@@ -52,25 +55,33 @@ export function planCrossWalks(zebras: { x: number; z: number; rot: number; w: n
     if (track) continue;
     // each lateral line along the zebra (a pedestrian signal post may stand on one) has its own free room beyond both ends; up to three lines, 0.55 m or more apart, make the slots of a group
     const leadAt = (sg: number, lat: number): number => {
-      let free = 0;
-      for (let e = 0.5; e <= MAX_LEAD + 1e-9; e += 0.3) { if (!ok(q.x + ux * sg * (half + e) + tx * lat, q.z + uz * sg * (half + e) + tz * lat)) break; free = e; }
-      return Math.min(MAX_LEAD, free);
+      let free = 0, before = 0, over = 0, after = 0;       // in steps of 0.3 m from 0.5 m beyond the end: the last free one, the last one before a bike strip, the strip, the pavement behind it
+      for (let k = 0; 0.5 + 0.3 * k <= MAX_LEAD + 0.3 * over + 1e-6; k++) {
+        const e = 0.5 + 0.3 * k, x = q.x + ux * sg * (half + e) + tx * lat, z = q.z + uz * sg * (half + e) + tz * lat;
+        if (ok(x, z)) { free = e; if (over) after++; continue; }
+        // S0007 01: a bike strip beyond the waiting place is stepped over once, onto the pavement behind it
+        if (opt.over && !after && e > WAIT_BEYOND + 0.3 && 0.3 * over < OVER_MAX && opt.over(x, z)) { if (!over) before = free; over++; continue; }
+        break;
+      }
+      if (over && 0.3 * after < MIN_LEAD) return Math.min(MAX_LEAD, before);        // too little pavement behind the strip: the line ends before it
+      return Math.min(MAX_LEAD + 0.3 * over, free);
     };
-    const lats: number[] = []; let l0 = MAX_LEAD, l1 = MAX_LEAD;
+    const lats: number[] = []; let l0 = Infinity, l1 = Infinity;
     for (const lat of [0, -0.6, 0.6, -1.2, 1.2, -0.3, 0.3, -0.9, 0.9]) {
       if (lats.length >= 3 || lats.some((o) => Math.abs(o - lat) < 0.55)) continue;
       const a0 = leadAt(-1, lat), a1 = leadAt(1, lat); if (a0 < MIN_LEAD || a1 < MIN_LEAD) continue;
       lats.push(lat); l0 = Math.min(l0, a0); l1 = Math.min(l1, a1);
     }
     if (!lats.length) continue;
-    out.push({ x: q.x, z: q.z, tx, tz, ux, uz, half, lead0: l0, lead1: l1, lats: lats.sort((a, b) => a - b), d });
+    out.push({ x: q.x, z: q.z, tx, tz, ux, uz, half, lead0: l0, lead1: l1, lats: lats.sort((a, b) => a - b), d, ...(q.ax !== undefined && q.az !== undefined ? { ax: q.ax, az: q.az } : {}) });
   }
   return out.sort((a, b) => a.d - b.d).slice(0, max);
 }
 
 /** The signal arm that regulates the zebra of crossing `c` (its stop line and walk lamp), or null for an unsignalled zebra. */
-export function armOf(lights: Light[] | null | undefined, c: { x: number; z: number }): { l: Light; a: LightArm } | null {
-  if (lights) for (const l of lights) for (const a of l.arms) if (a.zx !== undefined && a.zz !== undefined && Math.abs(a.zx - c.x) < 0.05 && Math.abs(a.zz - c.z) < 0.05) return { l, a };
+export function armOf(lights: Light[] | null | undefined, c: { x: number; z: number; ax?: number; az?: number }): { l: Light; a: LightArm } | null {
+  const x = c.ax ?? c.x, z = c.az ?? c.z;
+  if (lights) for (const l of lights) for (const a of l.arms) if (a.zx !== undefined && a.zz !== undefined && Math.abs(a.zx - x) < 0.05 && Math.abs(a.zz - z) < 0.05) return { l, a };
   return null;
 }
 

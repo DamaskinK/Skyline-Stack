@@ -1,8 +1,9 @@
 // The road plan (S0007 01): plot data in, road plan out. What the player sees of the roads (continuous lane dashes and edge lines, zebras only on
 // real crossings, smooth bike lanes, the real number of lanes) is checked here on small synthetic extracts and on Terasa's real data.
 import { describe, expect, it } from 'vitest';
-import { buildRoadPlan, dashPieces, EDGE_IN, ZEBRA_DEPTH } from '../../js/core/road-plan.js';
+import { BIKE_MIN, buildRoadPlan, dashPieces, EDGE_IN, ZEBRA_DEPTH, zebraOverlap } from '../../js/core/road-plan.js';
 import { need } from './helpers.js';
+import { planNearRing } from '../../js/core/placement.js';
 import type { Marking, RoadCrossing, RoadPlan } from '../../js/core/road-plan.js';
 import type { OsmExtract, OsmRoad } from '../../js/types.js';
 
@@ -129,6 +130,24 @@ describe('road plan: a street crossing a divided road at a signal', () => {
   });
 });
 
+describe('road plan: a cycleway across a street and up to a zebra', () => {
+  // a cycleway north-south across an east-west street (no crossing there), on south to a side street with a zebra 5 m on, and a short stub between them
+  const plan = buildRoadPlan(extract([
+    { k: 'street', w: 7, p: [-80, 0, 80, 0] },
+    { k: 'street', w: 7, p: [-80, 40, 80, 40] },
+    { k: 'path', w: 2.5, bike: 2, p: [10, -60, 10, 30] },
+    { k: 'path', w: 2.5, bike: 2, p: [10, 30, 10, 37], br: 0 } as OsmRoad,
+  ] as OsmRoad[], { crossings: [{ p: [10, 40], c: 'uncontrolled', m: 'zebra' }] }), { clear: () => true });
+  it('stops at the kerb and at the zebra only, never in open ground, and draws no short orphan piece', () => {
+    const ys = plan.bikes.map((b) => [Math.min(b.p[1], b.p[b.p.length - 1]), Math.max(b.p[1], b.p[b.p.length - 1])]).sort((a, b) => a[0] - b[0]);
+    expect(ys).toHaveLength(2);                                              // north of the first street, and between the two streets (the 7 m stub is part of it, the zebra ends it)
+    expect(ys[0][0]).toBeCloseTo(-60, 0); expect(ys[0][1]).toBeGreaterThan(-6); expect(ys[0][1]).toBeLessThan(-3.5);
+    expect(ys[1][0]).toBeGreaterThan(3.5); expect(ys[1][0]).toBeLessThan(6);
+    expect(ys[1][1]).toBeLessThan(40 - ZEBRA_DEPTH / 2); expect(ys[1][1]).toBeGreaterThan(30);
+    for (const b of plan.bikes) expect(length(b.p)).toBeGreaterThanOrEqual(BIKE_MIN);
+  });
+});
+
 describe('road plan: a roundabout', () => {
   // a one-way ring of radius 22 m (one closed way, counter-clockwise seen on the map) and four two-way arms meeting it at its vertices
   const R = 22, n = 24, ring: number[] = [];
@@ -223,6 +242,40 @@ describe.each(['terasa'])('road plan of %s (real OSM data)', (id) => {
       checked++;
     }
     expect(checked).toBeGreaterThan(20);
+  });
+  it('drawn in the game: every junction OSM marks as signalled has its light, with an arm for every approach that has a stop line', () => {
+    const drawn = planNearRing(osm), rp = drawn.roads as RoadPlan, lights = drawn.detail.lights;
+    const sig = rp.junctions.filter((j) => j.signal);
+    expect(sig.length).toBeGreaterThan(3);
+    for (const j of sig) {
+      const l = lights.find((q) => Math.hypot(q.x - j.x, q.z - j.z) < 0.01);
+      expect(l, `no light at ${j.x},${j.z}`).toBeTruthy();
+      expect(l?.arms.length, `arms of the light at ${j.x},${j.z}`).toBe(j.arms.filter((a) => a.stop !== undefined).length);
+      for (const a of l?.arms ?? []) expect(j.arms.some((b) => b.stop !== undefined && b.group === a.group && Math.abs(b.stop - a.stop) < 2)).toBe(true);
+    }
+  });
+  it('drawn in the game: walkers cross on the real zebras (two zebras over the halves of a divided road walked as one crossing)', () => {
+    const drawn = planNearRing(osm), real = (drawn.roads as RoadPlan).crossings.filter((c) => c.kind === 'zebra');
+    expect(drawn.crossings.length).toBeGreaterThanOrEqual(2);
+    for (const c of drawn.crossings) expect(real.some((z) => { const dx = z.x - c.x, dz = z.z - c.z; return Math.abs(dx * c.ux + dz * c.uz) <= c.half && Math.abs(dx * c.tx + dz * c.tz) <= ZEBRA_DEPTH / 2; }), `crossing at ${c.x.toFixed(1)},${c.z.toFixed(1)}`).toBe(true);
+  });
+  it('no two zebras lie on each other', () => {
+    for (let i = 0; i < zebras.length; i++) for (let k = 0; k < i; k++) expect(zebraOverlap(zebras[i], zebras[k]), `zebras at ${zebras[i].x.toFixed(1)},${zebras[i].z.toFixed(1)} and ${zebras[k].x.toFixed(1)},${zebras[k].z.toFixed(1)}`).toBe(false);
+  });
+  it('cycleway strips end only at their OSM ends, a carriageway or a zebra, never on asphalt, and none is shorter than BIKE_MIN', () => {
+    const ways = osm.roads.filter((r) => r.bike === 2 && (r.k === 'path' || r.k === 'walk'));
+    const ends = ways.flatMap((r) => [[r.p[0], r.p[1]], [r.p[r.p.length - 2], r.p[r.p.length - 1]]]);
+    const free = ends.filter(([x, z]) => ends.filter(([a, b]) => Math.hypot(a - x, b - z) < 0.5).length === 1);      // a chain end: no other cycleway way goes on from there
+    const cars = osm.roads.filter(isCarRoad);
+    for (const b of plan.bikes.filter((q) => q.cycleway)) {
+      expect(length(b.p), `strip at ${b.p.slice(0, 2).map(Math.round)}`).toBeGreaterThanOrEqual(BIKE_MIN);
+      for (const [x, z] of [[b.p[0], b.p[1]], [b.p[b.p.length - 2], b.p[b.p.length - 1]]]) {
+        const why = free.some(([a, c]) => Math.hypot(a - x, c - z) < 1.5) || cars.some((r) => distTo(x, z, r.p) < r.w / 2 + b.w / 2 + 1)
+          || zebras.some((q) => Math.hypot(q.x - x, q.z - z) < q.w / 2 + ZEBRA_DEPTH + b.w);
+        expect(why, `strip end at ${x.toFixed(1)},${z.toFixed(1)}`).toBe(true);
+      }
+      for (let i = 0; i < b.p.length; i += 2) expect(cars.some((r) => distTo(b.p[i], b.p[i + 1], r.p) < r.w / 2 - 0.3), `strip on asphalt at ${b.p[i].toFixed(1)},${b.p[i + 1].toFixed(1)}`).toBe(false);
+    }
   });
   it(`no marking and no bike strip turns more than ${KINK_DEG} degrees at a vertex`, () => {
     const bad: string[] = [];

@@ -20,6 +20,21 @@ describe('crossing places', () => {
     expect(planCrossWalks([zebra], () => false, none)).toHaveLength(0);                    // no room to stand beyond the ends
     expect(planCrossWalks([zebra], (x) => pave(x), (x) => Math.abs(x) < 1)).toHaveLength(0);       // a tram track across it
   });
+  it('S0007 01: a walker steps over a bike strip beyond the waiting place onto the pavement behind it, never waits or rests on it', () => {
+    const bike = (x: number): boolean => Math.abs(x) > 4.6 && Math.abs(x) < 6.4;    // a 1.8 m cycleway 1.1 m beyond each end of the zebra, pavement behind it
+    const ok = (x: number): boolean => pave(x) && !bike(x), over = (x: number): boolean => bike(x);
+    expect(planCrossWalks([zebra], ok, none)).toHaveLength(0);                     // without stepping over: 1.1 m of room before the strip, too little
+    const c = planCrossWalks([zebra], ok, none, 160, 24, { over })[0];
+    expect(c).toBeDefined();
+    expect(c.lead0).toBeGreaterThan(6.4 - 3.5); expect(c.lead1).toBeGreaterThan(6.4 - 3.5);                 // the line ends on the pavement beyond the strip
+    expect(ok(c.half + c.lead1) && ok(-(c.half + c.lead0))).toBe(true);
+    const tight = (x: number): boolean => Math.abs(x) > 3.6 && Math.abs(x) < 6;     // the strip right at the kerb: the waiting place would be on it
+    expect(planCrossWalks([zebra], (x) => pave(x) && !tight(x), none, 160, 24, { over: tight })).toHaveLength(0);
+  });
+  it('S0007 01: a crossing keeps the place of the zebra whose signal rules it (two zebras over a divided road walked as one)', () => {
+    const c = planCrossWalks([{ ...zebra, ax: 1, az: 2 }], (x) => pave(x), none)[0];
+    expect([c.ax, c.az]).toEqual([1, 2]);
+  });
   it('the zebra area is the stripes and the strip of road beyond their ends', () => {
     const c = cross(); expect(onZebra(c, 0, 0)).toBe(true); expect(onZebra(c, 3.6, 0)).toBe(true); expect(onZebra(c, 5, 0)).toBe(false); expect(onZebra(c, 0, 4)).toBe(false);
   });
