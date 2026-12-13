@@ -7,14 +7,14 @@ export interface Pt { x: number; z: number }
 export interface Corridor { pts: number[]; cum: number[]; length: number; half: number; chunk: number }
 
 /**
- * The corridor of a camera path (one point per metre or so). The path is followed from its start until it first enters `stop` (the near ring: from there on the ring has its own
- * detail) or `maxLen` metres have been walked; points are kept `step` metres apart. Returns null when nothing is left (a flight that starts inside the ring).
+ * The corridor of a camera path (one point per metre or so): the path is followed from its start for at most `maxLen` metres, points are kept `step` metres apart. Where the path
+ * runs over the near ring the caller finds nothing to build (the ring has its own detail), so the corridor does not stop there: a flight that leaves the ring again (the orbit
+ * round the plot) gets detail on the far side too. Returns null for a path that is a single point.
  */
-export function corridorOf(path: readonly Pt[], o: { half: number; chunk: number; step: number; maxLen: number; stop?: Box4 | null }): Corridor | null {
+export function corridorOf(path: readonly Pt[], o: { half: number; chunk: number; step: number; maxLen: number }): Corridor | null {
   const pts: number[] = [];
   let walked = 0, prev: Pt | null = null, kept: Pt | null = null;
   for (const p of path) {
-    if (o.stop && p.x > o.stop[0] && p.x < o.stop[2] && p.z > o.stop[1] && p.z < o.stop[3]) { if (prev && kept !== prev) pts.push(prev.x, prev.z); break; }   // the last point outside closes the corridor
     if (prev) walked += Math.hypot(p.x - prev.x, p.z - prev.z);
     if (walked > o.maxLen) break;
     if (!kept || Math.hypot(p.x - kept.x, p.z - kept.z) >= o.step) { pts.push(p.x, p.z); kept = p; }

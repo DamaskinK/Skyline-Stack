@@ -108,8 +108,14 @@ export interface FarCityOpts {
   plot: Pt2; nearBox: Box4; clear: { x: number; z: number; r: number }[];
   terrainY(x: number, z: number): number; riverEdge(x: number, z: number): number; exclude: number[][];
   facadeColors?: boolean;
+  /** S0006 31: a building whose centre this returns a number >= 0 for goes to its own pair of meshes (`proxies`, one per number) instead of the city meshes, so the flight corridor can swap it for the detailed one. */
+  bucket?(x: number, z: number): number;
 }
-export interface FarCityResult { count: number; baked: number; plain: number; tris: number; skipped: Record<string, number> }
+export interface FarCityResult {
+  count: number; baked: number; plain: number; tris: number; skipped: Record<string, number>;
+  /** the meshes of every bucket (facades and plain walls/roofs), and the buildings in it: index into the far city and wall height (m) */
+  proxies: Map<number, THREE.Mesh[]>; members: Map<number, { i: number; H: number }[]>;
+}
 
 // roofs and the wall colour of each class (hex); the plaster of an old-town house comes from the palette of the near ring
 const ROOF_HEX = [0xb4573c, 0xa84c36, 0x8a8a86, 0x8f8d88, 0x93969a, 0x9c9c98, 0x8d9094, 0x5e8f7c, 0x8c8a85, 0x9a9690];
@@ -124,7 +130,7 @@ export function buildFarCity(group: THREE.Object3D, plain: THREE.Material, o: Fa
   const R = low ? 4800 : 6000, bakedMax = low ? 1800 : q === 'medium' ? 3200 : 4600;
   const skipped: Record<string, number> = {};
   const skip = (k: string): void => { skipped[k] = (skipped[k] || 0) + 1; };
-  const baked = facadesReady() ? new FacadeBuilder() : null, buf = new Buf();
+  const bakedMain = facadesReady() ? new FacadeBuilder() : null, bufMain = new Buf();
   interface Cand { i: number; d: number; H: number; key: number }
   const cands: Cand[] = [], exBox = o.exclude.map((r) => ringBox(r));
   for (let i = 0; i < C.n; i++) {
@@ -151,9 +157,15 @@ export function buildFarCity(group: THREE.Object3D, plain: THREE.Material, o: Fa
   }
   const order = cands.map((c) => c.key).filter((k) => k < 1e9).sort((a, b) => a - b), limit = order[Math.min(bakedMax, order.length) - 1] ?? -1;
   let nb = 0, np = 0, tris = 0;
-  const pts: THREE.Vector2[] = [];
+  const pts: THREE.Vector2[] = [], buckets = new Map<number, { baked: FacadeBuilder | null; buf: Buf }>(), members = new Map<number, { i: number; H: number }[]>();
   for (const cd of cands) {
     const i = cd.i, cls = C.cls[i], s = C.off[i], k = C.np[i], cx = C.cx[i], cz = C.cz[i], H = cd.H, seed = hash(cx * 0.37, cz * 0.91);
+    const bk = o.bucket ? o.bucket(cx, cz) : -1;
+    let baked = bakedMain, buf = bufMain;
+    if (bk >= 0) {
+      let b = buckets.get(bk); if (!b) { b = { baked: facadesReady() ? new FacadeBuilder() : null, buf: new Buf() }; buckets.set(bk, b); members.set(bk, []); }
+      baked = b.baked; buf = b.buf; members.get(bk)?.push({ i, H });
+    }
     const ty = o.terrainY(cx, cz), y0 = ty - 0.5, top = ty + H;
     let ymin = ty; const ys: number[] = [];
     for (let j = 0; j < k; j++) { const y = o.terrainY(C.pts[s + 2 * j], C.pts[s + 2 * j + 1]); ys.push(y); if (y < ymin) ymin = y; }
@@ -194,10 +206,16 @@ export function buildFarCity(group: THREE.Object3D, plain: THREE.Material, o: Fa
     }
     if (cls === 7 && C.area[i] > 220) tris += spire(buf, C, i, top, ty);
   }
-  const used = baked && !baked.empty ? baked.mesh(group, false, 'city-facades') : null;
+  const used = bakedMain && !bakedMain.empty ? bakedMain.mesh(group, false, 'city-facades') : null;
   if (used) used.frustumCulled = false;
-  buf.mesh(group, plain, 'city-plain');
-  return { count: nb + np, baked: nb, plain: np, tris: tris + nb * 12, skipped };
+  bufMain.mesh(group, plain, 'city-plain');
+  const proxies = new Map<number, THREE.Mesh[]>();
+  for (const [bk, b] of buckets) {
+    const list: THREE.Mesh[] = [], f = b.baked && !b.baked.empty ? b.baked.mesh(group, false, `city-corridor-facades-${bk}`) : null, w = b.buf.mesh(group, plain, `city-corridor-plain-${bk}`);
+    for (const m of [f, w]) if (m) { m.frustumCulled = false; list.push(m); }
+    proxies.set(bk, list);
+  }
+  return { count: nb + np, baked: nb, plain: np, tris: tris + nb * 12, skipped, proxies, members };
 }
 
 // hip roof over the oriented box of the footprint (the ridge runs along the long side); returns the triangles added

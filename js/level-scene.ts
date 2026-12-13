@@ -22,12 +22,15 @@ import { Trams } from './trams.js';
 traffic.obstacles = () => Trams.line?.bodies() ?? [];       // S0006 24: the cars wait for the trams (their bodies and the track they sweep next)
 import { setPerchSources } from './birds.js';
 import { buildConstructionSite } from './construction-site.js';
+import { Corridor } from './corridor.js';
 import type { SiteOutline } from './core/site-outline.js';
 import type { LevelAssets, OsmExtract, Plot, Pt2, Site } from './types.js';
 
 const group = new THREE.Group(); group.name = 'level'; scene.add(group);
 export const level: { id: string | null; plotId: string | null; env: THREE.Texture | null } = { id: null, plotId: null, env: null };
-let lmRoot: THREE.Object3D | null = null;
+let lmRoot: THREE.Object3D | null = null, kitRef: LevelAssets | null = null;
+/** The assets of the level that is on screen (the flight corridor of js/corridor.ts takes its street lights and roof textures from them). */
+export const levelKit = (): LevelAssets | null => kitRef;
 let pmrem: THREE.PMREMGenerator | null = null, envRT: THREE.WebGLRenderTarget | null = null;
 
 function fitWidth(obj: THREE.Object3D, width: number): void {
@@ -67,7 +70,7 @@ function procRoutes(ox: number, oz: number): { p: number[]; off: number }[] {
 }
 
 export function applyLevelAssets(id: string, assets: LevelAssets, plot: Plot | null = null, plotOsm: OsmExtract | null = null): void {
-  disposeGroup(group); group.clear(); lmRoot = null;
+  disposeGroup(group); group.clear(); lmRoot = null; kitRef = assets; Corridor.reset();
   initFacades(assets);
   setTowerKit(assets.tower as THREE.Object3D | undefined);
   setPlotTowerKits(assets);

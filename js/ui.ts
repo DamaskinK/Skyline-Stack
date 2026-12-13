@@ -7,7 +7,8 @@ import { createStory } from './story-ui.js';
 import { NAME_KEY, settings, setSetting, gfx, pickPreset, setGfx, enterCustom, loadScores, addScore, resetScores, loadProgress, saveLastCity, loadCustomConfig, saveCustomConfig } from './settings.js';
 import { CUSTOM_LOCATIONS, CUSTOM_WEATHERS, CUSTOM_TARGETS, buildCustomRunSpec, type CustomConfig, type CustomLocationId, type CustomWeatherId, type CustomTarget } from './core/custom.js';
 import { levelById, cityById, nextLevel, DISTRICT_CITIES, LEVELS } from './levels.js';
-import { landmarkSpots, plotOffset } from './level-scene.js';
+import { landmarkSpots, plotOffset, levelKit } from './level-scene.js';
+import { Corridor } from './corridor.js';
 import { buildFlight, toFrame, chooseStart, settlePose, departFrom } from './core/flight-path.js';
 import type { Poi, RoutePoint, ShotInfo } from './core/flight-path.js';
 import { flightRoute, POIS } from './core/flight-data.js';
@@ -225,12 +226,17 @@ export function createUI(game: Game): GameUi {
     const { start, route } = chooseStart(prev && prevSite ? departFrom(toFrame(came.pose, plotOffset(cityId, prev), off), prevSite, toward) : null, off, wayRoute);
     start.p[1] = Math.max(start.p[1], 45);
     const real = !('x' in plot.site), ground = real ? (x: number, z: number): number => terrainY(x + off.x, z + off.z) : undefined;
-    let boxes: ReturnType<typeof plotBoxes> = [];
-    if (real) try { boxes = plotBoxes(((await loadPlotExtract(cityId, plot.id)) as { buildings: { p: number[]; h?: number; lv?: number }[] }).buildings, landmarkRings(cityId, off)); } catch { /* no extract: the keys are not checked against buildings */ }
+    let boxes: ReturnType<typeof plotBoxes> = [], extHalf = 0;
+    if (real) try { const ex = (await loadPlotExtract(cityId, plot.id)) as { half: number; buildings: { p: number[]; h?: number; lv?: number }[] }; extHalf = ex.half; boxes = plotBoxes(ex.buildings, landmarkRings(cityId, off)); } catch { /* no extract: the keys are not checked against buildings */ }
     const flight = buildFlight({ start, end: settlePose(game.camMode, plot.camYaw ?? 0, plot.camScale ?? 1), route, pois, ground, boxes });
+    // S0006 31: the city along the last stretch of the flight (js/corridor.ts) is built and uploaded here, behind the loader; nothing is built while the camera flies
+    if (real && extHalf && flight.path.length && new URLSearchParams(location.search).get('corridor') !== '0') {   // ?corridor=0: the far city only (to compare)
+      const made = await Corridor.prepare(flight.path.map((q) => ({ x: q[0], z: q[2] })), off, extHalf, (levelKit() ?? {}) as Record<string, unknown>);
+      if (made) { Corridor.showAll(true); await menuWorld.warm(); Corridor.showAll(false); }
+    }
     return new Promise((resolve) => {
       const subHook = story.beginFlight(cityId, plot.id, flight.shots);
-      const done = (): void => { if (!game.intro) return; game.intro = null; $('#introPoi').classList.remove('on'); story.endFlight(); Stills.request(plot.id); resolve(); };   // the last frame of the flight is the still of the plot for the next loader
+      const done = (): void => { if (!game.intro) return; game.intro = null; Corridor.release(); $('#introPoi').classList.remove('on'); story.endFlight(); Stills.request(plot.id); resolve(); };   // the last frame of the flight is the still of the plot for the next loader
       const poiBar = $('#introPoi');
       // the lower bar names the point of interest the camera is passing (the same hook will carry the story lines of ticket 08)
       const onShot = (shot: ShotInfo, index: number): void => {

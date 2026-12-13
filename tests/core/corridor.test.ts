@@ -13,14 +13,11 @@ describe('corridorOf', () => {
     expect(c.pts.length / 2).toBeLessThan(40); expect(c.length).toBeGreaterThan(470); expect(c.length).toBeLessThan(500);
     expect(c.cum[0]).toBe(0); for (let i = 1; i < c.cum.length; i++) expect(c.cum[i]).toBeGreaterThan(c.cum[i - 1]);
   });
-  it('stops where the path enters the near ring (the last point outside closes it)', () => {
-    const c = corridorOf(line(500), { ...o, stop: [300, -100, 600, 100] })!;
-    expect(c.length).toBeGreaterThan(290); expect(c.length).toBeLessThanOrEqual(300);
-  });
   it('is cut at maxLen', () => { expect(corridorOf(line(3000), o)!.length).toBeLessThanOrEqual(C.maxLen + 1); });
-  it('is null when the path starts in the ring or is a single point', () => {
-    expect(corridorOf(line(500), { ...o, stop: [-10, -100, 600, 100] })).toBeNull();
-    expect(corridorOf(line(1), o)).toBeNull();
+  it('is null for a path of one point', () => { expect(corridorOf(line(1), o)).toBeNull(); });
+  it('keeps going where the path leaves a region and comes back (the orbit round the plot)', () => {
+    const loop = [...line(300), ...Array.from({ length: 300 }, (_, i) => ({ x: 300 - i, z: 400 }))];
+    expect(corridorOf(loop, { ...o, maxLen: 2000 })!.length).toBeGreaterThan(590);
   });
 });
 
