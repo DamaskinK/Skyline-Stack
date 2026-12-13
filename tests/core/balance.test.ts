@@ -70,7 +70,7 @@ describe('Kosice district curve', () => {
     // best case per plot: the target height with the skyline bonus and the view bonus where a landmark is in sight (a bigger tower than the target is rare, the bot never stacks past it much)
     const max = district.plots.map((p) => towerResidents(p, p.target, { view: plotBonuses(p).view, skyline: true }));
     const sum = (n: number) => max.slice(0, n).reduce((a, b) => a + b, 0);
-    expect(district.goal).toBe(720);
+    expect(district.goal).toBe(740);
     expect(sum(3)).toBeLessThan(district.goal);
     expect(sum(4)).toBeGreaterThanOrEqual(district.goal);
   });

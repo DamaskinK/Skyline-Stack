@@ -20,7 +20,7 @@ export const LEVELS: Level[] = [
     // District mode (S0002): five plots from the outskirts panel estate to the cathedral. Sites are OpenStreetMap
     // open spaces (parking lots, a park), picked 2026-11-22 from Overpass queries. goal = residents that open the next city.
     district: {
-      goal: 720,
+      goal: 740,   // S0006 27: Juzna now has two landmarks in view (view bonus), so three plots reach 730; 740 keeps "no three plots, four can"
       plots: [
         { id: 'terasa', name: 'Terasa', site: { lat: 48.71309, lon: 21.23482 }, buildingType: 'panel', target: 12, require: {},
           windScale: 0.6, weather: [{ fromFloor: 0, kind: 'clear' }], landmarksInView: ['magistrat', 'trade-center', 'police', 'galeria'], camYaw: -95 },     // S0006 25: the lawn at the north end of the long panel block, at the junction of Trieda SNP and Toryska, across Toryska from the Magistrat (the Magistrat lies 157 m north-west); camera 0 looks north-north-east at the police, Trade Center (SIEMENS) and Galeria (camYaw turns the cameras: -95 puts camera 0 on bearing 35 degrees); old picks 48.71489 / 21.23433 (S0006 18), 48.7191 / 21.23475
