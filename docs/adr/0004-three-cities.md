@@ -1,6 +1,6 @@
 # 0004: Three real cities instead of six
 
-**Status:** accepted, 2026-11-23
+**Status:** superseded by 0005, 2026-12-13 (was accepted 2026-11-23)
 
 ## Context
 Kosice took most of milestone M2 to reach an acceptable quality, and the developer judged it still too flat until the

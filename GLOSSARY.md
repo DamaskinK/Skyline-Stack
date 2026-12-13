@@ -44,3 +44,18 @@ Never on a bike lane, an old track or a road, and clear of the walking routes.
 
 **Alley**: a street or footway stretch with a house wall within a few metres on both sides (`js/core/passages.ts`). Its ground is darker, a long
 narrow one has a stone arch over its mouth, and the footway is a walking route. A **passage** is an alley cut through a house where OpenStreetMap draws a footway through it.
+
+**Plot**: one build site of a city, played as its own stage with its own target height and building type. Kosice has five, played in
+this order: Terasa, Business centre, Kulturpark, Juzna trieda, Cathedral square. The building type and goal belong to the plot.
+
+**Start view**: the camera framing at the start of every plot: the same distance, height and pitch as on Terasa, turned so the plot's
+main landmark is in view.
+
+**Story**: what Foreman Fero says between plots: a **prologue** before the first plot, a short **briefing** (3-5 lines) at the start of
+each plot, and an **epilogue** after the last plot, before the credits.
+
+**Steady**: a power the player earns with 5 perfect landings in a row and holds at most one of. Used with its own key, it calms the
+crane's swing for a few seconds. _Avoid_: calm, freeze.
+
+**Christmas Kosice**: the bonus that opens after the story's epilogue: the five plots again in winter dress (snow on roofs, market,
+garlands, a sleigh in the sky, holiday music) and Fero's holiday greeting at the end. _Avoid_: event, season mode.

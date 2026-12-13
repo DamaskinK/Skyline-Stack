@@ -116,6 +116,37 @@ Grilling finished 2026-11-22: all branches settled.
 3. Level 5 (megacity, storms): the camera rises past a real skyline; lights and bloom at night; music grows with height.
 4. Phone, Low quality: the same levels with fewer props, no AO, lower shadow resolution, still smooth.
 
+## Playtest round 2026-12-13 (grilled, all accepted)
+After S0006 the developer played Kosice and listed 17 problems. Decisions, in build order (one task = one branch):
+
+- **S0007 Roads and traffic** (built with Opus 5.5 high). Traffic is rebuilt, not patched: a lane graph from OpenStreetMap
+  (lane counts, one-ways, bus and tram routes in both directions), proper junction rules with signals, parked cars only in parking
+  bays and kerb parking (never on a running lane), buses released on a timetable so they never run as a column, deterministic.
+  Crossings from OSM `highway=crossing` nodes; lanes and bike lanes from OSM tags; road and bike-lane markings drawn as continuous
+  lines along the road axes with no breaks or kinks. Google satellite and Street View only as a visual check, never as data.
+- **S0008 Kosice buildings and places**: Galeria shopping centre made livelier with a real parking lot (bays, lines, entrances);
+  holes in the Aupark facade closed; new models for Dargov (real name kept), the casino building and the hotel tower next to it
+  (shape like the real ones, neutral invented signs "CASINO", "HOTEL", no Banco or Hilton marks); the square between Aupark and the
+  monument (paving, round stone benches with trees); the empty ground round the Kulturpark site and its crooked nearby road.
+- **S0009 Plots, camera, story**: plot order Terasa, Business centre, Kulturpark, Juzna trieda, Cathedral square; targets and star
+  rules rise with the order (12, 14, 16, 20, 22); building type stays with the plot; saved progress is remapped so nothing locks.
+  One **start view** for all plots. Fix the camera jump up and down after the plot flight. Fero's **story**: prologue, a 3-5 line
+  briefing per plot (praise for the last job and the new contract, a fact about the place or landmark, the task), an epilogue at the
+  cathedral before the credits; lines written by the main session in English and approved by the developer before they ship.
+  Prague and Tokyo leave the menu (ADR 0005). Credits name the author: Kostiantyn Damaskin.
+- **S0011 Crane and blocks**: wind is capped per plot so the hook swing never exceeds what still allows a perfect landing; gusts stay.
+  New power **Steady** (5 perfect landings in a row, hold one, own key, calms the swing for about 8 s). New crane model. Textures in the
+  new style for the special blocks (light, heavy, bouncy).
+- **S0010 Picture and weather**: stronger anti-aliasing and anisotropic filtering on High (no stair edges on thin lines, no texture
+  shimmer), longer shadow and draw distance on High, Low stays phone-cheap. Fog and blizzard visibly hide the crane and far city
+  (never the block being placed). Weather changes, far window lights and end-of-run effects fade in and out smoothly. The rest of the
+  map is loaded in parts during play so the final flyover shows the whole city.
+- **S0012 Christmas Kosice bonus**: opens after the story's epilogue (the 1 Dec - 6 Jan date rule goes; a settings toggle stays after
+  unlock). Snow on tile roofs, market and garlands, a sleigh with Santa instead of the hot-air balloon, holiday music (2-3 CC0 tracks,
+  download approved), Fero's holiday greeting at the end.
+
+Push and Vercel deploy (S0006 12) on Tuesday 2026-12-15, with the developer.
+
 ## Ideas to grill (not decided)
 - **Five cities**, from small to megacity, each with a signature skyline and weather. Candidates: a European old town,
   a European business district, New York, Tokyo, Dubai or Shanghai. Or the home city of the university as level 1.
