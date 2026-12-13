@@ -51,9 +51,12 @@ const query = `[out:json][timeout:120];
  way["railway"="tram"](${bb});
  node["railway"="tram_stop"](${bb});
  node["public_transport"="stop_position"]["tram"="yes"](${bb});
- way["amenity"="parking"](${bb});`).join('\n ')}
+ way["amenity"="parking"](${bb});
+ node["highway"~"^(crossing|traffic_signals)$"](${bb});`).join('\n ')}
 );
-out geom tags;`;
+out geom tags;
+(${boxes.map((bb) => `rel["route"~"^(bus|tram)$"](${bb});`).join(' ')});
+out geom;`;      // S0007 01: route relations with their members in order ("tags" would drop the members)
 
 async function fetchOverpass() {
   for (let attempt = 0; attempt < 6; attempt++) {
@@ -81,7 +84,7 @@ function parseOsmXml(xml) {
   const tagsOf = (body) => { const t = {}; for (const m of body.matchAll(/<tag k="([^"]*)" v="([^"]*)"\s*\/>/g)) t[unesc(m[1])] = unesc(m[2]); return t; };
   for (const m of xml.matchAll(/<node ([^>]*?)(\/>|>([\s\S]*?)<\/node>)/g)) nodes.set(attr(m[1], 'id'), { lat: +attr(m[1], 'lat'), lon: +attr(m[1], 'lon'), tags: m[3] ? tagsOf(m[3]) : {} });
   for (const m of xml.matchAll(/<way ([^>]*?)>([\s\S]*?)<\/way>/g)) ways.push({ id: +attr(m[1], 'id'), refs: [...m[2].matchAll(/<nd ref="(\d+)"/g)].map((x) => x[1]), tags: tagsOf(m[2]) });
-  for (const m of xml.matchAll(/<relation ([^>]*?)>([\s\S]*?)<\/relation>/g)) rels.push({ id: +attr(m[1], 'id'), tags: tagsOf(m[2]), outer: [...m[2].matchAll(/<member type="way" ref="(\d+)" role="outer"/g)].map((x) => +x[1]) });
+  for (const m of xml.matchAll(/<relation ([^>]*?)>([\s\S]*?)<\/relation>/g)) rels.push({ id: +attr(m[1], 'id'), tags: tagsOf(m[2]), outer: [...m[2].matchAll(/<member type="way" ref="(\d+)" role="outer"/g)].map((x) => +x[1]), members: [...m[2].matchAll(/<member type="way" ref="(\d+)" role="([^"]*)"/g)].map((x) => ({ ref: +x[1], role: x[2] })) });
   return { nodes, ways, rels };
 }
 const wanted = (t) => t.highway || t.building || /^(park|garden|pitch|playground|dog_park)$/.test(t.leisure || '') || /^(grass|recreation_ground|village_green)$/.test(t.landuse || '') || /^(water|wood)$/.test(t.natural || '') || t.railway === 'tram' || t.amenity === 'parking';
@@ -104,7 +107,11 @@ async function fetchOsmApi() {
       if (!wanted(wy.tags) || seenIds.has('w' + wy.id)) continue;
       seenIds.add('w' + wy.id); raw.elements.push({ type: 'way', id: wy.id, tags: wy.tags, geometry: geomOf(wy) });
     }
-    for (const [id, p] of nodes) if ((p.tags.railway === 'tram_stop' || (p.tags.public_transport === 'stop_position' && p.tags.tram === 'yes')) && !seenIds.has('n' + id)) { seenIds.add('n' + id); raw.elements.push({ type: 'node', id: +id, lat: p.lat, lon: p.lon, tags: p.tags }); }
+    for (const [id, p] of nodes) if ((p.tags.railway === 'tram_stop' || (p.tags.public_transport === 'stop_position' && p.tags.tram === 'yes') || /^(crossing|traffic_signals)$/.test(p.tags.highway || '')) && !seenIds.has('n' + id)) { seenIds.add('n' + id); raw.elements.push({ type: 'node', id: +id, lat: p.lat, lon: p.lon, tags: p.tags }); }
+    for (const rel of rels) if (/^(bus|tram)$/.test(rel.tags.route || '') && !seenIds.has('r' + rel.id)) {      // S0007 01: route relations, members in order with their geometry (as `out geom`)
+      seenIds.add('r' + rel.id);
+      raw.elements.push({ type: 'relation', id: rel.id, tags: rel.tags, members: rel.members.map((m) => ({ type: 'way', ref: m.ref, role: m.role, geometry: byId.has(m.ref) ? geomOf(byId.get(m.ref)) : undefined })) });
+    }
     console.error(`OSM API ${pl.id}: ${ways.length} ways, ${nodes.size} nodes`);
   }
   return raw;
@@ -143,15 +150,60 @@ function modernClass(t, geom, a, lv) {
   if (/^(apartments|residential|yes)$/.test(t.building) && !t.amenity && !t.shop && ((year >= 1995) || (t.name && t.building !== 'yes') || (t.name && lv >= 3 && lv <= 8))) return 'resi';
   return null;
 }
+// S0007 01: the tags the road plan reads (lane counts and directions, bus and bike lanes, one-way, aisles), as OSM has them
+const LANE_TAG = /^(lanes|lanes:.+|oneway(:.+)?|busway(:.+)?|bus:lanes(:.+)?|psv:lanes(:.+)?|cycleway(:.+)?|turn:lanes(:.+)?|service|junction)$/;
+function laneTags(t) {
+  const keys = Object.keys(t).filter((k) => LANE_TAG.test(k)).sort(); if (!keys.length) return null;
+  const o = {}; for (const k of keys) o[k] = t[k]; return o;
+}
+// S0007 01: a route=bus / route=tram relation: its ways in travel order, each turned to run on from the one before, as signed way ids (minus: against the way) and the polylines of the runs
+// of ways that touch the extract (each way whole, as the roads are). { k, ref, id, v (public_transport:version), from, to, w: [signed ids], p: [[x, z, ...], ...] }
+function routeOf(rel, toXZ, inKeep) {
+  const t = rel.tags || {}, mem = (rel.members || []).filter((m) => m.type === 'way' && m.geometry && m.geometry.length >= 2 && !/^(platform|stop)/.test(m.role || ''));
+  if (!mem.length) return null;
+  const same = (a, b) => a.lat === b.lat && a.lon === b.lon;
+  const dirs = mem.map(() => 1);
+  for (let i = 0; i < mem.length; i++) {
+    const g = mem[i].geometry, first = g[0], last = g.at(-1);
+    if (i > 0) { const pg = mem[i - 1].geometry, pend = dirs[i - 1] > 0 ? pg.at(-1) : pg[0]; if (same(pend, last) && !same(pend, first)) { dirs[i] = -1; continue; } if (same(pend, first)) continue; }
+    const nx = mem[i + 1]?.geometry; if (nx && !same(last, nx[0]) && !same(last, nx.at(-1)) && (same(first, nx[0]) || same(first, nx.at(-1)))) dirs[i] = -1;    // a gap or the first way: turned toward the next one
+    if (mem[i].role === 'backward' && !nx && i === 0) dirs[i] = -1;
+  }
+  const w = [], runs = []; let cur = null;
+  mem.forEach((m, i) => {
+    const pts = (dirs[i] > 0 ? m.geometry : [...m.geometry].reverse()).map((g) => toXZ(g)), any = pts.some(([x, z]) => inKeep(x, z));
+    if (!any) { cur = null; return; }
+    w.push(dirs[i] * m.ref);
+    const flat = pts.flatMap(([x, z]) => [r1(x), r1(z)]);
+    if (cur && cur.at(-2) === flat[0] && cur.at(-1) === flat[1]) cur.push(...flat.slice(2)); else { cur = flat; runs.push(cur); }
+  });
+  if (!w.length) return null;
+  const o = { k: t.route, ref: t.ref || '', id: rel.id, w, p: runs }; if (t['public_transport:version']) o.v = +t['public_transport:version']; if (t.from) o.from = t.from; if (t.to) o.to = t.to;
+  return o;
+}
 function extract(site, keep, outId) {
   const mLon = 111320 * Math.cos(site.lat * Math.PI / 180);
   const toXZ = (g) => [(g.lon - site.lon) * mLon, -(g.lat - site.lat) * mLat];
   const flat = (geom) => geom.flatMap((g) => { const [x, z] = toXZ(g); return [r1(x), r1(z)]; });
   const near = (p) => { for (let i = 0; i < p.length; i += 2) if (Math.abs(p[i]) < keep && Math.abs(p[i + 1]) < keep) return true; return false; };
   const seen = new Set();
-  const out = { id: outId, source: 'OpenStreetMap contributors, ODbL', site, half: keep, frame: 'metres, x east, z south, origin = site', roads: [], rails: [], stops: [], parking: [], buildings: [], parks: [], water: [], names: [] };
+  const out = { id: outId, source: 'OpenStreetMap contributors, ODbL', site, half: keep, frame: 'metres, x east, z south, origin = site', roads: [], rails: [], stops: [], parking: [], buildings: [], parks: [], water: [], names: [], crossings: [], signals: [], routes: [] };
+  const inKeep = (x, z) => Math.abs(x) < keep && Math.abs(z) < keep;
 
   for (const w of raw.elements) {
+    // S0007 01: crossing and signal nodes (a point on the way they belong to): { p, c: crossing=*, m: crossing:markings, r: crossing_ref }, { p, d: traffic_signals:direction }
+    if (w.type === 'node' && /^(crossing|traffic_signals)$/.test(w.tags?.highway || '')) {
+      if (seen.has('n' + w.id)) continue; seen.add('n' + w.id);
+      const [x, z] = toXZ(w), t = w.tags; if (!inKeep(x, z)) continue;
+      if (t.highway === 'crossing' || t.crossing) { const c = { p: [r1(x), r1(z)], c: t.crossing || '' }; if (t['crossing:markings']) c.m = t['crossing:markings']; if (t.crossing_ref) c.r = t.crossing_ref; out.crossings.push(c); }
+      if (t.highway === 'traffic_signals') { const g = { p: [r1(x), r1(z)] }; if (t['traffic_signals:direction']) g.d = t['traffic_signals:direction']; out.signals.push(g); }
+      continue;
+    }
+    if (w.type === 'relation') {
+      if (seen.has('r' + w.id)) continue; seen.add('r' + w.id);
+      const rt = routeOf(w, toXZ, inKeep); if (rt) out.routes.push(rt);
+      continue;
+    }
     if (w.type === 'node' && w.lat != null && !seen.has('n' + w.id)) {   // tram stops: a point on the line
       seen.add('n' + w.id);
       const [x, z] = toXZ(w);
@@ -184,19 +236,21 @@ function extract(site, keep, outId) {
       const LANE_W = 3.4;                                              // a real city lane is 3.0 - 3.5 m; a carriageway is lanes x lane width (the tag `width` wins)
       const wd = parseFloat(t.width) || (lanes > 0 && k !== 'path' ? (ow && lanes === 1 ? Math.max(6, lanes * LANE_W) : Math.max(w0, lanes * LANE_W)) : w0);
       const r = { k, w: r1(wd), p }; if (t.bridge) r.br = 1; if (t.tunnel) continue; if (t.name) r.n = t.name;
+      if (k !== 'path' && k !== 'walk') { r.id = w.id; const tg = laneTags(t); if (tg) r.tg = tg; }       // S0007 01: the way id (route members) and the lane tags as OSM has them
       if (ow && (k === 'main' || k === 'street' || k === 'lane')) r.ow = ow;
       if (lanes > 0 && (k === 'main' || k === 'street')) r.ln = lanes;                   // lanes of this way (all directions together)
       const cyc = Object.keys(t).filter((x) => x.startsWith('cycleway')).map((x) => t[x]).concat(t.bicycle === 'designated' ? ['lane'] : []);
       if (t.highway === 'cycleway') r.bike = 2; else if (cyc.some((v) => v && v !== 'no' && v !== 'none')) r.bike = 1;   // 2: own cycle path, 1: lane on the street
       out.roads.push(r);
     } else if (t.railway === 'tram') out.rails.push({ p });
-    else if (t.amenity === 'parking' && closed(w.geometry)) { p.length -= 2; out.parking.push({ p }); }
+    else if (t.amenity === 'parking' && closed(w.geometry)) { p.length -= 2; const g = { p }; if (t.parking) g.pk = t.parking; out.parking.push(g); }    // pk: parking=* (surface, multi-storey, street_side, lane ...)
     else if (closed(w.geometry) && (t.natural === 'water')) { p.length -= 2; out.water.push({ p }); }
     else if (closed(w.geometry) && (t.leisure || t.landuse || t.natural === 'wood')) { p.length -= 2; out.parks.push({ p, k: t.leisure === 'pitch' ? 'pitch' : t.natural === 'wood' ? 'wood' : t.leisure === 'dog_park' ? 'dogpark' : 'park' }); }
   }
   // a pool or atrium water polygon inside a building footprint is not open water: drop it (the placement audit flags a house on water)
   const inside = (pt, ring) => { let c = false; for (let i = 0, n = ring.length / 2, j = n - 1; i < n; j = i++) { const xi = ring[2 * i], zi = ring[2 * i + 1], xj = ring[2 * j], zj = ring[2 * j + 1]; if ((zi > pt[1]) !== (zj > pt[1]) && pt[0] < (xj - xi) * (pt[1] - zi) / (zj - zi) + xi) c = !c; } return c; };
   out.water = out.water.filter((wt) => { const n = wt.p.length / 2; let cx = 0, cz = 0; for (let i = 0; i < wt.p.length; i += 2) { cx += wt.p[i] / n; cz += wt.p[i + 1] / n; } return !out.buildings.some((b) => inside([cx, cz], b.p)); });
+  out.routes.sort((a, b) => (a.k + a.ref).localeCompare(b.k + b.ref, 'en', { numeric: true }) || a.id - b.id);
   out.landmarks = L.landmarks.map((lm) => { const [x, z] = toXZ(lm); return { id: lm.id, at: [r1(x), r1(z)], dist: Math.round(Math.hypot(x, z)), bearing: Math.round((Math.atan2(x, -z) * 180 / Math.PI + 360) % 360) }; });
 
   return { out, toXZ };
@@ -219,7 +273,7 @@ if (plotsMode) {
     const { out } = extract(pl.site, PLOT_KEEP, `${id}/${pl.id}`);
     if (pl.id === 'juzna') trimJuzna(out);
     const s = JSON.stringify(out); fs.writeFileSync(path.join(dir, `${pl.id}.json`), s); total += s.length;
-    console.log(`${pl.id}: ${(s.length / 1024).toFixed(0)} KB, roads ${out.roads.length}, buildings ${out.buildings.length} (apartments ${out.buildings.filter((b) => b.a).length}, height ${out.buildings.filter((b) => b.h).length}), parks ${out.parks.length}, water ${out.water.length}, rails ${out.rails.length}, tram stops ${out.stops.length}, car parks ${out.parking.length}; landmarks ${out.landmarks.map((l) => `${l.id} ${l.dist} m @${l.bearing}`).join(', ')}`);
+    console.log(`${pl.id}: ${(s.length / 1024).toFixed(0)} KB, roads ${out.roads.length}, buildings ${out.buildings.length} (apartments ${out.buildings.filter((b) => b.a).length}, height ${out.buildings.filter((b) => b.h).length}), parks ${out.parks.length}, water ${out.water.length}, rails ${out.rails.length}, tram stops ${out.stops.length}, car parks ${out.parking.length}, crossings ${out.crossings.length}, signals ${out.signals.length}, routes ${out.routes.length}; landmarks ${out.landmarks.map((l) => `${l.id} ${l.dist} m @${l.bearing}`).join(', ')}`);
   }
   console.log(`total ${(total / 1024).toFixed(0)} KB`);
 } else {

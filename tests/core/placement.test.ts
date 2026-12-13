@@ -87,7 +87,10 @@ describe('Kosice plots', () => {
     expect(plan.tramLines.length).toBeGreaterThan(0);
     expect(plan.walks.length).toBeGreaterThan(5);
     const lanes = plan.bikeLanes.filter((l) => !l.cycleway);
-    expect(lanes.length).toBeGreaterThan(3);
+    // S0007 01: Terasa is drawn from its road plan, where bike lanes come only from OSM tags (plan user story 15): no street of the plot tags one, its cycleways stay
+    const tagged = osm.roads.filter((r) => Object.entries(r.tg ?? {}).some(([k, v]) => k.startsWith('cycleway') && /^(lane|track)$/.test(v))).length;
+    expect(lanes.length).toBe(tagged);
+    expect(plan.bikeLanes.filter((l) => l.cycleway).length).toBeGreaterThan(3);
     const mid = (l: number[]): [number, number] => { const k = Math.floor(l.length / 4) * 2; return [l[k], l[k + 1]]; };
     for (const w of plan.walks) for (const s of plan.site.carriage) { const [x, z] = mid(w.p); if (Math.abs(x) > osm.half - 30 || Math.abs(z) > osm.half - 30) continue; expect(ringLine([x - 0.01, z - 0.01, x + 0.01, z - 0.01, x + 0.01, z + 0.01], s.p, undefined, s.w / 2 + 1)).toBeGreaterThanOrEqual(s.w / 2 + 0.9); }   // no sidewalk inside a carriageway or its kerb strip
     for (const l of lanes) { const [x, z] = mid(l.p); const near = cars.map((r) => pointLine(x, z, r.p) - r.w / 2).reduce((a, b) => Math.min(a, b), 99); expect(near).toBeGreaterThan(0.1); }   // a bike lane lies beyond the kerb, not in the carriageway

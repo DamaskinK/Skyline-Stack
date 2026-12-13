@@ -13,6 +13,8 @@ import {
 } from './geometry2d.js';
 import type { Box4, Line, Ring } from './geometry2d.js';
 import { planCrossings, planMarkings } from './street-detail.js';
+import { buildRoadPlan, dashPieces, ZEBRA_DEPTH } from './road-plan.js';
+import type { RoadPlan } from './road-plan.js';
 import { asphaltTester, clipPath } from './path-clip.js';
 import { junctionFills, medianFills } from './junction-fill.js';
 import type { Detail } from './street-detail.js';
@@ -404,7 +406,7 @@ export const RULES: Record<Kind, Rule> = {
   tlight: { b: 0.2, road: 0.2, foot: 0.3, bike: 0.2, tram: 0.2, basin: 0.3, river: 0.3, pad: true, tower: true, solid: true },
 };
 
-export interface Placed { kind: Kind; x: number; z: number; ring: Ring; rot?: number; own?: number }   // own: index of the carriageway the object belongs to (exempt)
+export interface Placed { kind: Kind; x: number; z: number; ring: Ring; rot?: number; own?: number; owns?: number[]; osm?: boolean }   // own: index of the carriageway the object belongs to (exempt); owns: all of them (a road-plan zebra over a carriageway of several OSM ways); osm: a zebra of the road plan, on its OSM crossing node
 const padHit = (ring: Ring, gap = 0, pad?: Box4): boolean => { const b = ringBox(ring), P = padBox(pad); return b[2] > P[0] - gap && b[0] < P[2] + gap && b[3] > P[1] - gap && b[1] < P[3] + gap; };
 const CAR_PAD_GAP = 3;   // S0004 18: a parked car stands at least 3 m from the tower's pad, never at its edge
 
@@ -418,7 +420,7 @@ export function hits(site: Site, o: Placed): string[] {
     for (const b of site.landmarks ?? []) { if (boxHit(box, b.box, lb) && ringRing(ring, b.r) < lb) { out.push('landmark'); break; } }
   }
   if (rule.road !== undefined) for (const s of site.carriage) {
-    if (s.id === o.own || !boxHit(box, s.box, rule.road)) continue;
+    if (s.id === o.own || o.owns?.includes(s.id) || !boxHit(box, s.box, rule.road)) continue;
     if (ringLine(ring, s.p, box, s.w / 2 + rule.road) < s.w / 2 + rule.road) { out.push('road'); break; }
   }
   if (rule.foot !== undefined) for (const s of site.foot) {
@@ -475,7 +477,10 @@ export interface Plan {
   crossings: Crossing[];                               // S0006 36: the zebras walkers cross on (js/core/crossings.ts)
   routes: { car: Line[]; carInfo: { ow: number; w: number; ln: number; rank: number }[]; walk: Line[]; bike: Line[] };   // carInfo[i]: one-way direction (0 = two-way), carriageway width and lanes of car[i]
   dropped: Record<string, number>;
+  roads?: RoadPlan | null;                             // S0007 01: the road plan of a plot drawn from it (js/core/road-plan.ts): its zebras, stop lines, markings and bike strips are the ones drawn
 }
+/** S0007 01: the plots whose roads are drawn from the road plan (the others keep the crossing, marking and bike-lane planners until S0007 02). */
+export const ROAD_PLAN_PLOTS: ReadonlySet<string> = new Set(['kosice/terasa']);
 
 const lineLen = lineLength;
 const dOf = (p: number[]): number => { let d = Infinity; for (let i = 0; i < p.length; i += 2) d = Math.min(d, Math.hypot(p[i], p[i + 1])); return d; };
@@ -538,6 +543,9 @@ export function planNearRing(osm00: OsmExtract, opts: { towers?: Circle[]; landm
   planOldTracks(osm, plan);
   // ── street detail (S0004 03): crossings and lights first (the bike lanes stop short of them), kerbs and markings after the lanes ──
   const zebraRings: Ring[] = [];
+  // S0007 01: a plot drawn from its road plan: zebras on the OSM crossing nodes, lines along whole carriageways, bike strips where OSM has them
+  const roads = ROAD_PLAN_PLOTS.has(osm00.id ?? '') ? buildRoadPlan(osm, { clear: (x, z) => !bbIn(x, z, 4) || clearPlaza(x, z), clearBikes: () => false }) : null;
+  plan.roads = roads;
   const dctx = {
     isCarriage: (r: OsmRoad) => r.k === 'main' || r.k === 'street' || r.k === 'lane', bbIn, clearPlaza,
     place: (kind: Kind, x: number, z: number, rot: number, own: number | undefined, ring: Ring, solid: boolean): boolean => {
@@ -548,9 +556,25 @@ export function planNearRing(osm00: OsmExtract, opts: { towers?: Circle[]; landm
       const ok = solidFree(kind, x, z, rot, own, ring); if (ok && kind === 'zebra') zebraRings.push(ring); return ok;
     },
   };
-  plan.detail = planCrossings(osm, dctx);
-  planBikes(osm, plan, zebraRings, plan.placed.filter((o) => o.kind === 'tlight').map((o) => o.ring));
-  planMarkings(osm, dctx, plan.detail);
+  const zebras = roads ? roads.crossings.filter((c) => c.kind === 'zebra') : [];
+  for (const zb of zebras) {       // the plan's zebras stand where OSM has them: nothing is planned on them (they are not moved for a lamp or a lane)
+    const ring = boxRing(zb.x, zb.z, zb.w / 2, ZEBRA_DEPTH / 2, zb.rot);
+    // the zebra lies on its own carriageway; where OSM puts the crossing at the corner of another carriageway (within the zebra's depth of the node) its stripes may reach onto that one too
+    const owns = osm.roads.map((r, i) => i).filter((i) => roads!.carriageways[zb.cw].roads.includes(i) || (!zb.moved && (osm.roads[i].k === 'main' || osm.roads[i].k === 'street' || osm.roads[i].k === 'lane') && pointLine(zb.node[0], zb.node[1], osm.roads[i].p) < osm.roads[i].w / 2 + ZEBRA_DEPTH / 2));
+    plan.placed.push({ kind: 'zebra', x: zb.x, z: zb.z, rot: zb.rot, own: zb.road, owns, osm: true, ring }); zebraRings.push(ring);
+  }
+  if (roads) for (const b of roads.bikes) site.bikes.push(strip(b.p, b.w, site.bikes.length + 1));      // the plan's bike strips are known before the signal poles look for room
+  plan.detail = planCrossings(osm, dctx, roads ? {
+    zebras,
+    junction: (x, z) => {
+      const j = roads.junctions.find((q) => Math.abs(q.x - x) < 0.3 && Math.abs(q.z - z) < 0.3); if (!j) return null;
+      const ji = roads.junctions.indexOf(j);
+      return { signal: j.signal, arms: j.arms.map((a, ai) => { const zi = zebras.findIndex((c) => c.junction === ji && c.arm === ai); return { tx: a.tx, tz: a.tz, stop: a.stop, ...(zi >= 0 ? { zebra: zi } : {}) }; }) };
+    },
+  } : undefined);
+  planBikes(osm, plan, zebraRings, plan.placed.filter((o) => o.kind === 'tlight').map((o) => o.ring), roads);
+  planMarkings(osm, dctx, plan.detail, !roads);
+  if (roads) roadPaint(roads, plan.detail);
   applyFills(plan, bbIn, clearPlaza);
   planPaths(plan);
   plan.alleys = planAlleys(osm.roads, site.buildings.map((b) => ({ r: b.r, box: b.box })));      // S0006 45: narrow ways between house walls
@@ -782,7 +806,16 @@ function keepRuns(p: Line, ok: (x: number, z: number) => boolean, minLen: number
   flush(); return out;
 }
 
-function planBikes(osm: OsmExtract, plan: Plan, crossings: Ring[] = [], poles: Ring[] = []): void {   // poles: the traffic lights the lanes now pass (they stand beside the kerb)
+/** S0007 01: the zebras, stop lines and lines of a road plan as the detail the renderer draws (dashed lines as their dashes, every line in straight pieces). Only the stop lines
+ *  of the junctions that got a signal are drawn. */
+function roadPaint(roads: RoadPlan, d: Detail): void {
+  d.zebras = roads.crossings.filter((c) => c.kind === 'zebra').map((c) => ({ x: c.x, z: c.z, rot: c.rot, w: c.w }));
+  d.stopLines = roads.stopLines.filter((s) => { const j = roads.junctions[s.junction]; return d.lights.some((l) => Math.abs(l.x - j.x) < 0.3 && Math.abs(l.z - j.z) < 0.3); }).map((s) => ({ x: s.x, z: s.z, rot: s.rot, w: s.w }));
+  d.dashes = [];
+  for (const m of roads.markings) for (const q of dashPieces(m)) for (let i = 0; i + 3 < q.length; i += 2) if (Math.hypot(q[i + 2] - q[i], q[i + 3] - q[i + 1]) > 1e-3) d.dashes.push([q[i], q[i + 1], q[i + 2], q[i + 3]]);
+}
+
+function planBikes(osm: OsmExtract, plan: Plan, crossings: Ring[] = [], poles: Ring[] = [], roads: RoadPlan | null = null): void {   // poles: the traffic lights the lanes now pass (they stand beside the kerb); roads: the road plan's bike strips are the lanes (S0007 01)
   const { site } = plan, lenOf = lineLen;
   const carriage = osm.roads.map((r, i) => ({ r, i })).filter(({ r }) => r.k === 'main' || r.k === 'street' || r.k === 'lane');
   const rings = new Map<number, Ring>(carriage.map(({ r, i }) => [i, ribbonRing(r.p, r.w)]));
@@ -799,7 +832,8 @@ function planBikes(osm: OsmExtract, plan: Plan, crossings: Ring[] = [], poles: R
       if (route) plan.bikeRoutes.push({ p: q, len: lenOf(q), d: dOf(q) });
     }
   };
-  for (const r of osm.roads) if (r.bike === 2 && lenOf(r.p) >= 20) add(r.p, r.w, true, true);
+  if (roads) for (const b of roads.bikes) { plan.bikeLanes.push({ p: b.p, w: b.w, cycleway: b.cycleway }); plan.bikeRoutes.push({ p: b.p, len: lenOf(b.p), d: dOf(b.p) }); }      // (already in site.bikes)
+  else for (const r of osm.roads) if (r.bike === 2 && lenOf(r.p) >= 20) add(r.p, r.w, true, true);
   // which streets get a bike lane outside the kerb: main roads, the ones tagged, and (so a small extract is not bare) the nearest few wide streets
   const withLane = new Set<number>(carriage.filter(({ r }) => profiled(r) && lenOf(r.p) > 40).map(({ i }) => i));
   if (withLane.size < 5) {
@@ -819,7 +853,7 @@ function planBikes(osm: OsmExtract, plan: Plan, crossings: Ring[] = [], poles: R
       const orient = (q: Line): Line => { if (side > 0) return q; const o: number[] = []; for (let k = q.length - 2; k >= 0; k -= 2) o.push(q[k], q[k + 1]); return o; };
       const rl = roadLine(r.p, r.w), lanePath = offsetLine(rl, side * (r.w / 2 + BIKE_OFF)), walkPath = offsetLine(rl, side * (r.w / 2 + WALK_OFF));   // from the rounded street line: lane, sidewalk and kerb bend with the cars
       const obstacles = obstaclesFor(i, true), walkObstacles = obstaclesFor(i, false);
-      if (withLane.has(i)) {
+      if (withLane.has(i) && !roads) {
         const free = (x: number, z: number): boolean => !inner(x, z) && !cycleways.some((c) => pointLine(x, z, c.p) < c.w / 2 + PROFILE.bike);
         for (const q of keepRuns(lanePath, free, 8)) add(orient(q), PROFILE.bike, false, routes++ < 4, obstacles);
       }
@@ -882,7 +916,7 @@ function applyFills(plan: Plan, bbIn: (x: number, z: number, m?: number) => bool
     return false;
   };
   d.kerbs = d.kerbs.filter((k) => !fills.some((f, i) => near(f, boxes[i], (k[0] + k[2]) / 2, (k[1] + k[3]) / 2)));
-  d.dashes = d.dashes.filter((k) => !fills.some((f, i) => near({ ring: f.ring, purge: [] }, boxes[i], (k[0] + k[2]) / 2, (k[1] + k[3]) / 2)));
+  if (!plan.roads) d.dashes = d.dashes.filter((k) => !fills.some((f, i) => near({ ring: f.ring, purge: [] }, boxes[i], (k[0] + k[2]) / 2, (k[1] + k[3]) / 2)));      // a road plan's lines already end at the junction mouths
   for (const f of fills) for (const k of f.kerb) {
     const l = Math.hypot(k[2] - k[0], k[3] - k[1]), n = Math.max(1, Math.ceil(l / 1.5));
     for (let j = 0; j < n; j++) d.kerbs.push([k[0] + (k[2] - k[0]) * j / n, k[1] + (k[3] - k[1]) * j / n, k[0] + (k[2] - k[0]) * (j + 1) / n, k[1] + (k[3] - k[1]) * (j + 1) / n]);
@@ -1159,7 +1193,12 @@ function planStreetLife(osm: OsmExtract, plan: Plan, bbIn: (x: number, z: number
 function planWalkRoutes(osm: OsmExtract, plan: Plan): void {
   // walkers never use a bike lane (S0006 40): the footways of the extract are cut where they run on one (a footway drawn along a cycleway is the cycleway), and the pedestrian lanes of Hlavna are added
   // S0006 36: and off every carriageway (a footway drawn along a street often runs inside its width): walkers cross a carriageway only on a zebra (`plan.crossings`); 1.6 m: the route, its 0.5 m side and the body
-  const on = asphaltTester(osm.roads, plan.fills, plan.tramBeds), offAsphalt = (ls: Line[], minLen: number): Line[] => ls.flatMap((p) => clipPath(p, 1.6, on)).filter((p) => lineLen(p) >= minLen);
+  const on0 = asphaltTester(osm.roads, plan.fills, plan.tramBeds);
+  // S0007 01: on a plot drawn from its road plan a junction corner has a zebra only where OSM has a crossing, so a footway passing a corner fill keeps 0.6 m off it
+  // (the sampled clip can let a sharp fill corner slip between two samples; an invented zebra used to cover those corners)
+  const fillBoxes = plan.fills.map((f) => ringBox(f)), nearFill = (x: number, z: number): boolean => plan.fills.some((f, i) => { const b = fillBoxes[i]; return x > b[0] - 0.6 && x < b[2] + 0.6 && z > b[1] - 0.6 && z < b[3] + 0.6 && (pointInRing(f, x, z) || ringLine(f, [x, z, x + 0.01, z], b, 0.6) < 0.6); });
+  const on = plan.roads ? (x: number, z: number, depth?: number): boolean => on0(x, z, depth) || nearFill(x, z) : on0;
+  const offAsphalt = (ls: Line[], minLen: number): Line[] => ls.flatMap((p) => clipPath(p, 1.6, on)).filter((p) => lineLen(p) >= minLen);
   const footways = offAsphalt(clipRoutes([...osm.roads.filter((r) => r.k === 'walk' || r.k === 'path').map((r) => r.p), ...plan.hlavnaWalks], plan.bikeLanes, 30), 30);
   // S0006 45: the short footways that are alleys are routes too (walkers use the alleys), the others need 30 m
   const alleyWays = offAsphalt(clipRoutes(plan.alleys.filter((a) => a.walk && a.way && lineLen(a.way) < 30).map((a) => a.way as Line), plan.bikeLanes, 10), 10);
@@ -1211,6 +1250,7 @@ export function auditObjects(site: Site, all: Placed[]): Finding[] {
       const other = cell.get(`${cx + dx},${cz + dz}`); if (!other) continue;
       for (const a of list) for (const b of other) {
         if (a === b || (a.x > b.x || (a.x === b.x && a.z >= b.z))) continue;
+        if (a.osm && b.osm) continue;          // two OSM crossings over carriageways that meet (checked against the OSM nodes in road-plan.test.ts)
         if (ringRing(a.ring, b.ring) < 0.05) out.push({ cat: `${a.kind}-${b.kind}`, kind: a.kind, x: a.x, z: a.z, with: b.kind });
       }
     }

@@ -78,8 +78,15 @@ export function findJunctions(osm: OsmExtract): Junction[] {
   return out;
 }
 
+/** S0007 01: the crossings and signals of a road plan (js/core/road-plan.ts) for `planCrossings`: the zebras are the plan's (on OSM crossing nodes), a junction runs a
+ *  signal cycle where the plan says so, and each of its arms has the plan's stop distance and zebra. */
+export interface GivenCrossings {
+  zebras: { x: number; z: number; rot: number; w: number }[];
+  junction(x: number, z: number): { signal: boolean; arms: { tx: number; tz: number; stop?: number; zebra?: number }[] } | null;
+}
 // Phase 1 (before the bike lanes, which stop short of the crossings): zebra crossings, stop lines and traffic lights at the junctions.
-export function planCrossings(osm: OsmExtract, ctx: Ctx): Detail {
+// With `given` (a plot drawn from its road plan) no zebra or stop line is planned here: the lights are placed at the plan's signalled junctions, on its stop lines.
+export function planCrossings(osm: OsmExtract, ctx: Ctx, given?: GivenCrossings): Detail {
   const d: Detail = { kerbs: [], zebras: [], stopLines: [], dashes: [], manholes: [], drains: [], lights: [], junctions: 0 };
   const roads = osm.roads;
   const junctions = findJunctions(osm); d.junctions = junctions.length;
@@ -93,42 +100,53 @@ export function planCrossings(osm: OsmExtract, ctx: Ctx): Detail {
     const wide = j.arms.filter((a) => a.w >= 6.5).length, first = j.arms.find((a) => a.w >= 6.5) || j.arms[0];
     const hasCross = j.arms.some((a) => a.w >= 5.5 && Math.abs(a.tx * first.tx + a.tz * first.tz) <= 0.6);
     const big = wide >= 2 && hasCross && j.arms.length >= 3 && j.arms.every((a) => a.w >= 4.5 || a.w <= 3);
-    const wantLight = big && lit < MAX_SIGNALS && dist0(j.x, j.z) < 300;
-    const lightArms: LightArm[] = [];
+    const pj = given ? given.junction(j.x, j.z) : null;
+    const wantLight = (given ? !!pj?.signal : big) && lit < MAX_SIGNALS && dist0(j.x, j.z) < 300;
+    const lightArms: LightArm[] = [], taken: { x: number; z: number; tx: number; tz: number; hw: number }[] = [];
     for (const a of j.arms) {
       if (a.w < 5.5) continue;
-      let cx = 0, cz = 0, tx = 0, tz = 0, rot = 0, ok = false, used = 0;
-      for (const extra of [2.2, 3.4, 4.8]) {         // the crossing steps back from the junction until it clears the crossing street
+      let cx = 0, cz = 0, tx = 0, tz = 0, rot = 0, ok = false, used = 0, sd = 0, zebra = true, zw = a.w / 2 - 0.35;
+      if (given) {         // the plan's zebra and stop line of this arm (an arm without a zebra still gets its stop line)
+        if (!wantLight) continue;
+        const pa = pj?.arms.find((q) => q.tx * a.tx + q.tz * a.tz > 0.9); if (!pa || pa.stop === undefined) continue;
+        sd = pa.stop; const [qx, qz] = walk(roads[a.ri].p, a.i, a.dir, sd), dx = qx - a.x, dz = qz - a.z, l = Math.hypot(dx, dz) || 1; tx = dx / l; tz = dz / l; rot = Math.atan2(tx, tz);
+        const zb = pa.zebra !== undefined ? given.zebras[pa.zebra] : undefined;
+        // a zebra that runs into the walkers' zone of a zebra another arm already shows its signal on (two crossings of a fork, OSM nodes a few metres apart) gets no signal of its own
+        const shared = zb && taken.some((o) => { const dx = zb.x - o.x, dz = zb.z - o.z; return Math.abs(dx * o.tx + dz * o.tz) < 4.1 && Math.abs(-dx * o.tz + dz * o.tx) < o.hw + 0.8; });
+        if (zb && !shared) { cx = zb.x; cz = zb.z; zw = zb.w / 2; taken.push({ x: cx, z: cz, tx, tz, hw: zw }); } else { zebra = false; cx = a.x + tx * (sd - 2.8); cz = a.z + tz * (sd - 2.8); }
+        ok = true;
+      } else for (const extra of [2.2, 3.4, 4.8]) {         // the crossing steps back from the junction until it clears the crossing street
         [cx, cz] = walk(roads[a.ri].p, a.i, a.dir, j.clear + extra);
         const dx = cx - a.x, dz = cz - a.z, l = Math.hypot(dx, dz) || 1; tx = dx / l; tz = dz / l; rot = Math.atan2(tx, tz);
         if (ctx.place('zebra', cx, cz, rot, a.ri, boxRing(cx, cz, a.w / 2 - 0.35, 1.7, rot), true)) { ok = true; used = extra; break; }
       }
       if (ok) {
-        d.zebras.push({ x: cx, z: cz, rot, w: a.w - 0.7 });
+        if (!given) d.zebras.push({ x: cx, z: cz, rot, w: a.w - 0.7 });
         if (wantLight) {
           let poled = false;
           // stop line a little before the zebra; the pole stands beside the carriageway on the incoming traffic's right
-          const sd = j.clear + used + 2.8, sx = a.x + tx * sd, sz = a.z + tz * sd;
-          d.stopLines.push({ x: sx, z: sz, rot, w: Math.max(1.2, a.w / 2 - 1.9) });      // stops short of the bike lane at the kerb
+          if (!given) sd = j.clear + used + 2.8;
+          const sx = a.x + tx * sd, sz = a.z + tz * sd;
+          if (!given) d.stopLines.push({ x: sx, z: sz, rot, w: Math.max(1.2, a.w / 2 - 1.9) });      // stops short of the bike lane at the kerb
           const side = tx * first.tz - tz * first.tx >= 0 ? 1 : -1;      // tie-break only: both sides are tried
           let pole: LightArm | null = null;
           // (S0006 35 tried more spots for the 1-4 bare arms per plot: each one landed on a bike lane in some plot, so they stay without a pole)
           for (const [dAlong, dLat] of [[-0.4, 0.9]]) {
             for (const sgn of [side, -side]) {
               const lat = a.w / 2 + dLat, px = a.x + tx * (sd + dAlong) - tz * sgn * lat, pz = a.z + tz * (sd + dAlong) + tx * sgn * lat;
-              if (ctx.place('tlight', px, pz, rot, undefined, circleRing(px, pz, 0.25, 6), true)) { pole = { x: px, z: pz, rot, tx, tz, group: 0, stop: sd, zx: cx, zz: cz, zw: a.w / 2 - 0.35, mx: a.w / 4 + sgn * lat }; poled = true; break; }
+              if (ctx.place('tlight', px, pz, rot, undefined, circleRing(px, pz, 0.25, 6), true)) { pole = { x: px, z: pz, rot, tx, tz, group: 0, stop: sd, ...(zebra ? { zx: cx, zz: cz, zw } : {}), mx: a.w / 4 + sgn * lat }; poled = true; break; }
             }
             if (poled) break;
           }
           if (pole) lightArms.push(pole);
           // pedestrian signals at both ends of the zebra, facing the walkers who wait at the other end
           const peds: PedPost[] = [];
-          for (const s of [1, -1]) for (const dAlong of [0, 1.2, -1.2]) {
+          if (zebra) for (const s of [1, -1]) for (const dAlong of [0, 1.2, -1.2]) {
             const lat = a.w / 2 + 0.8, px = cx - tz * s * lat + tx * dAlong, pz = cz + tx * s * lat + tz * dAlong;
             if (ctx.place('tlight', px, pz, rot, undefined, circleRing(px, pz, 0.2, 6), true)) { peds.push({ x: px, z: pz, rot: Math.atan2(tz * s, -tx * s) }); break; }
           }
           if (pole) pole.peds = peds;
-          if (!poled) lightArms.push({ x: a.x + tx * sd, z: a.z + tz * sd, rot, tx, tz, group: 0, stop: sd, zx: cx, zz: cz, zw: a.w / 2 - 0.35, bare: true, peds });
+          if (!poled) lightArms.push({ x: a.x + tx * sd, z: a.z + tz * sd, rot, tx, tz, group: 0, stop: sd, ...(zebra ? { zx: cx, zz: cz, zw } : {}), bare: true, peds });
         }
       }
     }
@@ -214,7 +232,8 @@ export function kerbPieces(r: OsmRoad): KerbPiece[] {
 }
 
 // Phase 2 (after the bike lanes): kerbs, centre lines, manholes, drains along every carriageway.
-export function planMarkings(osm: OsmExtract, ctx: Ctx, d: Detail): Detail {
+// `paint` false (a plot drawn from its road plan, S0007 01): kerbs, manholes and drains only, the lines come from the plan.
+export function planMarkings(osm: OsmExtract, ctx: Ctx, d: Detail, paint = true): Detail {
   const roads = osm.roads, car = (r: OsmRoad): boolean => ctx.isCarriage(r);
   roads.forEach((r, ri) => {
     if (!car(r)) return;
@@ -225,6 +244,7 @@ export function planMarkings(osm: OsmExtract, ctx: Ctx, d: Detail): Detail {
       if (ctx.place('kerb', k.mx, k.mz, k.rot, ri, boxRing(k.mx, k.mz, 0.09, k.len / 2, k.rot), false)) d.kerbs.push([k.x0, k.z0, k.x1, k.z1]);
     }
     if (r.k === 'lane' && r.w < 4) return;
+    if (!paint) { furniture(r, ri, len); return; }
     // dashed centre line of the wider streets: 3 m dash, 6 m gap, kept off junctions, crossings, bike lanes, tram beds
     // two-way: one dashed centre line; one-way with several lanes: a dashed divider between the lanes (S0004 15); a single one-way lane has none
     const nl = r.ow ? (r.ln || Math.max(1, Math.round(r.w / 3.4))) : 1;
@@ -257,7 +277,11 @@ export function planMarkings(osm: OsmExtract, ctx: Ctx, d: Detail): Detail {
         }
       }
     }
-    // manholes in the lane, gully drains at the kerb
+    furniture(r, ri, len);
+  });
+  return d;
+  // manholes in the lane, gully drains at the kerb
+  function furniture(r: OsmRoad, ri: number, len: number): void {
     for (let s = 12 + hash(r.p[1], r.p[0]) * 20, k = 0; s < len - 8; s += 38, k++) {
       const [x, z] = alongAt(r.p, s), [x2, z2] = alongAt(r.p, s + 1), tl = Math.hypot(x2 - x, z2 - z) || 1, tx = (x2 - x) / tl, tz = (z2 - z) / tl, rot = Math.atan2(tx, tz);
       const lat = (k % 2 ? 1 : -1) * r.w * 0.2, mx = x - tz * lat, mz = z + tx * lat;
@@ -268,8 +292,7 @@ export function planMarkings(osm: OsmExtract, ctx: Ctx, d: Detail): Detail {
       const lat = (k % 2 ? 1 : -1) * (r.w / 2 - 0.4), mx = x - tz * lat, mz = z + tx * lat;
       if (ctx.bbIn(mx, mz, 6) && !ctx.clearPlaza(mx, mz) && ctx.place('drain', mx, mz, rot, ri, boxRing(mx, mz, 0.2, 0.4, rot), false)) d.drains.push([mx, mz, rot]);
     }
-  });
-  return d;
+  }
 }
 
 function alongAt(p: Line, s: number): [number, number] {

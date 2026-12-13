@@ -1,0 +1,257 @@
+// The road plan (S0007 01): plot data in, road plan out. What the player sees of the roads (continuous lane dashes and edge lines, zebras only on
+// real crossings, smooth bike lanes, the real number of lanes) is checked here on small synthetic extracts and on Terasa's real data.
+import { describe, expect, it } from 'vitest';
+import { buildRoadPlan, dashPieces, EDGE_IN, ZEBRA_DEPTH } from '../../js/core/road-plan.js';
+import { need } from './helpers.js';
+import type { Marking, RoadCrossing, RoadPlan } from '../../js/core/road-plan.js';
+import type { OsmExtract, OsmRoad } from '../../js/types.js';
+
+const KINK_DEG = 10;      // a marking or bike strip never turns more than this at one vertex (a smooth bend turns a few degrees per vertex)
+const GAP_TOL = 0.6;      // m: paint may be missing over this much without a reason (a junction, a crossing, another carriageway)
+
+const extract = (roads: OsmRoad[], more: Partial<OsmExtract> = {}): OsmExtract => ({ half: 250, roads, buildings: [], parks: [], water: [], ...more });
+const turns = (p: number[]): number[] => {
+  const out: number[] = [];
+  for (let i = 2; i + 3 < p.length; i += 2) {
+    const ax = p[i] - p[i - 2], az = p[i + 1] - p[i - 1], bx = p[i + 2] - p[i], bz = p[i + 3] - p[i + 1];
+    if (Math.hypot(ax, az) < 1e-6 || Math.hypot(bx, bz) < 1e-6) continue;
+    out.push(Math.abs(Math.atan2(ax * bz - az * bx, ax * bx + az * bz)) * 180 / Math.PI);
+  }
+  return out;
+};
+const length = (p: number[]): number => { let l = 0; for (let i = 2; i < p.length; i += 2) l += Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]); return l; };
+const of = (plan: RoadPlan, kind: Marking['kind']): Marking[] => plan.markings.filter((m) => m.kind === kind);
+
+describe('road plan: one street drawn in two OSM ways', () => {
+  // a two-way street, 2 lanes, drawn as two ways that meet at a node with a 12 degree bend (OSM splits streets at every tag change)
+  const bend = 12 * Math.PI / 180, L = 60;
+  const a: OsmRoad = { k: 'street', w: 7, p: [-L, 0, 0, 0], ln: 2, tg: { lanes: '2' } };
+  const b: OsmRoad = { k: 'street', w: 7, p: [0, 0, L * Math.cos(bend), L * Math.sin(bend)], ln: 2, tg: { lanes: '2' } };
+  const plan = buildRoadPlan(extract([a, b]));
+
+  it('is one carriageway with one lane each way', () => {
+    expect(plan.carriageways).toHaveLength(1);
+    expect(plan.carriageways[0].parts.map((p) => p.lanes.map((l) => l.dir))).toEqual([[-1, 1], [-1, 1]]);
+  });
+  it('has one unbroken centre line and two unbroken edge lines over the whole length, without a kink at the node', () => {
+    const centre = of(plan, 'centre'), edges = of(plan, 'edge');
+    expect(centre).toHaveLength(1);
+    expect(edges).toHaveLength(2);
+    for (const m of [...centre, ...edges]) {
+      expect(length(m.p)).toBeGreaterThan(2 * L - 2);
+      expect(Math.max(...turns(m.p))).toBeLessThanOrEqual(KINK_DEG);
+    }
+  });
+  it('keeps the dash rhythm across the node (dashes do not restart where the ways meet)', () => {
+    const [m] = of(plan, 'centre'), pieces = dashPieces(m);
+    expect(pieces.length).toBeGreaterThan(10);
+    const starts = pieces.map((q) => [q[0], q[1]]);
+    for (let i = 1; i < starts.length; i++) expect(Math.hypot(starts[i][0] - starts[i - 1][0], starts[i][1] - starts[i - 1][1])).toBeCloseTo(9, 0);
+  });
+});
+
+describe('road plan: lanes as OSM tags them', () => {
+  it('a one-way street drawn against its travel direction runs the way the cars go, with its three lanes and two dashed dividers, no centre line', () => {
+    const plan = buildRoadPlan(extract([{ k: 'street', w: 10.2, p: [80, 0, 0, 0], ow: 1, ln: 3, tg: { lanes: '3', oneway: 'yes' } }, { k: 'street', w: 10.2, p: [-80, 0, 0, 0], ow: -1, ln: 3, tg: { lanes: '3', oneway: '-1' } }].reverse() as OsmRoad[]));
+    expect(plan.carriageways).toHaveLength(1);
+    const c = plan.carriageways[0];
+    expect(c.p[0]).toBeGreaterThan(c.p[c.p.length - 2]);       // runs west, as the traffic does
+    for (const part of c.parts) expect(part.lanes.map((l) => l.dir)).toEqual([1, 1, 1]);
+    expect(of(plan, 'centre')).toHaveLength(0);
+    expect(of(plan, 'lane')).toHaveLength(2);
+  });
+  it('a two-way street with lanes:forward=2, lanes:backward=1: the centre line splits one lane from two, one dashed divider among the two', () => {
+    const plan = buildRoadPlan(extract([{ k: 'street', w: 10.2, p: [0, 0, 100, 0], ln: 3, tg: { lanes: '3', 'lanes:forward': '2', 'lanes:backward': '1' } }]));
+    const lanes = plan.carriageways[0].parts[0].lanes;
+    expect(lanes.map((l) => l.dir)).toEqual([-1, 1, 1]);
+    const [centre] = of(plan, 'centre');
+    expect(centre.p[1]).toBeCloseTo(-10.2 / 2 + 10.2 / 3, 1);       // one lane width right of the left edge (+z is right of east)
+    expect(of(plan, 'lane')).toHaveLength(1);
+  });
+  it('a bus lane: busway:right=lane and bus:lanes mark the right-most lane of the travel direction', () => {
+    const one = buildRoadPlan(extract([{ k: 'street', w: 7, p: [0, 0, 100, 0], ow: 1, ln: 2, tg: { lanes: '2', oneway: 'yes', 'busway:right': 'lane' } }]));
+    expect(one.carriageways[0].parts[0].lanes.map((l) => l.kind)).toEqual(['general', 'bus']);
+    const two = buildRoadPlan(extract([{ k: 'street', w: 13.6, p: [0, 0, 100, 0], ln: 4, tg: { lanes: '4', 'lanes:forward': '2', 'lanes:backward': '2', 'bus:lanes:forward': '|designated', 'bus:lanes:backward': '|designated' } }]));
+    expect(two.carriageways[0].parts[0].lanes.map((l) => `${l.dir}${l.kind}`)).toEqual(['-1bus', '-1general', '1general', '1bus']);
+    expect(of(two, 'lane').every((m) => m.bus)).toBe(true);
+  });
+});
+
+describe('road plan: a T junction with a signal and a crossing near it', () => {
+  // a street east-west split at the junction node, a side street south from it with a signal 12 m down, a marked crossing on the east arm 14 m from the node
+  const main = (p: number[]): OsmRoad => ({ k: 'street', w: 7, p, ln: 2, tg: { lanes: '2' } });
+  const plan = buildRoadPlan(extract([main([-100, 0, 0, 0]), main([0, 0, 100, 0]), { k: 'street', w: 7, p: [0, 0, 0, 80], ln: 2, tg: { lanes: '2' } }], {
+    crossings: [{ p: [14, 0], c: 'uncontrolled', m: 'zebra' }, { p: [60, 0], c: 'unmarked' }], signals: [{ p: [0, 12] }],
+  }));
+  it('is one signalled junction with three arms: the street through it in one phase, the side street in the other', () => {
+    expect(plan.junctions).toHaveLength(1);
+    const j = plan.junctions[0];
+    expect(j.signal).toBe(true);
+    expect(j.arms).toHaveLength(3);
+    const east = j.arms.find((a) => a.tx > 0.9), west = j.arms.find((a) => a.tx < -0.9), south = j.arms.find((a) => a.tz > 0.9);
+    expect(east?.group).toBe(west?.group);
+    expect(south?.group).not.toBe(east?.group);
+  });
+  it('draws a zebra on the marked crossing node, none on the unmarked one, and the zebra joins the junction with the stop line before it', () => {
+    const zebras = plan.crossings.filter((c) => c.kind === 'zebra');
+    expect(zebras.map((c) => [Math.round(c.x), Math.round(c.z)])).toEqual([[14, 0]]);
+    expect(plan.crossings.find((c) => c.kind === 'unmarked')?.node).toEqual([60, 0]);
+    expect(zebras[0].junction).toBe(0);
+    const east = plan.junctions[0].arms[zebras[0].arm];
+    expect(east.tx).toBeGreaterThan(0.9);
+    const stop = plan.stopLines.find((s) => s.junction === 0 && s.arm === zebras[0].arm);
+    expect(stop).toBeDefined();
+    expect(Math.hypot(need(stop).x, need(stop).z)).toBeGreaterThan(14 + ZEBRA_DEPTH / 2);
+  });
+  it('keeps the far edge line of the street running through the junction, cuts the near one and the centre line at the mouth', () => {
+    const edges = of(plan, 'edge').filter((m) => m.cw === plan.carriageways.findIndex((c) => Math.abs(c.p[1]) < 0.01 && Math.abs(c.p[c.p.length - 1]) < 0.01));
+    const north = edges.filter((m) => m.p[1] < 0), south = edges.filter((m) => m.p[1] > 0);
+    expect(north.some((m) => Math.min(m.p[0], m.p[m.p.length - 2]) < -10 && Math.max(m.p[0], m.p[m.p.length - 2]) > 10)).toBe(true);
+    expect(south.every((m) => Math.min(Math.abs(m.p[0]), Math.abs(m.p[m.p.length - 2])) > 3.5)).toBe(true);
+    for (const m of of(plan, 'centre')) for (let i = 0; i < m.p.length; i += 2) expect(Math.hypot(m.p[i], m.p[i + 1])).toBeGreaterThan(3.5);
+  });
+});
+
+describe('road plan: a street crossing a divided road at a signal', () => {
+  // a divided road: two one-way carriageways 12 m apart (east-bound at z = 6, west-bound at z = -6), crossed by a two-way street at x = 0 with a signal on its south arm
+  const plan = buildRoadPlan(extract([
+    { k: 'street', w: 7, ow: 1, p: [-80, 6, 0, 6] }, { k: 'street', w: 7, ow: 1, p: [0, 6, 80, 6] },
+    { k: 'street', w: 7, ow: 1, p: [80, -6, 0, -6] }, { k: 'street', w: 7, ow: 1, p: [0, -6, -80, -6] },
+    { k: 'street', w: 7, p: [0, 60, 0, 6] }, { k: 'street', w: 7, p: [0, 6, 0, -6] }, { k: 'street', w: 7, p: [0, -6, 0, -60] },
+  ] as OsmRoad[], { signals: [{ p: [0, 20] }] }));
+  it('is one signalled junction of two nodes, with stop lines on the outer arms only, none in the strip between the two carriageways', () => {
+    const nodes = plan.junctions.filter((j) => j.signal);
+    expect(nodes).toHaveLength(2);
+    expect(nodes[0].cluster).toBe(nodes[1].cluster);
+    expect(plan.stopLines.length).toBeGreaterThan(0);
+    for (const s of plan.stopLines) expect(Math.abs(s.z) > 6 || Math.abs(s.x) > 4, `stop line at ${s.x.toFixed(1)},${s.z.toFixed(1)}`).toBe(true);
+    for (const s of plan.stopLines) expect(Math.abs(s.z) < 6 + 3.5 + 0.1 && Math.abs(s.x) < 3.5 + 0.1, `stop line at ${s.x.toFixed(1)},${s.z.toFixed(1)} on the crossing street`).toBe(false);
+  });
+});
+
+describe('road plan: a roundabout', () => {
+  // a one-way ring of radius 22 m (one closed way, counter-clockwise seen on the map) and four two-way arms meeting it at its vertices
+  const R = 22, n = 24, ring: number[] = [];
+  for (let i = 0; i <= n; i++) { const a = -2 * Math.PI * (i % n) / n; ring.push(R * Math.cos(a), R * Math.sin(a)); }
+  const arms: OsmRoad[] = [0, 6, 12, 18].map((i) => { const a = -2 * Math.PI * i / n; return { k: 'street', w: 7, p: [R * Math.cos(a), R * Math.sin(a), (R + 60) * Math.cos(a), (R + 60) * Math.sin(a)], ln: 2, tg: { lanes: '2' } }; });
+  const plan = buildRoadPlan(extract([{ k: 'street', w: 8, p: ring, ow: 1, ln: 1, tg: { junction: 'roundabout', lanes: '1' } }, ...arms]));
+  const loop = plan.carriageways.find((c) => c.closed);
+  it('is one closed carriageway with four junctions on it', () => {
+    expect(loop).toBeDefined();
+    expect(plan.junctions).toHaveLength(4);
+  });
+  it('has an unbroken inner edge line all round without a kink, the outer edge cut at the four mouths', () => {
+    const edges = of(plan, 'edge').filter((m) => m.cw === need(loop).id), inner = edges.filter((m) => Math.hypot(m.p[0], m.p[1]) < R), outer = edges.filter((m) => Math.hypot(m.p[0], m.p[1]) > R);
+    expect(inner).toHaveLength(1);
+    expect(length(inner[0].p)).toBeGreaterThan(2 * Math.PI * (R - 4 + EDGE_IN) * 0.97);
+    expect(Math.max(...turns(inner[0].p))).toBeLessThanOrEqual(KINK_DEG);
+    expect(outer).toHaveLength(4);
+    for (const m of outer) expect(Math.max(...turns(m.p))).toBeLessThanOrEqual(KINK_DEG);
+  });
+});
+
+// ── Terasa's real data ──
+const nodeFs = 'node:fs';
+const fs = (await import(/* @vite-ignore */ nodeFs)) as { readFileSync(p: string, e: string): string };
+const plotData = (id: string): OsmExtract => JSON.parse(fs.readFileSync(`assets/levels/kosice/plots/${id}.json`, 'utf8')) as OsmExtract;
+const isCarRoad = (r: OsmRoad): boolean => r.k === 'main' || r.k === 'street' || r.k === 'lane';
+const distTo = (x: number, z: number, p: number[]): number => {
+  let d = Infinity;
+  for (let i = 0; i + 3 < p.length; i += 2) {
+    const ax = p[i], az = p[i + 1], dx = p[i + 2] - ax, dz = p[i + 3] - az, l2 = dx * dx + dz * dz, t = l2 ? Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)) : 0;
+    d = Math.min(d, Math.hypot(x - ax - dx * t, z - az - dz * t));
+  }
+  return d;
+};
+/** Points every `step` m along a line, `off` m to its right. */
+const samples = (p: number[], off: number, step = 0.5): [number, number][] => {
+  const out: [number, number][] = [];
+  for (let i = 0; i + 3 < p.length; i += 2) {
+    const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], l = Math.hypot(dx, dz); if (l < 1e-6) continue;
+    const nx = -dz / l, nz = dx / l;
+    for (let s = 0; s < l; s += step) out.push([p[i] + dx * s / l + nx * off, p[i + 1] + dz * s / l + nz * off]);
+  }
+  return out;
+};
+
+/** Does the line turn more than 60 degrees within 5 m of its point nearest to (x, z)? (The inner edge of such a corner cannot follow it.) */
+const tightBend = (p: number[], x: number, z: number, reach = 5): boolean => {
+  const n = p.length / 2, cum = [0];
+  for (let i = 1; i < n; i++) cum.push(cum[i - 1] + Math.hypot(p[2 * i] - p[2 * i - 2], p[2 * i + 1] - p[2 * i - 1]));
+  let k = 0, d = Infinity;
+  for (let i = 0; i < n; i++) { const e = Math.hypot(p[2 * i] - x, p[2 * i + 1] - z); if (e < d) { d = e; k = i; } }
+  let turn = 0;
+  for (let i = 1; i + 1 < n; i++) {
+    if (Math.abs(cum[i] - cum[k]) > reach) continue;
+    const ax = p[2 * i] - p[2 * i - 2], az = p[2 * i + 1] - p[2 * i - 1], bx = p[2 * i + 2] - p[2 * i], bz = p[2 * i + 3] - p[2 * i + 1];
+    turn += Math.abs(Math.atan2(ax * bz - az * bx, ax * bx + az * bz));
+  }
+  return turn > Math.PI / 3;
+};
+
+describe.each(['terasa'])('road plan of %s (real OSM data)', (id) => {
+  const osm = plotData(id), plan = buildRoadPlan(osm), zebras = plan.crossings.filter((c) => c.kind === 'zebra');
+
+  it('has the new OSM fields: crossing and signal nodes, route relations, lane tags', () => {
+    expect(osm.crossings?.length).toBeGreaterThan(10);
+    expect(osm.signals?.length).toBeGreaterThan(3);
+    expect(osm.routes?.some((r) => r.k === 'bus')).toBe(true);
+    expect(osm.roads.filter((r) => r.tg?.lanes).length).toBeGreaterThan(20);
+  });
+  // a node on the stripes (grown 0.3 m); a crossing OSM put on the junction node itself lies just outside the junction, on the arm its footway crosses
+  const onStripes = (z: RoadCrossing, x: number, zz: number): boolean => { const dx = x - z.x, dz = zz - z.z; return Math.abs(dx * z.tx + dz * z.tz) <= ZEBRA_DEPTH / 2 + 0.3 && Math.abs(-dx * z.tz + dz * z.tx) <= z.w / 2 + 0.3; };
+  const byJunction = (z: RoadCrossing, x: number, zz: number): boolean => plan.junctions.some((j) => Math.hypot(j.x - x, j.z - zz) < 0.3 && Math.hypot(j.x - z.x, j.z - z.z) < Math.max(...j.arms.map((a) => a.clear)) + ZEBRA_DEPTH + 4.5);
+  const covers = (z: RoadCrossing, x: number, zz: number): boolean => onStripes(z, x, zz) || (!!z.moved && Math.hypot(z.node[0] - x, z.node[1] - zz) < 0.3 && byJunction(z, x, zz));
+  it('every zebra sits on an OSM crossing node, and every marked crossing on a carriageway has a zebra', () => {
+    for (const z of zebras) expect((osm.crossings ?? []).some((c) => covers(z, c.p[0], c.p[1])), `zebra at ${z.x.toFixed(1)},${z.z.toFixed(1)}`).toBe(true);
+    const onRoad = (osm.crossings ?? []).filter((c) => osm.roads.some((r) => isCarRoad(r) && distTo(c.p[0], c.p[1], r.p) < 0.5));
+    const marked = onRoad.filter((c) => c.m !== 'no' && !/^(unmarked|no|informal)$/.test(c.c) && (/^(marked|zebra|uncontrolled|traffic_signals)$/.test(c.c) || c.r === 'zebra' || (!!c.m && c.m !== 'no')));
+    expect(marked.length).toBeGreaterThan(10);
+    // a crossing tagged on the junction node: a zebra on one of the junction's arms, or none where no arm has room clear of the other carriageways
+    for (const c of marked) expect(zebras.some((z) => onStripes(z, c.p[0], c.p[1]) || byJunction(z, c.p[0], c.p[1])) || plan.skipped.some((k) => k[0] === c.p[0] && k[1] === c.p[1]), `marked crossing at ${c.p}`).toBe(true);
+    expect(plan.skipped.length).toBeLessThanOrEqual(2);
+    for (const c of onRoad.filter((q) => !marked.includes(q))) expect(zebras.some((z) => onStripes(z, c.p[0], c.p[1])), `unmarked crossing at ${c.p}`).toBe(false);
+  });
+  it('the lanes of every carriageway match the OSM lane tags', () => {
+    let checked = 0;
+    for (const c of plan.carriageways) for (const part of c.parts) {
+      const t = osm.roads[part.road].tg ?? {}, n = parseInt(t.lanes ?? '', 10); if (!(n > 0)) continue;
+      expect(part.lanes.length, `lanes of road ${part.road}`).toBe(n);
+      const lf = parseInt(t['lanes:forward'] ?? '', 10), lb = parseInt(t['lanes:backward'] ?? '', 10);
+      if (lf > 0 && lb > 0) expect([part.lanes.filter((l) => l.dir === 1).length, part.lanes.filter((l) => l.dir === -1).length].sort()).toEqual([lf, lb].sort());
+      if (osm.roads[part.road].ow) expect(part.lanes.every((l) => l.dir === 1)).toBe(true);       // a one-way carriageway runs the way its traffic goes
+      checked++;
+    }
+    expect(checked).toBeGreaterThan(20);
+  });
+  it(`no marking and no bike strip turns more than ${KINK_DEG} degrees at a vertex`, () => {
+    const bad: string[] = [];
+    for (const m of plan.markings) { const t = Math.max(0, ...turns(m.p)); if (t > KINK_DEG) bad.push(`${m.kind} of carriageway ${m.cw} at ${m.p.slice(0, 2).map(Math.round)}: ${t.toFixed(0)} deg`); }
+    for (const b of plan.bikes) { const t = Math.max(0, ...turns(b.p)); if (t > KINK_DEG) bad.push(`bike strip at ${b.p.slice(0, 2).map(Math.round)}: ${t.toFixed(0)} deg`); }
+    expect(bad).toEqual([]);
+  });
+  it(`no edge line, centre line or lane divider has a gap over ${GAP_TOL} m that a junction, a crossing, another carriageway, a track or a tight corner does not explain`, () => {
+    const bad: string[] = [];
+    const painted = (x: number, z: number, cw: number): boolean => plan.markings.some((m) => m.cw === cw && distTo(x, z, m.p) < 0.2);
+    const reason = (x: number, z: number, self: number): boolean =>
+      plan.junctions.some((j) => Math.hypot(j.x - x, j.z - z) < Math.max(...j.arms.map((a) => a.mouth)) + 3) ||
+      zebras.some((q) => Math.hypot(q.x - x, q.z - z) < q.w / 2 + 3) ||
+      plan.carriageways.some((c, i) => i !== self && distTo(x, z, c.p) < c.w / 2 + 0.6) ||
+      (osm.rails ?? []).some((r) => distTo(x, z, r.p) < 2.4) ||
+      tightBend(plan.carriageways[self].p, x, z);
+    plan.carriageways.forEach((c, ci) => {
+      if (c.k !== 'main' && c.k !== 'street') return;
+      // the lines a carriageway has: both edges, and the boundaries between the lanes OSM gives it (where its lane count stays the same)
+      const offs = new Set<number>([c.w / 2 - EDGE_IN, -(c.w / 2 - EDGE_IN)]);
+      if (c.parts.every((q) => q.lanes.length === c.parts[0].lanes.length)) for (let i = 1; i < c.parts[0].lanes.length; i++) offs.add(-c.w / 2 + i * c.w / c.parts[0].lanes.length);
+      for (const off of offs) {
+        let run = 0, start: number[] = [];
+        for (const [x, z] of samples(c.p, off)) {
+          if (painted(x, z, ci) || reason(x, z, ci)) { if (run > GAP_TOL) bad.push(`carriageway ${ci} ${c.name ?? ''} offset ${off.toFixed(1)}: ${run.toFixed(1)} m from ${start.map(Math.round)}`); run = 0; continue; }
+          if (!run) start = [x, z]; run += 0.5;
+        }
+      }
+    });
+    expect(bad).toEqual([]);
+  });
+});
