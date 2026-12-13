@@ -25,6 +25,7 @@ import { buildConstructionSite } from './construction-site.js';
 import { Corridor } from './corridor.js';
 import { Christmas } from './christmas.js';
 import type { SiteOutline } from './core/site-outline.js';
+import type { RoadPlan } from './core/road-plan.js';
 import type { LevelAssets, OsmExtract, Plot, Pt2, Site } from './types.js';
 
 const group = new THREE.Group(); group.name = 'level'; scene.add(group);
@@ -86,7 +87,7 @@ export function applyLevelAssets(id: string, assets: LevelAssets, plot: Plot | n
   const osm = plotOsm || assets.osm;
   setNearProcedural(!osm);
   setCarModel(assets.cars as THREE.Object3D | undefined);       // S0006 17: the Slovak car fleet (moving traffic; the parked cars are built by the near ring)
-  if (!osm) { traffic.cap = 999; People.heights = null; People.setSite(null); People.signals = null; traffic.setLights(null); Trams.use(null); People.setParked(null); }
+  if (!osm) { traffic.cap = 999; People.heights = null; People.setSite(null); People.signals = null; traffic.setLights(null); traffic.setRoadPlan(null, 0); Trams.use(null); People.setParked(null); }
   if (osm) {
     const off = plot && plotOsm ? plotOffset(id, plot) : { x: 0, z: 0 };
     // the finished towers of the other plots that stand inside this extract keep their site free (js/core/placement.ts)
@@ -101,7 +102,7 @@ export function applyLevelAssets(id: string, assets: LevelAssets, plot: Plot | n
     const site = buildConstructionSite(assets as Record<string, unknown>, near); if (site) group.add(site);
     People.setSite((site?.userData.outline as SiteOutline | undefined) ?? null);                // only builders inside the hoarding: walkers, cyclists and dog walkers keep out   // S0005 11: fence, cabins, machines round the tower
     traffic.cap = (plot && TRAFFIC_CAP[plot.id]) || 999;
-    traffic.setLights(near.userData.streetLights || null); traffic.setRoutes(near.userData.carRoutes, near.userData.carInfo); People.setRoutes(near.userData.walkRoutes); People.heights = bakeWalkHeights([...People.routes, ...People.zebras.map((z) => ({ p: [...crossPoint(z.c, 0), ...crossPoint(z.c, pathLength(z.c))] }))], [near, lm]); People.signals = near.userData.streetLights || null;
+    traffic.setLights(near.userData.streetLights || null); traffic.setRoadPlan((near.userData.plan as { roads?: RoadPlan | null } | undefined)?.roads ?? null, osm.half); traffic.setRoutes(near.userData.carRoutes, near.userData.carInfo); People.setRoutes(near.userData.walkRoutes); People.heights = bakeWalkHeights([...People.routes, ...People.zebras.map((z) => ({ p: [...crossPoint(z.c, 0), ...crossPoint(z.c, pathLength(z.c))] }))], [near, lm]); People.signals = near.userData.streetLights || null;
     Trams.use(near.userData.tram); People.setParked(near.userData.parked);
     Christmas.use(near, plot ? plot.id : null);       // S0006 14: market, tree, rink and garlands when the Christmas theme is on
   } else Christmas.use(null, null);

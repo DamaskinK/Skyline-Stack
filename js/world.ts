@@ -9,7 +9,7 @@ import { xmasLights } from './christmas.js';
 import { surface } from './surfaces.js';
 import { updateBirds } from './birds.js';
 import { BusFleet, BUS } from './buses.js';
-import { CarFleet, LOD0_RANGE, lodAt, lodViewer, lodViewerOn } from './cars.js';
+import { CarFleet, LOD0_RANGE, TAIL_OFF, lodAt, lodViewer, lodViewerOn } from './cars.js';
 import { BODIES, SIZE, TRAFFIC_SEED, carLook } from './core/car-mix.js';
 import { NEWTOWN_GRID, newtownFurniture, newtownSite, newtownPlaced, hits, footprint, auditObjects } from './core/placement.js';
 import { boxRing, ringRing } from './core/geometry2d.js';
@@ -18,6 +18,10 @@ import type { Rect } from './core/boxes.js';
 import { TrafficSim, makeRoute, routeLength, extendOneWay, frustumPlanes, viewFromPlanes, FOG_FAR } from './core/traffic.js';
 import type { Route, Spec, Stats, View, Obstacle } from './core/traffic.js';
 import type { Solid } from './core/junctions.js';
+import { RoadTraffic, STEP as ROAD_STEP } from './core/road-traffic.js';
+import type { RoadPlan } from './core/road-plan.js';
+import { makeTrafficDebug, trafficDebugOn } from './traffic-debug.js';
+import type { TrafficDebug } from './traffic-debug.js';
 import { BUS_DOOR, markBusLines, snapBusStops } from './core/stops.js';
 import type { StopPost } from './core/stops.js';
 import type { Light } from './core/street-detail.js';
@@ -396,12 +400,12 @@ busMesh.castShadow = true; busMesh.frustumCulled = busLights.frustumCulled = fal
 const hideM = new THREE.Matrix4().makeScale(0, 0, 0);
 // car i is a car (the fleet draws it, LOD by the distance to the camera) or a bus (the procedural bus here, or the Blender bus placed by placeBus)
 const camLocal = new THREE.Vector3();
-function putCar(i: number, bus: boolean, m: THREE.Matrix4): void {
+function putCar(i: number, bus: boolean, m: THREE.Matrix4, tail = 1): void {
   if (!bus) {
     busMesh.setMatrixAt(i, hideM); busLights.setMatrixAt(i, hideM);
     if (!carFleet) return;
     const e = m.elements, dx = e[12] - camLocal.x, dy = e[13] - camLocal.y, dz = e[14] - camLocal.z;
-    carFleet.put(lookBody[i], lodAt(dx * dx + dy * dy + dz * dz, LOD0_RANGE[settings.quality]), m, lookCol[i], dx * dx + dy * dy + dz * dz);
+    carFleet.put(lookBody[i], lodAt(dx * dx + dy * dy + dz * dz, LOD0_RANGE[settings.quality]), m, lookCol[i], dx * dx + dy * dy + dz * dz, tail);
     return;
   }
   if (fleet) { busMesh.setMatrixAt(i, hideM); busLights.setMatrixAt(i, hideM); return; }    // the Blender bus is placed by placeBus
@@ -457,6 +461,14 @@ export type TrafficRoute = Route;
 let lightsNow: { lights: Light[]; update(dt: number): void; time(): number; reset?(): void } | null = null;
 // Rules of the OSM traffic (gap keeping, junctions, spawn out of sight) live in js/core/traffic.ts; this side places the models.
 const sim = new TrafficSim(Array.from({ length: MAX_CARS }, (_, i): Spec => ({ bus: i % 9 === 0, art: i % 18 === 0, len: SIZE[BODIES[lookBody[i]]].len, wid: SIZE[BODIES[lookBody[i]]].wid })), 20260524);
+// S0007 03: on a plot drawn from its road plan the cars (every slot but the buses) drive on the road-plan simulation (js/core/road-traffic.ts), stepped on its
+// fixed step; the buses stay on the old one until S0007 04. Each sees the other's vehicles as obstacles. The signal heads run on the road simulation's clock.
+const roadSpecs = Array.from({ length: MAX_CARS }, (_, i) => (i % 9 === 0 ? null : { len: SIZE[BODIES[lookBody[i]]].len, wid: SIZE[BODIES[lookBody[i]]].wid }));
+let road: RoadTraffic | null = null, roadHalf = 0, roadDebug: TrafficDebug | null = null;
+export const roadTraffic = (): RoadTraffic | null => road;
+const roadPose = { x: 0, z: 0, hx: 0, hz: 1 };
+const busDiscs = (): Obstacle[] => { const out: Obstacle[] = []; for (const v of sim.veh) if (v.active && !v.ghost) for (let k = 0; k < v.n; k++) out.push({ x: v.dx[k], z: v.dz[k], r: v.half, zone: false }); return out; };
+const roadDiscs = (): Obstacle[] => { const out: Obstacle[] = []; if (road) for (const c of road.cars) if (c.active) for (const u of [-0.3, 0, 0.3]) out.push({ x: c.x + c.hx * c.len * u, z: c.z + c.hz * c.len * u, r: c.wid / 2, zone: false }); return out; };
 const viewProj = new THREE.Matrix4(), viewFrustum = new THREE.Frustum(), sph = new THREE.Sphere();
 // where the camera sees nothing, for this frame: the frustum in the frame of the traffic (the procedural offset moves the cars)
 function trafficView(): View {
@@ -469,12 +481,19 @@ const hideCar = (i: number) => { for (const x of [busMesh, busLights]) x.setMatr
 /** A bus standing at stop `stop` (index in the list given to setStops) with the doors open: where its door is (right side, 3 m behind the front axle), its heading and the dwell clock. */
 export interface BusAtStop { stop: number; x: number; z: number; hx: number; hz: number; t: number; dur: number; art: boolean }
 export const trafficSim = sim;       // for the debug hooks
-export const traffic: { cap: number; waiting: number; minGap: number; count: number; want: number; mode: 'grid' | 'osm'; routes: TrafficRoute[]; stats: Stats & { popInView: number }; setLights(h: { lights: Light[]; update(dt: number): void; time(): number } | null): void; setCount(n: number): void; resetSim(seed?: number): void; setRoutes(list: number[][], info?: { ow: number; w: number; ln: number; rank?: number }[]): void; setStops(posts: StopPost[], forRoutes: number[][], lines: number[][]): void; setSolids(list: Solid[], tramRails?: number[][]): void; setJunctions(on: boolean): void; obstacles: (() => Obstacle[]) | null; dwelling(): BusAtStop[]; spots(): { x: number; z: number; hx: number; hz: number; v: number; bus: boolean; stuck: number; id: number; by: number; r: number; s: number; len: number; ow: number; age: number; fwd: number; dwell: boolean; st: string; hold: number; hb: number }[]; boxes(): Map<number, Rect[]>; served: number; updateRoutes(dt: number): void; update(dt: number): void } = {
+export const traffic: { cap: number; waiting: number; minGap: number; count: number; want: number; mode: 'grid' | 'osm'; routes: TrafficRoute[]; stats: Stats & { popInView: number }; setLights(h: { lights: Light[]; update(dt: number): void; time(): number } | null): void; setCount(n: number): void; resetSim(seed?: number): void; setRoadPlan(roads: RoadPlan | null, half: number): void; setRoutes(list: number[][], info?: { ow: number; w: number; ln: number; rank?: number }[]): void; setStops(posts: StopPost[], forRoutes: number[][], lines: number[][]): void; setSolids(list: Solid[], tramRails?: number[][]): void; setJunctions(on: boolean): void; obstacles: (() => Obstacle[]) | null; dwelling(): BusAtStop[]; spots(): { x: number; z: number; hx: number; hz: number; v: number; bus: boolean; stuck: number; id: number; by: number; r: number; s: number; len: number; ow: number; age: number; fwd: number; dwell: boolean; st: string; hold: number; hb: number }[]; boxes(): Map<number, Rect[]>; served: number; updateRoutes(dt: number): void; update(dt: number): void } = {
   cap: 999, count: 34, want: 34, mode: 'grid', routes: [], served: 0, waiting: 0, minGap: 1e9, stats: { ...sim.stats, popInView: 0 },
   setLights(h) { lightsNow = h; sim.setSignals(h ? signalHook(h.lights, () => h.time()) : null); },
   /** S0006 46: traffic, lights and trams back to their state at plot load (seeded, clocks at 0), for the soaks. */
-  resetSim(seed) { sim.reset(seed); lightsNow?.reset?.(); this.stats.popInView = 0; Object.assign(this.stats, sim.stats); },
-  setCount(n) { this.want = n; this.count = this.mode === 'osm' && !this.routes.length ? 0 : Math.min(MAX_CARS, this.cap, n); busMesh.count = busLights.count = this.count; sim.setTarget(this.count); },
+  resetSim(seed) { sim.reset(seed); road?.reset(seed); lightsNow?.reset?.(); this.stats.popInView = 0; Object.assign(this.stats, sim.stats); },
+  /** S0007 03: the road plan of the plot (null: none): its cars run on the road-plan simulation. Call after setLights (the cars obey those lights). */
+  setRoadPlan(roads, half) {
+    roadDebug?.dispose(); roadDebug = null;
+    road = roads ? new RoadTraffic(roads, roadSpecs, { half, lights: lightsNow?.lights ?? [], seed: 20260524 }) : null; roadHalf = half;
+    sim.slots = road ? (i) => i % 9 === 0 : null;
+    if (road) { road.setTarget(this.count); road.setRails(rails); if (trafficDebugOn()) { roadDebug = makeTrafficDebug(road); carRoot.add(roadDebug.group); } }
+  },
+  setCount(n) { this.want = n; this.count = this.mode === 'osm' && !this.routes.length ? 0 : Math.min(MAX_CARS, this.cap, n); busMesh.count = busLights.count = this.count; sim.setTarget(this.count); road?.setTarget(this.count); },
   // OpenStreetMap levels: cars drive along the real street polylines (flat [x, z, ...] lists), corners rounded, keeping to the right lane.
   setRoutes(list, info = []) {
     const ext = extendOneWay(list, info);      // S0006 01: one-way streets run on into the street their exit joins
@@ -492,6 +511,7 @@ export const traffic: { cap: number; waiting: number; minGap: number; count: num
   // where every driving vehicle is (browser checks: signals, queues): world x, z, heading, speed
   spots() {
     const out: { x: number; z: number; hx: number; hz: number; v: number; bus: boolean; stuck: number; id: number; by: number; r: number; s: number; len: number; ow: number; age: number; fwd: number; dwell: boolean; st: string; hold: number; hb: number }[] = [], at: At = { x: 0, z: 0, tx: 0, tz: 1 };
+    if (road) for (const c of road.cars) { if (!c.active) continue; road.pose(c.id, 1, roadPose); out.push({ x: roadPose.x + carRoot.position.x, z: roadPose.z + carRoot.position.z, hx: roadPose.hx, hz: roadPose.hz, v: c.v, bus: false, stuck: c.stood, id: c.id, by: c.blocker, r: c.seg, s: c.s, len: road.net.segs[c.seg].len, ow: 0, age: c.age, fwd: c.len / 2, dwell: false, st: c.why, hold: 0, hb: c.blocker }); }
     for (let i = 0; i < this.count; i++) { const v = sim.veh[i]; if (!v.active) continue; sim.sample(i, 0, at); out.push({ x: at.x + carRoot.position.x, z: at.z + carRoot.position.z, hx: at.tx, hz: at.tz, v: v.v, bus: cars[i].bus, stuck: v.stuck, id: i, by: v.stuck > 4 ? sim.blocker(i) : -1, r: v.r, s: v.s * v.d, len: this.routes[v.r].len, ow: this.routes[v.r].ow, age: v.age, fwd: v.fwd, dwell: v.at >= 0, st: v.state, hold: v.holdWhy, hb: v.holdBy }); }
     return out;
   },
@@ -499,6 +519,7 @@ export const traffic: { cap: number; waiting: number; minGap: number; count: num
   boxes() {
     const out = new Map<number, Rect[]>(), ox = carRoot.position.x, oz = carRoot.position.z;
     for (let i = 0; i < this.count; i++) { if (!sim.veh[i].active) continue; const l: Rect[] = []; sim.rects(i, l); for (const r of l) { r.x += ox; r.z += oz; } out.set(i, l); }
+    if (road) for (const c of road.cars) if (c.active && Math.max(Math.abs(c.x), Math.abs(c.z)) < roadHalf) out.set(c.id, [{ x: c.x + ox, z: c.z + oz, ux: c.hx, uz: c.hz, a: c.len / 2, b: c.wid / 2 }]);       // (the run-on of the edge lanes lies outside the extract, in the fog)
     return out;
   },
   dwelling() {
@@ -512,12 +533,22 @@ export const traffic: { cap: number; waiting: number; minGap: number; count: num
   updateRoutes(dt) {
     if (!this.routes.length) return;
     fleet?.begin(); startCars(); busSeen.length = 0;
-    sim.setObstacles(this.obstacles ? this.obstacles() : []);
+    const trams = this.obstacles ? this.obstacles() : [];
+    if (road) { road.setObstacles([...trams, ...busDiscs()]); road.advance(dt, () => lightsNow?.update(ROAD_STEP)); }
+    sim.setObstacles(road ? [...trams, ...roadDiscs()] : trams);
     sim.step(dt, trafficView());
     const at: At = { x: 0, z: 0, tx: 0, tz: 1 };
     viewProj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); viewFrustum.setFromProjectionMatrix(viewProj);
-    for (let i = 0; i < this.count; i++) {
+    const alpha = road ? road.alpha : 1;
+    for (let i = 0, n = road ? MAX_CARS : this.count; i < n; i++) {       // (a road car above the count finishes its trip: it is drawn until it has left)
       const v = sim.veh[i], c = cars[i];
+      if (i >= this.count && (!road || c.bus)) continue;
+      if (road && !c.bus) {
+        const rc = road.cars[i]; if (!rc.active) { hideCar(i); continue; }
+        if (rc.age <= Math.min(dt, 0.1) + ROAD_STEP + 1e-6) { sph.center.set(rc.x + carRoot.position.x, 1, rc.z + carRoot.position.z); sph.radius = rc.len / 2 + 0.5; if (viewFrustum.intersectsSphere(sph) && Math.hypot(sph.center.x - camera.position.x, sph.center.z - camera.position.z) < FOG_FAR + sph.radius) this.stats.popInView++; }       // born in view (it should not be: the road cars start 420 m out)
+        road.pose(i, alpha, roadPose); o3.position.set(roadPose.x, 0.04, roadPose.z); o3.rotation.set(0, Math.atan2(roadPose.hx, roadPose.hz), 0); o3.scale.set(1, 1, 1); o3.updateMatrix(); putCar(i, false, o3.matrix, rc.braking ? 1 : TAIL_OFF);
+        continue;
+      }
       if (!v.active) { hideCar(i); continue; }
       sim.sample(i, 0, at);
       o3.position.set(at.x, 0.04, at.z); o3.rotation.set(0, Math.atan2(at.tx, at.tz), 0); o3.scale.set(1, 1, 1); o3.updateMatrix(); putCar(i, c.bus, o3.matrix);
@@ -528,10 +559,11 @@ export const traffic: { cap: number; waiting: number; minGap: number; count: num
       // audit: a vehicle that appeared in this very step must be out of the camera's view (an independent test with THREE's frustum and the real positions, no margin)
       if (v.age <= Math.min(dt, 0.1) + 1e-6) { sph.center.set(at.x + carRoot.position.x, 1, at.z + carRoot.position.z); sph.radius = v.half + 0.5; if (viewFrustum.intersectsSphere(sph) && Math.hypot(sph.center.x - camera.position.x, sph.center.z - camera.position.z) < FOG_FAR + sph.radius) this.stats.popInView++; }
     }
+    roadDebug?.update(alpha);
     Object.assign(this.stats, sim.stats, { popInView: this.stats.popInView }); this.waiting = sim.stats.waiting; this.minGap = sim.stats.minGap; flushCars();
   },
   update(dt) {
-    if (this.mode === 'osm') { lightsNow?.update(dt); return this.updateRoutes(dt); }
+    if (this.mode === 'osm') { if (!road || !this.routes.length) lightsNow?.update(dt); return this.updateRoutes(dt); }       // (on a road-plan plot the lights step with the road simulation)
     fleet?.begin(); startCars();
     for (let i = 0; i < this.count; i++) {
       const c = cars[i];

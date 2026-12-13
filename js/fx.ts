@@ -1,7 +1,7 @@
 // Particle effects, weather particles, lightning, and the residents who move into each new floor.
 import * as THREE from 'three';
 import { CFG } from './config.js';
-import { scene, mergeColored, traffic, trafficSim, camera } from './world.js';
+import { scene, mergeColored, traffic, trafficSim, roadTraffic, camera } from './world.js';
 import type { ParkedCars } from './cars.js';
 import { Trams } from './trams.js';
 import { armPose, BAR, GRIP_X, gripOf, shoulderOf, UPPER, FORE, HIP as RIDER_HIP, LEAN } from './core/rider-pose.js';
@@ -348,7 +348,7 @@ function place2(P: { folk: { p: THREE.Group }[] }, spot: { x: number; z: number;
   p.position.set(spot.x, 0.05, spot.z); p.rotation.set(spot.tilt || 0, spot.rot, 0); P.folk.push({ p }); return p;
 }
 const _right = new THREE.Vector3(), _p = new THREE.Vector3(), _q = [0, 0];
-const scanCars = (x: number, z: number, r: number, visit: (c: { fx: number; fz: number; mx: number; mz: number; hx: number; hz: number; v: number }) => void): void => trafficSim.scan(x, z, r, visit);      // the cars as the walkers at a zebra see them
+const scanCars = (x: number, z: number, r: number, visit: (c: { fx: number; fz: number; mx: number; mz: number; hx: number; hz: number; v: number }) => void): void => { trafficSim.scan(x, z, r, visit); roadTraffic()?.scan(x, z, r, visit); };      // the cars as the walkers at a zebra see them (S0007 03: the road-plan cars too)
 const U_TURN = 0.8;      // s: a cyclist at the end of a bike lane turns round on the spot (S0006 21)
 type Spot = { x: number; z: number; rot: number; y?: number; mate?: boolean };
 interface Flyer { p: THREE.Group; target: THREE.Object3D; s: number; right: THREE.Vector3; start: THREE.Vector3; delay: number; t: number; dur: number; oy: number; done: number }
@@ -386,6 +386,7 @@ export const People = {
     const site = this.site, free = (c: Crossing): boolean => !site || ![0, 0.25, 0.5, 0.75, 1].some((k) => { const q = crossPoint(c, k * (c.lead0 + 2 * c.half + c.lead1), 0, [0, 0]); return inSite(site, q[0], q[1]); });
     this.zebras = (list.crossings ?? []).filter(free).map((c): ZebraState => ({ c, on: 0, want: 0, sig: false })); this.armsFor = null;
     trafficSim.setYield(this.zebras.length ? (x, z, hx, hz, reach, probe, strict) => zebraYield(this.zebras, x, z, hx, hz, reach, probe, strict) : null);
+    roadTraffic()?.setYield(this.zebras.length ? (x, z, hx, hz, reach, probe, strict) => zebraYield(this.zebras, x, z, hx, hz, reach, probe, strict) : null);
     this.buildLife();
     this.routes = list.map(({ p, off }): WalkRoute => {
       const cum = [0]; for (let i = 2; i < p.length; i += 2) cum.push(cum[cum.length - 1] + Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]));

@@ -10,6 +10,8 @@ import { BODIES, carLook, PARKED_SEED } from './core/car-mix.js';
 export const lodViewer = new THREE.Vector3(); export let lodViewerOn = false;
 export const setLodViewer = (p: THREE.Vector3 | null): void => { lodViewerOn = !!p; if (p) lodViewer.copy(p); };
 export const LOD0_RANGE = { low: 0, medium: 55, high: 80 };
+/** S0007 03: brightness of the tail lamps of a car that does not brake (1: braking, the lamps as modelled). */
+export const TAIL_OFF = 0.3;
 
 interface Cell { rest: THREE.InstancedMesh; paint: THREE.InstancedMesh; lights: THREE.InstancedMesh; n: number }
 
@@ -17,7 +19,8 @@ export class CarFleet {
   readonly group = new THREE.Group();
   private cells: Cell[] = [];            // index body * 2 + lod
   readonly tris: number[] = [0, 0];      // triangles of one car in LOD0 / LOD1 (all bodies together), for the checks
-  private static lightMat = new THREE.MeshBasicMaterial({ vertexColors: true });
+  private static tail = new THREE.Color();
+  private static lightMat = tailTinted(new THREE.MeshBasicMaterial({ vertexColors: true }));
 
   /** `src`: the GLB scene; `capacity`: how many cars of one body and LOD at most. */
   constructor(src: THREE.Object3D, readonly capacity: number) {
@@ -37,7 +40,7 @@ export class CarFleet {
         const rest = nodes.get(`car_${b}_LOD${lod}`), paint = nodes.get(`car_${b}_paint_LOD${lod}`), lights = nodes.get(`car_${b}_lights_LOD${lod}`);
         if (!rest || !paint || !lights) throw new Error(`cars.glb: body ${b} LOD${lod} incomplete`);
         for (const m of [rest, paint]) this.tris[lod] += (m.geometry.index?.count ?? 0) / 3;
-        this.cells[bi * 2 + lod] = { rest: make(rest, rest.material as THREE.Material, true, false), paint: make(paint, paint.material as THREE.Material, true, true), lights: make(lights, CarFleet.lightMat, false, false), n: 0 };
+        this.cells[bi * 2 + lod] = { rest: make(rest, rest.material as THREE.Material, true, false), paint: make(paint, paint.material as THREE.Material, true, true), lights: make(lights, CarFleet.lightMat, false, true), n: 0 };
       }
     });
     this.tris[0] /= BODIES.length; this.tris[1] /= BODIES.length;
@@ -48,11 +51,11 @@ export class CarFleet {
   /** Squared distance of the nearest car drawn in LOD1 since `begin` (browser checks: none may be nearer than the LOD0 range). */
   nearestLod1 = 1e9;
 
-  /** One car: body index (BODIES), LOD 0 or 1, its matrix, paint colour. Cars beyond the capacity are dropped. */
-  put(body: number, lod: 0 | 1, m: THREE.Matrix4, colour: THREE.Color, d2 = 0): void {
+  /** One car: body index (BODIES), LOD 0 or 1, its matrix, paint colour, brightness of its tail lamps (1: lit, the brake lights; TAIL_OFF: not braking). Cars beyond the capacity are dropped. */
+  put(body: number, lod: 0 | 1, m: THREE.Matrix4, colour: THREE.Color, d2 = 0, tail = 1): void {
     if (lod === 1 && d2 < this.nearestLod1) this.nearestLod1 = d2;
     const c = this.cells[body * 2 + lod]; if (c.n >= this.capacity) return;
-    c.rest.setMatrixAt(c.n, m); c.paint.setMatrixAt(c.n, m); c.lights.setMatrixAt(c.n, m); c.paint.setColorAt(c.n, colour); c.n++;
+    c.rest.setMatrixAt(c.n, m); c.paint.setMatrixAt(c.n, m); c.lights.setMatrixAt(c.n, m); c.paint.setColorAt(c.n, colour); c.lights.setColorAt(c.n, CarFleet.tail.setScalar(tail)); c.n++;
   }
 
   /** End of a frame: counts and uploads. */
@@ -60,12 +63,39 @@ export class CarFleet {
     for (const c of this.cells) {
       for (const im of [c.rest, c.paint, c.lights]) { im.count = c.n; im.visible = c.n > 0; im.instanceMatrix.needsUpdate = true; }
       if (c.paint.instanceColor) c.paint.instanceColor.needsUpdate = true;
+      if (c.lights.instanceColor) c.lights.instanceColor.needsUpdate = true;
     }
   }
 
   /** Draw calls the fleet adds right now (meshes with cars in them; the shadow pass draws `rest` and `paint` again). */
   drawn(): number { let n = 0; for (const c of this.cells) if (c.n) n += 3; return n; }
   dispose(): void { this.group.removeFromParent(); for (const c of this.cells) for (const im of [c.rest, c.paint, c.lights]) { im.geometry.dispose(); im.dispose(); } }
+}
+
+/** S0007 03: the lamp material with the instance colour applied to the tail lamps only (the red vertex colours): the brake lights follow braking, head lamps
+ *  and indicators keep their colour. No extra draw call. */
+function tailTinted(m: THREE.MeshBasicMaterial): THREE.MeshBasicMaterial {
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('#include <color_vertex>', `
+#if defined( USE_COLOR_ALPHA )
+  vColor = vec4( 1.0 );
+#elif defined( USE_COLOR ) || defined( USE_INSTANCING_COLOR )
+  vColor = vec3( 1.0 );
+#endif
+#ifdef USE_COLOR
+  vColor *= color;
+#endif
+#ifdef USE_INSTANCING_COLOR
+  #ifdef USE_COLOR
+    float tailLamp = step( 0.25, color.r ) * ( 1.0 - step( 0.15, color.g ) ) * ( 1.0 - step( 0.15, color.b ) );
+    vColor.xyz *= mix( vec3( 1.0 ), instanceColor.xyz, tailLamp );
+  #else
+    vColor.xyz *= instanceColor.xyz;
+  #endif
+#endif`);
+  };
+  m.customProgramCacheKey = () => 'car-tail-lamps';
+  return m;
 }
 
 /** LOD for a car at squared distance d2 from the camera. */

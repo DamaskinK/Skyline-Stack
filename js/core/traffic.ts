@@ -250,6 +250,8 @@ export class TrafficSim {
   }
   private rnd(): number { this.seed = (this.seed * 16807) % 2147483647; return (this.seed - 1) / 2147483646; }
 
+  /** S0007 03: the slots this simulation may fill (null: all). On a plot whose cars run on the road plan (js/core/road-traffic.ts) only the buses are driven here. */
+  slots: ((id: number) => boolean) | null = null;
   junctions = true; private solids: Solid[] = []; private rails: number[][] = [];
   /** Junction connectors on (the game) or off (the behaviour of before S0006 24, for the browser checks to compare with). */
   setJunctions(on: boolean): void {
@@ -557,7 +559,7 @@ export class TrafficSim {
     let live = 0; for (const v of this.veh) if (v.active) live++;
     // too many: take away a hidden one (the most stuck first); too few: let one appear where nobody looks
     if (live > this.target) { let pick: Veh | null = null; for (const v of this.veh) if (v.active && this.hiddenVeh(v, v.dx, v.dz, view) && (!pick || v.stuck > pick.stuck)) pick = v; if (pick) this.despawn(pick, view); }
-    else if (live < this.target) { for (const v of this.veh) if (!v.active && v.id < this.target && this.trySpawn(v, view)) break; }
+    else if (live < this.target) { for (const v of this.veh) if (!v.active && v.id < this.target && (!this.slots || this.slots(v.id)) && this.trySpawn(v, view)) break; }
     let waiting = 0, stuckSeen = 0;
     for (const v of this.veh) {
       if (!v.active) continue;
