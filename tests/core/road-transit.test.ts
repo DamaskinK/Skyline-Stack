@@ -9,7 +9,9 @@ import { planNearRing } from '../../js/core/placement.js';
 import type { Plan } from '../../js/core/placement.js';
 import type { OsmExtract } from '../../js/types.js';
 import { rectsOverlap } from '../../js/core/boxes.js';
-import { lightState } from '../../js/core/street-detail.js';
+import { lightState, PHASE } from '../../js/core/street-detail.js';
+
+const JAM_S = 120;      // s: four signal cycles; a vehicle that stands longer is in a queue that does not clear
 
 const nodeFs = 'node:fs';
 const fs = (await import(/* @vite-ignore */ nodeFs)) as { readFileSync(p: string, e: string): string };
@@ -22,8 +24,8 @@ const specs = (n: number): CarSpec[] => [
 ];
 const make = (id: string, n: number, seed: number, trams = 3): RoadTraffic => {
   const plan = planOf(id), roads = plan.roads!, lights = plan.detail.lights;
-  const t = new RoadTraffic(roads, specs(n), { half: plan.osm.half, lights, seed, transit: transitOf(roads, { stops: plan.busStops, tracks: tramTracks(plan) }) });
-  t.setTarget(n); t.setTramTarget(trams); t.setRails(plan.tramLines.map((r) => r.p));
+  const t = new RoadTraffic(roads, specs(n), { half: plan.osm.half, lights, seed, transit: transitOf(roads, { stops: plan.busStops, tracks: tramTracks(plan) }), rails: plan.tramLines.map((r) => r.p) });
+  t.setTarget(n); t.setTramTarget(trams);
   return t;
 };
 const ptLine = (x: number, z: number, p: number[]): number => { let d = 1e9; for (let i = 0; i + 3 < p.length; i += 2) { const ax = p[i], az = p[i + 1], dx = p[i + 2] - ax, dz = p[i + 3] - az, l2 = dx * dx + dz * dz || 1, u = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)); d = Math.min(d, Math.hypot(x - ax - dx * u, z - az - dz * u)); } return d; };
@@ -90,8 +92,9 @@ describe('the bodies of a bus are its drawn pose', () => {
 //  spacing: the smallest time between two vehicles of a line passing the same point of its path (where it enters the plot, each halt, where it leaves), against the headway;
 //  served: lines whose vehicles drove through the plot; stops: the bus shelters within 12 m of a bus path where no bus stood its dwell;
 //  overlaps of two bodies, red runs (a front bumper over a stop line at red), deadlocks (a ring of standing vehicles each held by the next), face-offs (such a ring with a bus or tram in it),
-//  stalls: the longest stand that is not at a red light, a zebra, a halt or behind / giving way to one that moves or waits at one of those.
-interface Soak { spacing: number; unserved: string[]; stopsMissed: number[]; overlaps: number; redRuns: number; cycles: number; faceOffs: number; stall: number; buses: number; trams: number; through: number; dwells: number }
+//  stalls: the longest stand that is not at a red light, a zebra, a halt or behind / giving way to one that moves or waits at one of those;
+//  red: the longest stand at a red light (more than one signal cycle: a light that never lets it go); jam: the longest stand of all (not parked, not at a halt): a queue that never clears.
+interface Soak { spacing: number; unserved: string[]; stopsMissed: number[]; overlaps: number; redRuns: number; cycles: number; faceOffs: number; stall: number; red: number; jam: number; buses: number; trams: number; through: number; dwells: number }
 function soak(id: string, n: number, trams: number, seed: number, secs = 600): Soak {
   const plan = planOf(id), t = make(id, n, seed, trams), half = plan.osm.half, stop = t.stopLines(), segs = t.net.segs;
   const at = { x: 0, z: 0, tx: 0, tz: 0 }, inPlot = (x: number, z: number): boolean => Math.max(Math.abs(x), Math.abs(z)) < half;
@@ -106,8 +109,8 @@ function soak(id: string, n: number, trams: number, seed: number, secs = 600): S
   // a stop on the kerb at the right of a bus path (a stop across the street serves the other way, which no line of the plot may run)
   const kerbRight = (x: number, z: number, p: number[]): boolean => { for (let i = 0; i + 3 < p.length; i += 2) { const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], l = Math.hypot(dx, dz) || 1, u = ((x - p[i]) * dx + (z - p[i + 1]) * dz) / l, side = (-(x - p[i]) * dz + (z - p[i + 1]) * dx) / l; if (u >= 0 && u <= l && side > 0 && side < 12) return true; } return false; };
   const stopsNear = plan.busStops.map((p, k) => ({ p, k })).filter(({ p }) => busPaths.some((path) => path.some((si) => kerbRight(p.x, p.z, segs[si].p)))).map(({ k }) => k);
-  const stopped = new Set<number>(), front = new Map<number, [number, number]>(), still = new Map<number, number>();
-  let spacing = Infinity, overlaps = 0, redRuns = 0, cycles = 0, faceOffs = 0, stall = 0, dwells = 0;
+  const stopped = new Set<number>(), front = new Map<number, [number, number]>(), still = new Map<number, number>(), atRed = new Map<number, number>(), stood = new Map<number, number>();
+  let spacing = Infinity, overlaps = 0, redRuns = 0, cycles = 0, faceOffs = 0, stall = 0, red = 0, jam = 0, dwells = 0;
   const kinds = new Set<string>(), busIds = new Set<number>(), tramIds = new Set<number>();
   for (let k = 0; k < secs / STEP; k++) {
     t.step();
@@ -135,6 +138,9 @@ function soak(id: string, n: number, trams: number, seed: number, secs = 600): S
       if (c.v < 0.1 && !excused(c.id)) still.set(c.id, (still.get(c.id) ?? 0) + STEP); else still.delete(c.id);
       if (process.env.DBG && (still.get(c.id) ?? 0) > 15 && (still.get(c.id) ?? 0) < 15 + STEP * 1.5) { const chain: string[] = []; let q: typeof c | undefined = c; for (let d = 0; q && d < 6; d++) { chain.push(`${q.kind}${q.id} ${q.why} seg${q.seg}${segs[q.seg].move ? 'M' : 'L'} s${q.s.toFixed(1)}/${segs[q.seg].len.toFixed(0)} v${q.v.toFixed(1)} dw${q.dwell.toFixed(0)} @${q.x.toFixed(0)},${q.z.toFixed(0)}`); q = byId.get(q.blocker); } console.log('stall', t.time.toFixed(1), chain.join(' <- '), c.why === 'obstacle' ? vs.filter((o) => o.kind === 'tram').map((o) => `tram${o.id} ${o.why} seg${o.seg} s${o.s.toFixed(0)}/${segs[o.seg].len.toFixed(0)} v${o.v.toFixed(1)} by${o.blocker} @${o.x.toFixed(0)},${o.z.toFixed(0)}`).join(' ; ') : ''); }
       stall = Math.max(stall, still.get(c.id) ?? 0);
+      if (c.v < 0.1 && c.why === 'red') atRed.set(c.id, (atRed.get(c.id) ?? 0) + STEP); else atRed.delete(c.id);
+      if (c.v < 0.1 && c.why !== 'parked' && c.dwell < 0) stood.set(c.id, (stood.get(c.id) ?? 0) + STEP); else stood.delete(c.id);
+      red = Math.max(red, atRed.get(c.id) ?? 0); jam = Math.max(jam, stood.get(c.id) ?? 0);
       // lines: check points, halts
       if (c.line) {
         const li = c.line.id, nz = c.pa + c.len / 2, pn = nose.get(c.id);
@@ -144,7 +150,7 @@ function soak(id: string, n: number, trams: number, seed: number, secs = 600): S
         if (c.dwell >= 0 && c.dwell < STEP * 1.5) { dwells++; const h = c.line.halts[c.halt]; if (h && h.stop >= 0) stopped.add(h.stop); }
       }
     }
-    for (const id of [...front.keys()]) if (!byId.has(id)) { front.delete(id); nose.delete(id); still.delete(id); }
+    for (const id of [...front.keys()]) if (!byId.has(id)) { front.delete(id); nose.delete(id); still.delete(id); atRed.delete(id); stood.delete(id); }
     if (k % 15) continue;
     for (const c of vs) { const seen = new Set<number>(); let q: typeof c | undefined = c; while (q && q.v < 0.1 && q.blocker >= 0 && !seen.has(q.id)) { seen.add(q.id); q = byId.get(q.blocker); } if (q && seen.has(q.id) && q.id === c.id) { cycles++; if ([...seen].some((i) => byId.get(i)?.kind !== 'car')) faceOffs++; } }
     for (const alpha of [1, 0.5]) {      // the step and half way to the next (the drawn frame)
@@ -154,13 +160,13 @@ function soak(id: string, n: number, trams: number, seed: number, secs = 600): S
   }
   const unserved = t.lines.filter((l) => !through.has(l.id)).map((l) => `${l.kind} ${l.refs.join('/') || 'track ' + l.track}`);
   void kinds;
-  return { spacing, unserved, stopsMissed: stopsNear.filter((k) => !stopped.has(k)), overlaps, redRuns, cycles, faceOffs, stall, buses: busIds.size, trams: tramIds.size, through: through.size, dwells };
+  return { spacing, unserved, stopsMissed: stopsNear.filter((k) => !stopped.has(k)), overlaps, redRuns, cycles, faceOffs, stall, red, jam, buses: busIds.size, trams: tramIds.size, through: through.size, dwells };
 }
 
-describe('the transit soak: 10 game minutes', () => {
-  // the fleets of js/fx.ts MAX_LIFE: High 90 cars and buses, 3 trams; Low 24 and 1
-  for (const id of ['terasa', 'hlavna-south', 'kulturpark', 'juzna']) for (const [q, n, trams] of [['High', 90, 3], ['Low', 24, 1]] as [string, number, number][]) for (const seed of [1, 2]) {
-    it(`${id} seed ${seed}, the ${q} fleet: buses and trams in every direction, spaced, at every stop; no overlap, red run, deadlock or face-off`, () => {
+describe('the traffic soak: 10 game minutes on every plot', () => {
+  // S0007 06: cars, buses, trams and the car parks with life of all five plots on the road simulation. The fleets of js/fx.ts MAX_LIFE: High 90 cars and buses, 3 trams; Low 24 and 1
+  for (const id of ['terasa', 'hlavna-south', 'kulturpark', 'juzna', 'cathedral']) for (const [q, n, trams] of [['High', 90, 3], ['Low', 24, 1]] as [string, number, number][]) for (const seed of [1, 2, 3]) {
+    it(`${id} seed ${seed}, the ${q} fleet: buses and trams in every direction, spaced, at every stop; no overlap, red run, deadlock, face-off, stall or jam`, () => {
       const r = soak(id, n, trams, seed);
       if (process.env.DBG) console.log(id, q, seed, JSON.stringify(r));
       expect(r.unserved).toEqual([]);
@@ -171,6 +177,8 @@ describe('the transit soak: 10 game minutes', () => {
       expect(r.cycles).toBe(0);
       expect(r.faceOffs).toBe(0);
       expect(r.stall).toBeLessThan(20);
+      expect(r.red).toBeLessThan(PHASE.period);      // nobody waits at a red light through a whole cycle
+      expect(r.jam).toBeLessThan(JAM_S);             // every queue clears
     });
   }
 });

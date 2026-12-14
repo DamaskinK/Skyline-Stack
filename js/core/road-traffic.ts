@@ -19,7 +19,7 @@
 //    and standing at the halts of their line. Bus lanes are lanes only buses take (`only` 1), tram tracks lanes and crossings only trams take (`only` 2);
 //    a tram crossing shares stretches with the car moves it crosses like any two moves, so cars and trams hold the same junction reservations.
 // Frame: metres, x east, z south; a lateral offset is positive to the right of a line's direction (road-plan.ts).
-import { lightState } from './street-detail.js';
+import { lightState, PHASE } from './street-detail.js';
 import type { Light } from './street-detail.js';
 import type { RoadPlan } from './road-plan.js';
 import { BUS_AXLES, busBodies, busPose } from './bus-pose.js';
@@ -41,6 +41,7 @@ export const FAIR = 8;                 // s: a car that waited this long at a gi
 export const ETA = 3.5;                // s: a car with priority closer than this to its entry is waited for
 export const W_CONFLICT = 2.6;         // m: two moves whose lines come closer than this share a stretch (one car at a time)
 export const W_FOLLOW = 2.2;           // m: two moves out of one lane run together until they are this far apart (the one in front is followed)
+export const STUB_MIN = 80;            // m: a carriageway with both ends free and shorter than this is not driven (S0007 06)
 export const MIN_RADIUS = 3;           // m: a move with a tighter curve is not driven
 
 /** A slot of the simulation: a car (spawned at the plot edges), a bus or a tram (released on their lines by the timetable). */
@@ -62,7 +63,7 @@ export interface Seg {
   src: boolean; sink: boolean; extTo: number; extFrom: number;         // edge lanes: arc where the run-on of a source ends / the one of a sink starts
   sig: { light: Light; group: 0 | 1 } | null; rank: number; live: boolean;
   junction: number; turn: number; cls: 0 | 1 | 2;                     // a move: junction, heading change (positive right), straight / right / left
-  conflicts: { m: number; a1: number; b0: number; b1: number; merge: boolean }[];      // moves that share a stretch: where it ends on this move (a1), starts and ends on the other (b0, b1); merge: both end in the same lane
+  conflicts: { m: number; a0: number; a1: number; b0: number; b1: number; merge: boolean }[];      // moves that share a stretch: where it starts and ends on this move (a0, a1), starts and ends on the other (b0, b1); merge: both end in the same lane
   marks: { s: number; light: Light; group: 0 | 1 }[];                  // signal stop lines this segment crosses (inside a junction too), other than a lane's own at its end
   keep: [number, number][];                                            // stretches over tram tracks: nobody stops there
   sameIn: { m: number; sep: number }[];                                // moves out of the same lane: a car on m whose rear is before `sep` (on m) is still in front of a car on this one
@@ -131,7 +132,7 @@ interface LaneG { p: number[]; cw: number; d: number; k: number; n: number; from
 export interface RunEnd { x: number; z: number; ox: number; oz: number }
 export interface Net { segs: Seg[]; sources: number[]; junctions: number; ends: RunEnd[] }
 
-export function buildNet(plan: RoadPlan, half: number, lights: Light[]): Net {
+export function buildNet(plan: RoadPlan, half: number, lights: Light[], rails: number[][] = []): Net {
   const cws = plan.carriageways, J = plan.junctions;
   const cwP = cws.map((c) => ({ p: c.p, cum: cumOf(c.p) })), cwLen = cwP.map((q) => q.cum[q.cum.length - 1]);
   const lotWays = new Set((plan.carParks ?? []).flatMap((cp) => [...cp.hubsIn, ...cp.hubsOut].map((h) => h.cw)));      // S0007 05: the ways into car parks with life are driven too
@@ -228,6 +229,7 @@ export function buildNet(plan: RoadPlan, half: number, lights: Light[]): Net {
     return runOn(x, z, ox, oz, lx, lz, aimOf(ox, oz, a));
   }
   links.forEach((q, k) => {
+    if (q.A < 0 && q.B < 0 && Math.abs(q.sB - q.sA) < STUB_MIN && !lotWays.has(q.cw)) return;       // S0007 06: a street that only touches the plot edge (both ends at the edge) is not driven: its run-ons would lie over the street it touches
     for (const d of [1, -1]) {
       const n = countOf(k, d); if (!n) continue;
       let [s0, s1] = ends(k, d, q.internal);
@@ -289,12 +291,12 @@ export function buildNet(plan: RoadPlan, half: number, lights: Light[]): Net {
     ln.p = dedupe(p); if (ln.sink) ln.extFrom -= a0;
   });
   // segments: the lanes outside junctions, then the moves through every junction
-  const segs: Seg[] = [], segOf = new Map<number, number>();
+  const segs: Seg[] = [], segOf = new Map<number, number>(), dead = new Set<number>();
   const blank = (p: number[], move: boolean): Seg => newSeg(segs.length, p, move);
   lanes.forEach((ln, i) => {
     if (ln.internal) return;
     const s = blank(ln.p, false); Object.assign(s, { from: ln.from, to: ln.to, src: ln.src, sink: ln.sink, extTo: ln.extTo, extFrom: ln.extFrom || s.len, sig: ln.sig, rank: ln.rank, cw: ln.cw, d: ln.d, k: ln.k, n: ln.n, live: ln.sink, only: ln.bus ? 1 : 0 });
-    if (ln.dead) s.live = false;
+    if (ln.dead) { s.live = false; dead.add(s.id); }
     segOf.set(i, segs.length); segs.push(s);
   });
   const tanEnd = (p: number[]): [number, number] => { const m = p.length, l = Math.hypot(p[m - 2] - p[m - 4], p[m - 1] - p[m - 3]) || 1; return [(p[m - 2] - p[m - 4]) / l, (p[m - 1] - p[m - 3]) / l]; };
@@ -354,24 +356,7 @@ export function buildNet(plan: RoadPlan, half: number, lights: Light[]): Net {
     }
   });
   addCarParks(plan, segs, J.length);        // S0007 05
-  // live: a lane from which a way out of the plot can be reached
-  for (let changed = true; changed;) {
-    changed = false;
-    for (const s of segs) {
-      if (s.live) continue;
-      if (s.move ? segs[s.to].live : s.next.some((m) => segs[m].live)) { s.live = true; changed = true; }
-    }
-  }
-  for (const s of segs) if (!s.move) s.next = s.next.filter((m) => segs[m].live);
-  // a car takes no bus segment and needs a way out of the plot without one
-  for (const s of segs) s.car = s.live && !s.only && !s.move && s.sink;
-  for (let changed = true; changed;) {
-    changed = false;
-    for (const s of segs) {
-      if (s.car || !s.live || s.only) continue;
-      if (s.move ? segs[s.to].car : s.next.some((m) => segs[m].car)) { s.car = true; changed = true; }
-    }
-  }
+  settle(segs, new Set(), dead);
   // the stretches moves of one junction share
   const byJ = new Map<number, Seg[]>(); for (const s of segs) if (s.move && s.live) { const l = byJ.get(s.junction) ?? []; l.push(s); byJ.set(s.junction, l); }
   const sample = (s: Seg): { x: number[]; z: number[]; a: number[]; box: number[] } => {
@@ -393,7 +378,7 @@ export function buildNet(plan: RoadPlan, half: number, lights: Light[]): Net {
       for (let k = 0; k < A.a.length; k++) for (let l = 0; l < B.a.length; l++) if (Math.hypot(A.x[k] - B.x[l], A.z[k] - B.z[l]) < W_CONFLICT) { a0 = Math.min(a0, A.a[k]); a1 = Math.max(a1, A.a[k]); b0 = Math.min(b0, B.a[l]); b1 = Math.max(b1, B.a[l]); }
       if (a1 < 0) continue;
       const merge = P.to === Q.to;
-      P.conflicts.push({ m: Q.id, a1, b0, b1, merge }); Q.conflicts.push({ m: P.id, a1: b1, b0: a0, b1: a1, merge });
+      P.conflicts.push({ m: Q.id, a0, a1, b0, b1, merge }); Q.conflicts.push({ m: P.id, a0: b0, a1: b1, b0: a0, b1: a1, merge });
     }
   }
   lotExclusive(segs, J.length);        // S0007 05
@@ -403,8 +388,51 @@ export function buildNet(plan: RoadPlan, half: number, lights: Light[]): Net {
     const own = S.move ? segs[S.from].sig : S.sig;
     S.marks = stopMarks(S, lights).filter((mk) => !(own && own.light === mk.light && own.group === mk.group && (S.move ? mk.s < 2 : mk.s > S.len - 2)));       // (not the lane's own stop line: the grant waits for it)
   }
+  // S0007 06: a move whose own light and an inner stop line it crosses are never green together, with no room to wait before that line, is not driven
+  const lineGreen = (S: Seg, u: number): boolean => S.marks.every((m) => lightState(m.light, m.group, u) === 0);
+  const out = new Set<number>();
+  for (const S of segs) {
+    if (!S.move || !S.live || !S.marks.length) continue;
+    const L = segs[S.from]; let green = false;
+    for (let u = 0; u < PHASE.period && !green; u += 0.25) green = (!L.sig || lightState(L.sig.light, L.sig.group, u) === 0) && lineGreen(S, u);
+    if (green) continue;
+    const tracks = trackStretches(S, rails);
+    const room = Math.min(...S.marks.map((mk) => { let clear = 0; for (const c of S.conflicts) if (c.a0 < mk.s) clear = Math.max(clear, c.a1 + 0.5); for (const [z0, z1] of tracks) if (z0 < mk.s) clear = Math.max(clear, z1 + 0.5); return mk.s - STOP_GAP - clear; }));
+    if (room < POCKET_MIN) out.add(S.id);
+  }
+  if (out.size) settle(segs, out, dead);
   const sources = segs.filter((s) => !s.move && s.src && s.car).map((s) => s.id);
   return { segs, sources, junctions: new Set(comp).size, ends: runEnds };
+}
+export const POCKET_MIN = 7;           // m: room before an inner stop line for a car to wait in (a move whose lights are never green together needs it, S0007 06)
+/** Which segments are driven: `live`, a way out of the plot can be reached from it (a lane keeps only its live moves), and `car`, a car may take it (no bus or tram segment) and still find a way out without one. */
+function settle(segs: Seg[], out: Set<number>, dead: Set<number>): void {
+  for (const s of segs) s.live = !s.move && s.sink && !dead.has(s.id);       // (out: moves that are not driven; dead: lanes with a dead end)
+  for (let changed = true; changed;) {
+    changed = false;
+    for (const s of segs) {
+      if (s.live || out.has(s.id)) continue;
+      if (s.move ? segs[s.to].live : s.next.some((m) => segs[m].live)) { s.live = true; changed = true; }
+    }
+  }
+  for (const s of segs) if (!s.move) s.next = s.next.filter((m) => segs[m].live);
+  for (const s of segs) s.car = s.live && !s.only && !s.move && s.sink;
+  for (let changed = true; changed;) {
+    changed = false;
+    for (const s of segs) {
+      if (s.car || !s.live || s.only) continue;
+      if (s.move ? segs[s.to].car : s.next.some((m) => segs[m].car)) { s.car = true; changed = true; }
+    }
+  }
+}
+/** The stretches [a0, a1] of segment S that run over a tram track (within `half` of one of the `rails`). */
+export function trackStretches(S: Seg, rails: number[][], half = 2.6): [number, number][] {
+  const out: [number, number][] = []; if (!rails.length) return out;
+  const pt: Pt = { x: 0, z: 0, tx: 0, tz: 0 }, near = (x: number, z: number): boolean => rails.some((p) => { for (let i = 0; i + 3 < p.length; i += 2) { const ax = p[i], az = p[i + 1], dx = p[i + 2] - ax, dz = p[i + 3] - az, l2 = dx * dx + dz * dz, u = l2 > 1e-12 ? Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)) : 0; if (Math.hypot(x - ax - dx * u, z - az - dz * u) < half) return true; } return false; });
+  let a = -1;
+  for (let u = 0; u <= S.len + 0.25; u += 0.5) { lineAt(S.p, S.cum, Math.min(u, S.len), pt); const on = near(pt.x, pt.z); if (on && a < 0) a = u; if (!on && a >= 0) { out.push([a, u]); a = -1; } }
+  if (a >= 0) out.push([a, S.len]);
+  return out;
 }
 /** A segment along line p (a lane, or a move when `move`), not linked to anything yet. */
 export function newSeg(id: number, p: number[], move: boolean): Seg {
@@ -469,7 +497,7 @@ function drivable(p: number[], turn: number): boolean {
 
 // ── the simulation ──
 /** transit: the bus and tram lines and their timetable (js/core/road-transit.ts transitOf); it may add segments (tram tracks) to the net. */
-export interface RoadTrafficOptions { half: number; lights?: Light[]; seed?: number; transit?: (net: Net, lights: Light[], half: number) => Transit }
+export interface RoadTrafficOptions { half: number; lights?: Light[]; seed?: number; transit?: (net: Net, lights: Light[], half: number) => Transit; rails?: number[][] }      // rails: the tram tracks (setRails), known when the net is built
 /** Rectangle of a body: centre, unit axis along it, half length and half width (js/core/boxes.ts Rect). */
 export interface Body { x: number; z: number; ux: number; uz: number; a: number; b: number }
 export const CRUISE = { bus: 8.5, tram: 8 };       // m/s: buses and trams keep this speed (cars draw theirs)
@@ -483,7 +511,8 @@ export class RoadTraffic {
   private p1: Pt = { x: 0, z: 0, tx: 0, tz: 0 }; private p2: Pt = { x: 0, z: 0, tx: 0, tz: 0 }; private q2 = [0, 0];
   private busAt = {} as BusPose;
   constructor(plan: RoadPlan, specs: (CarSpec | null)[], opts: RoadTrafficOptions) {
-    this.net = buildNet(plan, opts.half, opts.lights ?? []);
+    this.net = buildNet(plan, opts.half, opts.lights ?? [], opts.rails ?? []);
+    if (opts.rails) this.setRails(opts.rails);
     this.transit = opts.transit ? opts.transit(this.net, opts.lights ?? [], opts.half) : null;
     this.veh = specs.map((s, i) => new Veh(i, s)); this.cars = this.veh;
     this.seed = this.seed0 = opts.seed ?? 20260524;
@@ -524,12 +553,7 @@ export class RoadTraffic {
   setObstacles(list: Obstacle[]): void { this.obstacles = list; }
   /** Tram track lines (x, z pairs): the stretches of every segment over them are kept clear (a car never comes to a stop on a track). */
   setRails(rails: number[][], half = 2.6): void {
-    const pt: Pt = { x: 0, z: 0, tx: 0, tz: 0 }, near = (x: number, z: number): boolean => rails.some((p) => { for (let i = 0; i + 3 < p.length; i += 2) { const ax = p[i], az = p[i + 1], dx = p[i + 2] - ax, dz = p[i + 3] - az, l2 = dx * dx + dz * dz, u = l2 > 1e-12 ? Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)) : 0; if (Math.hypot(x - ax - dx * u, z - az - dz * u) < half) return true; } return false; });
-    for (const S of this.net.segs) {
-      S.keep = []; if (!S.live || !rails.length || S.only === 2) continue; let a = -1;       // (a tram runs on them)
-      for (let u = 0; u <= S.len + 0.25; u += 0.5) { lineAt(S.p, S.cum, Math.min(u, S.len), pt); const on = near(pt.x, pt.z); if (on && a < 0) a = u; if (!on && a >= 0) { S.keep.push([a, u]); a = -1; } }
-      if (a >= 0) S.keep.push([a, S.len]);
-    }
+    for (const S of this.net.segs) S.keep = !S.live || S.only === 2 ? [] : trackStretches(S, rails, half);       // (a tram runs on them)
   }
   private rnd(): number { this.seed = (this.seed * 16807) % 2147483647; return (this.seed - 1) / 2147483646; }
 
@@ -713,9 +737,14 @@ export class RoadTraffic {
     const deny = (why: Why, by = -1): void => { v.deny = why; v.denyBy = by; };
     const st = this.sigState(L, t);
     if (st === 2 || (st === 1 && dE > v.v * v.v / (2 * B_MAX))) return deny('red');
-    for (const mk of M.marks) if (lightState(mk.light, mk.group, t) !== 0) return deny('red');      // a stop line inside the junction that shows red: it would stop in there
+    // a stop line inside the junction that shows red: the car may only go on if it can wait before that line, behind the cars already waiting there (S0007 06)
+    for (const mk of M.marks) if (lightState(mk.light, mk.group, t) !== 0) {
+      let queued = 0; for (const o of this.holders[m]) if (o !== v && (o.seg !== m || o.s < mk.s)) queued += o.len + FOLLOW.s0;
+      if (queued + v.len + FOLLOW.s0 > this.pocket(m, mk.s)) return deny('red');
+    }
     for (const c of M.conflicts) for (const o of this.holders[c.m]) {
       if (o.seg === c.m && o.s - o.back > (c.merge ? c.b0 : c.b1) + 0.5) continue;       // past the shared stretch; or, where the two merge into one lane, wholly in it (it goes first, this car follows it)
+      if (this.heldBack(o, c, v, dE, t)) continue;       // waiting before an inner stop line that stays red until this car is through
       return deny('yield', o.id);
     }
     // room beyond the junction
@@ -736,7 +765,8 @@ export class RoadTraffic {
       for (let u = 0; u <= M.len + 6; u += 1) { this.alongMove(M, u, this.p2); if (Math.hypot(this.p2.x - o.x, this.p2.z - o.z) < o.r + v.wid / 2 + 0.5) return deny('obstacle'); }
     }
     // cars with priority that are about to come, and cars that have waited long
-    if (v.wait <= FAIR) {
+    // (a car that has waited long itself still lets one that has waited longer go first: S0007 06, a left turn starved by one car per green)
+    {
       const mine = this.prio(M, !!L.sig);
       for (const c of M.conflicts) {
         const Q = segs[c.m], o = this.head[Q.from];
@@ -744,11 +774,29 @@ export class RoadTraffic {
         const Lo = segs[Q.from]; if (this.sigState(Lo, t) !== 0) continue;
         const dO = Lo.len - (o.s + o.fwd), theirs = this.prio(Q, !!Lo.sig);
         const longWait = o.v < 0.1 && o.wait > FAIR && o.wait > v.wait;
-        const coming = o.v > 1 && dO / o.v < ETA && (theirs > mine || (theirs === mine && o.id < v.id));
+        const coming = v.wait <= FAIR && o.v > 1 && dO / o.v < ETA && (theirs > mine || (theirs === mine && o.id < v.id));
         if (longWait || coming) return deny('yield', o.id);
       }
     }
     v.res = m; this.holders[m].push(v); v.deny = 'free'; v.denyBy = -1;
+  }
+  /** Car o holds move c.m but has an inner stop line before the stretch it shares with car v's move ahead of it, red for longer than v needs to get through that stretch (S0007 06). */
+  private heldBack(o: Veh, c: { m: number; a1: number; b0: number }, v: Veh, dE: number, t: number): boolean {
+    const Q = this.net.segs[c.m], at = o.seg === c.m ? o.s + o.fwd : -(this.net.segs[o.seg].len - o.s - o.fwd);       // o's front bumper along move Q (negative: still before it)
+    const d = dE + c.a1 + v.len, need = (v.v > 1 ? d / v.v : Math.sqrt(2 * d / ACCEL)) + 2;       // seconds v needs to be wholly past the shared stretch
+    for (const mk of Q.marks) {
+      if (mk.s < at - 0.05 || mk.s > c.b0) continue;
+      let red = 0; while (red < PHASE.period && lightState(mk.light, mk.group, t + red) !== 0) red += 0.25;
+      if (red > need && (o.v < 0.5 || mk.s - at > o.v * o.v / (2 * B_COMF))) return true;        // (and o can still stop before it)
+    }
+    return false;
+  }
+  /** Metres a car can stand in on move m before the inner stop line at arc s: from the end of the last stretch it shares with another move or runs over a tram track, to STOP_GAP before the line. */
+  pocket(m: number, s: number): number {
+    const M = this.net.segs[m]; let clear = 0;
+    for (const c of M.conflicts) if (c.a0 < s) clear = Math.max(clear, c.a1 + 0.5);
+    for (const [z0, z1] of M.keep) if (z0 < s) clear = Math.max(clear, z1 + 0.5);
+    return s - STOP_GAP - clear;
   }
   private alongMove(M: Seg, u: number, out: Pt): void { if (u <= M.len) lineAt(M.p, M.cum, u, out); else { const L = this.net.segs[M.to]; lineAt(L.p, L.cum, u - M.len, out); } }
   private release(v: Veh): void { if (v.res < 0) return; const h = this.holders[v.res], i = h.indexOf(v); if (i >= 0) h.splice(i, 1); v.res = -1; }
@@ -940,5 +988,5 @@ function addCarParks(plan: RoadPlan, segs: Seg[], j0: number): void {
 /** In a car park one car moves at a time: every move of it conflicts with every other over its whole length (a car half in its bay still sticks out into the aisle). */
 function lotExclusive(segs: Seg[], j0: number): void {
   const lot = segs.filter((s) => s.move && s.live && s.junction >= j0);
-  for (const P of lot) { P.sameIn = []; P.conflicts = lot.filter((Q) => Q !== P && Q.junction === P.junction).map((Q) => ({ m: Q.id, a1: P.len, b0: 0, b1: Q.len, merge: false })); }
+  for (const P of lot) { P.sameIn = []; P.conflicts = lot.filter((Q) => Q !== P && Q.junction === P.junction).map((Q) => ({ m: Q.id, a0: 0, a1: P.len, b0: 0, b1: Q.len, merge: false })); }
 }

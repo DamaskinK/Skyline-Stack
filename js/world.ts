@@ -499,9 +499,9 @@ export const traffic: { cap: number; waiting: number; minGap: number; count: num
   /** S0007 03 / 04: the road plan of the plot (null: none): its cars, and the bus and tram lines of `transit`, run on the road-plan simulation. Call after setLights (they obey those lights). */
   setRoadPlan(roads, half, transit) {
     roadDebug?.dispose(); roadDebug = null;
-    road = roads ? new RoadTraffic(roads, roadSpecs, { half, lights: lightsNow?.lights ?? [], seed: TRAFFIC_SEED, transit: transit ? transitOf(roads, transit) : undefined }) : null; roadHalf = half;
+    road = roads ? new RoadTraffic(roads, roadSpecs, { half, lights: lightsNow?.lights ?? [], seed: TRAFFIC_SEED, transit: transit ? transitOf(roads, transit) : undefined, rails }) : null; roadHalf = half;
     sim.slots = road ? () => false : null;
-    if (road) { road.setTarget(this.count); road.setTramTarget(roadTrams); road.setRails(rails); if (trafficDebugOn()) { roadDebug = makeTrafficDebug(road); carRoot.add(roadDebug.group); } }
+    if (road) { road.setTarget(this.count); road.setTramTarget(roadTrams); if (trafficDebugOn()) { roadDebug = makeTrafficDebug(road); carRoot.add(roadDebug.group); } }
   },
   /** S0007 04: how many trams run (js/trams.ts draws them from the road simulation). */
   setTramCount(n) { roadTrams = Math.min(ROAD_TRAMS, n); road?.setTramTarget(roadTrams); },

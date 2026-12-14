@@ -247,7 +247,7 @@ function trackConflict(A: Seg, B: Seg): void {
   const a = sm(A), b = sm(B); let a0 = 1e9, a1 = -1, b0 = 1e9, b1 = -1;
   for (const p of a) for (const q of b) if (Math.hypot(p[0] - q[0], p[1] - q[1]) < W_TRAM && Math.abs(p[2] * q[2] + p[3] * q[3]) < 0.95) { a0 = Math.min(a0, p[4]); a1 = Math.max(a1, p[4]); b0 = Math.min(b0, q[4]); b1 = Math.max(b1, q[4]); }
   if (a1 < 0) return;
-  A.conflicts.push({ m: B.id, a1, b0, b1, merge: false }); B.conflicts.push({ m: A.id, a1: b1, b0: a0, b1: a1, merge: false });
+  A.conflicts.push({ m: B.id, a0, a1, b0, b1, merge: false }); B.conflicts.push({ m: A.id, a0: b0, a1: b1, b0: a0, b1: a1, merge: false });
 }
 /** Adds the lanes and crossings of a tram track to the net (see the head of the file) and returns its line, or null when it gives no path. `full`: every track with its run-on. */
 function addTrack(net: Net, tr: TramTrack, ti: number, full: number[][], lights: Light[], half: number): BusLine | null {
@@ -308,17 +308,16 @@ function addTrack(net: Net, tr: TramTrack, ti: number, full: number[][], lights:
     const T = segs[path[2 * zi + 1]], a = h.a - merged[zi].a0, O = segs[h.seg];
     if (O.move) {
       let c = T.conflicts.find((x) => x.m === O.id);
-      if (!c) { c = { m: O.id, a1: a, b0: h.b, b1: h.b, merge: false }; T.conflicts.push(c); (T as Seg & { a0s?: Map<number, number> }).a0s = ((T as Seg & { a0s?: Map<number, number> }).a0s ?? new Map()).set(O.id, a); }
-      c.a1 = Math.max(c.a1, a); c.b0 = Math.min(c.b0, h.b); c.b1 = Math.max(c.b1, h.b);
+      if (!c) { c = { m: O.id, a0: a, a1: a, b0: h.b, b1: h.b, merge: false }; T.conflicts.push(c); }
+      c.a0 = Math.min(c.a0, a); c.a1 = Math.max(c.a1, a); c.b0 = Math.min(c.b0, h.b); c.b1 = Math.max(c.b1, h.b);
     } else {
       let c = T.lanes.find((x) => x.seg === O.id); if (!c) { c = { seg: O.id, b0: h.b, b1: h.b }; T.lanes.push(c); }
       c.b0 = Math.min(c.b0, h.b); c.b1 = Math.max(c.b1, h.b);
     }
   }
   for (let zi = 0; zi < merged.length; zi++) {
-    const T = segs[path[2 * zi + 1]] as Seg & { a0s?: Map<number, number> };
-    for (const c of T.conflicts) segs[c.m].conflicts.push({ m: T.id, a1: c.b1, b0: T.a0s?.get(c.m) ?? 0, b1: c.a1, merge: false });
-    delete T.a0s;
+    const T = segs[path[2 * zi + 1]];
+    for (const c of T.conflicts) segs[c.m].conflicts.push({ m: T.id, a0: c.b0, a1: c.b1, b0: c.a0, b1: c.a1, merge: false });
     for (const c of T.lanes) segs[c.seg].tracks.push({ m: T.id, a0: c.b0, a1: c.b1 });
   }
   return { kind: 'tram', refs: [], path, start: starts(segs, path), halts: tramHalts(segs, path, tr), track: tr.line, ext0: tr.ext[0] };

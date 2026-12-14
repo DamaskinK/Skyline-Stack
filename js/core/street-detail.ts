@@ -155,6 +155,7 @@ export function planCrossings(osm: OsmExtract, ctx: Ctx, given?: GivenCrossings)
 }
 
 export const EDGE_IN = 0.3;      // m: an edge line lies this far inside the carriageway edge
+export const WAVE_M = 35;       // m: signalled junctions of the road plan this close run on one offset (S0007 06)
 export const LINKED_M = 10;      // m: signalled junctions this close share one cycle (S0006 39)
 export const MAX_SIGNALS = 20;      // junctions with a signal cycle per plot (without the tram crossings)
 const segCross = (ax: number, az: number, bx: number, bz: number, cx: number, cz: number, dx: number, dz: number): [number, number] | null => {
@@ -165,6 +166,9 @@ const segCross = (ax: number, az: number, bx: number, bz: number, cx: number, cz
 /** The lights of a road plan's signalled junctions (S0007 01): one light per junction node, an arm per approach with a stop line, the pole beside the carriageway on the
  *  incoming traffic's right (left when there is no room), pedestrian signals at both ends of the arm's zebra. The nodes of one cluster share the cycle offset. */
 function planGivenLights(given: GivenCrossings, ctx: Ctx, d: Detail): void {
+  // S0007 06: clusters with nodes closer than WAVE_M run on one offset (a junction a few car lengths before another: the moves through both see green together)
+  const up = new Map<number, number>(), root = (c: number): number => { while (up.has(c) && up.get(c) !== c) c = up.get(c) as number; return c; };
+  for (const a of given.junctions) for (const b of given.junctions) if (root(a.cluster) !== root(b.cluster) && Math.hypot(a.x - b.x, a.z - b.z) < WAVE_M) up.set(root(b.cluster), root(a.cluster));
   const offsets = new Map<number, number>();
   for (const j of given.junctions.slice().sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z))) {       // the cycle offset of a cluster from its node nearest the tower (as the old planner numbered them)
     const lightArms: LightArm[] = [], taken: { x: number; z: number; tx: number; tz: number; hw: number }[] = [];
@@ -188,8 +192,8 @@ function planGivenLights(given: GivenCrossings, ctx: Ctx, d: Detail): void {
       if (pole) { pole.peds = peds; lightArms.push(pole); } else lightArms.push({ x: a.sx, z: a.sz, rot, tx, tz, group: a.group, stop: sd, ...z0, bare: true, peds });
     }
     if (!lightArms.length) continue;
-    if (!offsets.has(j.cluster)) offsets.set(j.cluster, Math.floor(hash(j.x, j.z) * PHASE.period));
-    d.lights.push({ x: j.x, z: j.z, arms: lightArms, offset: offsets.get(j.cluster) as number });
+    const wave = root(j.cluster); if (!offsets.has(wave)) offsets.set(wave, Math.floor(hash(j.x, j.z) * PHASE.period));
+    d.lights.push({ x: j.x, z: j.z, arms: lightArms, offset: offsets.get(wave) as number });
   }
 }
 

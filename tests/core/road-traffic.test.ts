@@ -6,7 +6,7 @@ import { planNearRing } from '../../js/core/placement.js';
 import { rectsOverlap } from '../../js/core/boxes.js';
 import type { Rect } from '../../js/core/boxes.js';
 import type { OsmExtract } from '../../js/types.js';
-import { lightState } from '../../js/core/street-detail.js';
+import { lightState, PHASE } from '../../js/core/street-detail.js';
 
 const nodeFs = 'node:fs';
 const fs = (await import(/* @vite-ignore */ nodeFs)) as { readFileSync(p: string, e: string): string };
@@ -15,7 +15,7 @@ const roads = terasa.roads!, lights = terasa.detail.lights, half = terasa.osm.ha
 // the mix of the game: every 9th slot is a bus (driven by the old simulation until ticket 04), the cars come in a few sizes
 const specs = (n: number): (CarSpec | null)[] => Array.from({ length: n }, (_, i) => (i % 9 === 0 ? null : { len: [4.2, 4.6, 3.7, 4.0, 4.5, 4.7, 4.9][i % 7], wid: [1.8, 1.8, 1.7, 1.75, 1.85, 1.8, 1.9][i % 7] }));
 const rails = terasa.tramLines.map((r) => r.p);      // the tram tracks: trams do not stop for cars
-const make = (n: number, seed: number): RoadTraffic => { const t = new RoadTraffic(roads, specs(n), { half, lights, seed }); t.setTarget(n); t.setRails(rails); return t; };
+const make = (n: number, seed: number): RoadTraffic => { const t = new RoadTraffic(roads, specs(n), { half, lights, seed, rails }); t.setTarget(n); return t; };
 const inPlot = (c: { x: number; z: number }): boolean => Math.max(Math.abs(c.x), Math.abs(c.z)) < half;      // the run-on of the edge lanes lies outside the extract, in the fog
 const rect = (c: { x: number; z: number; hx: number; hz: number; len: number; wid: number }): Rect => ({ x: c.x, z: c.z, ux: c.hx, uz: c.hz, a: c.len / 2, b: c.wid / 2 });
 
@@ -168,5 +168,24 @@ describe('cars on Terasa', () => {
     }
     expect(born).toBeGreaterThan(100); expect(gone).toBeGreaterThan(50);
     expect(nearest).toBeGreaterThan(400);
+  });
+});
+
+// S0007 06: a move through a junction complex may cross the stop line of another light inside it. A car enters only on its own green; it then needs that inner light green
+// as well, or room before the inner stop line to wait in (clear of the stretches other moves cross and of tram tracks). Otherwise the move could never be driven.
+describe('every move through the signals of a junction complex can be driven', () => {
+  const ids = ['terasa', 'juzna', 'kulturpark', 'hlavna-south', 'cathedral'];
+  for (const id of ids) it(id, () => {
+    const p = planNearRing(JSON.parse(fs.readFileSync(`assets/levels/kosice/plots/${id}.json`, 'utf8')) as OsmExtract);
+    const t = new RoadTraffic(p.roads!, [], { half: p.osm.half, lights: p.detail.lights, seed: 1, rails: p.tramLines.map((r) => r.p) });
+    const segs = t.net.segs, stuck: string[] = [];
+    for (const M of segs) {
+      if (!M.move || !M.live || !M.marks.length) continue;
+      const L = segs[M.from]; let green = 0;
+      for (let u = 0; u < PHASE.period; u += 0.1) if ((!L.sig || lightState(L.sig.light, L.sig.group, u) === 0) && M.marks.every((m) => lightState(m.light, m.group, u) === 0)) green += 0.1;
+      const room = Math.min(...M.marks.map((m) => t.pocket(M.id, m.s)));
+      if (green < 4 && room < 6) stuck.push(`move ${M.id}: green ${green.toFixed(1)} s, room ${room.toFixed(1)} m`);
+    }
+    expect(stuck).toEqual([]);
   });
 });
