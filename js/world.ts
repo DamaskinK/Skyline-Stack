@@ -500,7 +500,7 @@ export const traffic: { cap: number; count: number; want: number; mode: 'grid' |
   },
   onRoadStep: null,       // after the road simulation stepped (js/level-scene.ts: the trams are placed from it)
   onRoadTick: null,       // S0007 06: after every fixed step of the road simulation (js/fx.ts: the walkers of the zebras step with it, so the same seed gives the same traffic at any frame rate)
-  setCount(n) { this.want = n; this.count = this.mode === 'osm' && !road ? 0 : Math.min(MAX_CARS, this.cap, n); busMesh.count = busLights.count = this.count; road?.setTarget(this.count); },
+  setCount(n) { this.want = n; this.count = this.mode === 'osm' && !road ? 0 : Math.min(MAX_CARS, this.cap, n); road?.setTarget(this.count); },       // (the bus meshes keep all MAX_CARS instances: the lines drive buses in slots past the count, S0007 07 review)
   obstacles: null,       // the trams of the scene (set by js/level-scene.ts): cars wait for them
   // where every driving vehicle is (browser checks: signals, queues): world x, z, heading, speed
   spots() {
