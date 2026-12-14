@@ -3,6 +3,7 @@
 // tyres: own colours), `paint` (white x AO, tinted per instance) and `lights` (head and tail lamps, vertex colours, unlit).
 // Frames: origin mid length and width on the ground, front +z. LOD0 near (about 3k triangles), LOD1 far (<= 300).
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BODIES, carLook, PARKED_SEED } from './core/car-mix.js';
 
 /** Metres from the camera up to which a car is drawn in LOD0 (the far LOD is a 300 triangle shell: past this it reads the same). */
@@ -46,6 +47,8 @@ export class CarFleet {
     this.tris[0] /= BODIES.length; this.tris[1] /= BODIES.length;
   }
 
+  /** The instanced meshes of one body in one LOD. */
+  cell(body: number, lod: 0 | 1): { rest: THREE.InstancedMesh; paint: THREE.InstancedMesh } { return this.cells[body * 2 + lod]; }
   /** Start of a frame: nothing is drawn until `put` places it. */
   begin(): void { for (const c of this.cells) c.n = 0; this.nearestLod1 = 1e9; }
   /** Squared distance of the nearest car drawn in LOD1 since `begin` (browser checks: none may be nearer than the LOD0 range). */
@@ -124,6 +127,12 @@ export class ParkedCars {
   refresh(world: THREE.Vector3, force = false): void {
     const range = this.rangeOf();
     if (!force && this.shown === this.lastShown && range === this.lastRange && world.distanceToSquared(this.lastCam) < 9) return;
+    if (range <= 0 && (this.shown !== this.lastShown || range !== this.lastRange || force || !this.merged)) {       // S0007 07 review (Low draw calls): no LOD0, nothing changes with the camera
+      this.lastShown = this.shown; this.lastRange = range; this.lastCam.copy(world);
+      if (this.mergeAll()) { this.fleet.begin(); this.fleet.end(); this.lods = this.list.map(() => 1); return; }
+    }
+    if (range <= 0 && this.merged) return;
+    this.dropMerged();
     this.lastShown = this.shown; this.lastRange = range; this.lastCam.copy(world);
     this.cam.copy(world); this.fleet.group.worldToLocal(this.cam);
     this.fleet.begin();
@@ -137,4 +146,27 @@ export class ParkedCars {
     this.fleet.end();
   }
   private up = new THREE.Vector3(0, 1, 0); private lods: number[] = [];
+  /** S0007 07 review: with no LOD0 (Low) the shown parked cars are one mesh in their far LOD, their paint as vertex colours: one draw call instead of up to
+   *  21 (seven bodies, three meshes each). Their lamps are left out (a parked car's are off, a few pixels at that LOD). False when the parts do not merge. */
+  private merged: THREE.Mesh | null = null;
+  private mergeAll(): boolean {
+    this.dropMerged();
+    const parts: THREE.BufferGeometry[] = [], white = new THREE.Color(1, 1, 1);
+    for (let i = 0; i < this.shown; i++) {
+      const [x, y, z, r] = this.list[i], c = this.fleet.cell(this.looks[i].body, 1);
+      this.q.setFromAxisAngle(this.up, r); this.m.compose(this.p.set(x, y, z), this.q, this.one);
+      for (const [im, col] of [[c.rest, white], [c.paint, this.looks[i].colour]] as [THREE.InstancedMesh, THREE.Color][]) {
+        const g = im.geometry.clone().applyMatrix4(this.m), n = g.attributes.position.count, a = new Float32Array(n * 3);
+        for (let k = 0; k < n; k++) { a[3 * k] = col.r; a[3 * k + 1] = col.g; a[3 * k + 2] = col.b; }
+        g.setAttribute('color', new THREE.BufferAttribute(a, 3)); parts.push(g);
+      }
+    }
+    if (!parts.length) return true;
+    const g = mergeGeometries(parts); for (const q of parts) q.dispose();
+    if (!g) return false;
+    const mat = (this.fleet.cell(0, 1).paint.material as THREE.MeshStandardMaterial).clone(); mat.vertexColors = true;
+    this.merged = new THREE.Mesh(g, mat); this.merged.name = 'parked-merged'; this.merged.castShadow = this.merged.receiveShadow = true;
+    this.fleet.group.add(this.merged); return true;
+  }
+  private dropMerged(): void { if (!this.merged) return; this.merged.removeFromParent(); this.merged.geometry.dispose(); (this.merged.material as THREE.Material).dispose(); this.merged = null; }
 }
