@@ -7,7 +7,7 @@ jams, the cathedral jam, the hlavna-south red run, one-way streets into car park
 **Blocked by:** 02, 03, 04, 05
 
 **Type:** improve
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Soak on all five plots, several seeds, High and Low vehicle counts: all zero (stalls, deadlocks, red runs, overlaps, bus spacing)
 - [ ] Old traffic, junction, crossing and marking modules and their tests removed; no dead imports
