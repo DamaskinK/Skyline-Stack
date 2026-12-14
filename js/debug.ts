@@ -1,7 +1,7 @@
 // Hooks for the browser check scripts (tests/browser). Nothing here runs unless a script calls it.
 import { ParkedCars, setLodViewer } from './cars.js';
 import * as THREE from 'three';
-import { aimSun, auditProcedural, updateWorld, traffic, trafficSim, busSpots, carFleetInfo } from './world.js';
+import { aimSun, auditProcedural, updateWorld, traffic, roadTraffic, busSpots, carFleetInfo } from './world.js';
 import { PHASES } from './config.js';
 import { windClock } from './vegetation.js';
 import { auditScene, auditMiddle, auditGround, geometryAudit, countGeo } from './placement-audit.js';
@@ -10,11 +10,12 @@ import type { Plan } from './core/placement.js';
 import { pointInRing, pointLine as pointLineD } from './core/geometry2d.js';
 import { onBikeLane } from './core/hlavna.js';
 import { asphaltTester } from './core/path-clip.js';
-import { onZebra, walkerOn, carVsZebra as carVsZebraD } from './core/crossings.js';
+import { crossPoint, onZebra, walkerOn, carVsZebra as carVsZebraD } from './core/crossings.js';
 import { StopLife } from './stop-life.js';
 import { Trams } from './trams.js';
 import { Christmas, xmasOn } from './christmas.js';
-const JAM_S = 45;       // seconds standing that make a jam: one full signal cycle (30 s) and a margin; waiting through one red is not a jam
+const JAM_S = 120;       // seconds standing (any reason but a halt or a bay) that make a jam: four signal cycles, a queue that does not clear (S0007 06, as tests/core/road-transit.test.ts)
+const STALL_S = 20;      // seconds standing for no reason that make a stall: not at a red light, a zebra, a halt or in a bay, and not behind or giving way to one that moves or waits for one of those
 import { People } from './fx.js';
 import { SiteLife } from './site-life.js';
 import { lightState } from './core/street-detail.js';
@@ -167,7 +168,7 @@ export function installDebug({ renderer, scene, camera, loadPlot = null }: Debug
 function stopInfo() {
   const sc = StopLife.scene;
   return { stops: (sc?.sites ?? []).map((s) => ({ kind: s.kind, id: s.id, x: s.x, z: s.z, rot: s.rot, waiting: s.people.filter((p) => p.mode === 'idle').length, moving: s.people.filter((p) => p.mode !== 'idle').length, sitting: s.people.filter((p) => p.mode === 'idle' && p.pose === 'sit').length })),
-    dwelling: traffic.dwelling(), tramStopped: Trams.line?.stopped() ?? [], served: traffic.served, routesWithStops: traffic.routes.filter((r) => r.stops.length).length, busRoutes: traffic.routes.filter((r) => r.w >= 6).length, onLine: traffic.routes.filter((r) => r.line).length };
+    dwelling: traffic.dwelling(), tramStopped: Trams.line?.stopped() ?? [], served: new Set((roadTraffic()?.lines ?? []).filter((l) => l.kind === 'bus').flatMap((l) => l.halts.map((h) => h.stop)).filter((k) => k >= 0)).size, busLines: (roadTraffic()?.lines ?? []).filter((l) => l.kind === 'bus').length };
 }
 // S0006 02: the construction site: outline, gate, props, what each builder does, and a soak run that counts everybody else seen inside the outline.
   // `siteSoak(seconds)` steps the people and the builders by 1/30 s (the traffic is not needed) and returns the tally; the ticket's 2 min run is siteSoak(120).
@@ -214,9 +215,8 @@ function stopInfo() {
   // S0006 24: the traffic of the scene for `seconds` of simulated time (steps of 1/30 s) with the real camera posed at (pos, look), the trams running. Counts per frame: a vehicle that jumped more than
   // `jump` m, one that turned round (heading dot < 0 in one frame) in view or out, one inside a house or landmark hull, one near a tram body (centre distance < 1.3 + its half width + 0.2), one standing
   // > 20 s in view, one that appeared or went away in view, and the roads of the carriageway in view without a vehicle on them (`emptyRoutes`: sampled every 5 s).
-  const trafficSoak = (seconds = 120, pos: V3 | null = null, look: V3 | null = null, jump = 1.2, count = 0, junctions = true) => {
+  const trafficSoak = (seconds = 120, pos: V3 | null = null, look: V3 | null = null, jump = 1.2, count = 0) => {
     if (count) traffic.setCount(count);
-    traffic.setJunctions(junctions);
     const near = scene.getObjectByName('near-ring'), lm = scene.getObjectByName('kosice-landmarks'), plan = near?.userData.plan as Plan | undefined, off = near?.position;
     const hulls = plan ? [...plan.site.landmarks.map((o) => ({ ...o, what: 'landmark' })), ...plan.site.buildings.map((o) => ({ r: o.r, box: o.box, what: 'house' }))] : [];
     void lm;
@@ -259,9 +259,10 @@ function stopInfo() {
   //  uturns: heading turned by more than 150 degrees within 3 s while moving (a respawn of the same index is not a turn: its age starts again);
   //  redRuns: a vehicle front (a tram's nose) crossed the stop line of a signal arm that showed red;
   //  overlaps: pairs of vehicle boxes (or a tram section and a vehicle) that intersect, each pair once per meeting;
-  //  jams: vehicles that stood for more than 45 s (one full signal cycle of 30 s and a margin; waiting through one red is not a jam), not at a bus stop with the doors open.
+  //  jams: vehicles that stood for more than JAM_S (120 s, four signal cycles) for any reason, not at a halt with the doors open or in a bay of a car park;
+  //  stalls (S0007 06): vehicles that stood for more than STALL_S (20 s) not at a red light, a zebra, a halt or in a bay, nor behind / giving way to one that moves or stands for one of those.
   //  S0006 36, walkers and cars together (`life` finished plots set the crowd, People steps too): walkerOff: frames a walker or dog stood on asphalt (deeper than 0.3 m) outside every zebra;
-  //  conflicts: meetings of a car box with a walker on the carriageway closer than 1.5 m; crossed: walkers that went from one kerb to the other; waited: frames a walker stood at a kerb waiting.
+  //  conflicts: meetings of a car box with a walker on the carriageway closer than 1.5 m, the car's lane or move running across the walker's zebra (S0007 06: not one that passes beside it); crossed: walkers that went from one kerb to the other; waited: frames a walker stood at a kerb waiting.
   const trafficAudit = (seconds = 300, pos: V3 | null = null, look: V3 | null = null, count = 0, seed = 20260524, life = 5) => {
     People.setDistrictLife(life); if (count) traffic.setCount(count);
     traffic.resetSim(seed); Trams.reset(); People.reseedCross(seed);       // S0006 46: the run starts from the seeded state of a fresh plot, whatever frames ran before it
@@ -272,7 +273,7 @@ function stopInfo() {
     const sig = near?.userData.streetLights as { lights: { x: number; z: number; offset: number; arms: { x: number; z: number; tx: number; tz: number; stop: number; group: 0 | 1; tram?: boolean }[] }[]; time(): number } | undefined;
     const r1 = (n: number) => Math.round(n * 10) / 10;
     const frustum = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)), _fs = new THREE.Vector3(), near150 = new Set<number>(), inView = new Set<number>();
-    let tramView = 0; const dead0 = trafficSim.stats.deadlocks;
+    let tramView = 0;
     const tramTrackInView = (Trams.line?.activeRails ?? []).some((p) => {
       for (let i = 0; i < p.length - 2; i += 2) {
         const ax = p[i], az = p[i + 1], bx = p[i + 2], bz = p[i + 3], len = Math.hypot(bx - ax, bz - az), steps = Math.max(1, Math.ceil(len / 4));
@@ -283,12 +284,15 @@ function stopInfo() {
       }
       return false;
     });
-    const streetsNear = traffic.routes.filter((r) => !r.link && r.p.some((v, k) => k % 2 === 0 && Math.hypot(v, r.p[k + 1]) < 150)), liveNear = streetsNear.filter((r) => r.live && (r.live[0] || r.live[1])).length;
+    // the carriageways near the tower with a lane of the road simulation that the road plan joins up at both ends (a junction or the plot edge: not a dead end), and those of them
+    // with a lane a car can drive (S0007 06)
+    const lanesNear = (roadTraffic()?.net.segs ?? []).filter((q) => !q.move && !q.bay && !q.hub && q.only !== 2 && (q.from >= 0 || q.src) && (q.to >= 0 || q.sink) && q.p.some((v, k) => k % 2 === 0 && Math.hypot(v, q.p[k + 1]) < 150));
+    const streetsNear = new Set(lanesNear.map((q) => q.cw)), liveNear = new Set(lanesNear.filter((q) => q.live).map((q) => q.cw)).size;
     const plan = near?.userData.plan as Plan | undefined, asph = plan ? asphaltTester(plan.osm.roads, plan.fills, plan.tramBeds) : null, zebras = plan?.crossings ?? [];
-    const out = { seconds, frames: 0, uturns: 0, redRuns: 0, overlaps: 0, jams: 0, peak: 0, sum: 0, buses: 0, trams: 0, tramUturns: 0, tramRedRuns: 0, jumps: 0, walkerOff: 0, conflicts: 0, crossers: 0, crossed: 0, waited: 0, onZebraFrames: 0, samples: [] as { what: string; id: number; x: number; z: number; t: number; extra?: number }[] };
+    const out = { seconds, frames: 0, uturns: 0, redRuns: 0, overlaps: 0, jams: 0, stalls: 0, peak: 0, sum: 0, buses: 0, trams: 0, tramUturns: 0, tramRedRuns: 0, jumps: 0, walkerOff: 0, conflicts: 0, crossers: 0, crossed: 0, waited: 0, onZebraFrames: 0, samples: [] as { what: string; id: number; x: number; z: number; t: number; extra?: number }[] };
     const note = (what: string, id: number, x: number, z: number, t: number, extra?: number, more?: Record<string, unknown>) => { if (out.samples.filter((q) => q.what === what).length < 5) out.samples.push({ what, id, x: r1(x), z: r1(z), t: r1(t), extra, ...more }); };
     type Hist = { age: number; hx: number; hz: number; t: number; v: number }[];
-    const hist = new Map<number, { age: number; h: Hist; fx: number; fz: number; still: number; flagged: boolean; jam: boolean; x: number; z: number }>();
+    const hist = new Map<number, { age: number; h: Hist; fx: number; fz: number; still: number; flagged: boolean; jam: boolean; x: number; z: number; idle: number; stall: boolean }>();
     const thist: Hist[] = [], tprev: { fx: number; fz: number }[] = [], overlapNow = new Set<string>(), uFlag = new Set<number>(), buses = new Set<number>();
     const arms = sig ? sig.lights.flatMap((l) => l.arms.filter((a) => !a.tram).map((a) => ({ l, a }))) : [];
     const crossed = (f0x: number, f0z: number, f1x: number, f1z: number, hx: number, hz: number, t: number): boolean => {
@@ -301,6 +305,10 @@ function stopInfo() {
       return false;
     };
     traffic.update(0); People.update(0, { x: 0, z: 0, speed: 0 }, false);
+    // S0007 06: a car that meets a walker drives across the walker's zebra: the line of its lane or move crosses the walking line of the zebra (a car that passes the mouth of a side street
+    // on the main road, beside the zebra, does not cross it)
+    const segCross = (p: number[], ax: number, az: number, bx: number, bz: number): boolean => { for (let i = 0; i + 3 < p.length; i += 2) { const cx = p[i], cz = p[i + 1], dx = p[i + 2], dz = p[i + 3], d1 = (bx - ax) * (cz - az) - (bz - az) * (cx - ax), d2 = (bx - ax) * (dz - az) - (bz - az) * (dx - ax), d3 = (dx - cx) * (az - cz) - (dz - cz) * (ax - cx), d4 = (dx - cx) * (bz - cz) - (dz - cz) * (bx - cx); if (d1 * d2 <= 0 && d3 * d4 <= 0) return true; } return false; };
+    const crossesZebra = (seg: number, c: (typeof zebras)[number]): boolean => { const S = roadTraffic()?.net.segs[seg]; if (!S) return true; const a = crossPoint(c, 0), b = crossPoint(c, c.lead0 + 2 * c.half + c.lead1); return segCross(S.p, a[0], a[1], b[0], b[1]); };
     let meet = new Set<string>(); const nearBox = (r: Rect, x: number, z: number): number => { const dx = x - r.x, dz = z - r.z, a = Math.abs(dx * r.ux + dz * r.uz) - r.a, b = Math.abs(-dx * r.uz + dz * r.ux) - r.b; return Math.hypot(Math.max(a, 0), Math.max(b, 0)); };
     out.crossers = People.walkers.filter((w) => w.cw).length;
     for (let f = 0, n = Math.round(seconds * 30); f < n; f++) {
@@ -315,7 +323,7 @@ function stopInfo() {
           if (asph && f % 3 === 0 && !onZ && asph(x, z, 0.3)) { out.walkerOff++; note('walker-off-crossing', 0, x, z, t, undefined, { who: w.cw ? 'cross' : w.kind, rt: w.rt, road: plan ? plan.osm.roads.findIndex((q) => (q.k === 'main' || q.k === 'street' || q.k === 'lane') && pointLineD(x, z, q.p) < q.w / 2 - 0.3) : -1 }); }
           if (onZ && asph && asph(x, z, w.cw ? 0.1 : 0.6)) {
             out.onZebraFrames++;
-            for (const [id, bs] of boxes) for (const r of bs) if (nearBox(r, p.x, p.z) < 1.5 && (w.cw ? walkerOn(w.cw) : false)) { const k = `${w.rt}-${id}`; meetNow.add(k); if (!meet.has(k)) { out.conflicts++; { const cq = cars.find((q) => q.id === id); note('car-walker-conflict', id, x, z, t, w.rt, { d: r1(nearBox(r, p.x, p.z)), v: r1(cq?.v ?? 0), h: [r1(cq?.hx ?? 0), r1(cq?.hz ?? 0)], st: cq?.st, cw: w.cw ? { state: w.cw.state, s: r1(w.cw.s), d: w.cw.d, z: [r1(w.cw.c.x), r1(w.cw.c.z)], sig: !!w.cw.arm, t: [r1(w.cw.c.tx), r1(w.cw.c.tz)], rel: (() => { const cc = { fx: (cq?.x ?? 0) + (cq?.hx ?? 0) * (cq?.fwd ?? 0), fz: (cq?.z ?? 0) + (cq?.hz ?? 0) * (cq?.fwd ?? 0), mx: r.x, mz: r.z, hx: cq?.hx ?? 0, hz: cq?.hz ?? 0, v: cq?.v ?? 0 }; return { ...carVsZebraD(w.cw!.c, cc), f: [r1(cc.fx), r1(cc.fz)], m: [r1(cc.mx), r1(cc.mz)] }; })() } : null, dog: p !== w.p.position }); } } }
+            for (const [id, bs] of boxes) for (const r of bs) if (nearBox(r, p.x, p.z) < 1.5 && (w.cw ? walkerOn(w.cw) && crossesZebra(cars.find((q) => q.id === id)?.r ?? -1, w.cw.c) : false)) { const k = `${w.rt}-${id}`; meetNow.add(k); if (!meet.has(k)) { out.conflicts++; { const cq = cars.find((q) => q.id === id); note('car-walker-conflict', id, x, z, t, w.rt, { d: r1(nearBox(r, p.x, p.z)), v: r1(cq?.v ?? 0), h: [r1(cq?.hx ?? 0), r1(cq?.hz ?? 0)], st: cq?.st, cw: w.cw ? { state: w.cw.state, s: r1(w.cw.s), d: w.cw.d, z: [r1(w.cw.c.x), r1(w.cw.c.z)], sig: !!w.cw.arm, t: [r1(w.cw.c.tx), r1(w.cw.c.tz)], rel: (() => { const cc = { fx: (cq?.x ?? 0) + (cq?.hx ?? 0) * (cq?.fwd ?? 0), fz: (cq?.z ?? 0) + (cq?.hz ?? 0) * (cq?.fwd ?? 0), mx: r.x, mz: r.z, hx: cq?.hx ?? 0, hz: cq?.hz ?? 0, v: cq?.v ?? 0 }; return { ...carVsZebraD(w.cw!.c, cc), f: [r1(cc.fx), r1(cc.fz)], m: [r1(cc.mx), r1(cc.mz)] }; })() } : null, dog: p !== w.p.position }); } } }
           }
         }
         if (w.cw) { if (w.cw.state === 'wait') out.waited++; if ((w.cw as { crossedMark?: number }).crossedMark === undefined) (w.cw as { crossedMark?: number }).crossedMark = w.cw.d; else if ((w.cw as { crossedMark?: number }).crossedMark !== w.cw.d) { (w.cw as { crossedMark?: number }).crossedMark = w.cw.d; out.crossed++; } }
@@ -323,11 +331,17 @@ function stopInfo() {
       meet = meetNow;
       if (f % 6 === 0) for (const c of cars) { const x = c.x - ox, z = c.z - oz; if (Math.hypot(x, z) < 150) near150.add(c.id); _fs.set(c.x, 1, c.z); if (frustum.containsPoint(_fs)) inView.add(c.id); }
       out.peak = Math.max(out.peak, cars.length); out.sum += cars.length;
+      const byId = new Map(cars.map((c) => [c.id, c]));
+      const excused = (id: number, depth = 0): boolean => {       // (a tram is not in the list: one that waits for a tram is excused)
+        const o = byId.get(id); if (!o || o.v > 0.1) return true;
+        if (o.st === 'red' || o.st === 'zebra' || o.parked || (o.st === 'stop' && o.dwell)) return true;
+        return (o.st === 'follow' || o.st === 'room' || o.st === 'yield' || o.st === 'obstacle') && o.hb >= 0 && depth < 40 && excused(o.hb, depth + 1);
+      };
       for (const c of cars) {
         seen.add(c.id); if (c.bus) buses.add(c.id);
         const fx = c.x + c.hx * c.fwd, fz = c.z + c.hz * c.fwd;
         let h = hist.get(c.id);
-        if (!h || c.age < h.age - 1e-6) { h = { age: c.age, h: [], fx, fz, still: 0, flagged: false, jam: false, x: c.x, z: c.z }; hist.set(c.id, h); }
+        if (!h || c.age < h.age - 1e-6) { h = { age: c.age, h: [], fx, fz, still: 0, flagged: false, jam: false, x: c.x, z: c.z, idle: 0, stall: false }; hist.set(c.id, h); }
         h.age = c.age;
         if (Math.hypot(c.x - h.x, c.z - h.z) > 3) { out.jumps++; note('jump', c.id, c.x, c.z, t, Math.hypot(c.x - h.x, c.z - h.z)); }
         h.x = c.x; h.z = c.z;
@@ -335,13 +349,14 @@ function stopInfo() {
           h.h.push({ age: c.age, hx: c.hx, hz: c.hz, t, v: c.v }); while (h.h.length && t - h.h[0].t > 3) h.h.shift();
           if (h.h.some((q) => q.hx * c.hx + q.hz * c.hz < -0.866) && !uFlag.has(c.id * 1e6 + Math.floor(t / 3))) { uFlag.add(c.id * 1e6 + Math.floor(t / 3)); out.uturns++; note('uturn', c.id, c.x, c.z, t); }
         } else h.h.length = 0;
-        if (c.v < 0.1 && !c.dwell) { h.still += 1 / 30; if (h.still > JAM_S && !h.jam) { h.jam = true; out.jams++; note('jam', c.id, c.x, c.z, t, h.still, { near: cars.filter((q) => Math.hypot(q.x - c.x, q.z - c.z) < 45).map((q) => `${q.id}:r${q.r} s${r1(q.s)} v${r1(q.v)} ${q.st} h${q.hold} b${q.hb} @${r1(q.x)},${r1(q.z)}`), by: c.by, r: c.r, s: r1(c.s), len: r1(c.len), bus: c.bus, st: c.st, hold: c.hold, hb: c.hb, hbv: cars.find((q) => q.id === c.hb) ? { r: cars.find((q) => q.id === c.hb)!.r, s: r1(cars.find((q) => q.id === c.hb)!.s), v: r1(cars.find((q) => q.id === c.hb)!.v), st: cars.find((q) => q.id === c.hb)!.st, hold: cars.find((q) => q.id === c.hb)!.hold, hb: cars.find((q) => q.id === c.hb)!.hb } : null }); } } else { h.still = 0; h.jam = false; }
+        if (c.v < 0.1 && !c.dwell && !c.parked) { h.still += 1 / 30; if (h.still > JAM_S && !h.jam) { h.jam = true; out.jams++; note('jam', c.id, c.x, c.z, t, h.still, { seg: c.r, s: r1(c.s), len: r1(c.len), bus: c.bus, st: c.st, by: c.hb }); } } else { h.still = 0; h.jam = false; }
+        if (c.v < 0.1 && !excused(c.id)) { h.idle += 1 / 30; if (h.idle > STALL_S && !h.stall) { h.stall = true; out.stalls++; note('stall', c.id, c.x, c.z, t, h.idle, { seg: c.r, s: r1(c.s), len: r1(c.len), bus: c.bus, st: c.st, by: c.hb }); } } else { h.idle = 0; h.stall = false; }
         if (sig && c.v > 0.3 && crossed(h.fx, h.fz, fx, fz, c.hx, c.hz, t)) { out.redRuns++; note('red', c.id, c.x, c.z, t, c.v); }
         h.fx = fx; h.fz = fz;
       }
       for (const id of [...hist.keys()]) if (!seen.has(id)) hist.delete(id);
       // overlaps: every pair of boxes, plus the tram sections against the vehicles
-      const ids = [...boxes.keys()].filter((id) => !trafficSim.veh[id].ghost), now = new Set<string>(), tr = Trams.line?.rects().map((q) => ({ ...q, x: q.x + ox, z: q.z + oz })) ?? [];
+      const ids = [...boxes.keys()], now = new Set<string>(), tr = Trams.line?.rects().map((q) => ({ ...q, x: q.x + ox, z: q.z + oz })) ?? [];
       for (let i = 0; i < ids.length; i++) {
         const A = boxes.get(ids[i]) as Rect[];
         for (let j = i + 1; j < ids.length; j++) {
@@ -364,13 +379,21 @@ function stopInfo() {
       });
     }
     camera.position.copy(saveP); camera.quaternion.copy(saveQ); camera.updateMatrixWorld();
-    return { ...out, liveShare: streetsNear.length ? r1(liveNear / streetsNear.length) : 1, streetsNear: streetsNear.length, near150: near150.size, inView: inView.size, tramView, tramTrackInView, deadlocks: trafficSim.stats.deadlocks - dead0, deadLog: trafficSim.deadLog.slice(), mean: r1(out.sum / out.frames), buses: buses.size };
+    return { ...out, liveShare: streetsNear.size ? r1(liveNear / streetsNear.size) : 1, streetsNear: streetsNear.size, near150: near150.size, inView: inView.size, tramView, tramTrackInView, mean: r1(out.sum / out.frames), buses: buses.size };
   };
-const simVeh = (id: number) => { const v = trafficSim.veh[id]; const r = trafficSim.routes[v.r]; return { wf: v.waitFor, off: +v.off.toFixed(2), lane: v.lane, rl: v.rl, r: v.r, s: v.s, d: v.d, v: v.v, vt: v.vt, why: v.why, state: v.state, hold: v.holdWhy, hb: v.holdBy, pick: v.pick, stuck: v.stuck, wait: v.wait, touch: v.touchId, bw: v.blockWhy, zw: v.zw, link: r.link, len: r.len, near: trafficSim.veh.filter((o) => o !== v && o.active).map((o) => { let m = 1e9; for (let a = 0; a < v.n; a++) for (let b = 0; b < o.n; b++) m = Math.min(m, Math.hypot(v.dx[a] - o.dx[b], v.dz[a] - o.dz[b]) - v.half - o.half); return { id: o.id, d: +m.toFixed(2), r: o.r, s: +o.s.toFixed(1), v: +o.v.toFixed(1) }; }).sort((a, b) => a.d - b.d).slice(0, 3), n: v.n, obs: trafficSim.obstacles.filter((o) => Math.hypot(o.x - v.mx, o.z - v.mz) < 20).map((o) => ({ x: +o.x.toFixed(1), z: +o.z.toFixed(1), r: o.r, zone: o.zone })), me: [v.mx, v.mz, v.hx, v.hz, v.rad, v.half, v.fwd, v.back, v.dx[0], v.dz[0], v.dx[v.n - 1], v.dz[v.n - 1]].map((q) => +q.toFixed(2)), stats: trafficSim.stats }; };
 const stepOnce = () => { Trams.update(1 / 30); traffic.update(1 / 30); };
-const exitsOf = (i: number) => { const r = trafficSim.routes[i]; return { len: r.len, ow: r.ow, ex: r.exits?.map((l) => l.map((e) => ({ at: +e.at.toFixed(1), back: e.back, conn: e.conn, car: e.car, noCar: e.noCar, turn: e.turn }))), edge: r.edge, live: r.live, zones: r.zones, link: r.link, enter: r.enter, curve: r.curve, conflicts: r.conflicts, through: r.through, merge: r.merge, tail: r.tail, rank: r.rank, bend: r.bend, p: r.p.map((q) => Math.round(q * 10) / 10) }; };
+// S0007 06: the same seed gives the same traffic at any frame rate. Runs `seconds` of game time from the seeded state in frames of the lengths `frames` (repeated), the walkers
+// of the zebras included (count vehicles, life finished plots), and returns every vehicle of the road simulation (id, segment, metres along it to the cm, speed to the cm/s) and the state of every zebra walker.
+const trafficRun = (seconds = 60, frames: number[] = [1 / 30], seed = 20260524, count = 90, life = 5) => {
+  People.setDistrictLife(life); traffic.setCount(count); traffic.resetSim(seed); Trams.reset(); People.reseedCross(seed); traffic.update(0); People.update(0, { x: 0, z: 0, speed: 0 }, false);
+  let t = 0, k = 0;
+  while (t < seconds - 1e-9) { const dt = Math.min(frames[k++ % frames.length], seconds - t); t += dt; Trams.update(dt); traffic.update(dt); People.update(dt, { x: 0, z: 0, speed: 0 }, false); }
+  const cars = (roadTraffic()?.cars ?? []).filter((c) => c.active).map((c) => `${c.id}:${c.seg}:${c.s.toFixed(2)}:${c.v.toFixed(2)}`);
+  const walkers = People.walkers.filter((w) => w.cw).map((w) => `${w.cw!.state}:${w.cw!.d}:${w.cw!.s.toFixed(2)}`);
+  return { steps: roadTraffic()?.time ?? 0, cars, walkers };
+};
 const poseCam = (pos: V3, look: V3) => { camera.position.set(...pos); camera.lookAt(...look); camera.updateMatrixWorld(); };
 // S0006 43: stop cyclist i on the spot (v = 0) and return where it stands and where it looks, so a shot can be framed round the bike
 const cyclistStop = (i = 0) => { People.setDistrictLife(5); const c = People.cyclists[i]; if (!c) return null; for (const o of People.cyclists) o.v = 0; People.update(1 / 30, { x: 0, z: 0, speed: 0 }, false); return { x: c.g.position.x, y: c.g.position.y, z: c.g.position.z, yaw: c.g.rotation.y, n: People.cyclists.length }; };
-window.__debug = { scene, christmas: Christmas.info, christmasOn: xmasOn, christmasClear: Christmas.audit, cyclistStop, poseCam, exitsOf, stepOnce, simVeh, trafficAudit, trafficSoak, siteInfo, siteSoak, walkSoak, farCity, detailSpots, setHour, snap, flicker, info, loadPlot, placementAudit, landmarkHulls, trafficStats, signalInfo, vehicleSpots: () => traffic.spots(), houseSpots, houseStats, hideModules, busSpots, stopInfo, carInfo: () => ({ lastLod1, fleet: carFleetInfo(), parked: ParkedCars.latest?.spots() ?? [] }) };   // loadPlot(n): build the scene of Kosice plot n (0-4) around the tower
+window.__debug = { scene, christmas: Christmas.info, christmasOn: xmasOn, christmasClear: Christmas.audit, cyclistStop, poseCam, stepOnce, trafficRun, trafficAudit, trafficSoak, siteInfo, siteSoak, walkSoak, farCity, detailSpots, setHour, snap, flicker, info, loadPlot, placementAudit, landmarkHulls, trafficStats, signalInfo, vehicleSpots: () => traffic.spots(), houseSpots, houseStats, hideModules, busSpots, stopInfo, carInfo: () => ({ lastLod1, fleet: carFleetInfo(), parked: ParkedCars.latest?.spots() ?? [] }) };   // loadPlot(n): build the scene of Kosice plot n (0-4) around the tower
 }

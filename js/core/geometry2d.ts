@@ -227,7 +227,7 @@ export function smoothLine(p: Line, maxDev: number): Line {
   out.push(p[2 * n - 2], p[2 * n - 1]);
   return out;
 }
-/** Rounding of a carriageway: the deviation the car routes use (js/core/traffic.ts), so the drawn kerbs, lanes and the driving lines are one curve. */
+/** Rounding of a carriageway: the deviation the street lines use, so the drawn kerbs and lanes are one curve. */
 export const carriageDev = (w: number): number => Math.min(2.4, Math.max(1.2, w * 0.28));
 const roadLines = new WeakMap<Line, Line>();
 /** The street line of a road for everything that is drawn or placed along it (road surface, kerbs, bike lane, sidewalk, centre line): corners rounded once, memoised per road. */

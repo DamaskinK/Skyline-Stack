@@ -567,7 +567,7 @@ export function planNearRing(osm00: OsmExtract, opts: { towers?: Circle[]; landm
   if (roads) for (const b of roads.bikes) site.bikes.push(strip(b.p, b.w, site.bikes.length + 1));      // the plan's bike strips are known before the signal poles look for room
   plan.detail = planCrossings(osm, dctx, roads ? { junctions: givenSignals(roads) } : undefined);
   planBikes(osm, plan, zebraRings, plan.placed.filter((o) => o.kind === 'tlight').map((o) => o.ring), roads);
-  planMarkings(osm, dctx, plan.detail, !roads);
+  planMarkings(osm, dctx, plan.detail);
   if (roads) roadPaint(roads, plan.detail);
   applyFills(plan, bbIn, clearPlaza);
   const drawnRoads = osm.roads.filter((r) => r.k === 'main' || r.k === 'street' || r.k === 'lane').map((r) => ({ w: r.w, p: roadLine(r.p, r.w), box: ringBox(r.p) })), fillBoxes = plan.fills.map((f) => ringBox(f));

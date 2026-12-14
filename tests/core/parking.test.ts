@@ -8,6 +8,7 @@ import { ZEBRA_DEPTH } from '../../js/core/road-plan.js';
 import type { OsmExtract } from '../../js/types.js';
 import { RoadTraffic, STEP } from '../../js/core/road-traffic.js';
 import type { CarSpec } from '../../js/core/road-traffic.js';
+import { transitOf, tramTracks } from '../../js/core/road-transit.js';
 
 const nodeFs = 'node:fs';
 const fs = (await import(/* @vite-ignore */ nodeFs)) as { readFileSync(p: string, e: string): string };
@@ -48,6 +49,25 @@ describe('parking bays of the road plan', () => {
       const loose = plan.cars.filter(([x, , z]) => !bays.some((b) => Math.hypot(b.x - x, b.z - z) < 0.05));
       expect(loose.length, id).toBe(0);
       expect(plan.cars.length, id).toBeGreaterThan(30);
+    }
+  });
+
+  // S0007 06 (after joining 04 and 05): no parked car stands on a lane, a move, a car-park access or a track the simulation drives, buses and trams included
+  it('no parked car stands where the simulation drives', () => {
+    for (const id of PLOTS) {
+      const { osm, plan } = plans.get(id)!, roads = plan.roads!;
+      const t = new RoadTraffic(roads, [{ len: 4.4, wid: 1.8 }], { half: osm.half, lights: plan.detail.lights, seed: 1, transit: transitOf(roads, { stops: plan.busStops, tracks: tramTracks(plan) }), rails: plan.tramLines.map((r) => r.p) });
+      const driven = t.net.segs.filter((q) => !q.bay).map((q) => ({ p: q.p, box: [Math.min(...q.p.filter((_, k) => k % 2 === 0)), Math.min(...q.p.filter((_, k) => k % 2 === 1)), Math.max(...q.p.filter((_, k) => k % 2 === 0)), Math.max(...q.p.filter((_, k) => k % 2 === 1))] }));
+      const on: string[] = [];
+      for (const [x, , z, r] of plan.cars) {
+        const pts = samples({ x, z, rot: r, w: 1.9, l: 4.7 });
+        for (const q of driven) {
+          if (x < q.box[0] - 4 || x > q.box[2] + 4 || z < q.box[1] - 4 || z > q.box[3] + 4) continue;
+          let hit = false; for (let i = 0; i < pts.length && !hit; i += 2) hit = pointLine(pts[i], pts[i + 1], q.p) < 1.0;       // (a car in a lane has its body within 0.9 m of the lane's line)
+          if (hit) { on.push(`${x.toFixed(1)},${z.toFixed(1)}`); break; }
+        }
+      }
+      expect(on, id).toEqual([]);
     }
   });
 

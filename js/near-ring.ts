@@ -4,7 +4,7 @@
 // Draw calls: ground layers, one wall mesh per facade variant, one roof mesh, a few instanced props.
 import * as THREE from 'three';
 import { calmFacade, STOREY_W, STOREY_H, roofTex, tileRoofTex, sidewalkTex, canvas2d, toTex } from './textures.js';
-import { glowMats, GROUND_Y, setBusModel, traffic } from './world.js';
+import { glowMats, GROUND_Y, setBusModel } from './world.js';
 import { ParkedCars, LOD0_RANGE } from './cars.js';
 import { StopLife } from './stop-life.js';
 import { buildStreetLife } from './street-life.js';
@@ -676,9 +676,7 @@ export function buildNearRing(osm0: OsmExtract, kit: LevelAssets = {}, hide: Set
   // tram lines (rails in a track bed, overhead wire and poles, stops, trams): js/trams.js
   group.userData.tram = buildTramLine(osm, { group, plan, model: kit.tram as THREE.Object3D | undefined });
   buildOldTracks(plan, group);       // S0006 40: the old tracks of Hlavna (no tram runs on them)
-  // bus stops (S0005 09): the bus lines and stops of the extract go to the traffic; people wait at the shelters and the tram platforms
-  traffic.setStops(plan.busStops, plan.routes.car, (osm.busLines || []).map((l) => l.p));
-  traffic.setSolids([...plan.site.buildings, ...plan.site.landmarks], (group.userData.tram as { activeRails?: number[][] } | null)?.activeRails ?? []);       // S0006 24 / 37: no turn through a building, and waiting cars clear crossing tram tracks
+  // bus stops (S0005 09): people wait at the shelters and the tram platforms (the buses serve the stops of their lines: js/core/road-transit.ts)
   StopLife.use(group, plan.busStops, group.userData.tram, plan);
   // street furniture, bike lanes, seats and standing spots for the people (js/street-life.js)
   const life = buildStreetLife(osm, kit, { group, plan });
@@ -686,8 +684,6 @@ export function buildNearRing(osm0: OsmExtract, kit: LevelAssets = {}, hide: Set
   const detail = buildStreetDetail(plan, group);       // kerbs, crossings, markings, traffic lights, bikes, name plates (js/street-detail.js)
   group.userData.streetLights = detail.lights; group.userData.detailCounts = detail.counts;
   (group.userData.tram as { setSignals(l: unknown): void } | null)?.setSignals(detail.lights?.lights || null);      // trams stop at the line on red (S0006 01)
-  // moving traffic: the streets nearest to the tower first, so the cars are where the camera looks
-  group.userData.carRoutes = plan.routes.car; group.userData.carInfo = plan.routes.carInfo;
   group.userData.walkRoutes = plan.routes.walk.map((p) => ({ p, off: 0.5, d: routeD(p), len: lineLen(p) }));
   group.userData.walkRoutes.crossings = plan.crossings;      // S0006 36: the zebras walkers cross on
   group.userData.walkRoutes.life = life;      // People.setRoutes picks the life data (seats, bike routes, basins) up from here

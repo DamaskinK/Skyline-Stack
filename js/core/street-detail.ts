@@ -83,81 +83,15 @@ export function findJunctions(osm: OsmExtract): Junction[] {
  *  and its zebra, if any. The zebras and stop lines themselves are drawn from the plan. */
 export interface GivenArm { tx: number; tz: number; w: number; stop: number; sx: number; sz: number; group: 0 | 1; zebra?: { x: number; z: number; rot: number; w: number } }
 export interface GivenCrossings { junctions: { x: number; z: number; cluster: number; arms: GivenArm[] }[] }
-// Phase 1 (before the bike lanes, which stop short of the crossings): zebra crossings, stop lines and traffic lights at the junctions.
-// With `given` (a plot drawn from its road plan) no zebra or stop line is planned here: the lights stand at the plan's signalled junctions, on its stop lines.
-export function planCrossings(osm: OsmExtract, ctx: Ctx, given?: GivenCrossings): Detail {
-  if (given) { const d: Detail = { kerbs: [], zebras: [], stopLines: [], dashes: [], manholes: [], drains: [], lights: [], junctions: findJunctions(osm).length }; planGivenLights(given, ctx, d); planTramSignals(osm, ctx, d); return d; }
-  const d: Detail = { kerbs: [], zebras: [], stopLines: [], dashes: [], manholes: [], drains: [], lights: [], junctions: 0 };
-  const roads = osm.roads;
-  const junctions = findJunctions(osm); d.junctions = junctions.length;
-  const dist0 = (x: number, z: number): number => Math.hypot(x, z);
-
-  // ── traffic lights and zebra crossings at junctions, nearest to the tower first ──
-  const nearJ = junctions.filter((j) => ctx.bbIn(j.x, j.z, 14) && !ctx.clearPlaza(j.x, j.z)).sort((a, b) => dist0(a.x, a.z) - dist0(b.x, b.z));
-  let lit = 0;
-  for (const j of nearJ) {
-    // S0006 01: every junction of two main roads (and where a third street joins) runs a signal cycle; skip straight roads with only a narrow side lane (no opposing signal arm)
-    const wide = j.arms.filter((a) => a.w >= 6.5).length, first = j.arms.find((a) => a.w >= 6.5) || j.arms[0];
-    const hasCross = j.arms.some((a) => a.w >= 5.5 && Math.abs(a.tx * first.tx + a.tz * first.tz) <= 0.6);
-    const big = wide >= 2 && hasCross && j.arms.length >= 3 && j.arms.every((a) => a.w >= 4.5 || a.w <= 3);
-    const wantLight = big && lit < MAX_SIGNALS && dist0(j.x, j.z) < 300;
-    const lightArms: LightArm[] = [];
-    for (const a of j.arms) {
-      if (a.w < 5.5) continue;
-      let cx = 0, cz = 0, tx = 0, tz = 0, rot = 0, ok = false, used = 0;
-      for (const extra of [2.2, 3.4, 4.8]) {         // the crossing steps back from the junction until it clears the crossing street
-        [cx, cz] = walk(roads[a.ri].p, a.i, a.dir, j.clear + extra);
-        const dx = cx - a.x, dz = cz - a.z, l = Math.hypot(dx, dz) || 1; tx = dx / l; tz = dz / l; rot = Math.atan2(tx, tz);
-        if (ctx.place('zebra', cx, cz, rot, a.ri, boxRing(cx, cz, a.w / 2 - 0.35, 1.7, rot), true)) { ok = true; used = extra; break; }
-      }
-      if (ok) {
-        d.zebras.push({ x: cx, z: cz, rot, w: a.w - 0.7 });
-        if (wantLight) {
-          let poled = false;
-          // stop line a little before the zebra; the pole stands beside the carriageway on the incoming traffic's right
-          const sd = j.clear + used + 2.8, sx = a.x + tx * sd, sz = a.z + tz * sd;
-          d.stopLines.push({ x: sx, z: sz, rot, w: Math.max(1.2, a.w / 2 - 1.9) });      // stops short of the bike lane at the kerb
-          const side = tx * first.tz - tz * first.tx >= 0 ? 1 : -1;      // tie-break only: both sides are tried
-          let pole: LightArm | null = null;
-          // (S0006 35 tried more spots for the 1-4 bare arms per plot: each one landed on a bike lane in some plot, so they stay without a pole)
-          for (const [dAlong, dLat] of [[-0.4, 0.9]]) {
-            for (const sgn of [side, -side]) {
-              const lat = a.w / 2 + dLat, px = a.x + tx * (sd + dAlong) - tz * sgn * lat, pz = a.z + tz * (sd + dAlong) + tx * sgn * lat;
-              if (ctx.place('tlight', px, pz, rot, undefined, circleRing(px, pz, 0.25, 6), true)) { pole = { x: px, z: pz, rot, tx, tz, group: 0, stop: sd, zx: cx, zz: cz, zw: a.w / 2 - 0.35, mx: a.w / 4 + sgn * lat }; poled = true; break; }
-            }
-            if (poled) break;
-          }
-          if (pole) lightArms.push(pole);
-          // pedestrian signals at both ends of the zebra, facing the walkers who wait at the other end
-          const peds: PedPost[] = [];
-          for (const s of [1, -1]) for (const dAlong of [0, 1.2, -1.2]) {
-            const lat = a.w / 2 + 0.8, px = cx - tz * s * lat + tx * dAlong, pz = cz + tx * s * lat + tz * dAlong;
-            if (ctx.place('tlight', px, pz, rot, undefined, circleRing(px, pz, 0.2, 6), true)) { peds.push({ x: px, z: pz, rot: Math.atan2(tz * s, -tx * s) }); break; }
-          }
-          if (pole) pole.peds = peds;
-          if (!poled) lightArms.push({ x: a.x + tx * sd, z: a.z + tz * sd, rot, tx, tz, group: 0, stop: sd, zx: cx, zz: cz, zw: a.w / 2 - 0.35, bare: true, peds });
-        }
-      }
-    }
-    if (wantLight && lightArms.length >= 2) {
-      // arms roughly in line with the first one share a phase, the others the opposite phase
-      // S0006 39: two signals closer than LINKED_M (the staggered T pair of Kulturpark) are one junction in the street: same offset and the same reference direction,
-      // so that their boxes never show opposite phases (cars would stand in the strip between them and lock each other)
-      const mate = d.lights.find((q) => Math.hypot(q.x - j.x, q.z - j.z) < LINKED_M);
-      const f = mate ? mate.arms[0] : lightArms[0];
-      for (const la of lightArms) la.group = Math.abs(la.tx * f.tx + la.tz * f.tz) > 0.6 ? 0 : 1;
-      d.lights.push({ x: j.x, z: j.z, arms: lightArms, offset: mate ? mate.offset : Math.floor(hash(j.x, j.z) * PHASE.period) }); lit++;
-    }
-  }
-  planTramSignals(osm, ctx, d);
-
+// Phase 1 (before the bike lanes): the traffic lights. The zebras and stop lines come from the road plan (js/core/road-plan.ts); the lights stand at
+// its signalled junctions (`given`), on its stop lines, and where a tram line crosses a carriageway (S0007 06: the old crossing planner is gone).
+export function planCrossings(osm: OsmExtract, ctx: Ctx, given: GivenCrossings = { junctions: [] }): Detail {
+  const d: Detail = { kerbs: [], zebras: [], stopLines: [], dashes: [], manholes: [], drains: [], lights: [], junctions: findJunctions(osm).length };
+  planGivenLights(given, ctx, d); planTramSignals(osm, ctx, d);
   return d;
 }
 
-export const EDGE_IN = 0.3;      // m: an edge line lies this far inside the carriageway edge
 export const WAVE_M = 35;       // m: signalled junctions of the road plan this close run on one offset (S0007 06)
-export const LINKED_M = 10;      // m: signalled junctions this close share one cycle (S0006 39)
-export const MAX_SIGNALS = 20;      // junctions with a signal cycle per plot (without the tram crossings)
 const segCross = (ax: number, az: number, bx: number, bz: number, cx: number, cz: number, dx: number, dz: number): [number, number] | null => {
   const r = (bx - ax) * (dz - cz) - (bz - az) * (dx - cx); if (Math.abs(r) < 1e-9) return null;
   const t = ((cx - ax) * (dz - cz) - (cz - az) * (dx - cx)) / r, u = ((cx - ax) * (bz - az) - (cz - az) * (bx - ax)) / r;
@@ -255,9 +189,8 @@ export function kerbPieces(r: OsmRoad): KerbPiece[] {
   return out;
 }
 
-// Phase 2 (after the bike lanes): kerbs, centre lines, manholes, drains along every carriageway.
-// `paint` false (a plot drawn from its road plan, S0007 01): kerbs, manholes and drains only, the lines come from the plan.
-export function planMarkings(osm: OsmExtract, ctx: Ctx, d: Detail, paint = true): Detail {
+// Phase 2 (after the bike lanes): kerbs, manholes and drains along every carriageway (the lines come from the road plan, S0007 06: the old marking planner is gone).
+export function planMarkings(osm: OsmExtract, ctx: Ctx, d: Detail): Detail {
   const roads = osm.roads, car = (r: OsmRoad): boolean => ctx.isCarriage(r);
   roads.forEach((r, ri) => {
     if (!car(r)) return;
@@ -268,39 +201,6 @@ export function planMarkings(osm: OsmExtract, ctx: Ctx, d: Detail, paint = true)
       if (ctx.place('kerb', k.mx, k.mz, k.rot, ri, boxRing(k.mx, k.mz, 0.09, k.len / 2, k.rot), false)) d.kerbs.push([k.x0, k.z0, k.x1, k.z1]);
     }
     if (r.k === 'lane' && r.w < 4) return;
-    if (!paint) { furniture(r, ri, len); return; }
-    // dashed centre line of the wider streets: 3 m dash, 6 m gap, kept off junctions, crossings, bike lanes, tram beds
-    // two-way: one dashed centre line; one-way with several lanes: a dashed divider between the lanes (S0004 15); a single one-way lane has none
-    const nl = r.ow ? (r.ln || Math.max(1, Math.round(r.w / 3.4))) : 1;
-    const offs: number[] = r.ow ? Array.from({ length: nl - 1 }, (_, k) => (k + 1) * r.w / nl - r.w / 2) : [0];
-    if (r.w >= 5.5) for (const off of offs) {
-      const lp = off ? offsetLine(roadLine(r.p, r.w), off) : roadLine(r.p, r.w);
-      let acc = 2 + hash(r.p[0], r.p[1]) * 3;
-      for (let i = 0; i + 3 < lp.length; i += 2) {
-        const x0 = lp[i], z0 = lp[i + 1], dx = lp[i + 2] - x0, dz = lp[i + 3] - z0, l = Math.hypot(dx, dz); if (l < 0.5) continue;
-        const tx = dx / l, tz = dz / l, rot = Math.atan2(tx, tz);
-        let s = acc;
-        for (; s + 3 < l; s += 9) {
-          const mx = x0 + tx * (s + 1.5), mz = z0 + tz * (s + 1.5);
-          if (!ctx.bbIn(mx, mz, 4) || ctx.clearPlaza(mx, mz)) continue;
-          if (ctx.place('dash', mx, mz, rot, ri, boxRing(mx, mz, 0.1, 1.5, rot), false)) d.dashes.push([x0 + tx * s, z0 + tz * s, x0 + tx * (s + 3), z0 + tz * (s + 3)]);
-        }
-        acc = Math.max(0, s - l);                       // a negative start would pull the next dash back across the bend
-      }
-    }
-    // edge lines (S0006 38): a continuous line 0.3 m inside each kerb of every carriageway, in pieces of about 3 m; each piece stands only where paint may (not across a crossing, a lane, a bed or another street)
-    if (r.k !== 'lane') for (const side of [1, -1] as const) {
-      const e = offsetLine(roadLine(r.p, r.w), side * (r.w / 2 - EDGE_IN));
-      for (let i = 0; i + 3 < e.length; i += 2) {
-        const sx = e[i], sz = e[i + 1], dx = e[i + 2] - sx, dz = e[i + 3] - sz, l = Math.hypot(dx, dz); if (l < 0.3) continue;
-        const n = Math.max(1, Math.round(l / 3)), tx = dx / l, tz = dz / l, rot = Math.atan2(tx, tz);
-        for (let k = 0; k < n; k++) {
-          const a = l * k / n, b = l * (k + 1) / n, mx = sx + tx * (a + b) / 2, mz = sz + tz * (a + b) / 2;
-          if (!ctx.bbIn(mx, mz, 4) || ctx.clearPlaza(mx, mz)) continue;
-          if (ctx.place('dash', mx, mz, rot, ri, boxRing(mx, mz, 0.07, (b - a) / 2, rot), false)) d.dashes.push([sx + tx * a, sz + tz * a, sx + tx * b, sz + tz * b]);
-        }
-      }
-    }
     furniture(r, ri, len);
   });
   return d;

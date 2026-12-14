@@ -1,7 +1,6 @@
 // The car mix (S0006 17): seeded, deterministic, shares and street colours as the ticket says.
 import { describe, expect, it } from 'vitest';
-import { BODIES, carLook, PALETTE, TRAFFIC_SEED, PARKED_SEED, SIZE } from '../../js/core/car-mix.js';
-import { dims } from '../../js/core/traffic.js';
+import { BODIES, carLook, PALETTE, TRAFFIC_SEED, PARKED_SEED } from '../../js/core/car-mix.js';
 
 describe('car mix', () => {
   it('gives the same look for the same seed and index, in any order', () => {
@@ -21,10 +20,5 @@ describe('car mix', () => {
     const n = 20000, hex = new Map<number, number>(); for (let i = 0; i < n; i++) { const c = carLook(9, i).colour; hex.set(c, (hex.get(c) ?? 0) + 1); }
     const main = PALETTE.slice(0, 4).reduce((s, [c]) => s + (hex.get(c) ?? 0), 0) / n;
     expect(main).toBeGreaterThan(0.6); expect(main).toBeLessThan(0.8);
-  });
-  it('sizes the traffic discs after the body', () => {
-    const k = dims({ bus: false, art: false, len: SIZE.van.len, wid: SIZE.van.wid });
-    expect(k.fwd + k.back).toBeCloseTo(4.9); expect(k.half).toBeGreaterThan(0.95 - 0.05);
-    expect(dims({ bus: false, art: false })).toEqual({ fwd: 2.1, back: 2.1, half: 0.95 });
   });
 });

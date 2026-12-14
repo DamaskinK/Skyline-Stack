@@ -1,9 +1,9 @@
-// Signal rules (S0006 01): a cycle never shows green to two crossing approaches, vehicles stop at the line on red, walkers wait for their green.
+// Signal rules (S0006 01): a cycle never shows green to two crossing approaches, trams stop at the line on red, walkers wait for their green.
+// (Cars and buses at the lights: tests/core/road-traffic.test.ts, tests/core/road-transit.test.ts.)
 import { describe, expect, it } from 'vitest';
-import { carLimit, signalHook, stopAhead, walkerHold } from '../../js/core/signals.js';
+import { stopAhead, walkerHold } from '../../js/core/signals.js';
 import { lightState, PHASE, planCrossings } from '../../js/core/street-detail.js';
 import type { Ctx, Light } from '../../js/core/street-detail.js';
-import { extendOneWay, makeRoute, markDeadEnds, NO_VIEW, TrafficSim } from '../../js/core/traffic.js';
 import { makeSignalSchedule } from '../../js/core/tram-route.js';
 import { cityById } from '../../js/levels.js';
 import { planNearRing } from '../../js/core/placement.js';
@@ -59,28 +59,6 @@ describe('stopping at the line', () => {
     expect(stopAhead([l], 17, 120, 0, 1, 0, 40)).toBe(Infinity);            // driving away
     expect(stopAhead([l], 17, 102, 0, -1, 0, 40)).toBe(Infinity);           // already behind the line
     expect(stopAhead([l], 1, 120, 0, -1, 0, 40)).toBe(Infinity);            // green
-    expect(carLimit([l], 17, 120, 0, -1, 0)).toBe(1);                         // far away: free
-    expect(carLimit([l], 17, 109, 0, -1, 0)).toBeLessThan(0.7);
-  });
-  it('cars never cross the stop line on red (a long red, 400 s of traffic, 3 cars per direction)', () => {
-    const route = makeRoute([0, 0, 100, 0, 200, 0], { w: 7 }), sim = new TrafficSim(Array.from({ length: 6 }, () => ({ bus: false, art: false })));
-    sim.setRoutes([route]); sim.setTarget(6);
-    const l = crossing(0), lastAlong = new Map<number, { a: number; age: number }>(), clock = 17; sim.setSignals(signalHook([l], () => clock));
-    let crossed = 0, stopped = 0;
-    for (let k = 0; k < 4000; k++) {
-      sim.step(0.1, NO_VIEW);
-      for (const v of sim.veh) {
-        if (!v.active) { lastAlong.delete(v.id); continue; }
-        const at = { x: 0, z: 0, tx: 0, tz: 0 }; sim.sample(v.id, v.fwd - v.half, at);        // the front of the vehicle
-        const arm = l.arms[v.d > 0 ? 1 : 0], along = (at.x - l.x) * arm.tx + (at.z - l.z) * arm.tz - arm.stop;      // metres before the stop line of the arm it drives to
-        const prev = lastAlong.get(v.id);
-        if (prev && v.age > prev.age && prev.a > 0.3 && prev.a < 6 && along < -0.3 && along > -3) crossed++;       // it was in front of the line a moment ago and is past it now
-        if (v.v < 0.2 && along > 0 && along < 5) stopped++;
-        lastAlong.set(v.id, { a: along, age: v.age });
-      }
-    }
-    expect(crossed).toBe(0);
-    expect(stopped).toBeGreaterThan(0);
   });
 });
 
@@ -133,25 +111,5 @@ describe('trams', () => {
     }
     expect(waited).toBeGreaterThan(0); expect(atStop * 0.25).toBeGreaterThanOrEqual(10);
     expect(sch.at(5).s).toBeCloseTo(sch.at(5 + sch.period).s, 9);
-  });
-});
-
-describe('one-way streets', () => {
-  const list = [[0, 0, 100, 0], [100, 0, 100, 100], [100, 100, 100, 200], [300, 0, 300, 100], [100, 0, 160, 0]];
-  const info = [{ ow: 1, w: 7, ln: 2 }, { ow: 1, w: 6, ln: 2 }, { ow: -1, w: 7, ln: 1 }, { ow: 0, w: 7, ln: 2 }, { ow: 0, w: 7, ln: 2 }];
-  it('run on into the one-way street their exit joins (against its drawn direction too), the narrower carriageway counts, two-way streets stay', () => {
-    const e = extendOneWay(list, info);
-    expect(e.list[0]).toEqual([0, 0, 100, 0, 100, 100]);                     // the first street runs on into the second, which then ends: the third is drawn the other way
-    expect(e.info[0]).toMatchObject({ ow: 1, w: 6, ln: 2 });
-    expect(e.list[2]).toEqual([100, 200, 100, 100]);                          // drawn from the exit end, in its direction of travel
-    expect(e.list[3]).toEqual(list[3]); expect(e.info[3]).toEqual(info[3]);
-  });
-  it('mark a street whose exit leads nowhere inside the extract as dead (nothing drives there), but not at the edge', () => {
-    const far = [[0, 0, 100, 0], [100, 0, 100, 100], [-300, -300, 300, -300], [-300, 300, 300, 300]];
-    const e = extendOneWay(far, [{ ow: 1 }, { ow: 1 }, { ow: 0 }, { ow: 0 }]);
-    const routes = e.list.map((p, k) => makeRoute(p, e.info[k])); markDeadEnds(routes);
-    expect(routes[0].dead).toBe(true);                                         // a chain that ends in the middle of the extract
-    const edge = e.list.map((p, k) => makeRoute(p, k === 0 ? { ow: 1, endsHere: true } : e.info[k])); edge[0] = makeRoute([0, 0, 0, 297], { ow: 1, endsHere: true }); markDeadEnds(edge);
-    expect(edge[0].dead).toBe(false);                                          // its exit lies at the edge of everything: the street goes on out of sight
   });
 });

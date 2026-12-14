@@ -1,7 +1,7 @@
 // Particle effects, weather particles, lightning, and the residents who move into each new floor.
 import * as THREE from 'three';
 import { CFG } from './config.js';
-import { scene, mergeColored, traffic, trafficSim, roadTraffic, camera } from './world.js';
+import { scene, mergeColored, traffic, roadTraffic, camera } from './world.js';
 import type { ParkedCars } from './cars.js';
 import { Trams } from './trams.js';
 import { armPose, BAR, GRIP_X, gripOf, shoulderOf, UPPER, FORE, HIP as RIDER_HIP, LEAN } from './core/rider-pose.js';
@@ -348,7 +348,7 @@ function place2(P: { folk: { p: THREE.Group }[] }, spot: { x: number; z: number;
   p.position.set(spot.x, 0.05, spot.z); p.rotation.set(spot.tilt || 0, spot.rot, 0); P.folk.push({ p }); return p;
 }
 const _right = new THREE.Vector3(), _p = new THREE.Vector3(), _q = [0, 0];
-const scanCars = (x: number, z: number, r: number, visit: (c: { fx: number; fz: number; mx: number; mz: number; hx: number; hz: number; v: number }) => void): void => { trafficSim.scan(x, z, r, visit); roadTraffic()?.scan(x, z, r, visit); };      // the cars as the walkers at a zebra see them (S0007 03: the road-plan cars too)
+const scanCars = (x: number, z: number, r: number, visit: (c: { fx: number; fz: number; mx: number; mz: number; hx: number; hz: number; v: number }) => void): void => { roadTraffic()?.scan(x, z, r, visit); };      // the cars as the walkers at a zebra see them (S0007 03: the road-plan cars too)
 const U_TURN = 0.8;      // s: a cyclist at the end of a bike lane turns round on the spot (S0006 21)
 type Spot = { x: number; z: number; rot: number; y?: number; mate?: boolean };
 interface Flyer { p: THREE.Group; target: THREE.Object3D; s: number; right: THREE.Vector3; start: THREE.Vector3; delay: number; t: number; dur: number; oy: number; done: number }
@@ -385,7 +385,6 @@ export const People = {
     // S0006 36: the zebras walkers cross on (outside the site), and the cars yield to them
     const site = this.site, free = (c: Crossing): boolean => !site || ![0, 0.25, 0.5, 0.75, 1].some((k) => { const q = crossPoint(c, k * (c.lead0 + 2 * c.half + c.lead1), 0, [0, 0]); return inSite(site, q[0], q[1]); });
     this.zebras = (list.crossings ?? []).filter(free).map((c): ZebraState => ({ c, on: 0, want: 0, sig: false })); this.armsFor = null;
-    trafficSim.setYield(this.zebras.length ? (x, z, hx, hz, reach, probe, strict) => zebraYield(this.zebras, x, z, hx, hz, reach, probe, strict) : null);
     roadTraffic()?.setYield(this.zebras.length ? (x, z, hx, hz, reach, probe, strict) => zebraYield(this.zebras, x, z, hx, hz, reach, probe, strict) : null);
     this.buildLife();
     this.routes = list.map(({ p, off }): WalkRoute => {
@@ -501,6 +500,17 @@ export const People = {
     for (const w of this.walkers) if (w.cw) w.cw = newCrossWalker(w.cw.c, w.slot ?? 0, seed * 131 + w.rt);
     for (const z of this.zebras) { z.on = 0; z.want = 0; }
   },
+  /** S0006 36: the walkers of the zebras: wait at the kerb for the walk lamp (or for the cars to stand), cross, rest, come back; and what the cars see of them
+   *  (on and want of every zebra). S0007 06: on a plot with road traffic this runs on every fixed step of the road simulation, after the lights. */
+  stepCrossers(dt: number) {
+    for (const z of this.zebras) { z.on = 0; z.want = 0; }
+    const clock = this.signals?.time() ?? 0;
+    for (const w of this.walkers) {
+      const cw = w.cw; if (!cw) continue;
+      stepCrossWalker(cw, dt, clock, scanCars);
+      const zs = this.zebras.find((z) => z.c === cw.c); if (zs) { if (walkerOn(cw)) zs.on++; else if (walkerWants(cw)) zs.want++; }
+    }
+  },
   update(dt: number, wind: Wind, raining: boolean) {
     this.waiting = 0;
     if (this.armsFor !== this.signals) { this.armsFor = this.signals; for (const z of this.zebras) z.sig = !!armOf(this.signals?.lights, z.c); for (const w of this.walkers) if (w.cw) w.cw.arm = armOf(this.signals?.lights, w.cw.c); }
@@ -529,18 +539,14 @@ export const People = {
       return true;
     });
     this.updateLife(dt, raining);
-    for (const z of this.zebras) { z.on = 0; z.want = 0; }
-    const clock = this.signals?.time() ?? 0;
+    if (!roadTraffic() && dt > 0) this.stepCrossers(dt);       // (on a plot with road traffic they step with it: traffic.onRoadTick)
     for (const w of this.walkers) {
       w.ph += dt * 8;
       if (w.cw) {
-        // S0006 36: crossing a zebra: wait at the kerb for the walk lamp (or for the cars to stand), cross, rest, come back
-        const cw = w.cw; if (dt > 0) stepCrossWalker(cw, dt, clock, scanCars);
-        const q = crossPoint(cw.c, cw.s, cw.lat, _q), dir = cw.d;
+        const cw = w.cw, q = crossPoint(cw.c, cw.s, cw.lat, _q), dir = cw.d;
         w.p.position.set(q[0], footY(this.heights, q[0], q[1], 0.06) + (cw.state === 'walk' ? Math.abs(Math.sin(w.ph)) * 0.06 : 0), q[1]);
         w.p.rotation.y = Math.atan2(cw.c.ux * dir, cw.c.uz * dir);
         if (cw.state === 'wait') this.waiting++;
-        const zs = this.zebras.find((z) => z.c === cw.c); if (zs) { if (walkerOn(cw)) zs.on++; else if (walkerWants(cw)) zs.want++; }
       } else if (w.kind === 'plaza') {
         let na = w.a + w.sp * dt * 0.5;
         if (this.blockers.length && inBasin(this.blockers, Math.cos(w.a) * w.r, Math.sin(w.a) * w.r)) { for (let k = 0; k < 80 && inBasin(this.blockers, Math.cos(w.a) * w.r, Math.sin(w.a) * w.r); k++) w.a += Math.sign(w.sp) * 0.03; na = w.a; }   // started inside a basin: step out

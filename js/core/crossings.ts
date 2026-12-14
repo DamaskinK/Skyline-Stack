@@ -137,7 +137,7 @@ export function mayCross(c: Crossing, arm: { l: Light; a: LightArm } | null, t: 
 
 /** What the cars need to know about a zebra: how many walkers are on it, how many wait at the kerb to cross, and whether a signal rules it. */
 export interface ZebraState { c: Crossing; on: number; want: number; sig: boolean }
-/** The yield rule of the cars (S0006 36), the `YieldQuery` of js/core/traffic.ts: metres from the front bumper at (bx, bz) heading (hx, hz) to the point where it must stand, `reach` m ahead at most, Infinity when it may go on.
+/** The yield rule of the cars (S0006 36), the `YieldQuery` of js/core/road-traffic.ts: metres from the front bumper at (bx, bz) heading (hx, hz) to the point where it must stand, `reach` m ahead at most, Infinity when it may go on.
  *  A zebra with a walker on it stops the cars that come at it; an unsignalled zebra also stops them for a walker who waits at the kerb (at a signal the lamps rule the walkers' turn, not the cars' politeness). */
 export function zebraYield(zs: ZebraState[], bx: number, bz: number, hx: number, hz: number, reach: number, probe?: (ahead: number, out: number[]) => void, strict = false): number {       // strict (a vehicle that appears): a signalled zebra with walkers waiting counts too, they may step out before the car has found its place
   let best = Infinity; const q = [0, 0];
