@@ -5,6 +5,7 @@
 // positions in `extras.wheels` ([x, y, z, kind]: 1 single, 2 twin); the left wheels mirror x.
 import * as THREE from 'three';
 import { BUS_AXLES } from './core/bus-pose.js';
+import { Riders } from './passengers.js';
 
 export const BUS = { ...BUS_AXLES, wheelR: 0.5 };      // the axles and lengths: js/core/bus-pose.ts (the road simulation poses the bus with them)
 // distance behind the front axle of the rear end (for car following)
@@ -34,6 +35,9 @@ export class BusFleet {
   private used = [0, 0];
   private usedDoors = [0, 0];
   readonly tris: number;
+  /** S0007 08: the passengers, drawn only when the model's windows are see-through (a material named '…glass…' on a body part); the painted windows of
+   *  the first model hide them. Their counts run all the same (js/passengers.ts `riding`). */
+  readonly riders: Riders | null = null;
 
   /** `src`: the GLB scene; `slots`: how many buses at most; `lod`: 0 near detail, 1 the light version (Low quality). */
   constructor(src: THREE.Object3D, readonly slots: number, lod = 0) {
@@ -67,14 +71,19 @@ export class BusFleet {
     for (const im of [dg, dl, ds]) { im.name = 'bus-door'; im.frustumCulled = false; im.count = 0; this.group.add(im); }
     this.doorGlow = dg; this.doorLeaf = dl; this.doorStep = ds;
     this.tris = tris;
+    let glazed = false;
+    for (const p of PARTS) { const ms = this.body[p].material, list = Array.isArray(ms) ? ms : [ms]; if (list.some((m) => /glass/i.test(m.name))) glazed = true; }
+    if (glazed) { this.riders = new Riders(slots * 16); this.group.add(this.riders.group); }
   }
 
   /** Start of a frame: every slot hidden until `put` places it. */
-  begin(): void { for (const p of PARTS) for (let i = 0; i < this.slots; i++) this.body[p].setMatrixAt(i, hide); this.used = [0, 0]; this.usedDoors = [0, 0]; }
+  begin(): void { for (const p of PARTS) for (let i = 0; i < this.slots; i++) this.body[p].setMatrixAt(i, hide); this.used = [0, 0]; this.usedDoors = [0, 0]; this.riders?.begin(); }
 
   /** One bus in slot `i`. `front`: matrix of bus12 (origin on the rear axle) or of the bus18 front section (origin on the pivot);
-   *  `rear`: bus18 rear section (origin on the pivot), null for the solo bus. `roll`: wheel turn in radians, `steer`: front wheel angle; `doorOpen`: 0..1 while stopped at a bus stop. */
-  put(i: number, front: THREE.Matrix4, rear: THREE.Matrix4 | null, bellows: THREE.Matrix4 | null, roll: number, steer: number, doorOpen = 0): void {
+   *  `rear`: bus18 rear section (origin on the pivot), null for the solo bus. `roll`: wheel turn in radians, `steer`: front wheel angle; `doorOpen`: 0..1 while stopped at a bus stop;
+   *  `key`: the bus's passengers (js/passengers.ts), none drawn without it. */
+  put(i: number, front: THREE.Matrix4, rear: THREE.Matrix4 | null, bellows: THREE.Matrix4 | null, roll: number, steer: number, doorOpen = 0, key = ''): void {
+    if (this.riders && key) { if (rear) { this.riders.put(key, 'bus18', 'bus18_front', front); this.riders.put(key, 'bus18', 'bus18_rear', rear); } else this.riders.put(key, 'bus12', 'bus12', front); }
     const sec: [Part, THREE.Matrix4][] = rear && bellows ? [['bus18_front', front], ['bus18_rear', rear], ['bus18_bellows', bellows]] : [['bus12', front]];
     for (const [p, M] of sec) {
       this.body[p].setMatrixAt(i, M);
@@ -103,11 +112,12 @@ export class BusFleet {
 
   /** End of a frame: hide the wheels no bus took, upload the matrices. */
   end(): void {
+    this.riders?.end();
     this.wheel.forEach((im, k) => { for (let j = this.used[k]; j < im.count; j++) im.setMatrixAt(j, hide); im.instanceMatrix.needsUpdate = true; });
     for (const p of PARTS) this.body[p].instanceMatrix.needsUpdate = true;
     this.doorGlow.count = this.doorStep.count = this.usedDoors[0]; this.doorLeaf.count = this.usedDoors[1];
     this.doorGlow.instanceMatrix.needsUpdate = this.doorLeaf.instanceMatrix.needsUpdate = this.doorStep.instanceMatrix.needsUpdate = true;
   }
 
-  dispose(): void { this.group.removeFromParent(); for (const im of [...Object.values(this.body), ...this.wheel, this.doorGlow, this.doorLeaf, this.doorStep]) im.dispose(); }
+  dispose(): void { this.riders?.dispose(); this.group.removeFromParent(); for (const im of [...Object.values(this.body), ...this.wheel, this.doorGlow, this.doorLeaf, this.doorStep]) im.dispose(); }
 }

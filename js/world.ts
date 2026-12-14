@@ -434,10 +434,10 @@ function placeBus(i: number, c: Car, sample: (ds: number, out: At) => void, dist
   if (!fleet) return;
   const P = busPose(sample, c.art, busAt);       // the same pose as the bodies of the road simulation (js/core/bus-pose.ts)
   const h = Math.atan2(P.hx, P.hz), steer = Math.max(-0.6, Math.min(0.6, wrapA(Math.atan2(P.ftx, P.ftz) - h) * 1.6)), roll = dist / BUS.wheelR;
-  if (!c.art) { poseM(busF, P.x, P.z, h); fleet.put(busSlot[i], busF, null, null, roll, steer, doorOpen); busSeen[busSlot[i]] = { x: P.x, z: P.z, h, bend: 0, art: false }; return; }
+  if (!c.art) { poseM(busF, P.x, P.z, h); fleet.put(busSlot[i], busF, null, null, roll, steer, doorOpen, `b${i}`); busSeen[busSlot[i]] = { x: P.x, z: P.z, h, bend: 0, art: false }; return; }
   const px = P.x, pz = P.z, hr = Math.atan2(P.rx, P.rz);
   poseM(busF, px, pz, h); poseM(busR, px, pz, hr); poseM(busB, px, pz, h + wrapA(hr - h) / 2);
-  fleet.put(busSlot[i], busF, busR, busB, roll, steer, doorOpen); busSeen[busSlot[i]] = { x: px, z: pz, h, bend: wrapA(hr - h), art: true };
+  fleet.put(busSlot[i], busF, busR, busB, roll, steer, doorOpen, `b${i}`); busSeen[busSlot[i]] = { x: px, z: pz, h, bend: wrapA(hr - h), art: true };
 }
 // where the buses stood in the last frame (browser checks: tests/browser/s5-08-buses.mjs); x, z in the frame of the traffic (plus the procedural offset)
 const busSeen: { x: number; z: number; h: number; bend: number; art: boolean }[] = [];

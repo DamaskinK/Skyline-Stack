@@ -1,7 +1,7 @@
 // Passengers seen through the windows of the trams (S0007 08): a few figure shapes (js/people/figure.ts), seated and standing, drawn as instanced
 // meshes at the places of js/core/passengers.ts. How many ride in each vehicle (trams and buses) is kept there too; the stop life (js/stop-life.ts)
 // changes it when people get off and on at a stop. One draw call per shape, no shadows (they are inside). Low quality: a few seated passengers.
-// The buses are not drawn with passengers yet: the windows of the bus model (scripts/blender/bus.py) are painted on the body, nothing shows through.
+// The buses (js/buses.ts) draw theirs once the bus model has see-through windows: those of the first model are painted on the body.
 import * as THREE from 'three';
 import { buildFigure, makeFigureMaterial } from './people/figure.js';
 import { styleFor, skinFor } from './people/styles.js';
