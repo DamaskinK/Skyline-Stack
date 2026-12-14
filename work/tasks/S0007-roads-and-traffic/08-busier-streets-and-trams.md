@@ -22,5 +22,34 @@ inside the trams; signals should have arrows where a turn may go (e.g. a green r
 - [ ] 120 cars on High: core soak all plots, seeds 1-3, zero stalls, deadlocks, red runs, overlaps; longest stand under 120 s
 - [ ] Tram headway and count raised; every tram line in a plot carries a tram in each direction within 2 minutes of game time
 - [ ] Passengers visible in trams and buses; board and alight at stops
-- [ ] `npm test` green, `check.mjs all` PASS High and Low, browser soak `--seed 1` all zero, fixed-step test passes
+- [x] `npm test` green, `check.mjs all` PASS High and Low, browser soak `--seed 1` all zero, fixed-step test passes
 - [ ] Shots of all plots at t0 and t60 (junctions with arrows, a tram with people), looked at
+
+## Comments
+
+Built (commits c8756f8, 332f7c5):
+- A turning bus swings only over the lane really beside it; a car released on a track stops before it when a tram is near
+  (fixed a red run on juzna seed 2).
+- Passengers in the trams: `js/core/passengers.ts` (places on the real seats of the tram model, 0.84 m, pairs against the walls,
+  half the rows facing back, a standing place by the doors; a deterministic first count per vehicle) and `js/passengers.ts`
+  (5 seated + 2 standing instanced figure shapes on High, 2 seated and at most 4 per vehicle on Low, no shadows, a hidden shape
+  costs no draw call). At a stop the stop life lets 1-3 off (never more than ride) and the boarders on; the count follows
+  (seen in the browser: tram t0 11 -> 10 after a stop). Shots: `shots/08/t0|t60-<plot>-tram.png`.
+- `tests/browser/s7-08-shots.mjs`: game view plus close views of the nearest tram and bus, per plot, at t0 and t60.
+
+Checks: `npm test` 55 files / 694 tests green; `check.mjs all` PASS on High (1066 draw calls, 16.7 ms) and Low (249 draw calls);
+browser soak `--seed 1` all zero on High and Low; `s7-06-fixed-step.mjs` PASS on every plot.
+
+Open:
+- Bus passengers are counted but not drawn: the windows of the bus model are painted on the body (scripts/blender/bus.py), so
+  nothing inside shows. Needs see-through glazing in the model (a modeller job); then `Riders` can be added to the bus fleet.
+- Turn arrows: built and soaked (turn:lanes parsed, arrow windows, arrow lamps), reverted under the stop rule: Business centre
+  kept jamming (196/131 s at 90 cars) even with right-turn arrows only. A 40 s cycle with green waves was also tried and reverted.
+- 120 cars: with the committed fixes, 120 cars give longest stands terasa 79/111/107 s, Business centre 191/210/119 s,
+  kulturpark 43/28/39 s, juzna 140/88/55 s, cathedral 12/15/8 s (seeds 1/2/3). The Business centre corridor L5 -> L3 -> J17 ->
+  L1 (17 m) -> J1 -> M87 is the limit. MAX_CARS stays 96 (90 in the soak). A per-plot car count is the developer's call.
+- Trams: headway 75 s with 5 trams and a "spaced at the plot edge" release met 2 min per direction on every plot but terasa
+  (131 s, trams held 40-90 s at a signal/yield at track 0, pa 198), and broke the soak (two trams overlapping on joined run-ons
+  at terasa, jams on terasa/juzna/Business centre). Tried a tram-priority yield and shared run-on directions; reverted.
+- Shots of junctions with arrows: none (no arrows).
+
