@@ -68,6 +68,24 @@ jams, the cathedral jam, the hlavna-south red run, one-way streets into car park
     stood on P5 (an OSM grass sliver, way 1363527182, drawn across the lot). Terasa and Cathedral had hedge lumps in aisle stalls too.
   - Checks: `npm test` 53 files, 682 tests. `check.mjs all` PASS High (1006 draw calls) and Low (265), no console errors. Browser soak `--seed 1` PASS,
     all counters 0. `s7-06-fixed-step` PASS. Shots `shots/06/after-t0-*` and `after-t60-*` (life 0) were looked at. Business centre view 1 is a roof close-up.
+- **Third round (empty streets).**
+  - Moving cars no longer grow with the district: the preset count drives from game start (High 90, Medium 56, Low 24; before: 27, 17, 7). The Kulturpark
+    cap of 30 (`TRAFFIC_CAP`, S0006 34, for the old simulation) is gone, because the core soak runs Kulturpark with the full High fleet.
+  - Cars per direction on multi-lane streets of 100 m or more (core, 5 min after warm-up, metres per car): High: Terasa 63, Juzna 46, Kulturpark 94,
+    Business centre 60, Cathedral 10. Medium: 78-146. Low: 190-305. In-plot cars at t0 / t30 / t120 (High, browser): Terasa 49/52/51, Juzna 44/50/61,
+    Kulturpark 52/48/52, Business centre 48/42/53, Cathedral 19/22/23. Sim cost at 90: 0.07 ms a step (at 200: 0.15).
+  - Not built, report to the main session: (a) Lanes never reached. Lanes gained past a junction (two lanes in, three out) are fed by no move.
+    Turns feed only one lane. Some streets leave a junction complex at a node no inner stretch reaches. Others start out of a dead end (only a U-turn
+    reaches them), and on a few the turn is too tight for `drivable`. Examples: Juzna Bottova, the Palarikova loop, the third lane of Namestie
+    osloboditelov; Business centre Stura and Kuzmanyho. I fed them three ways: the left lane into a gained lane, a neighbour lane's moves into an unfed lane,
+    and a direct move across the complex. Buses had to be kept off these moves (they overlapped at Kulturpark). Every variant pushed Terasa or
+    Business centre over the 120 s stand limit of the core soak at 90 cars. (b) More cars: at 104 to 200 cars, Business centre stands reach
+    130-255 s on every seed. The Kukucinova / Moyzesova queue into the southbound corridor saturates at the L13/L14 complex, and a Terasa left turn
+    (lane at 190,-117) starves under heavier oncoming traffic. Both need more network capacity (signal timing, permissive left turns, that corridor)
+    before the count can rise or every lane can be fed.
+  - Checks: `npm test` 682 green; browser soak `--seed 1` PASS (all 0, Kulturpark now at 90); `check.mjs all` PASS High (1024 draw calls, 16.7 ms)
+    and Low (268), no console errors. Shots `shots/06/after3-t0-*`, `after3-t60-*` (game start)
+    looked at: several cars on Juzna trieda, Terasa and Kulturpark main streets at t0; Cathedral views show only parked cars (its driven streets are few).
 - **Open.**
   - Aupark life on P5: not built, because it needs a decision. P5 is OSM way 50000955 (juzna.json parking 5, at (214,-45)). It has no aisle and no access
     way. It lies inside the one-way Palarikova loop (carriageway 16), and its stalls open straight onto that street. The car-park life needs a way
