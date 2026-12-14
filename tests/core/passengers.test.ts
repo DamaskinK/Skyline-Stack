@@ -1,12 +1,26 @@
 // Passengers in the trams and buses (S0007 08): how many ride in each vehicle, and where they sit or stand inside it. At a stop the people of the
 // stop life (js/stop-life.ts) get off and on through the doors; the count inside follows them.
 import { describe, expect, it } from 'vitest';
-import { DOOR_W, Passengers, PLACES, VEHICLE_BOX } from '../../js/core/passengers.js';
+import { DOOR_W, Passengers, PLACES, VEHICLE_BOX, capOf, setBusSeats } from '../../js/core/passengers.js';
+
+const nodeFs = 'node:fs';
+const fs = (await import(/* @vite-ignore */ nodeFs)) as { readFileSync(p: string, e: string): string };
+const SEATS = JSON.parse(fs.readFileSync('assets/levels/kosice/buses-seats.json', 'utf8')) as Record<string, { seats: number[][]; stand: number[][] }>;
 import type { Vehicle } from '../../js/core/passengers.js';
 
 const KINDS: Vehicle[] = ['bus12', 'bus18_front', 'bus18_rear', 'tram_front', 'tram_rear'];
 
 describe('passengers', () => {
+  it('the bus passengers sit on the seats of the bus model (extras.seats of buses.glb): its cushions, its standing places by the doors', () => {
+    expect(capOf('bus12')).toBe(0);       // (no seats until the model is there)
+    setBusSeats(SEATS);
+    for (const k of ['bus12', 'bus18_front', 'bus18_rear'] as const) {
+      expect(PLACES[k].filter((p) => p.sit).map((p) => [p.x, p.y, p.z, p.rot])).toEqual(SEATS[k].seats);
+      expect(PLACES[k].filter((p) => !p.sit).map((p) => [p.x, p.y, p.z])).toEqual(SEATS[k].stand);
+    }
+    expect(capOf('bus18')).toBe(SEATS.bus18_front.seats.length + SEATS.bus18_front.stand.length + SEATS.bus18_rear.seats.length + SEATS.bus18_rear.stand.length);
+  });
+
   it('every place lies inside the body of its vehicle, a seat never in a doorway, and no two passengers in one spot', () => {
     for (const k of KINDS) {
       const box = VEHICLE_BOX[k], places = PLACES[k];
