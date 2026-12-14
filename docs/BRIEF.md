@@ -236,3 +236,5 @@ Scope change, 2026-11-23 (developer: "better 3 cities done well than 10 done bad
   are dropped. Each city gets a district of five plots, Blender-built landmarks and full polish.
 - **Blender pipeline:** landmarks, tower crowns/lobbies and floor modules are built headless in Blender from scripts in
   `scripts/blender/`; the OpenStreetMap city stays procedural.
+
+Decision 2026-12-14 (S0007 06): the Aupark car park P5 (OSM way 50000955) has no aisle or entrance in OSM; it keeps parked cars but gets no car-park life (developer).
