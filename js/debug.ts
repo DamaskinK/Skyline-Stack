@@ -168,7 +168,7 @@ export function installDebug({ renderer, scene, camera, loadPlot = null }: Debug
 function stopInfo() {
   const sc = StopLife.scene;
   return { stops: (sc?.sites ?? []).map((s) => ({ kind: s.kind, id: s.id, x: s.x, z: s.z, rot: s.rot, waiting: s.people.filter((p) => p.mode === 'idle').length, moving: s.people.filter((p) => p.mode !== 'idle').length, sitting: s.people.filter((p) => p.mode === 'idle' && p.pose === 'sit').length })),
-    dwelling: traffic.dwelling(), tramStopped: Trams.line?.stopped() ?? [], served: new Set((roadTraffic()?.lines ?? []).filter((l) => l.kind === 'bus').flatMap((l) => l.halts.map((h) => h.stop)).filter((k) => k >= 0)).size, busLines: (roadTraffic()?.lines ?? []).filter((l) => l.kind === 'bus').length };
+    dwelling: traffic.dwelling(), tramStopped: Trams.line?.stopped() ?? [], served: new Set((roadTraffic()?.lines ?? []).filter((l) => l.kind === 'bus').flatMap((l) => l.halts.flatMap((h) => [h.stop, ...(h.also ?? [])])).filter((k) => k >= 0)).size, busLines: (roadTraffic()?.lines ?? []).filter((l) => l.kind === 'bus').length };
 }
 // S0006 02: the construction site: outline, gate, props, what each builder does, and a soak run that counts everybody else seen inside the outline.
   // `siteSoak(seconds)` steps the people and the builders by 1/30 s (the traffic is not needed) and returns the tally; the ticket's 2 min run is siteSoak(120).

@@ -4,7 +4,7 @@ import { RoadTraffic, STEP } from '../../js/core/road-traffic.js';
 import type { Body, CarSpec, Line } from '../../js/core/road-traffic.js';
 import { BUS_AXLES, busBodies, busPose } from '../../js/core/bus-pose.js';
 import type { BusPose } from '../../js/core/bus-pose.js';
-import { transitOf, tramTracks } from '../../js/core/road-transit.js';
+import { spaceHalts, transitOf, tramTracks } from '../../js/core/road-transit.js';
 import { planNearRing } from '../../js/core/placement.js';
 import type { Plan } from '../../js/core/placement.js';
 import type { OsmExtract } from '../../js/types.js';
@@ -62,6 +62,15 @@ describe('bus lines on the road plan', () => {
     const busLane = segs.filter((S) => !S.move && S.only === 1);
     expect(busLane.length).toBeGreaterThan(0);
     expect(buses.some((l) => l.path.some((si) => segs[si].only === 1 && !segs[si].move))).toBe(true);
+  });
+});
+
+describe('the halts of a bus line', () => {
+  it('halts closer than HALT_GAP to the last one kept are one halt: at 0, 20 and 40 m the bus stands at 0 and 40, and the one at 0 serves the stop at 20 too (S0007 07 review)', () => {
+    const h = (at: number, stop: number) => ({ pi: 0, s: at, at, dur: 12, stop });
+    const out = spaceHalts([h(40, 2), h(0, 0), h(20, 1)]);
+    expect(out.map((q) => q.at)).toEqual([0, 40]);
+    expect(out[0].also).toEqual([1]);
   });
 });
 
@@ -187,7 +196,7 @@ function soak(id: string, n: number, trams: number, seed: number, secs = 600): S
         if (pn !== undefined) for (const m of marks[li]) if (pn < m && nz >= m) { const key = `${li}:${m}`, last = passes.get(key); if (last !== undefined) { const g = (t.time - last) / c.line.headway; if (process.env.DBG && g < 0.55) console.log("gap", key, c.kind, c.id, t.time.toFixed(1), g.toFixed(2)); spacing = Math.min(spacing, g); } passes.set(key, t.time); }
         nose.set(c.id, nz);
         if (marks[li].length && nz > marks[li][marks[li].length - 1]) through.add(li);
-        if (c.dwell >= 0 && c.dwell < STEP * 1.5) { dwells++; const h = c.line.halts[c.halt]; if (h && h.stop >= 0) stopped.add(h.stop); }
+        if (c.dwell >= 0 && c.dwell < STEP * 1.5) { dwells++; const h = c.line.halts[c.halt]; if (h && h.stop >= 0) stopped.add(h.stop); for (const k of h?.also ?? []) stopped.add(k); }
       }
     }
     for (const id of [...front.keys()]) if (!byId.has(id)) { front.delete(id); nose.delete(id); still.delete(id); atRed.delete(id); stood.delete(id); }

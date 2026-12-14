@@ -77,8 +77,8 @@ export interface Seg {
 }
 /** A bus or tram line: its path through the net (a lane, a move, a lane, ...), the arc where each of them starts along the path, and its halts. */
 export interface Line { id: number; kind: 'bus' | 'tram'; refs: string[]; path: number[]; start: number[]; halts: Halt[]; headway: number; track?: number; ext0?: number; gate?: number; exit?: number }       // gate, exit: arcs where the path enters and leaves the plot
-/** Where a vehicle of a line stands: path index `pi`, front bumper `s` m along that segment (`at` along the path), for `dur` s; `stop`: index of the stop it serves. */
-export interface Halt { pi: number; s: number; at: number; dur: number; stop: number }
+/** Where a vehicle of a line stands: path index `pi`, front bumper `s` m along that segment (`at` along the path), for `dur` s; `stop`: index of the stop it serves (and `also`). */
+export interface Halt { pi: number; s: number; at: number; dur: number; stop: number; also?: number[] }       // also: the stops of halts too close to this one, served by it (S0007 07)
 /** The timetable of the lines (js/core/road-transit.ts): releases vehicles with sim.launch and says when a vehicle may leave a halt. */
 export interface Transit { lines: Line[]; step(sim: RoadTraffic, t: number): void; mayLeave(c: Car, halt: number, t: number): boolean; reset(): void }
 

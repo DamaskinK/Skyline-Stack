@@ -221,8 +221,17 @@ function busHalts(segs: Seg[], path: number[], stops: StopPost[]): Line['halts']
     if (pi < 0 || Math.abs(at - want) > HALT_SHIFT) return;
     out.push({ pi, s: at - st[pi], at, dur: TRANSIT.busDwell, stop: id });
   });
-  out.sort((a, b) => a.at - b.at);
-  return out.filter((h, i) => i === 0 || h.at - out[i - 1].at > 25);
+  return spaceHalts(out);
+}
+export const HALT_GAP = 25;            // m: a halt this close after the last one a bus stands at is no halt of its own (that one serves its stop too)
+/** The halts in path order, each at least HALT_GAP after the last one kept (S0007 07 review: compared with the last kept one, not the last one in the list). */
+export function spaceHalts(halts: Line['halts']): Line['halts'] {
+  const out: Line['halts'] = [];
+  for (const h of halts.slice().sort((a, b) => a.at - b.at)) {
+    const last = out[out.length - 1];
+    if (!last || h.at - last.at > HALT_GAP) out.push({ ...h }); else (last.also ??= []).push(h.stop);
+  }
+  return out;
 }
 
 // ── tram tracks ──
