@@ -473,7 +473,7 @@ const viewProj = new THREE.Matrix4(), viewFrustum = new THREE.Frustum(), sph = n
 const FOG_FAR = 320;      // metres: the fog of every weather has swallowed everything beyond this distance from the camera (js/config.ts, the widest is 320)
 const hideCar = (i: number) => { for (const x of [busMesh, busLights]) x.setMatrixAt(i, hideM); };
 /** A bus standing at stop `stop` (index of the plot's bus stops, plan.busStops) with the doors open: where its door is (right side, 3 m behind the front axle), its heading and the dwell clock. */
-export interface BusAtStop { stop: number; x: number; z: number; hx: number; hz: number; t: number; dur: number; art: boolean }
+export interface BusAtStop { stop: number; x: number; z: number; hx: number; hz: number; t: number; dur: number; art: boolean; key: string }       // (key: the bus's passengers, js/passengers.ts)
 /** What the browser checks read of the traffic: vehicles that appeared in the camera view, vehicles driving now, vehicles standing now. */
 export interface TrafficStats { popInView: number; active: number; waiting: number }
 export const traffic: { cap: number; count: number; want: number; mode: 'grid' | 'osm'; stats: TrafficStats; setLights(h: { lights: Light[]; update(dt: number): void; time(): number } | null): void; setCount(n: number): void; resetSim(seed?: number): void; setRoadPlan(roads: RoadPlan | null, half: number, transit?: TransitInput, rails?: number[][]): void; setTramCount(n: number): void; roadTrams(): ({ track: number; s: number; v: number } | null)[]; onRoadStep: ((dt: number) => void) | null; onRoadTick: ((dt: number) => void) | null; obstacles: (() => Obstacle[]) | null; dwelling(): BusAtStop[]; spots(): { x: number; z: number; hx: number; hz: number; v: number; bus: boolean; stuck: number; id: number; by: number; r: number; s: number; len: number; age: number; fwd: number; dwell: boolean; parked: boolean; st: string; hb: number }[]; boxes(): Map<number, Rect[]>; warmUp(): void; updateRoutes(dt: number): void; update(dt: number): void } = {
@@ -520,7 +520,7 @@ export const traffic: { cap: number; count: number; want: number; mode: 'grid' |
       if (!c.active || c.kind !== 'bus' || c.dwell < 0 || !c.line) continue;
       const h = c.line.halts[c.halt]; if (!h || h.stop < 0) continue;
       roadSample(c.id, 1)(BUS_DOOR, at);
-      out.push({ stop: h.stop, x: at.x - at.tz * 1.3 + ox, z: at.z + at.tx * 1.3 + oz, hx: at.tx, hz: at.tz, t: c.dwell, dur: h.dur + (Math.round(road.time - c.dwell) % 50) / 100, art: cars[c.id]?.art ?? false });
+      out.push({ stop: h.stop, x: at.x - at.tz * 1.3 + ox, z: at.z + at.tx * 1.3 + oz, hx: at.tx, hz: at.tz, t: c.dwell, dur: h.dur + (Math.round(road.time - c.dwell) % 50) / 100, art: cars[c.id]?.art ?? false, key: `b${c.id}` });
     }
     return out;
   },

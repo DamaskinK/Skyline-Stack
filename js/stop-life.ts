@@ -9,6 +9,8 @@ import { Trams } from './trams.js';
 import type { TramLine, TramPlatform } from './trams.js';
 import type { Plan } from './core/placement.js';
 import { buildStopPaths, DOOR_OPEN_AT, planStopVisit, type Pt } from './core/stop-life.js';
+import { riding } from './passengers.js';
+import { capOf } from './core/passengers.js';
 import { footY as walkFootY } from './core/walk-height.js';
 
 export interface BusShelter { x: number; z: number; rot: number }
@@ -110,7 +112,7 @@ export class StopLifeScene {
   }
 
   /** `doors(site)`: the open doors of vehicles cleanly stopped at the stop (doors open -> people get off first -> waiting people get on). */
-  update(dt: number, raining: boolean, doors: (s: Site) => { x: number; z: number; token: number; t: number }[]): void {
+  update(dt: number, raining: boolean, doors: (s: Site) => { x: number; z: number; token: number; t: number; key: string; cap: number }[]): void {
     this.clock += dt;
     for (const s of this.sites) {
       if (!this.host.parent) continue;
@@ -121,9 +123,10 @@ export class StopLifeScene {
           const waiting = s.people.filter((p) => p.mode === 'idle' && p.slot);
           const standers = waiting.filter((p) => p.pose !== 'sit');
           const availBoard = standers.length > 0 ? standers : waiting;
-          const offCount = Math.min(3, 1 + Math.floor(this.rnd() * 2.6));     // 1-3 get off FIRST
+          const offCount = Math.min(3, 1 + Math.floor(this.rnd() * 2.6), riding.count(v.key, v.cap));     // 1-3 get off FIRST (S0007 08: no more than ride in it)
           const boardCount = Math.min(standers.length > 0 ? Math.max(1, standers.length) : Math.max(1, waiting.length - 1), 1 + Math.floor(this.rnd() * 2.5));
           const planV = planStopVisit(offCount, availBoard.length ? boardCount : 0);
+          riding.visit(v.key, offCount, Math.min(boardCount, availBoard.length), v.cap);       // (S0007 08: the passengers inside follow)
           const [apX, apZ] = this.doorApproach(s, v.x, v.z);
 
           for (let i = 0; i < offCount && this.all.size < 90; i++) {
@@ -217,14 +220,14 @@ export const StopLife: {
     const sc = this.scene; if (!sc || dt <= 0) return;
     const line = Trams.line, buses = traffic.dwelling(), still = line?.stopped() ?? [];
     sc.update(dt, raining, (s) => {
-      if (s.kind === 'bus') return buses.filter((b) => b.stop === s.id).map((b) => ({ x: b.x, z: b.z, token: (b.stop + 1) * 10000000 + Math.round(b.dur * 100000), t: b.t }));
-      const out: { x: number; z: number; token: number; t: number }[] = [];
+      if (s.kind === 'bus') return buses.filter((b) => b.stop === s.id).map((b) => ({ x: b.x, z: b.z, token: (b.stop + 1) * 10000000 + Math.round(b.dur * 100000), t: b.t, key: b.key, cap: capOf(b.art ? 'bus18' : 'bus12') }));
+      const out: { x: number; z: number; token: number; t: number; key: string; cap: number }[] = [];
       for (const q of still) {
         if (!q.atStop || Math.hypot(q.x - s.x, q.z - s.z) > 6.5) continue;
         // pick whichever front-section doorway on the platform side lies nearest the stop centre
         let bestDoor = q.doors[0] ?? [q.x - q.hz * 1.45, q.z + q.hx * 1.45], bestD = Infinity;
         for (const [dx, dz] of q.doors) { const d = Math.hypot(dx - s.x, dz - s.z); if (d < bestD) { bestD = d; bestDoor = [dx, dz]; } }
-        out.push({ x: bestDoor[0], z: bestDoor[1], token: q.token, t: q.t });
+        out.push({ x: bestDoor[0], z: bestDoor[1], token: q.token, t: q.t, key: q.key, cap: capOf('tram') });
       }
       return out;
     });

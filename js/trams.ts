@@ -15,6 +15,7 @@ import type { Route, Schedule } from './core/tram-route.js';
 import type { OsmExtract } from './types.js';
 import type { Plan } from './core/placement.js';
 import { aniso } from './aniso.js';
+import { Riders } from './passengers.js';
 
 const GAUGE = 1.435, RAIL_Y0 = LAYER.bed, RAIL_Y1 = LAYER.bed + 0.09, WIRE_HI = 5.9, SAG = 0.32, SPAN = 36;
 const OLD_STEEL = new THREE.Color(0x7d6652), STEEL = new THREE.Color(0x8a8d92), PLATFORM = new THREE.Color(0xb4b1a8), TACTILE = new THREE.Color(0xa8483c), SHELTER = new THREE.Color(0x6e8a99), POST = new THREE.Color(0x4a4d52), POLE = 0xc9a424;
@@ -145,7 +146,7 @@ export interface TramLine {
   /** The boxes of every section of every running tram (world frame of the group), for the audits. */
   rects(): { x: number; z: number; ux: number; uz: number; a: number; b: number }[];
   /** Trams standing at a stop: the centre of each of their sections (x, z), the heading along the track, dwell time, and front door positions on the platform side. */
-  stopped(): { x: number; z: number; hx: number; hz: number; t: number; dur: number; atStop: boolean; token: number; doors: [number, number][] }[]; setCount(n: number): void; update(dt: number): void; reset(): void;
+  stopped(): { x: number; z: number; hx: number; hz: number; t: number; dur: number; atStop: boolean; token: number; doors: [number, number][]; key: string }[]; setCount(n: number): void; update(dt: number): void; reset(): void;
   /** The signals of the street detail: the trams stop at the line on red (their timetables are played forward with the light cycle). */
   setSignals(lights: Light[] | null): void;
   /** S0007 04: on a road-plan plot the trams run on the road simulation (js/world.ts traffic.roadTrams): `feed` gives each tram slot's track (index of the line),
@@ -240,6 +241,7 @@ export function buildTramLine(osm: OsmExtract, { group, plan, model }: TramHost)
   const doorLeaf = new THREE.InstancedMesh(box(0.035, 1.98, 0.60, 0, 0, 0), new THREE.MeshStandardMaterial({ color: 0x2a96d6, roughness: 0.4 }), MAX * 8);
   const doorStep = new THREE.InstancedMesh(box(0.16, 0.05, 1.24, 0, 0, 0), new THREE.MeshStandardMaterial({ color: 0xe6c84a, roughness: 0.6 }), MAX * 4);
   for (const im of [doorGlow, doorLeaf, doorStep]) { im.name = 'tram-door'; im.frustumCulled = false; im.count = 0; group.add(im); }
+  const riders = kit ? new Riders(MAX * 24, 'tram-passenger') : null; if (riders) group.add(riders.group);       // (S0007 08: the passengers)
   const panM = new THREE.Matrix4(), panS = new THREE.Matrix4(), dm = new THREE.Matrix4(), ds = new THREE.Matrix4();
   let feed: (() => (TramFeed | null)[]) | null = null;
   const place = (t: TramRun): void => {
@@ -254,8 +256,9 @@ export function buildTramLine(osm: OsmExtract, { group, plan, model }: TramHost)
   const panZ = (PIVOTS[0][0] + PIVOTS[0][1]) / 2 - PAN_D;
   const flush = (): void => {
     const vis = trams.filter((t) => t.visible); let n = 0, ng = 0, nl = 0;
+    riders?.begin();
     for (const t of vis) {
-      t.sections.forEach((m, k) => { for (const im of secIms[k]) im.setMatrixAt(n, m.matrix); });
+      t.sections.forEach((m, k) => { for (const im of secIms[k]) im.setMatrixAt(n, m.matrix); riders?.put(`t${trams.indexOf(t)}`, 'tram', k === 0 ? 'tram_front' : 'tram_rear', m.matrix); });
       // the pantograph is raised until its head touches the wire, which sags between the poles
       const ws = (t.at as { s: number }).s - PAN_D - PAN_HEAD, lift = (wireY(ws) - WIRE_R - BODY_Y - ROOF_Y) / PAN_TOP;
       panM.copy(t.sections[0].matrix).multiply(panS.makeTranslation(0, ROOF_Y, panZ)).multiply(panS.makeScale(1, lift, 1));
@@ -278,7 +281,7 @@ export function buildTramLine(osm: OsmExtract, { group, plan, model }: TramHost)
       n++;
     }
     for (const im of [...secIms.flat(), ...panIms]) { im.count = n; im.instanceMatrix.needsUpdate = true; }
-    doorGlow.count = doorStep.count = ng; doorLeaf.count = nl;
+    doorGlow.count = doorStep.count = ng; doorLeaf.count = nl; riders?.end();
     for (const im of [doorGlow, doorLeaf, doorStep]) im.instanceMatrix.needsUpdate = true;
   };
   const pivot = new THREE.Vector3();
@@ -337,14 +340,14 @@ export function buildTramLine(osm: OsmExtract, { group, plan, model }: TramHost)
     },
     setCount(n) { want = n; if (feed) return; trams.forEach((t, i) => { t.visible = i < n; if (t.visible) place(t); }); flush(); },
     stopped() {
-      const out: { x: number; z: number; hx: number; hz: number; t: number; dur: number; atStop: boolean; token: number; doors: [number, number][] }[] = [];
+      const out: { x: number; z: number; hx: number; hz: number; t: number; dur: number; atStop: boolean; token: number; doors: [number, number][]; key: string }[] = [];
       trams.forEach((t, ti) => {
         if (!t.visible || t.at?.moving) return;
         const atStop = atStopMark(t), token = (ti + 1) * 100000 + t.dwellId;
         t.sections.forEach((m, k) => {
           const a = m.rotation.y, hx = Math.sin(a), hz = Math.cos(a), nx = -hz, nz = hx;
           const doors: [number, number][] = TRAM_DOORS_Z[k].map((dz) => [m.position.x + hx * dz + nx * 1.45, m.position.z + hz * dz + nz * 1.45]);
-          out.push({ x: m.position.x, z: m.position.z, hx, hz, t: t.still, dur: TRAM_DWELL, atStop, token, doors });
+          out.push({ x: m.position.x, z: m.position.z, hx, hz, t: t.still, dur: TRAM_DWELL, atStop, token, doors, key: `t${ti}` });
         });
       });
       return out;
