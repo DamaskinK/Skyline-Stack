@@ -238,3 +238,11 @@ Scope change, 2026-11-23 (developer: "better 3 cities done well than 10 done bad
   `scripts/blender/`; the OpenStreetMap city stays procedural.
 
 Decision 2026-12-14 (S0007 06): the Aupark car park P5 (OSM way 50000955) has no aisle or entrance in OSM; it keeps parked cars but gets no car-park life (developer).
+
+Playtest of S0007 (2026-12-14, developer: "all fine except..."):
+- S0007 08: more cars and trams, people inside trams and buses, signal turn arrows (green right-turn arrow where OSM allows the turn).
+- S0007 09: the centre bike route and the old tram tracks on Hlavna and round the cathedral reworked to look right.
+- S0008 (added): the tall block with a green hip roof and a cone on top (Cathedral square area, see the developer's screenshot) is
+  replaced by a proper model of the URBAN shopping centre: a white box with a relief facade of small pyramids, a glass ground floor,
+  a vertical glass strip and the lit "urban" sign; shop brand names left out (neutral, as for the casino and hotel). The cone/spire
+  roofs on generic buildings look bad and are removed (real church spires stay).
