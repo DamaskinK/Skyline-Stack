@@ -21,7 +21,7 @@ import { junctionFills, medianFills } from './junction-fill.js';
 import type { Detail, GivenCrossings } from './street-detail.js';
 import type { OsmBuilding, OsmExtract, OsmPoly, OsmRoad, Site as MapSite } from '../types.js';
 import { fitSiteOutline, PAD_MARGIN } from './site-outline.js';
-import { clipRoutes, HLAVNA, onBikeLane, planHlavna, runsWhere } from './hlavna.js';
+import { clipOldTracks, clipRoutes, HLAVNA, onBikeLane, planHlavna, runsWhere } from './hlavna.js';
 import { crossPoint, pathLength, planCrossWalks } from './crossings.js';
 import type { Crossing } from './crossings.js';
 import { carvePassages, planAlleys } from './passages.js';
@@ -463,7 +463,7 @@ export interface Plan {
   site: Site;
   trees: [number, number, number, number][]; hedges: [number, number, number, number][]; beds: [number, number, number, number, number][]; bushes: [number, number][];
   lamps: number[][]; cars: number[][]; carKinds: ('street' | 'lot')[];
-  bikeLanes: { p: Line; w: number; cycleway: boolean }[]; walks: { p: Line; w: number }[]; bikeRoutes: { p: Line; len: number; d: number; loop?: boolean }[];
+  bikeLanes: { p: Line; w: number; cycleway: boolean; ow?: boolean }[]; walks: { p: Line; w: number }[]; bikeRoutes: { p: Line; len: number; d: number; loop?: boolean }[];
   items: Record<string, number[][]>; benches: number[][]; shops: Shopfront[]; terraces: { x: number; z: number; rot: number; unit: number }[]; alleys: Alley[]; centre: boolean; musicians: { x: number; z: number; rot: number }[];
   sit: { x: number; z: number; rot: number }[]; stand: { x: number; z: number; rot: number; mate: boolean }[];
   tramLines: Route[]; tramBeds: { p: Line; paved: boolean }[];
@@ -849,7 +849,7 @@ function planBikes(osm: OsmExtract, plan: Plan, crossings: Ring[] = [], poles: R
       if (route) plan.bikeRoutes.push({ p: q, len: lenOf(q), d: dOf(q) });
     }
   };
-  if (roads) for (const b of roads.bikes) { plan.bikeLanes.push({ p: b.p, w: b.w, cycleway: b.cycleway }); plan.bikeRoutes.push({ p: b.p, len: lenOf(b.p), d: dOf(b.p) }); }      // (already in site.bikes)
+  if (roads) for (const b of roads.bikes) { plan.bikeLanes.push({ p: b.p, w: b.w, cycleway: b.cycleway, ...(b.ow ? { ow: true } : {}) }); plan.bikeRoutes.push({ p: b.p, len: lenOf(b.p), d: dOf(b.p) }); }      // (already in site.bikes)
   else for (const r of osm.roads) if (r.bike === 2 && lenOf(r.p) >= 20) add(r.p, r.w, true, true);
   // which streets get a bike lane outside the kerb: main roads, the ones tagged, and (so a small extract is not bare) the nearest few wide streets
   const withLane = new Set<number>(carriage.filter(({ r }) => profiled(r) && lenOf(r.p) > 40).map(({ i }) => i));
@@ -955,12 +955,13 @@ function planPaths(plan: Plan): void {
 }
 
 /** S0006 40: Hlavna. The old tracks lie between the middle strip and the bike lane; they are obstacles like a tram bed (nothing is planted on them) but they are not a tram line:
- *  no tram runs on them, no platform and no pole stands beside them. The pedestrian lanes become walking routes (`planRoutes`). */
+ *  no tram runs on them, no platform and no pole stands beside them. The pedestrian lanes become walking routes (`planRoutes`). S0007 09: the old tracks are the
+ *  disused tram ways of OSM (`oldRails`, disused:railway=tram), none where OSM has none. */
 function planOldTracks(osm: OsmExtract, plan: Plan): void {
   const { site } = plan, obs = [...site.buildings.map((b) => ({ r: b.r, box: b.box })), ...site.landmarks.map((b) => ({ r: b.r, box: b.box })), ...site.basins, ...site.river];
   const h = planHlavna(osm.roads, obs, [{ r: padRing(site.pad), box: ringBox(padRing(site.pad)) }]);
   const inRing = (x: number, z: number): boolean => Math.abs(x) <= osm.half && Math.abs(z) <= osm.half;
-  plan.oldTracks = h.tracks.flatMap((q) => runsWhere(q, inRing, HLAVNA.minRun, 2));
+  plan.oldTracks = clipOldTracks((osm.oldRails ?? []).flatMap((r) => runsWhere(r.p, inRing, HLAVNA.minRun, 2)), osm.roads, obs, [{ r: padRing(site.pad), box: ringBox(padRing(site.pad)) }]);
   plan.hlavnaWalks = h.walks.flatMap((q) => runsWhere(q, inRing, HLAVNA.minRun, 2));
   plan.oldTracks.forEach((p, i) => site.tram.push(strip(p, BED_W, -1000 - i)));
 }

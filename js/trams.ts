@@ -117,21 +117,17 @@ function tramParts(model: THREE.Object3D): TramParts | null {
   return parts;
 }
 
-/** The old tram tracks of Hlavna (S0006 40): a paving bed set flush in the ground and two rails 3 cm proud, never a tram, a pole, a wire or a platform. */
+/** The old tram tracks of Hlavna (S0006 40; S0007 09: the disused ways of OSM): set flush in the paving, a band of setts between and beside the rails and the two rails
+ *  at the real gauge, worn flat and dull (fainter than a running line); never a bed, a tram, a pole, a wire or a platform. Ribbons, so bends join without gaps. */
 export function buildOldTracks(plan: Plan, group: THREE.Group): void {
   if (!plan.oldTracks.length) return;
-  const bed = new Builder(), steel = new Builder(), setts = new Builder();
+  const steel = new Builder(), setts = new Builder();
   for (const p of plan.oldTracks) {
-    ribbon(bed, p, BED_W, LAYER.oldtrack, 3);
-    ribbon(setts, p, GAUGE + 0.5, LAYER.oldtrack + 0.005, 3);
-    for (const side of [-1, 1]) {
-      const q = offsetLine(p, side * GAUGE / 2);
-      for (let i = 0; i + 3 < q.length; i += 2) stripe(steel, q[i], q[i + 1], q[i + 2], q[i + 3], 0.13, LAYER.oldtrack + 0.006, LAYER.oldtrack + 0.036, OLD_STEEL);
-    }
+    ribbon(setts, p, GAUGE + 0.5, LAYER.oldtrack, 3);
+    for (const side of [-1, 1]) ribbon(steel, offsetLine(p, side * GAUGE / 2), 0.07, LAYER.oldtrack + 0.005, 3);       // (5 mm: the rail heads stay flush, and apart from the setts for the depth test)
   }
-  mesh(bed, layerMat(null, 'oldtrack', { color: 0x5d5750, roughness: 1 }), group);
-  mesh(setts, layerMat(null, 'oldtrack', { color: 0x716a61, roughness: 1 }), group);
-  mesh(steel, material(null, { vertexColors: true, roughness: 0.7, metalness: 0.3 }), group);
+  mesh(setts, layerMat(null, 'oldtrack', { color: 0x8a847a, roughness: 1 }), group);
+  mesh(steel, layerMat(null, 'oldtrack', { color: OLD_STEEL, roughness: 0.8, metalness: 0.2 }), group);
 }
 
 export interface TramHost { group: THREE.Group; plan: Plan; model?: THREE.Object3D | null }

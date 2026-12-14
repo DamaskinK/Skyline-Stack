@@ -1,4 +1,4 @@
-// Hlavna as in real life (S0006 40): old tracks between the middle strip and the bike lane, the pedestrian lane beyond it, no tram on the old tracks,
+// Hlavna as in real life (S0006 40): old tracks between the middle strip and the bike lane (S0007 09: the disused tram ways of OSM), the pedestrian lane beyond it, no tram on the old tracks,
 // and walkers never on a bike lane on any plot (the `walker-on-bikelane` audit, proven on a bad case).
 import { describe, expect, it } from 'vitest';
 import { planNearRing, towerCircles } from '../../js/core/placement.js';
@@ -66,15 +66,17 @@ describe('Hlavna cross-section (cathedral plot)', () => {
     for (const t of plan.oldTracks) for (let i = 0; i < t.length; i += 10) {
       const x = t[i], z = t[i + 1];
       let li = -1, ld = Infinity; plan.bikeLanes.forEach((l, k) => { const d = pointLine(x, z, l.p); if (d < ld) { ld = d; li = k; } });
-      expect(ld, `track point ${x},${z} is 4 m from a lane`).toBeLessThan(4.6); expect(ld).toBeGreaterThan(3.4);
+      expect(ld, `track point ${x},${z} runs beside a lane`).toBeLessThan(5); expect(ld, 'the setts (1.9 m) never touch the lane (2 m)').toBeGreaterThan(2.2);       // (OSM: 2.5 - 2.9 m, 4.8 m where the lane swings out)
       const lane = plan.bikeLanes[li].p;
-      // a pedestrian lane point on the far side of that lane: the lane lies between it and the track
-      let found = false;
+      // where a pedestrian lane runs beside that bike lane, it lies on the far side: the lane lies between it and the track (S0007 09: the OSM tracks run on past the
+      // pedestrian lanes, which follow the two lanes of Hlavna only where both run together)
+      let near = false, far = false;
       for (const w of plan.hlavnaWalks) for (let j = 0; j < w.length; j += 2) {
         if (pointLine(w[j], w[j + 1], lane) > 4.2 || Math.hypot(w[j] - x, w[j + 1] - z) > 9) continue;
-        if (Math.hypot(w[j] - x, w[j + 1] - z) > 6.5) found = true;       // 4 m + 3.6 m across the lane, measured along the cross line, is 7.6 m; on a bend a little less
+        near = true; if (Math.hypot(w[j] - x, w[j + 1] - z) > 5.5) far = true;       // 2.6 m + 3.6 m across the lane, measured along the cross line, is 6.2 m; on a bend a little less
       }
-      expect(found, `a pedestrian lane lies beyond the bike lane at ${x},${z}`).toBe(true);
+      if (!near) continue;
+      expect(far, `a pedestrian lane lies beyond the bike lane at ${x},${z}`).toBe(true);
       checked++;
     }
     expect(checked).toBeGreaterThan(10);

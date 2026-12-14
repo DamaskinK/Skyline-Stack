@@ -49,6 +49,7 @@ const query = `[out:json][timeout:120];
  way["landuse"~"^(grass|recreation_ground|village_green)$"](${bb});
  way["natural"~"^(water|wood)$"](${bb});
  way["railway"="tram"](${bb});
+ way["disused:railway"="tram"](${bb});
  node["railway"="tram_stop"](${bb});
  node["public_transport"="stop_position"]["tram"="yes"](${bb});
  way["amenity"="parking"](${bb});
@@ -87,7 +88,7 @@ function parseOsmXml(xml) {
   for (const m of xml.matchAll(/<relation ([^>]*?)>([\s\S]*?)<\/relation>/g)) rels.push({ id: +attr(m[1], 'id'), tags: tagsOf(m[2]), outer: [...m[2].matchAll(/<member type="way" ref="(\d+)" role="outer"/g)].map((x) => +x[1]), members: [...m[2].matchAll(/<member type="way" ref="(\d+)" role="([^"]*)"/g)].map((x) => ({ ref: +x[1], role: x[2] })) });
   return { nodes, ways, rels };
 }
-const wanted = (t) => t.highway || t.building || /^(park|garden|pitch|playground|dog_park)$/.test(t.leisure || '') || /^(grass|recreation_ground|village_green)$/.test(t.landuse || '') || /^(water|wood)$/.test(t.natural || '') || t.railway === 'tram' || t.amenity === 'parking';
+const wanted = (t) => t.highway || t.building || /^(park|garden|pitch|playground|dog_park)$/.test(t.leisure || '') || /^(grass|recreation_ground|village_green)$/.test(t.landuse || '') || /^(water|wood)$/.test(t.natural || '') || t.railway === 'tram' || t['disused:railway'] === 'tram' || t.amenity === 'parking';
 async function fetchOsmApi() {
   const raw = { elements: [] }, seenIds = new Set(), relEl = new Map();       // relEl: the route relations taken, by id (their members get geometry from every plot's bbox)
   for (const pl of plotList) {
@@ -188,7 +189,7 @@ function extract(site, keep, outId) {
   const flat = (geom) => geom.flatMap((g) => { const [x, z] = toXZ(g); return [r1(x), r1(z)]; });
   const near = (p) => { for (let i = 0; i < p.length; i += 2) if (Math.abs(p[i]) < keep && Math.abs(p[i + 1]) < keep) return true; return false; };
   const seen = new Set();
-  const out = { id: outId, source: 'OpenStreetMap contributors, ODbL', site, half: keep, frame: 'metres, x east, z south, origin = site', roads: [], rails: [], stops: [], parking: [], buildings: [], parks: [], water: [], names: [], crossings: [], signals: [], routes: [] };
+  const out = { id: outId, source: 'OpenStreetMap contributors, ODbL', site, half: keep, frame: 'metres, x east, z south, origin = site', roads: [], rails: [], oldRails: [], stops: [], parking: [], buildings: [], parks: [], water: [], names: [], crossings: [], signals: [], routes: [] };
   const inKeep = (x, z) => Math.abs(x) < keep && Math.abs(z) < keep;
 
   for (const w of raw.elements) {
@@ -238,12 +239,13 @@ function extract(site, keep, outId) {
       const wd = parseFloat(t.width) || (lanes > 0 && k !== 'path' ? (ow && lanes === 1 ? Math.max(6, lanes * LANE_W) : Math.max(w0, lanes * LANE_W)) : w0);
       const r = { k, w: r1(wd), p }; if (t.bridge) r.br = 1; if (t.tunnel) continue; if (t.name) r.n = t.name;
       if (k !== 'path' && k !== 'walk') { r.id = w.id; const tg = laneTags(t); if (tg) r.tg = tg; }       // S0007 01: the way id (route members) and the lane tags as OSM has them
-      if (ow && (k === 'main' || k === 'street' || k === 'lane')) r.ow = ow;
+      if (ow && (k === 'main' || k === 'street' || k === 'lane' || t.highway === 'cycleway')) r.ow = ow;       // (S0007 09: a one-way cycleway too)
       if (lanes > 0 && (k === 'main' || k === 'street')) r.ln = lanes;                   // lanes of this way (all directions together)
       const cyc = Object.keys(t).filter((x) => x.startsWith('cycleway')).map((x) => t[x]).concat(t.bicycle === 'designated' ? ['lane'] : []);
       if (t.highway === 'cycleway') r.bike = 2; else if (cyc.some((v) => v && v !== 'no' && v !== 'none')) r.bike = 1;   // 2: own cycle path, 1: lane on the street
       out.roads.push(r);
     } else if (t.railway === 'tram') out.rails.push({ p });
+    else if (t['disused:railway'] === 'tram') out.oldRails.push({ p });       // S0007 09: tram tracks no tram runs on any more (set in the paving, drawn fainter)
     else if (t.amenity === 'parking' && closed(w.geometry)) { p.length -= 2; const g = { p }; if (t.parking) g.pk = t.parking; out.parking.push(g); }    // pk: parking=* (surface, multi-storey, street_side, lane ...)
     else if (closed(w.geometry) && (t.natural === 'water')) { p.length -= 2; out.water.push({ p }); }
     else if (closed(w.geometry) && (t.leisure || t.landuse || t.natural === 'wood')) { p.length -= 2; out.parks.push({ p, k: t.leisure === 'pitch' ? 'pitch' : t.natural === 'wood' ? 'wood' : t.leisure === 'dog_park' ? 'dogpark' : 'park' }); }

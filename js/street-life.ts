@@ -72,7 +72,7 @@ function dashes(b: Builder, p: number[], y: number, every = 3, len = 1.3, w = 0.
 }
 function strip(b: Builder, p: number[], w: number, y: number, color: number): void {   // flat ribbon, vertex-coloured: both edges mitred (js/core/geometry2d.ts), so a bend has no gap and no overlap
   if (p.length < 4) return;
-  let L = offsetLine(p, w / 2), R = offsetLine(p, -w / 2); if (L.length !== R.length) { L = offsetMitre(p, w / 2); R = offsetMitre(p, -w / 2); }       // S0006 38: one fold dropped on one side only would pair the wrong vertices
+  let L = offsetLine(p, w / 2), R = offsetLine(p, -w / 2); if (L.length !== p.length || R.length !== p.length) { L = offsetMitre(p, w / 2); R = offsetMitre(p, -w / 2); }       // S0006 38: one fold dropped on one side only would pair the wrong vertices (S0007 09: and so would folds dropped on both sides at different vertices: the long east lane of Hlavna lost its red)
   const c = new THREE.Color(color), n = Math.min(L.length, R.length) / 2;
   for (let i = 0; i + 1 < n; i++) {
     const A = [L[2 * i], y, L[2 * i + 1]], B = [R[2 * i], y, R[2 * i + 1]], C = [R[2 * i + 2], y, R[2 * i + 3]], D = [L[2 * i + 2], y, L[2 * i + 3]];
@@ -108,7 +108,7 @@ export function buildStreetLife(osm: OsmExtract, kit: LevelAssets, { group, plan
   const bikeB = new Builder(), markB = new Builder();
   for (const l of plan.bikeLanes) {
     strip(bikeB, l.p, l.w, LAYER.bike, BIKE_COLOR);
-    if (l.cycleway) dashes(markB, l.p, LAYER.mark); else strip(markB, offsetLine(l.p, 0.8), 0.1, LAYER.mark, MARK);
+    if (l.cycleway) { if (!l.ow) dashes(markB, l.p, LAYER.mark); } else strip(markB, offsetLine(l.p, 0.8), 0.1, LAYER.mark, MARK);
   }
   const bikeRoutes: LifeRoute[] = plan.bikeRoutes;
   if (!bikeB.empty) { const m = mesh(bikeB, layerMat(null, 'bike', { vertexColors: true, roughness: 0.95 }), group); (m as THREE.Mesh).name = 'bike-lanes'; }

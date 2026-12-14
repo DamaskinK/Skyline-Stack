@@ -155,7 +155,7 @@ export interface OsmCrossing { p: [number, number]; c: string; m?: string; r?: s
 export interface OsmRoute { k: 'bus' | 'tram'; ref: string; id: number; w: number[]; p: number[][]; v?: number; from?: string; to?: string }
 export interface OsmExtract {
   id?: string; source?: string; site?: Site; half: number; frame?: string;
-  roads: OsmRoad[]; rails?: OsmPoly[]; stops?: [number, number][]; parking?: (OsmPoly & { pk?: string })[];
+  roads: OsmRoad[]; rails?: OsmPoly[]; oldRails?: OsmPoly[]; stops?: [number, number][]; parking?: (OsmPoly & { pk?: string })[];
   busStops?: { p: [number, number]; n?: string; sp?: [number, number] }[]; busLines?: { p: number[]; ref?: string }[];      // S0005 09: bus stop platforms and the ways of route=bus relations
   crossings?: OsmCrossing[]; signals?: { p: [number, number]; d?: string }[]; routes?: OsmRoute[];      // S0007 01: highway=crossing and highway=traffic_signals nodes, route=bus / route=tram relations
   buildings: OsmBuilding[]; parks: OsmPark[]; water: OsmPoly[];

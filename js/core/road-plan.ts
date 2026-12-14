@@ -44,7 +44,7 @@ export interface RoadJunction { x: number; z: number; arms: JunctionArm[]; signa
 export interface RoadCrossing { x: number; z: number; rot: number; w: number; tx: number; tz: number; kind: 'zebra' | 'unmarked'; signal: boolean; node: [number, number]; road: number; cw: number; s: number; junction: number; arm: number; moved?: boolean; reach?: number[] }      // moved: OSM put the node in the middle of the junction, the zebra lies on the arm the footway crosses; reach: the OSM roads of other carriageways its stripes run onto (a crossing at a corner)
 export interface StopLine { x: number; z: number; rot: number; w: number; junction: number; arm: number }       // x, z: the end of the line at the carriageway centre; it runs `w` m to the left of `rot` (the incoming lanes)
 export interface Marking { kind: 'centre' | 'lane' | 'edge'; cw: number; p: Line; w: number; dash?: [number, number]; phase?: number; bus?: boolean }
-export interface BikeStrip { p: Line; w: number; cycleway: boolean }
+export interface BikeStrip { p: Line; w: number; cycleway: boolean; ow?: boolean }       // ow: a one-way cycleway, ridden along p (S0007 09)
 export interface TransitLine { k: 'bus' | 'tram'; ref: string; from?: string; to?: string; p: Line[] }
 export interface ParkingBay { ring: Ring; kind: 'lot' | 'kerb' }
 export interface RoadPlan {
@@ -734,9 +734,11 @@ function planBikes(osm: OsmExtract, plan: RoadPlan, paths: Path[], clear: (x: nu
   for (const ch of chains) {
     const w = Math.max(...ch.map((c) => roads[c.road].w));
     const { p } = chainLine(roads, ch, (r) => roadLine(r.p, r.w, false));
-    const P = pathOf(p);
+    // S0007 09: a cycleway whose OSM ways are all one-way runs the way they do (the line turned round if the first way runs against it); it has no centre line
+    const ow = ch.every((c) => roads[c.road].ow), back = ow && (roads[ch[0].road].ow ?? 1) * (ch[0].flip ? -1 : 1) < 0;
+    const P = pathOf(back ? rev(p) : p);
     const onZebra = (x: number, z: number): boolean => zebras.some((zb) => { const dx = x - zb.x, dz = z - zb.z; return Math.abs(dx * zb.tx + dz * zb.tz) < ZEBRA_DEPTH / 2 + w / 2 + 0.3 && Math.abs(-dx * zb.tz + dz * zb.tx) < zb.w / 2 + w / 2 + 0.3; });
-    for (const [a, b] of runs(0, P.len, (s) => { const [x, z] = pointAt(P, s); return onZebra(x, z) || onGrid(cars, x, z, w / 2, () => false); })) if (b - a >= BIKE_MIN) out.push({ p: offsetRun(P, a, b, 0), w, cycleway: true });
+    for (const [a, b] of runs(0, P.len, (s) => { const [x, z] = pointAt(P, s); return onZebra(x, z) || onGrid(cars, x, z, w / 2, () => false); })) if (b - a >= BIKE_MIN) out.push({ p: offsetRun(P, a, b, 0), w, cycleway: true, ...(ow ? { ow: true } : {}) });
   }
   // on-street bike lanes: where OSM tags them (cycleway, cycleway:right / :left / :both = lane or track), outside the kerb
   const others = segGrid(plan.carriageways.map((c, i) => ({ p: c.p, h: c.w / 2, owner: i })));

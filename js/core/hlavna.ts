@@ -1,7 +1,7 @@
 // Hlavna as in real life (S0006 40), plain data (no Three.js). The pedestrian main street of Kosice has, from the middle outwards:
 // the landmarks (cathedral, singing fountain, theatre, lawns), the old tram tracks set in the paving (no tram runs on them, no stop),
 // the bike lane, and the pedestrian area along the house fronts. OpenStreetMap holds the two bike lanes of Hlavna and the named foot streets;
-// the old tracks and the pedestrian lanes are planned from them (`planHlavna`). Walkers never stand on a bike lane (`clipRoutes`, `onBikeLane`).
+// the pedestrian lanes are planned from them (`planHlavna`); S0007 09: the old tracks are the disused tram ways OSM has (`clipOldTracks`; `planHlavna` tracks are no longer drawn). Walkers never stand on a bike lane (`clipRoutes`, `onBikeLane`).
 // Frame: metres, x east, z south. Deterministic: no random numbers.
 import { lineOutside, offsetLine, pointLine, pointSeg } from './geometry2d.js';
 import type { Box4, Line, Ring } from './geometry2d.js';
@@ -65,6 +65,14 @@ const nearest = (x: number, z: number, lines: Line[]): { d: number; tx: number; 
   return best;
 };
 
+/** A carriageway widened by its kerb, bike lane and sidewalk (4 m each side), as a ring with its box. */
+const carRing = (r: OsmRoad): { r: Ring; box: Box4 } => { const l = offsetLine(r.p, r.w / 2 + 4), q = offsetLine(r.p, -(r.w / 2 + 4)), ring = l.slice(); for (let i = q.length - 2; i >= 0; i -= 2) ring.push(q[i], q[i + 1]); let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (let i = 0; i < ring.length; i += 2) { x0 = Math.min(x0, ring[i]); x1 = Math.max(x1, ring[i]); z0 = Math.min(z0, ring[i + 1]); z1 = Math.max(z1, ring[i + 1]); } return { r: ring, box: [x0, z0, x1, z1] as Box4 }; };
+/** S0007 09: the disused tram ways of OSM, cut like the tracks of `planHlavna` at houses, landmarks, basins, carriageways and the construction site (pieces under HLAVNA.minRun dropped). */
+export function clipOldTracks(lines: Line[], roads: OsmRoad[], obstacles: { r: Ring; box: Box4 }[], blocks: { r: Ring; box: Box4 }[] = []): Line[] {
+  const cars = roads.filter((r) => r.k === 'main' || r.k === 'street' || r.k === 'lane').map(carRing);
+  return lines.flatMap((p) => lineOutside(p, [...obstacles, ...cars, ...blocks], 1.6 + 0.4, HLAVNA.minRun));
+}
+
 export interface HlavnaPlan { tracks: Line[]; walks: Line[] }
 /** The old tracks and the pedestrian lanes of Hlavna. A cycleway belongs to Hlavna where another cycleway runs parallel 22-90 m across and a foot street named Hlavna lies near the middle.
  *  Tracks and lanes are cut at houses, landmarks, basins, carriageways (`roads`, widened by their kerb, bike lane and sidewalk) and the construction site (`blocks`). Returns nothing where
@@ -75,7 +83,7 @@ export function planHlavna(roads: OsmRoad[], obstacles: { r: Ring; box: Box4 }[]
   const cyc = roads.filter((r) => r.bike === 2 && (r.k === 'path' || r.k === 'walk') && r.p.length >= 6);
   if (!named.length || cyc.length < 2) return out;
   const cars = roads.filter((r) => r.k === 'main' || r.k === 'street' || r.k === 'lane');
-  const carRings = cars.map((r) => { const l = offsetLine(r.p, r.w / 2 + 4), q = offsetLine(r.p, -(r.w / 2 + 4)), ring = l.slice(); for (let i = q.length - 2; i >= 0; i -= 2) ring.push(q[i], q[i + 1]); let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (let i = 0; i < ring.length; i += 2) { x0 = Math.min(x0, ring[i]); x1 = Math.max(x1, ring[i]); z0 = Math.min(z0, ring[i + 1]); z1 = Math.max(z1, ring[i + 1]); } return { r: ring, box: [x0, z0, x1, z1] as Box4 }; });
+  const carRings = cars.map(carRing);
   cyc.forEach((c, ci) => {
     const others = cyc.filter((_, k) => k !== ci).map((o) => o.p);
     // is this point of the lane one of Hlavna? Returns the side of the other lane (+1 / -1 as the sign of the cross product with the lane direction) or 0
