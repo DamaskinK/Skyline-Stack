@@ -3,7 +3,7 @@
 import { crossPoint, pathLength } from './core/crossings.js';
 import { landmarkRings, modelParkRings, pavedRings, buildingTrims, buildingRoofs, woodRings } from './core/landmark-sites.js';
 import * as THREE from 'three';
-import { CFG } from './config.js';
+import { CFG, PLOT_CARS } from './config.js';
 import { scene, camera, renderer, setEnvironment, setLevelFar, setNearProcedural, setCarModel, setProcOffset, GROUND_Y } from './world.js';
 import { buildNearRing } from './near-ring.js';
 import { buildMiddleFar, setDem, setRiver } from './far-ring.js';
@@ -19,7 +19,7 @@ import type { Plan } from './core/placement.js';
 import { tramTracks } from './core/road-transit.js';
 import { bakeWalkHeights } from './walk-height.js';
 import { traffic } from './world.js';
-import { People } from './fx.js';
+import { People, lifeCount } from './fx.js';
 import { Trams } from './trams.js';
 traffic.obstacles = () => Trams.line?.bodies() ?? [];       // S0006 24: the cars wait for the trams (their bodies and the track they sweep next)
 traffic.onRoadStep = (dt) => Trams.line?.sync(dt);       // S0007 04: on a road-plan plot the trams run on the road simulation
@@ -81,7 +81,7 @@ export function applyLevelAssets(id: string, assets: LevelAssets, plot: Plot | n
   initFacades(assets);
   setTowerKit(assets.tower as THREE.Object3D | undefined);
   setPlotTowerKits(assets);
-  level.id = id; level.plotId = plot ? plot.id : null; level.env = assets.sky ?? null; People.setCity(id);
+  level.id = id; level.plotId = plot ? plot.id : null; traffic.scale = (plot && PLOT_CARS[plot.id]) ? PLOT_CARS[plot.id] / lifeCount('cars', 5, 'high') : 1; level.env = assets.sky ?? null; People.setCity(id);       // (scale: the cars this plot carries, S0007 08)
   envRT?.dispose(); envRT = null;
   if (assets.sky) {
     pmrem ??= new THREE.PMREMGenerator(renderer);

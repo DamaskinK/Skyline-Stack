@@ -381,7 +381,7 @@ const busGeo = mergeColored([
   ...[[-1, -3.6], [1, -3.6], [-1, 3.4], [1, 3.4]].map(([x, z]): [THREE.BufferGeometry, number] => [new THREE.CylinderGeometry(0.5, 0.5, 0.34, 12).rotateZ(Math.PI / 2).translate(x * 1.2, 0.5, z), 0x1a1a1a]),
 ]);
 const busLightGeo = mergeColored([[box(0.4, 0.22, 0.08, -0.85, 0.95, 5.32), 0xfff6d0], [box(0.4, 0.22, 0.08, 0.85, 0.95, 5.32), 0xfff6d0], [box(0.4, 0.2, 0.08, -0.85, 1.0, -5.32), 0xff2a2a], [box(0.4, 0.2, 0.08, 0.85, 1.0, -5.32), 0xff2a2a]]);
-const MAX_CARS = 96;       // S0006 01: 2.4 times the S0005 fleet (the preset and the finished plots say how many drive: js/fx.ts)
+const MAX_CARS = 120;      // S0006 01: 2.4 times the S0005 fleet (the preset and the finished plots say how many drive: js/fx.ts); S0007 08: 120, the busiest plots (config.ts PLOT_CARS)
 // S0006 17: the cars are the Slovak fleet of cars.glb (js/cars.ts, setCarModel); this root carries the procedural offset like the bus meshes
 const carRoot = new THREE.Group(); carRoot.name = 'car-root'; scene.add(carRoot);
 let carFleet: CarFleet | null = null, carSrc: THREE.Object3D | null = null;
@@ -476,8 +476,8 @@ const hideCar = (i: number) => { for (const x of [busMesh, busLights]) x.setMatr
 export interface BusAtStop { stop: number; x: number; z: number; hx: number; hz: number; t: number; dur: number; art: boolean; key: string }       // (key: the bus's passengers, js/passengers.ts)
 /** What the browser checks read of the traffic: vehicles that appeared in the camera view, vehicles driving now, vehicles standing now. */
 export interface TrafficStats { popInView: number; active: number; waiting: number }
-export const traffic: { cap: number; count: number; want: number; mode: 'grid' | 'osm'; stats: TrafficStats; setLights(h: { lights: Light[]; update(dt: number): void; time(): number } | null): void; setCount(n: number): void; resetSim(seed?: number): void; setRoadPlan(roads: RoadPlan | null, half: number, transit?: TransitInput, rails?: number[][]): void; setTramCount(n: number): void; roadTrams(): ({ track: number; s: number; v: number } | null)[]; onRoadStep: ((dt: number) => void) | null; onRoadTick: ((dt: number) => void) | null; obstacles: (() => Obstacle[]) | null; dwelling(): BusAtStop[]; spots(): { x: number; z: number; hx: number; hz: number; v: number; bus: boolean; stuck: number; id: number; by: number; r: number; s: number; len: number; age: number; fwd: number; dwell: boolean; parked: boolean; st: string; hb: number }[]; boxes(): Map<number, Rect[]>; warmUp(): void; updateRoutes(dt: number): void; update(dt: number): void } = {
-  cap: 999, count: 34, want: 34, mode: 'grid', stats: { popInView: 0, active: 0, waiting: 0 },
+export const traffic: { cap: number; scale: number; count: number; want: number; mode: 'grid' | 'osm'; stats: TrafficStats; setLights(h: { lights: Light[]; update(dt: number): void; time(): number } | null): void; setCount(n: number): void; resetSim(seed?: number): void; setRoadPlan(roads: RoadPlan | null, half: number, transit?: TransitInput, rails?: number[][]): void; setTramCount(n: number): void; roadTrams(): ({ track: number; s: number; v: number } | null)[]; onRoadStep: ((dt: number) => void) | null; onRoadTick: ((dt: number) => void) | null; obstacles: (() => Obstacle[]) | null; dwelling(): BusAtStop[]; spots(): { x: number; z: number; hx: number; hz: number; v: number; bus: boolean; stuck: number; id: number; by: number; r: number; s: number; len: number; age: number; fwd: number; dwell: boolean; parked: boolean; st: string; hb: number }[]; boxes(): Map<number, Rect[]>; warmUp(): void; updateRoutes(dt: number): void; update(dt: number): void } = {
+  cap: 999, scale: 1, count: 34, want: 34, mode: 'grid', stats: { popInView: 0, active: 0, waiting: 0 },
   setLights(h) { lightsNow = h; },
   /** S0006 46: traffic, lights and trams back to their state at plot load (seeded, clocks at 0), for the soaks. */
   resetSim(seed) { road?.reset(seed); lightsNow?.reset?.(); roadWarm = true; this.stats.popInView = 0; },
@@ -499,7 +499,7 @@ export const traffic: { cap: number; count: number; want: number; mode: 'grid' |
   },
   onRoadStep: null,       // after the road simulation stepped (js/level-scene.ts: the trams are placed from it)
   onRoadTick: null,       // S0007 06: after every fixed step of the road simulation (js/fx.ts: the walkers of the zebras step with it, so the same seed gives the same traffic at any frame rate)
-  setCount(n) { this.want = n; this.count = this.mode === 'osm' && !road ? 0 : Math.min(MAX_CARS, this.cap, n); road?.setTarget(this.count); },       // (the bus meshes keep all MAX_CARS instances: the lines drive buses in slots past the count, S0007 07 review)
+  setCount(n) { this.want = n; this.count = this.mode === 'osm' && !road ? 0 : Math.min(MAX_CARS, this.cap, Math.round(n * this.scale)); road?.setTarget(this.count); },       // (scale: the plot's share, config.ts PLOT_CARS, S0007 08)       // (the bus meshes keep all MAX_CARS instances: the lines drive buses in slots past the count, S0007 07 review)
   obstacles: null,       // the trams of the scene (set by js/level-scene.ts): cars wait for them
   // where every driving vehicle is (browser checks: signals, queues): world x, z, heading, speed
   spots() {
