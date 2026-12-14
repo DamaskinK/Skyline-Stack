@@ -1,6 +1,6 @@
 // S0007 03: the traffic simulation on the road plan (js/core/road-traffic.ts), stepped with a fixed step and no view, on Terasa's real data.
 import { describe, expect, it } from 'vitest';
-import { RoadTraffic, STEP } from '../../js/core/road-traffic.js';
+import { RoadTraffic, STEP, WARM_S } from '../../js/core/road-traffic.js';
 import type { CarSpec } from '../../js/core/road-traffic.js';
 import { planNearRing } from '../../js/core/placement.js';
 import { rectsOverlap } from '../../js/core/boxes.js';
@@ -154,7 +154,7 @@ describe('cars on Terasa', () => {
     expect(litWrong / lit).toBeLessThan(0.02);
   });
 
-  it('cars appear and leave only far out on the run-on of the plot edges, in the fog (no car is taken away in the plot)', () => {
+  it('after the first step cars appear and leave only far out on the run-on of the plot edges, in the fog (no car is taken away in the plot)', () => {
     const t = make(60, 6), seen = new Map<number, [number, number, number]>();       // x, z, age of the car in each slot at the last step
     let born = 0, gone = 0, nearest = Infinity;
     for (let k = 0; k < 300 / STEP; k++) {
@@ -162,7 +162,7 @@ describe('cars on Terasa', () => {
       for (const c of t.cars) {
         const l = seen.get(c.id);
         if (l && (!c.active || c.age < l[2])) { gone++; nearest = Math.min(nearest, Math.hypot(l[0], l[1])); seen.delete(c.id); }
-        if (c.active && !seen.has(c.id)) { born++; if (c.why !== 'parked') nearest = Math.min(nearest, Math.hypot(c.x, c.z)); }      // (the cars parked in a car park at the start, S0007 05)
+        if (c.active && !seen.has(c.id)) { born++; if (k > 0) nearest = Math.min(nearest, Math.hypot(c.x, c.z)); }      // (the first step fills the lanes and the car parks of the plot, S0007 05 / 06)
         if (c.active) seen.set(c.id, [c.x, c.z, c.age]);
       }
     }
@@ -187,5 +187,41 @@ describe('every move through the signals of a junction complex can be driven', (
       if (green < 4 && room < 6) stuck.push(`move ${M.id}: green ${green.toFixed(1)} s, room ${room.toFixed(1)} m`);
     }
     expect(stuck).toEqual([]);
+  });
+});
+
+// S0007 06: the old simulation put its cars into the plot at once (wherever the camera did not look), so a plot had its traffic from the first frame. The road
+// simulation spreads the cars of the count over its lanes on its first step, and js/world.ts runs it WARM_S before the first frame: from then on the plot
+// holds about the cars it holds after ten minutes, and keeps them.
+describe('the streets carry their traffic from the first step', () => {
+  const ids = ['terasa', 'juzna', 'kulturpark', 'hlavna-south', 'cathedral'];
+  const fleet = Array.from({ length: 96 }, (_, i): CarSpec | null => (i % 9 === 0 ? null : { len: [4.2, 4.6, 3.7, 4.0, 4.5, 4.7, 4.9][i % 7], wid: [1.8, 1.8, 1.7, 1.75, 1.85, 1.8, 1.9][i % 7] }));      // the slots of js/world.ts (its buses: the road-transit tests)
+  for (const id of ids) for (const n of [27, 90]) it(`${id}, ${n} cars: the plot holds its cars at once and keeps them; the main streets carry cars from the start; no overlap`, () => {
+    const p = planNearRing(JSON.parse(fs.readFileSync(`assets/levels/kosice/plots/${id}.json`, 'utf8')) as OsmExtract), h = p.osm.half, cws = p.roads!.carriageways;
+    const t = new RoadTraffic(p.roads!, fleet, { half: h, lights: p.detail.lights, seed: 1, rails: p.tramLines.map((r) => r.p) }); t.setTarget(n);
+    const segs = t.net.segs, inside = (): typeof t.cars => t.cars.filter((c) => c.active && Math.max(Math.abs(c.x), Math.abs(c.z)) < h);
+    const at: number[] = []; let overlaps = 0, steady = 0, samples = 0;
+    const w0 = Math.round(WARM_S / STEP);
+    for (let k = 0; k <= w0 + 600 / STEP; k++) {
+      t.step();
+      if (k === w0) {
+        // every main street with 300 m of lanes in the plot has a car on it (the High fleet)
+        const lanes = segs.filter((S) => !S.move && S.live && S.car && !S.bay && !S.hub && !S.only && S.cw >= 0);
+        const len = new Map<number, number>(); for (const S of lanes) len.set(S.cw, (len.get(S.cw) ?? 0) + (S.src ? S.len - S.extTo : S.sink ? S.extFrom : S.len));
+        const carried = new Set(inside().map((c) => segs[c.seg].cw));
+        const bare = [...len].filter(([cw, l]) => cws[cw].k === 'main' && l >= 300 && !carried.has(cw)).map(([cw, l]) => `${cws[cw].name ?? cw} ${l.toFixed(0)} m`);
+        if (n === 90) expect(bare).toEqual([]);
+      }
+      if (k === w0 || k === w0 + Math.round(30 / STEP) || k === w0 + Math.round(120 / STEP)) at.push(inside().length);
+      if ((k - w0) * STEP >= 300 && k % 30 === 0) { steady += inside().length; samples++; }
+      if (k % 15 || (k - w0) * STEP > 120) continue;
+      const cars = inside();
+      for (let i = 0; i < cars.length; i++) for (let j = i + 1; j < cars.length; j++) if (rectsOverlap(rect(cars[i]), rect(cars[j]), 0.05)) overlaps++;
+    }
+    steady /= samples;
+    if (process.env.DBG) console.log(id, n, at.join(' '), 'steady', steady.toFixed(1));
+    expect(at[0]).toBeGreaterThanOrEqual(0.75 * steady);      // (the count in the plot swings by a sixth while it runs)
+    expect(Math.min(at[1], at[2])).toBeGreaterThanOrEqual(0.7 * steady);
+    expect(overlaps).toBe(0);
   });
 });

@@ -8,8 +8,8 @@
 //    a crossing move is still inside the shared stretch, the lane it goes to has room for it behind the last car there (so it never stops inside the
 //    junction), no walker is on a zebra of its way, no tram on it, and no car with priority is about to come (or one has waited longer than FAIR s).
 //    Nobody waits on someone who waits on them, so junctions cannot deadlock; there are no despawn timers.
-//  - Cars enter at the plot edges and leave there, on a straight run-on of the lane far out (R_OUT m from the plot centre, in the fog), so nobody sees one
-//    appear or go. A lane that leads to no way out (a dead end inside the plot) is not driven.
+//  - The first step spreads the cars of the count over the lanes as the running simulation does (S0007 06); after that cars enter at the plot edges and leave
+//    there, on a straight run-on of the lane far out (R_OUT m from the plot centre, in the fog), so nobody sees one appear or go. A lane that leads to no way out (a dead end inside the plot) is not driven.
 //  - Gap keeping: the slowest of the cruise speed, the speed for the curves ahead, the speed that stops behind the car in front (safeSpeed), before the
 //    junction entry while the move is not granted, before a zebra with walkers (the yield hook) and before a tram or bus (obstacles). A move never runs
 //    into the car in front (hard clamp), so bodies cannot overlap on a lane.
@@ -26,6 +26,7 @@ import { BUS_AXLES, busBodies, busPose } from './bus-pose.js';
 import type { BusPose } from './bus-pose.js';
 
 export const STEP = 1 / 30;            // s: one simulation step
+export const WARM_S = 60;            // s: at plot load the simulation runs this long before the first frame (S0007 06: queues at the lights, buses and trams on their lines)
 export const MAX_STEPS = 6;            // steps per frame at most (a long frame is dropped, the simulation does not catch up)
 export const MIN_LINK = 12;            // m: a lane shorter than this between two junction nodes joins them into one junction
 export const EDGE_IN = 15;             // m: a free carriageway end this close to the edge of the extract is a plot edge (cars come and go there)
@@ -509,9 +510,9 @@ export class RoadTraffic {
   private onSeg: Veh[][] = []; private holders: Veh[][] = []; private head: (Veh | null)[] = [];
   private yieldQuery: YieldQuery | null = null; private obstacles: Obstacle[] = [];
   private p1: Pt = { x: 0, z: 0, tx: 0, tz: 0 }; private p2: Pt = { x: 0, z: 0, tx: 0, tz: 0 }; private q2 = [0, 0];
-  private busAt = {} as BusPose;
+  private busAt = {} as BusPose; private readonly half: number;
   constructor(plan: RoadPlan, specs: (CarSpec | null)[], opts: RoadTrafficOptions) {
-    this.net = buildNet(plan, opts.half, opts.lights ?? [], opts.rails ?? []);
+    this.half = opts.half; this.net = buildNet(plan, opts.half, opts.lights ?? [], opts.rails ?? []);
     if (opts.rails) this.setRails(opts.rails);
     this.transit = opts.transit ? opts.transit(this.net, opts.lights ?? [], opts.half) : null;
     this.veh = specs.map((s, i) => new Veh(i, s)); this.cars = this.veh;
@@ -876,13 +877,15 @@ export class RoadTraffic {
     const o = { x: 0, z: 0, hx: 0, hz: 1 }; this.pose(i, alpha, o);
     out.push({ x: o.x, z: o.z, ux: o.hx, uz: o.hz, a: v.len / 2, b: v.wid / 2 });
   }
-  /** Cars in the plot (not on the run-on out of it). */
+  /** Cars in the plot and on their way (not on the run-out of an edge lane). */
   private present(): number { let n = 0; for (const v of this.veh) if (v.active && v.kind === 'car') { const S = this.net.segs[v.seg]; if (!(S.sink && v.s > S.extFrom)) n++; } return n; }
+  private freeCar(): Veh | undefined { return this.veh.find((q) => !q.active && q.spec && q.kind === 'car' && q.id < this.limit); }
   private spawn(): void {
     const src = this.net.sources; if (!src.length) return;
     let want = 0; for (const v of this.veh) if (v.spec && v.kind === 'car' && v.id < this.limit) want++;
+    if (this.steps === 0) this.seedLanes(want);
     if (this.present() >= want) return;
-    const v = this.veh.find((q) => !q.active && q.spec && q.kind === 'car' && q.id < this.limit); if (!v) return;
+    const v = this.freeCar(); if (!v) return;
     const segs = this.net.segs, w = src.map((s) => segs[s].rank * segs[s].n), tot = w.reduce((a, b) => a + b, 0);
     let x = this.rnd() * tot, k = 0; while (k < src.length - 1 && x >= w[k]) { x -= w[k]; k++; }
     const si = src[k], s0 = v.back + 0.5; let gap = Infinity, lv = 0;
@@ -891,6 +894,41 @@ export class RoadTraffic {
     v.clear(); v.active = true; v.seg = si; v.s = s0; v.prev = -1; v.cruise = 7 + this.rnd() * 4; v.bay = -1; v.next = this.choose(v, si);
     v.v = Math.min(v.cruise, safeSpeed(gap - FOLLOW.s0, lv)); v.vt = v.v;
     this.poseOf(v); v.px = v.x; v.pz = v.z; v.phx = v.hx; v.phz = v.hz;
+  }
+  /** S0007 06: the first step puts the cars of the count on the lanes, as the running simulation spreads them: on the lanes in the plot (a lane's share: its length
+   *  there, a main road's twice) and on the lanes outside it (not the run-outs), at the same density (before, every car started far out and the plot stood empty
+   *  for a minute). Each drives at the speed it could stop at: before the end of its lane, behind the car in front. */
+  private seedLanes(want: number): void {
+    const segs = this.net.segs, lanes = segs.filter((S) => !S.move && S.live && S.car && !S.bay && !S.hub && !S.only), h = this.half, q = this.p1;
+    const pool: [number[], number[]] = [[], []];      // inside, outside (not the run-outs): lane and arc of every 3 m (twice on a main road)
+    for (const S of lanes) for (let u = 4; u < (S.sink ? S.extFrom : S.len) - 4; u += 3) {
+      lineAt(S.p, S.cum, u, q); const out = +(Math.max(Math.abs(q.x), Math.abs(q.z)) >= h);
+      for (let r = 0; r < (S.rank >= 2 ? 2 : 1); r++) pool[out].push(S.id, u);
+    }
+    const share = pool[1].length / Math.max(2, pool[0].length);      // cars outside per car in the plot
+    const fill = (n: number, P: number[]): void => {
+      for (let put = 0, tries = 0; put < n && tries < n * 20 && P.length; tries++) {
+        const v = this.freeCar(); if (!v) return;
+        const k = Math.floor(this.rnd() * P.length / 2) * 2, S = segs[P[k]], s = P[k + 1] + (this.rnd() - 0.5) * 3;
+        if (s - v.back < 1 || s + v.fwd > S.len - 1) continue;
+        if ([...S.keep, ...S.tracks.map((c): [number, number] => [c.a0, c.a1])].some(([k0, k1]) => s + v.fwd + 3 > k0 && s - v.back - 3 < k1)) continue;       // (not on or by a tram track)
+        if (this.veh.some((o) => o.active && o.seg === S.id && Math.abs(o.s - s) < (s > o.s ? v.back + o.fwd : v.fwd + o.back) + 8)) continue;
+        v.clear(); v.active = true; v.seg = S.id; v.s = s; v.prev = -1; v.cruise = 7 + this.rnd() * 4; v.bay = -1; v.next = this.choose(v, S.id);
+        this.poseOf(v); put++;
+      }
+    };
+    let free = 0; for (const v of this.veh) if (!v.active && v.spec && v.kind === 'car' && v.id < this.limit) free++;
+    const nIn = Math.round(free / (1 + share)); fill(nIn, pool[0]); fill(free - nIn, pool[1]);
+    // speeds: from the front car of each lane back
+    for (const S of lanes) {
+      const on = this.veh.filter((o) => o.active && o.seg === S.id && o.age === 0 && o.kind === 'car' && o.bay < 0).sort((p, q) => q.s - p.s);
+      let lead: Veh | null = null;
+      for (const v of on) {
+        let sp = Math.min(v.cruise, S.cap[Math.min(S.cap.length - 1, Math.floor(v.s))], Math.sqrt(2 * B_COMF * Math.max(0, S.len - v.s - v.fwd - STOP_GAP - 2)));
+        if (lead) sp = Math.min(sp, safeSpeed(lead.s - lead.back - (v.s + v.fwd) - FOLLOW.s0, lead.v));
+        v.v = v.vt = Math.max(0, sp); this.poseOf(v); v.px = v.x; v.pz = v.z; v.phx = v.hx; v.phz = v.hz; lead = v;
+      }
+    }
   }
   // ── car parks with life (S0007 05) ──
   private taken = new Map<number, number>();         // bay segment -> the car that has it
@@ -932,7 +970,7 @@ export class RoadTraffic {
   private fillLots(): void {
     for (const S of this.net.segs) {
       if (!S.bay || !S.live || this.rnd() < 1 - LOT_FILL) continue;
-      const v = this.veh.find((q) => !q.active && q.spec && q.kind === 'car' && q.id < this.limit); if (!v) return;
+      const v = this.freeCar(); if (!v) return;
       v.clear(); v.active = true; v.seg = S.id; v.s = S.len; v.prev = -1; v.next = -1; v.cruise = 7 + this.rnd() * 4;
       v.bay = S.id; this.taken.set(S.id, v.id); v.park = this.rnd() * LOT_DWELL[1]; v.why = 'parked'; v.braking = false;
       this.poseOf(v); v.px = v.x; v.pz = v.z; v.phx = v.hx; v.phz = v.hz;

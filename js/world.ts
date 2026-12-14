@@ -14,7 +14,7 @@ import { BODIES, SIZE, TRAFFIC_SEED, carLook } from './core/car-mix.js';
 import { NEWTOWN_GRID, newtownFurniture, newtownSite, newtownPlaced, hits, footprint, auditObjects } from './core/placement.js';
 import { boxRing, ringRing } from './core/geometry2d.js';
 import type { Rect } from './core/boxes.js';
-import { RoadTraffic, STEP as ROAD_STEP } from './core/road-traffic.js';
+import { RoadTraffic, STEP as ROAD_STEP, WARM_S } from './core/road-traffic.js';
 import type { Body as RoadBody, CarSpec, Obstacle, Pt as RoadPt } from './core/road-traffic.js';
 import { busPose } from './core/bus-pose.js';
 import type { BusPose } from './core/bus-pose.js';
@@ -464,7 +464,7 @@ const roadSpecs: CarSpec[] = [
   ...Array.from({ length: ROAD_TRAMS }, (): CarSpec => ({ len: 26.6, wid: 2.65, kind: 'tram' })),
 ];
 let roadTrams = 1;
-let road: RoadTraffic | null = null, roadHalf = 0, roadDebug: TrafficDebug | null = null;
+let road: RoadTraffic | null = null, roadWarm = false, roadHalf = 0, roadDebug: TrafficDebug | null = null;
 export const roadTraffic = (): RoadTraffic | null => road;
 const roadPose = { x: 0, z: 0, hx: 0, hz: 1 };
 const roadAt: RoadPt = { x: 0, z: 0, tx: 0, tz: 1 }, roadBodies: RoadBody[] = [];
@@ -481,12 +481,12 @@ export const traffic: { cap: number; count: number; want: number; mode: 'grid' |
   cap: 999, count: 34, want: 34, mode: 'grid', stats: { popInView: 0, active: 0, waiting: 0 },
   setLights(h) { lightsNow = h; },
   /** S0006 46: traffic, lights and trams back to their state at plot load (seeded, clocks at 0), for the soaks. */
-  resetSim(seed) { road?.reset(seed); lightsNow?.reset?.(); this.stats.popInView = 0; },
+  resetSim(seed) { road?.reset(seed); lightsNow?.reset?.(); roadWarm = true; this.stats.popInView = 0; },
   /** S0007 03 / 04: the road plan of the plot (null: none): its cars, and the bus and tram lines of `transit`, run on the road-plan simulation; `rails`: the tram tracks
    *  the trams run on (waiting cars keep clear of them). Call after setLights (they obey those lights). */
   setRoadPlan(roads, half, transit, rails = []) {
     roadDebug?.dispose(); roadDebug = null;
-    road = roads ? new RoadTraffic(roads, roadSpecs, { half, lights: lightsNow?.lights ?? [], seed: TRAFFIC_SEED, transit: transit ? transitOf(roads, transit) : undefined, rails }) : null; roadHalf = half;
+    road = roads ? new RoadTraffic(roads, roadSpecs, { half, lights: lightsNow?.lights ?? [], seed: TRAFFIC_SEED, transit: transit ? transitOf(roads, transit) : undefined, rails }) : null; roadHalf = half; roadWarm = !!road;
     this.stats.popInView = 0; this.setCount(this.want);
     if (road) { road.setTarget(this.count); road.setTramTarget(roadTrams); if (trafficDebugOn()) { roadDebug = makeTrafficDebug(road); carRoot.add(roadDebug.group); } }
   },
@@ -529,7 +529,9 @@ export const traffic: { cap: number; count: number; want: number; mode: 'grid' |
     if (!road) return;
     fleet?.begin(); startCars(); busSeen.length = 0;
     road.setObstacles(road.lines.some((l) => l.kind === 'tram') ? [] : (this.obstacles ? this.obstacles() : []));       // (trams on the road sim are its own vehicles)
-    road.advance(dt, () => { lightsNow?.update(ROAD_STEP); this.onRoadTick?.(ROAD_STEP); });
+    const tick = (): void => { lightsNow?.update(ROAD_STEP); this.onRoadTick?.(ROAD_STEP); };
+    if (roadWarm) { roadWarm = false; for (let k = 0; k < Math.round(WARM_S / ROAD_STEP); k++) { road.step(); tick(); } }       // S0007 06: the first frame after a load or reset sees the traffic of a running plot
+    road.advance(dt, tick);
     const at: At = { x: 0, z: 0, tx: 0, tz: 1 };
     viewProj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); viewFrustum.setFromProjectionMatrix(viewProj);
     const alpha = road.alpha; let active = 0, waiting = 0;
