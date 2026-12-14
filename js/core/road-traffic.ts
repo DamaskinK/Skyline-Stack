@@ -871,7 +871,7 @@ export class RoadTraffic {
         if (!o || o.next !== c.m || o.res >= 0 || o.seg !== Q.from) continue;
         const Lo = segs[Q.from]; if (this.sigState(Lo, t) !== 0) continue;
         const dO = Lo.len - (o.s + o.fwd), theirs = this.prio(Q, !!Lo.sig);
-        const longWait = o.v < 0.1 && o.wait > FAIR && o.wait > v.wait;
+        const longWait = o.v < 0.1 && o.wait > FAIR && o.wait > v.wait && o.deny !== 'zebra';       // (S0007 07: not one held by walkers: it goes when they have crossed, the others meanwhile)
         const coming = v.wait <= FAIR && o.v > 1 && dO / o.v < ETA && (theirs > mine || (theirs === mine && o.id < v.id));
         if (longWait || coming) return deny('yield', o.id);
       }
