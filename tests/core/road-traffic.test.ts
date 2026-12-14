@@ -47,7 +47,7 @@ describe('cars on Terasa', () => {
         const cars = t.cars.filter((c) => c.active), byId = new Map(cars.map((c) => [c.id, c]));
         const excused = (id: number, depth = 0): boolean => {
           const c = byId.get(id); if (!c || c.v > 0.1) return true;
-          if (c.why === 'red' || c.why === 'zebra') return true;
+          if (c.why === 'red' || c.why === 'zebra' || c.why === 'parked') return true;      // (parked: in a bay of a car park, S0007 05)
           if ((c.why === 'follow' || c.why === 'room') && depth < 40) return excused(c.blocker, depth + 1);
           return false;
         };
@@ -118,7 +118,7 @@ describe('cars on Terasa', () => {
       for (const c of t.cars) {
         if (!c.active) continue;
         if (c.why === 'zebra' && c.v < 0.5) gave++;
-        if (c.v < 0.1 && c.why !== 'red' && c.why !== 'zebra' && c.why !== 'follow' && c.why !== 'room') still.set(c.id, (still.get(c.id) ?? 0) + STEP); else still.delete(c.id);
+        if (c.v < 0.1 && c.why !== 'red' && c.why !== 'zebra' && c.why !== 'follow' && c.why !== 'room' && c.why !== 'parked') still.set(c.id, (still.get(c.id) ?? 0) + STEP); else still.delete(c.id);
         worstStall = Math.max(worstStall, still.get(c.id) ?? 0);
         for (let i = 0; i < zs.length; i++) {
           const key = `${c.id}:${i}`, hit = rectsOverlap(rect(c), zr[i], 0.05);
@@ -162,7 +162,7 @@ describe('cars on Terasa', () => {
       for (const c of t.cars) {
         const l = seen.get(c.id);
         if (l && (!c.active || c.age < l[2])) { gone++; nearest = Math.min(nearest, Math.hypot(l[0], l[1])); seen.delete(c.id); }
-        if (c.active && !seen.has(c.id)) { born++; nearest = Math.min(nearest, Math.hypot(c.x, c.z)); }
+        if (c.active && !seen.has(c.id)) { born++; if (c.why !== 'parked') nearest = Math.min(nearest, Math.hypot(c.x, c.z)); }      // (the cars parked in a car park at the start, S0007 05)
         if (c.active) seen.set(c.id, [c.x, c.z, c.age]);
       }
     }

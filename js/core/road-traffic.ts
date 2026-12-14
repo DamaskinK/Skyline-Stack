@@ -40,7 +40,7 @@ export const MIN_RADIUS = 3;           // m: a move with a tighter curve is not 
 
 export interface CarSpec { len: number; wid: number }
 /** Why a car drives slower than it would like: free road, a car in front, a curve, a red light, a car it gives way to, no room beyond the junction, a zebra with walkers, a tram or bus. */
-export type Why = 'free' | 'follow' | 'curve' | 'red' | 'yield' | 'room' | 'zebra' | 'obstacle';
+export type Why = 'free' | 'follow' | 'curve' | 'red' | 'yield' | 'room' | 'zebra' | 'obstacle' | 'parked';      // parked: in a bay of a car park (S0007 05)
 /** A tram body or the track it sweeps next (zone), or a bus of the other simulation: cars do not drive into it. */
 export interface Obstacle { x: number; z: number; r: number; zone: boolean }
 /** Walkers on zebras (js/core/crossings.ts zebraYield): the distance from the front bumper at (x, z), heading (hx, hz), to the zebra it must stop before, Infinity when free;
@@ -60,6 +60,7 @@ interface Seg {
   keep: [number, number][];                                            // stretches over tram tracks: nobody stops there
   sameIn: { m: number; sep: number }[];                                // moves out of the same lane: a car on m whose rear is before `sep` (on m) is still in front of a car on this one
   cw: number; d: number; k: number; n: number;                         // a lane: carriageway, direction along it, index from the right, lanes of its group
+  bay?: boolean; hub?: boolean; cusp?: number;                         // S0007 05 car parks: a bay (mouth to centre), the lane into a car park, the arc where a car backing out of a bay stops and drives forward
 }
 
 /** A car of the simulation (read only outside). x, z: centre; hx, hz: heading; braking: the brake lights are on. */
@@ -72,6 +73,7 @@ class Veh implements Car {
   active = false; seg = -1; s = 0; v = 0; next = -1; prev = -1; res = -1; cruise = 9; wait = 0; age = 0; stood = 0;
   why: Why = 'free'; blocker = -1; braking = false; vt = 0; adv = 0; deny: Why = 'free'; denyBy = -1;
   x = 0; z = 0; hx = 0; hz = 1; px = 0; pz = 0; phx = 0; phz = 1;
+  bay = -1; dwell = 0;                 // S0007 05: the bay segment it has taken, seconds it still stands there
   readonly len: number; readonly wid: number; readonly fwd: number; readonly back: number;
   constructor(readonly id: number, readonly spec: CarSpec | null) { this.len = spec?.len ?? 4.4; this.wid = spec?.wid ?? 1.8; this.fwd = this.back = this.len / 2; }
   clear(): void { this.active = false; this.seg = -1; this.s = 0; this.v = 0; this.next = -1; this.prev = -1; this.res = -1; this.wait = 0; this.age = 0; this.stood = 0; this.why = 'free'; this.blocker = -1; this.braking = false; }
@@ -110,7 +112,8 @@ export interface Net { segs: Seg[]; sources: number[]; junctions: number }
 export function buildNet(plan: RoadPlan, half: number, lights: Light[]): Net {
   const cws = plan.carriageways, J = plan.junctions;
   const cwP = cws.map((c) => ({ p: c.p, cum: cumOf(c.p) })), cwLen = cwP.map((q) => q.cum[q.cum.length - 1]);
-  const marked = (ci: number): boolean => cws[ci].k === 'main' || cws[ci].k === 'street';
+  const lotWays = new Set((plan.carParks ?? []).flatMap((cp) => [...cp.hubsIn, ...cp.hubsOut].map((h) => h.cw)));      // S0007 05: the ways into car parks with life are driven too
+  const marked = (ci: number): boolean => cws[ci].k === 'main' || cws[ci].k === 'street' || lotWays.has(ci);
   const wrap = (ci: number, s: number): number => (cws[ci].closed ? ((s % cwLen[ci]) + cwLen[ci]) % cwLen[ci] : Math.max(0, Math.min(cwLen[ci], s)));
   const pt: Pt = { x: 0, z: 0, tx: 0, tz: 0 }, pt2: Pt = { x: 0, z: 0, tx: 0, tz: 0 };
   const cwPoint = (ci: number, s: number, off: number): [number, number] => {
@@ -136,6 +139,10 @@ export function buildNet(plan: RoadPlan, half: number, lights: Light[]): Net {
   // stations: the junction nodes along every carriageway
   const sts: { s: number; node: number }[][] = cws.map(() => []);
   J.forEach((j, ji) => { for (const a of j.arms) if (marked(a.cw) && !sts[a.cw].some((q) => q.node === ji && Math.abs(q.s - a.s) < 0.6)) sts[a.cw].push({ s: a.s, node: ji }); });
+  for (const ci of lotWays) for (const s of [0, cwLen[ci]]) {         // S0007 05: a way into a car park ends at a junction it is no arm of
+    const [x, z] = cwPoint(ci, s, 0), ji = J.findIndex((j) => Math.hypot(j.x - x, j.z - z) < 1.5);
+    if (ji >= 0 && !sts[ci].some((q) => q.node === ji)) sts[ci].push({ s, node: ji });
+  }
   // links: the stretches between stations (and a free end)
   const links: { cw: number; sA: number; sB: number; A: number; B: number; internal: boolean }[] = [];
   cws.forEach((c, ci) => {
@@ -148,7 +155,8 @@ export function buildNet(plan: RoadPlan, half: number, lights: Light[]): Net {
   const ends = (k: number, d: number, clamp: boolean): [number, number] => {       // arc where lanes of direction d start and end on link k
     const q = links[k], span = q.sB - q.sA, cap = (e: number): number => (clamp ? Math.min(e, 0.4 * span) : e);
     const aiA = q.A >= 0 ? armOf(q.A, q.cw, q.sA, 1) : -1, aiB = q.B >= 0 ? armOf(q.B, q.cw, wrap(q.cw, q.sB), -1) : -1;
-    const atA = q.A < 0 ? 0 : aiA < 0 ? 1 : d > 0 ? mouthOf(q.A, aiA) : entryOf(q.A, aiA), atB = q.B < 0 ? 0 : aiB < 0 ? 1 : d > 0 ? entryOf(q.B, aiB) : mouthOf(q.B, aiB);
+    const lotMouth = (ji: number): number => (lotWays.has(q.cw) ? Math.max(1, ...J[ji].arms.map((_, ai) => mouthOf(ji, ai))) : 1);      // S0007 05: clear of the junction it is no arm of
+    const atA = q.A < 0 ? 0 : aiA < 0 ? lotMouth(q.A) : d > 0 ? mouthOf(q.A, aiA) : entryOf(q.A, aiA), atB = q.B < 0 ? 0 : aiB < 0 ? lotMouth(q.B) : d > 0 ? entryOf(q.B, aiB) : mouthOf(q.B, aiB);
     return d > 0 ? [q.sA + cap(atA), q.sB - cap(atB)] : [q.sB - cap(atB), q.sA + cap(atA)];
   };
   const countOf = (k: number, d: number): number => { const q = links[k]; let n = 99; for (let s = q.sA; s <= q.sB; s += Math.max(1, (q.sB - q.sA) / 12)) n = Math.min(n, lanesAt(q.cw, s, d).length); return n === 99 ? 0 : n; };
@@ -167,7 +175,9 @@ export function buildNet(plan: RoadPlan, half: number, lights: Light[]): Net {
   links.forEach((q, k) => {
     for (const d of [1, -1]) {
       const n = countOf(k, d); if (!n) continue;
-      const [s0, s1] = ends(k, d, q.internal); if ((s1 - s0) * d < 0.2) continue;
+      let [s0, s1] = ends(k, d, q.internal);
+      if (lotWays.has(q.cw) && (q.A < 0) !== (q.B < 0) && (s1 - s0) * d < 2) { const f = q.A < 0 ? q.sA : q.sB, g = f + (q.A < 0 ? 2 : -2); [s0, s1] = d * (g - f) > 0 ? [f, g] : [g, f]; }      // S0007 05: a short way out of a car park keeps 2 m of lane at the car park
+      if ((s1 - s0) * d < 0.2) continue;
       const g: Group = { lanes: [], from: d > 0 ? q.A : q.B, to: d > 0 ? q.B : q.A, internal: q.internal, link: k, d }; groups.push(g);
       const steps = Math.max(1, Math.ceil(Math.abs(s1 - s0))), ss: number[] = []; for (let i = 0; i <= steps; i++) ss.push(s0 + (s1 - s0) * i / steps);
       for (let kk = 0; kk < n; kk++) {
@@ -175,18 +185,18 @@ export function buildNet(plan: RoadPlan, half: number, lights: Light[]): Net {
         if (raw.some((o) => Math.abs(o - raw[0]) > 0.05)) for (let i = 0; i < raw.length; i++) { let sum = 0, c = 0; for (let j = Math.max(0, i - 10); j <= Math.min(raw.length - 1, i + 10); j++) { sum += raw[j]; c++; } off[i] = sum / c; }       // a 20 m box filter: a step becomes a ramp
         let p: number[] = []; ss.forEach((s, i) => { const [x, z] = cwPoint(q.cw, s, off[i]); p.push(x, z); }); p = dedupe(p);
         if (p.length < 4) continue;
-        const ln: LaneG = { p, cw: q.cw, d, k: kk, n, from: g.from, to: g.to, group: groups.length - 1, internal: q.internal, src: false, sink: false, dead: false, extTo: 0, extFrom: 0, sig: null, rank: cws[q.cw].k === 'main' ? 2 : 1 };
+        const ln: LaneG = { p, cw: q.cw, d, k: kk, n, from: g.from, to: g.to, group: groups.length - 1, internal: q.internal, src: false, sink: false, dead: false, extTo: 0, extFrom: 0, sig: null, rank: cws[q.cw].k === 'main' ? 2 : cws[q.cw].k === 'lane' ? 0 : 1 };
         // the free ends: at the plot edge a straight run-on out into the fog (a source or a sink), inside the plot a dead end
         if (g.from < 0) {
           const x = p[0], z = p[1], tl = Math.hypot(p[2] - x, p[3] - z), tx = (p[2] - x) / tl, tz = (p[3] - z) / tl;
           let L = EXT_MIN; while (L < EXT_MAX && Math.hypot(x - tx * L, z - tz * L) < R_OUT) L += 5;
-          if (!edgeAt(x, z) || Math.hypot(x - tx * L, z - tz * L) < Math.hypot(x, z)) ln.dead = true;
+          if (lotEnd(plan, q.cw, x, z)) { /* S0007 05: a car park with life */ } else if (!edgeAt(x, z) || Math.hypot(x - tx * L, z - tz * L) < Math.hypot(x, z)) ln.dead = true;
           else { const pre: number[] = []; for (let u = L; u > 0.5; u -= 2) pre.push(x - tx * u, z - tz * u); ln.p = p = [...pre, ...p]; ln.src = true; ln.extTo = cumOf(p)[pre.length / 2]; }
         }
         if (g.to < 0) {
           const m = p.length, x = p[m - 2], z = p[m - 1], tl = Math.hypot(x - p[m - 4], z - p[m - 3]), tx = (x - p[m - 4]) / tl, tz = (z - p[m - 3]) / tl;
           let L = EXT_MIN; while (L < EXT_MAX && Math.hypot(x + tx * L, z + tz * L) < R_OUT) L += 5;
-          if (!edgeAt(x, z) || Math.hypot(x + tx * L, z + tz * L) < Math.hypot(x, z)) ln.dead = true;
+          if (lotEnd(plan, q.cw, x, z)) { /* S0007 05: a car park with life */ } else if (!edgeAt(x, z) || Math.hypot(x + tx * L, z + tz * L) < Math.hypot(x, z)) ln.dead = true;
           else { const c0 = cumOf(p); ln.extFrom = c0[c0.length - 1]; for (let u = 2; u < L + 1; u += 2) p.push(x + tx * Math.min(u, L), z + tz * Math.min(u, L)); ln.sink = true; }
         }
         if (g.to >= 0 && !q.internal && J[g.to].signal) {
@@ -277,6 +287,7 @@ export function buildNet(plan: RoadPlan, half: number, lights: Light[]): Net {
       segs[sIn].next.push(M.id); segs[so].into.push(M.id); segs.push(M);
     }
   });
+  addCarParks(plan, segs, J.length);        // S0007 05
   // live: a lane from which a way out of the plot can be reached
   for (let changed = true; changed;) {
     changed = false;
@@ -310,6 +321,7 @@ export function buildNet(plan: RoadPlan, half: number, lights: Light[]): Net {
       P.conflicts.push({ m: Q.id, a1, b0, b1, merge }); Q.conflicts.push({ m: P.id, a1: b1, b0: a0, b1: a1, merge });
     }
   }
+  lotExclusive(segs, J.length);        // S0007 05
   // the stop lines of the lights on every segment: where its line crosses the stop line of an arm it drives in along (the test of the browser audit)
   for (const S of segs) {
     if (!S.live) continue;
@@ -409,6 +421,7 @@ export class RoadTraffic {
     for (let i = 0; i < segs.length; i++) { let h: Veh | null = null; for (const v of this.onSeg[i]) if (!h || v.s > h.s) h = v; this.head[i] = h; }
     for (const v of this.veh) if (v.active) this.plan(v, t);
     for (const v of this.veh) if (v.active) this.move(v);
+    this.lots();
     this.spawn();
     this.steps++;
   }
@@ -505,6 +518,7 @@ export class RoadTraffic {
       }
     }
     v.vt = Math.max(0, vt); v.why = vt < v.cruise - 0.01 ? why : 'free'; v.blocker = by; v.adv = adv;
+    if (v.bay >= 0) this.lotPlan(v);
   }
   private capAt(v: Veh, u: number): number {
     const segs = this.net.segs, S = segs[v.seg];
@@ -533,7 +547,7 @@ export class RoadTraffic {
     const out = segs[M.to]; let rear = out.len, last = -1;
     for (const o of this.onSeg[M.to]) if (o.s - o.back < rear) { rear = o.s - o.back; last = o.id; }
     let pending = 0; for (const q of out.into) for (const o of this.holders[q]) if (o !== v && o.seg !== M.to) { pending += o.len + ROOM_GAP; if (last < 0) last = o.id; }
-    if (rear - pending < v.len + ROOM_GAP) return deny('room', last);
+    if (!out.bay && rear - pending < v.len + ROOM_GAP) return deny('room', last);
     // walkers, trams
     lineAt(M.p, M.cum, 0, this.p1);
     if (this.yieldQuery) { const d = this.yieldQuery(this.p1.x, this.p1.z, this.p1.tx, this.p1.tz, M.len + 8, (Lx, out2) => { this.alongMove(M, Lx, this.p2); out2[0] = this.p2.x; out2[1] = this.p2.z; }); if (d < M.len + 8) return deny('zebra'); }
@@ -570,7 +584,7 @@ export class RoadTraffic {
       if (S.move) { v.s -= S.len; v.prev = v.seg; v.seg = S.to; continue; }
       if (S.sink) break;
       if (v.res !== v.next || v.next < 0) { v.s = S.len; v.v = 0; break; }       // (the clamp keeps an ungranted car before its line)
-      v.s -= S.len; v.prev = v.seg; v.seg = v.next; v.next = this.choose(segs[v.seg].to);
+      v.s -= S.len; v.prev = v.seg; v.seg = v.next; v.next = this.choose(segs[v.seg].to, v);
     }
     if (v.res >= 0 && v.seg === segs[v.res].to && v.s - v.back > 0) this.release(v);
     const S = segs[v.seg];
@@ -583,16 +597,20 @@ export class RoadTraffic {
     this.poseOf(v);
   }
   private poseOf(v: Veh): void {
+    if (this.lotPose(v)) return;
     const a = v.len * 0.3; this.routeAt(v, v.s + a, this.p1); this.routeAt(v, v.s - a, this.p2);
     v.x = (this.p1.x + this.p2.x) / 2; v.z = (this.p1.z + this.p2.z) / 2;
     const hx = this.p1.x - this.p2.x, hz = this.p1.z - this.p2.z, l = Math.hypot(hx, hz);
     if (l > 1e-6) { v.hx = hx / l; v.hz = hz / l; }
   }
   /** The next move out of lane `seg` (-1 at a way out): straight on three times as likely as a turn. */
-  private choose(seg: number): number {
+  private choose(seg: number, v?: Veh): number {
     const segs = this.net.segs, S = segs[seg]; if (S.move || S.sink || !S.next.length) return -1;
-    const w = S.next.map((m) => (segs[m].cls === 0 ? 3 : 1)), tot = w.reduce((a, b) => a + b, 0); let x = this.rnd() * tot, k = 0;
+    if (S.bay) return -1;                                  // S0007 05: a car in a bay stands there until its time is up (lots)
+    if (S.hub) return this.parkMove(S, v);
+    const w = S.next.map((m) => (segs[m].cls === 0 ? 3 : 1) * this.lotOpen(m)), tot = w.reduce((a, b) => a + b, 0); let x = this.rnd() * tot, k = 0;
     while (k < w.length - 1 && x >= w[k]) { x -= w[k]; k++; }
+    if (v) this.reserve(v, S.next[k]);
     return S.next[k];
   }
   /** Cars in the plot (not on the run-on out of it). */
@@ -607,8 +625,105 @@ export class RoadTraffic {
     const si = src[k], s0 = v.back + 0.5; let gap = Infinity, lv = 0;
     for (const o of this.veh) if (o.active && o.seg === si) { const g = o.s - o.back - (s0 + v.fwd); if (g < gap) { gap = g; lv = o.v; } }
     if (gap < 10) return;
-    v.clear(); v.active = true; v.seg = si; v.s = s0; v.prev = -1; v.cruise = 7 + this.rnd() * 4; v.next = this.choose(si);
+    v.clear(); v.active = true; v.seg = si; v.s = s0; v.prev = -1; v.cruise = 7 + this.rnd() * 4; v.bay = -1; v.next = this.choose(si, v);
     v.v = Math.min(v.cruise, safeSpeed(gap - FOLLOW.s0, lv)); v.vt = v.v;
     this.poseOf(v); v.px = v.x; v.pz = v.z; v.phx = v.hx; v.phz = v.hz;
   }
+  // ── car parks with life (S0007 05) ──
+  private taken = new Map<number, number>();         // bay segment -> the car that has it
+  /** How likely move m is taken: a move into a car park only while it has a free bay. */
+  private lotOpen(m: number): number { const segs = this.net.segs, L = segs[segs[m].to]; return !L.hub ? 1 : L.next.some((pm) => !this.taken.has(segs[pm].to)) ? LOT_W : 0; }
+  /** Car v takes move m: into a car park it takes a free bay there. */
+  private reserve(v: Veh, m: number): void {
+    const segs = this.net.segs, L = segs[segs[m].to]; if (!L.hub || v.bay >= 0) return;
+    const free = L.next.map((pm) => segs[pm].to).filter((b) => !this.taken.has(b)); if (!free.length) return;
+    v.bay = free[Math.min(free.length - 1, Math.floor(this.rnd() * free.length))]; this.taken.set(v.bay, v.id);
+  }
+  /** Out of the lane into a car park: the move to the car's own bay. */
+  private parkMove(S: Seg, v?: Veh): number {
+    const segs = this.net.segs;
+    if (v && v.bay < 0) { const b = S.next.map((pm) => segs[pm].to).find((q) => !this.taken.has(q)); if (b !== undefined) { v.bay = b; this.taken.set(b, v.id); } }
+    return v ? S.next.find((pm) => segs[pm].to === v.bay) ?? -1 : -1;
+  }
+  /** Into a bay the car stops with its centre on the bay's centre; backing out it slows to a crawl where it changes to forward. */
+  private lotPlan(v: Veh): void {
+    const segs = this.net.segs, S = segs[v.seg];
+    const d = S.bay ? (v.res < 0 ? S.len - v.s : -1) : S.move && segs[S.to].bay ? S.len - v.s + segs[S.to].len : -1;
+    if (d >= 0) { v.vt = Math.min(v.vt, Math.sqrt(2 * LOT_B * d)); v.adv = Math.min(v.adv, d); }
+    if (S.cusp !== undefined && v.s < S.cusp) v.vt = Math.min(v.vt, LOT_CRAWL + Math.sqrt(2 * LOT_B * (S.cusp - v.s)));
+  }
+  /** After every step: cars arrive in their bays and stand there a while, then ask for the way out; a car out of the car park frees its bay. The first step fills some bays. */
+  private lots(): void {
+    const segs = this.net.segs;
+    if (this.steps === 0) { this.taken.clear(); for (const v of this.veh) { v.bay = -1; v.dwell = 0; } this.fillLots(); }
+    for (const v of this.veh) {
+      if (!v.active || v.bay < 0) continue;
+      const S = segs[v.seg];
+      if (S.bay && v.next < 0) {
+        const was = v.dwell > 0;       // (the brake lights go out the step after it stops)
+        if (v.dwell <= 0 && v.s > S.len - 0.05 && v.v < 1e-6) { v.dwell = LOT_DWELL[0] + this.rnd() * (LOT_DWELL[1] - LOT_DWELL[0]); this.release(v); }
+        if (v.dwell > 0) { v.dwell -= STEP; v.why = 'parked'; v.blocker = -1; if (was) v.braking = false; v.stood = 0; v.wait = 0; if (v.dwell <= 0) { v.dwell = 0; v.next = S.next[0] ?? -1; } }
+      } else if (!S.move && !S.bay && !S.hub && v.prev >= 0 && segs[v.prev].cusp !== undefined) { this.taken.delete(v.bay); v.bay = -1; }
+    }
+  }
+  private fillLots(): void {
+    for (const S of this.net.segs) {
+      if (!S.bay || !S.live || this.rnd() < 1 - LOT_FILL) continue;
+      const v = this.veh.find((q) => !q.active && q.spec && q.id < this.limit); if (!v) return;
+      v.clear(); v.active = true; v.seg = S.id; v.s = S.len; v.prev = -1; v.next = -1; v.cruise = 7 + this.rnd() * 4;
+      v.bay = S.id; this.taken.set(S.id, v.id); v.dwell = this.rnd() * LOT_DWELL[1]; v.why = 'parked'; v.braking = false;
+      this.poseOf(v); v.px = v.x; v.pz = v.z; v.phx = v.hx; v.phz = v.hz;
+    }
+  }
+  /** In a bay: on the bay line, heading into the bay. Backing out: the body heads against the way until the cusp. */
+  private lotPose(v: Veh): boolean {
+    const segs = this.net.segs, S = segs[v.seg], p = this.p1, q = this.p2;
+    if (S.bay) { lineAt(S.p, S.cum, v.s, p); v.x = p.x; v.z = p.z; v.hx = p.tx; v.hz = p.tz; return true; }
+    if (S.cusp === undefined) return false;
+    const a = v.len * 0.3, c = S.cusp, at = (u: number, o: Pt): void => { if (u <= S.len) lineAt(S.p, S.cum, u, o); else this.routeAt(v, u, o); };
+    let hx: number, hz: number;
+    if (v.s < c) { at(v.s - a, p); at(Math.min(v.s + a, c), q); hx = p.x - q.x; hz = p.z - q.z; } else { at(Math.max(v.s - a, c), p); at(v.s + a, q); hx = q.x - p.x; hz = q.z - p.z; }
+    const l = Math.hypot(hx, hz); if (l > 1e-6) { v.hx = hx / l; v.hz = hz / l; }
+    at(v.s, p); v.x = p.x; v.z = p.z; return true;
+  }
+}
+
+// ── car parks with life (S0007 05) ──
+export const LOT_W = 6;                    // weight of the way into a car park with a free bay (a turn is 1, straight on 3)
+export const LOT_DWELL = [20, 70];         // s: a car stands in its bay this long (evenly between)
+export const LOT_FILL = 0.6;               // share of the bays with a car at the start
+export const LOT_B = 1.5;                  // m/s2: braking into a bay and before the cusp
+export const LOT_CRAWL = 0.25;             // m/s: through the cusp
+export const LOT_V = 4, LOT_REV = 1.5;     // m/s: top speed in a car park, backing out
+/** Is (x, z) the end of carriageway cw at a hub of a car park with life? */
+function lotEnd(plan: RoadPlan, cw: number, x: number, z: number): boolean {
+  return (plan.carParks ?? []).some((cp) => [...cp.hubsIn, ...cp.hubsOut].some((h) => h.cw === cw && Math.hypot(h.x - x, h.z - z) < 6));
+}
+/** The segments of the car parks with life (js/core/parking.ts): per life bay a bay segment from the stall mouth to its centre,
+ *  a move into it from the lane into the car park and one out of it backwards to the cusp, then forward to the lane out (moves of one junction per car park). */
+function addCarParks(plan: RoadPlan, segs: Seg[], j0: number): void {
+  const make = (p: number[], move: boolean): Seg => {
+    const q = dedupe(p), cum = cumOf(q), s: Seg = { id: segs.length, move, p: q, cum, len: cum[cum.length - 1], cap: capsOf(q, cum), next: [], from: -1, to: -1, into: [], src: false, sink: false, extTo: 0, extFrom: 0, sig: null, rank: 0, live: false, junction: -1, turn: 0, cls: 0, conflicts: [], sameIn: [], marks: [], keep: [], cw: -1, d: 0, k: 0, n: 0 };
+    segs.push(s); return s;
+  };
+  const laneAt = (cw: number, x: number, z: number, atEnd: boolean): Seg | undefined => segs.find((s) => !s.move && s.cw === cw && (atEnd ? s.to : s.from) < 0 && !s.src && !s.sink && Math.hypot((atEnd ? s.p[s.p.length - 2] : s.p[0]) - x, (atEnd ? s.p[s.p.length - 1] : s.p[1]) - z) < 2);
+  (plan.carParks ?? []).forEach((cp, ci) => {
+    for (const l of cp.life) {
+      const b = plan.bays?.[l.bay], H = cp.hubsIn[l.hubIn], O = cp.hubsOut[l.hubOut]; if (!b) continue;
+      const inL = laneAt(H.cw, H.x, H.z, true), outL = laneAt(O.cw, O.x, O.z, false); if (!inL || !outL) continue;
+      inL.hub = true;
+      const bay = make([l.mouth[0], l.mouth[1], b.x, b.z], false); bay.bay = true; bay.cap.fill(LOT_REV);
+      const P = make([inL.p[inL.p.length - 2], inL.p[inL.p.length - 1], ...l.park.slice(2, -2), l.mouth[0], l.mouth[1]], true);
+      const U = make([b.x, b.z, ...l.unpark.slice(4, -2), outL.p[0], outL.p[1]], true), cusp = l.cusp - 0.5;
+      Object.assign(P, { from: inL.id, to: bay.id, junction: j0 + ci }); inL.next.push(P.id); bay.into.push(P.id);
+      Object.assign(U, { from: bay.id, to: outL.id, junction: j0 + ci, cusp }); bay.next.push(U.id); outL.into.push(U.id);
+      for (let i = 0; i < P.cap.length; i++) P.cap[i] = Math.min(P.cap[i], LOT_V);
+      for (let i = 0; i < U.cap.length; i++) U.cap[i] = Math.min(U.cap[i], i < cusp + 1.5 ? LOT_REV : LOT_V);
+    }
+  });
+}
+/** In a car park one car moves at a time: every move of it conflicts with every other over its whole length (a car half in its bay still sticks out into the aisle). */
+function lotExclusive(segs: Seg[], j0: number): void {
+  const lot = segs.filter((s) => s.move && s.live && s.junction >= j0);
+  for (const P of lot) { P.sameIn = []; P.conflicts = lot.filter((Q) => Q !== P && Q.junction === P.junction).map((Q) => ({ m: Q.id, a1: P.len, b0: 0, b1: Q.len, merge: false })); }
 }

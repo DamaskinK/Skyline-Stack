@@ -6,6 +6,8 @@ import { pointInRing, pointLine, boxRing } from '../../js/core/geometry2d.js';
 import { rectsOverlap } from '../../js/core/boxes.js';
 import { ZEBRA_DEPTH } from '../../js/core/road-plan.js';
 import type { OsmExtract } from '../../js/types.js';
+import { RoadTraffic, STEP } from '../../js/core/road-traffic.js';
+import type { CarSpec } from '../../js/core/road-traffic.js';
 
 const nodeFs = 'node:fs';
 const fs = (await import(/* @vite-ignore */ nodeFs)) as { readFileSync(p: string, e: string): string };
@@ -56,4 +58,42 @@ describe('parking bays of the road plan', () => {
       expect(bays.filter((b) => b.kind === 'lot').length, id).toBeGreaterThan(20);
     }
   });
+});
+
+// the car-park life on the traffic simulation: cars drive into the life bays of a car park, stand a while and back out to the street.
+// Terasa: the Galeria car park as OSM draws it (in the game its landmark model with painted cars takes the place, see the ticket's comments).
+const specs = (n: number): (CarSpec | null)[] => Array.from({ length: n }, (_, i) => (i % 9 === 0 ? null : { len: [4.2, 4.6, 3.7, 4.0, 4.5, 4.7, 4.9][i % 7], wid: [1.8, 1.8, 1.7, 1.75, 1.85, 1.8, 1.9][i % 7] }));
+describe('car parks with life', () => {
+  for (const id of ['terasa']) {
+    it(`${id}: cars drive in and out of the car parks, no overlap (moving, parked or static), no stall over 20 s, in 10 game minutes`, () => {
+      const { osm, plan } = plans.get(id)!, roads = plan.roads!, half = osm.half;
+      const life = (roads.carParks ?? []).reduce((n, c) => n + c.life.length, 0);
+      expect(life).toBeGreaterThan(0);
+      const t = new RoadTraffic(roads, specs(60), { half, lights: plan.detail.lights, seed: 3 }); t.setTarget(60); t.setRails(plan.tramLines.map((r) => r.p));
+      const rect = (c: { x: number; z: number; hx: number; hz: number; len: number; wid: number }) => ({ x: c.x, z: c.z, ux: c.hx, uz: c.hz, a: c.len / 2, b: c.wid / 2 });
+      const statics = plan.cars.map(([x, , z, r]) => ({ x, z, ux: Math.sin(r), uz: Math.cos(r), a: 2.35, b: 0.95 }));
+      const wasParked = new Map<number, boolean>(), still = new Map<number, number>();
+      let ins = 0, outs = 0, overlaps = 0, onStatic = 0, worst = 0;
+      for (let k = 0; k < 600 / STEP; k++) {
+        t.step();
+        const cars = t.cars.filter((c) => c.active), byId = new Map(cars.map((c) => [c.id, c]));
+        const excused = (cid: number, depth = 0): boolean => { const c = byId.get(cid); if (!c || c.v > 0.1) return true; if (c.why === 'red' || c.why === 'zebra' || c.why === 'parked') return true; if ((c.why === 'follow' || c.why === 'room') && depth < 40) return excused(c.blocker, depth + 1); return false; };
+        for (const c of cars) {
+          const p = c.why === 'parked', was = wasParked.get(c.id) ?? false;
+          if (p && !was) ins++; if (!p && was) outs++; wasParked.set(c.id, p);
+          if (c.v < 0.1 && !excused(c.id)) still.set(c.id, (still.get(c.id) ?? 0) + STEP); else still.delete(c.id);
+          worst = Math.max(worst, still.get(c.id) ?? 0);
+        }
+        for (const id2 of [...wasParked.keys()]) if (!byId.has(id2)) wasParked.delete(id2);
+        if (k % 15) continue;
+        const inside = cars.filter((c) => Math.max(Math.abs(c.x), Math.abs(c.z)) < half);
+        for (let i = 0; i < inside.length; i++) for (let j = i + 1; j < inside.length; j++) if (rectsOverlap(rect(inside[i]), rect(inside[j]), 0.05)) overlaps++;
+        for (const c of inside) for (const s of statics) if (Math.abs(s.x - c.x) < 6 && Math.abs(s.z - c.z) < 6 && rectsOverlap(rect(c), s, 0.05)) onStatic++;
+      }
+      expect(ins).toBeGreaterThan(3);
+      expect(outs).toBeGreaterThan(3);
+      expect({ overlaps, onStatic }).toEqual({ overlaps: 0, onStatic: 0 });
+      expect(worst).toBeLessThan(20);
+    });
+  }
 });

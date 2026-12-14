@@ -5,7 +5,7 @@ import type { RoadTraffic, Why } from './core/road-traffic.js';
 
 export const trafficDebugOn = (): boolean => typeof location !== 'undefined' && new URLSearchParams(location.search).get('traffic') === 'debug';
 /** Free road green, a car in front white, a curve yellow, red light red, giving way orange, no room beyond the junction magenta, walkers blue, a tram or bus purple. */
-export const STATE_COLOUR: Record<Why, number> = { free: 0x22cc44, follow: 0xffffff, curve: 0xffdd22, red: 0xff2222, yield: 0xff8800, room: 0xff22ff, zebra: 0x2288ff, obstacle: 0x8844ff };
+export const STATE_COLOUR: Record<Why, number> = { free: 0x22cc44, follow: 0xffffff, curve: 0xffdd22, red: 0xff2222, yield: 0xff8800, room: 0xff22ff, zebra: 0x2288ff, obstacle: 0x8844ff, parked: 0x777777 };
 const PHASE_COLOUR = [0x22ee44, 0xffbb00, 0xff2222];
 
 export interface TrafficDebug { group: THREE.Group; update(alpha: number): void; dispose(): void }
