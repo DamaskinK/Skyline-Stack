@@ -333,7 +333,7 @@ export function buildNet(plan: RoadPlan, half: number, lights: Light[], rails: n
     // without a bus lane leads buses straight or right into the bus lane beyond. These moves are for buses only.
     const inBus = busOn(groups[L.group].link, L.d);
     for (const merge of [false, true]) for (const [go, chain] of found) {
-      if (merge && (segs[sIn].next.length || L.bus)) break;
+      if (merge && (segs[sIn].next.some((m) => !lotWays.has(segs[segs[m].to].cw)) || L.bus)) break;       // (a way into a car park is no way on: S0007 07)
       const G = groups[go], tOut = tanStart(firstLane(go).p), turn = angle(tIn[0], tIn[1], tOut[0], tOut[1]);
       if (Math.abs(turn) > U_MAX) continue;
       const cls: 0 | 1 | 2 = turn > 0.6 ? 1 : turn < -0.6 ? 2 : 0, m = G.lanes.length;
@@ -419,12 +419,12 @@ function settle(segs: Seg[], out: Set<number>, dead: Set<number>): void {
     }
   }
   for (const s of segs) if (!s.move) s.next = s.next.filter((m) => segs[m].live);
-  for (const s of segs) s.car = s.live && !s.only && !s.move && s.sink;
+  for (const s of segs) s.car = s.live && !s.only && !s.move && s.sink;       // (a lane is a car's when it leads out of the plot; a car park is a goal on the way, never the only way on: S0007 07)
   for (let changed = true; changed;) {
     changed = false;
     for (const s of segs) {
       if (s.car || !s.live || s.only) continue;
-      if (s.move ? segs[s.to].car : s.next.some((m) => segs[m].car)) { s.car = true; changed = true; }
+      if (s.move ? segs[s.to].car : s.next.some((m) => segs[m].car && !segs[segs[m].to].hub)) { s.car = true; changed = true; }
     }
   }
 }
@@ -644,6 +644,8 @@ export class RoadTraffic {
     // the car in front
     this.leader(v);
     if (this.leaderGap < LOOK) { const q = safeSpeed(this.leaderGap - FOLLOW.s0, this.leaderV); if (q < vt) { vt = q; why = 'follow'; by = this.leaderId; } adv = Math.min(adv, this.leaderGap - 0.3); }
+    // a lane whose ways on were all closed (a full car park) when the car chose: it asks again (S0007 07 review)
+    if (!S.move && v.next < 0 && !S.sink && !S.bay && S.next.length && !v.line) v.next = this.choose(v, v.seg);
     // the junction ahead: wait before the stop line until the move is granted
     if (!S.move && v.next >= 0) {
       const dE = S.len - front;
@@ -711,7 +713,7 @@ export class RoadTraffic {
       }
     }
     v.vt = Math.max(0, vt); v.why = vt < v.cruise - 0.01 ? why : 'free'; v.blocker = by; v.adv = adv;
-    if (v.bay >= 0) this.lotPlan(v);
+    if (v.bay >= 0 || S.cusp !== undefined) this.lotPlan(v);
   }
   private capAt(v: Veh, u: number): number {
     const segs = this.net.segs, S = segs[v.seg];
@@ -815,7 +817,9 @@ export class RoadTraffic {
       if (S.move) { v.s -= S.len; v.prev = v.seg; v.seg = S.to; v.pi++; continue; }
       if (S.sink) break;
       if (v.res !== v.next || v.next < 0) { v.s = S.len; v.v = 0; break; }       // (the clamp keeps an ungranted car before its line)
-      v.s -= S.len; v.prev = v.seg; v.seg = v.next; v.pi++; v.next = this.choose(v, segs[v.seg].to);
+      v.s -= S.len; v.prev = v.seg; v.seg = v.next; v.pi++;
+      if (segs[v.seg].cusp !== undefined && v.bay >= 0) { this.taken.delete(v.bay); v.bay = -1; }       // out of its bay: the bay is free before it chooses its way on (S0007 07 review)
+      v.next = this.choose(v, segs[v.seg].to);
     }
     v.ppa = v.pa; if (v.line) v.pa = v.line.start[v.pi] + v.s;
     if (v.dwell >= 0) v.dwell += dt;
@@ -845,7 +849,10 @@ export class RoadTraffic {
     if (S.bay) return -1;                                  // S0007 05: a car in a bay stands there until its time is up (lots)
     if (S.hub) return this.parkMove(S, v);
     const next = S.next.filter((m) => segs[m].car); if (!next.length) return -1;
-    const w = next.map((m) => (segs[m].cls === 0 ? 3 : 1) * this.lotOpen(m)), tot = w.reduce((a, b) => a + b, 0); let x = this.rnd() * tot, k = 0;
+    const all = next.map((m) => (segs[m].cls === 0 ? 3 : 1) * this.lotOpen(m)), open = next.filter((_, i) => all[i] > 0), w = all.filter((q) => q > 0);
+    if (!open.length) return -1;       // (only into full car parks: it asks again every step, js plan)
+    next.length = 0; next.push(...open);
+    const tot = w.reduce((a, b) => a + b, 0); let x = this.rnd() * tot, k = 0;
     while (k < w.length - 1 && x >= w[k]) { x -= w[k]; k++; }
     this.reserve(v, next[k]);
     return next[k];

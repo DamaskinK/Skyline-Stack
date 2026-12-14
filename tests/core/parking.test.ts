@@ -6,7 +6,7 @@ import { pointInRing, pointLine, boxRing } from '../../js/core/geometry2d.js';
 import { rectsOverlap } from '../../js/core/boxes.js';
 import { ZEBRA_DEPTH } from '../../js/core/road-plan.js';
 import type { OsmExtract } from '../../js/types.js';
-import { RoadTraffic, STEP } from '../../js/core/road-traffic.js';
+import { LOT_DWELL, RoadTraffic, STEP } from '../../js/core/road-traffic.js';
 import type { CarSpec } from '../../js/core/road-traffic.js';
 import { transitOf, tramTracks } from '../../js/core/road-transit.js';
 
@@ -126,3 +126,24 @@ describe('car parks with life', () => {
     });
   }
 });
+
+describe('a full car park', () => {
+  it('Terasa, 120 cars: the car parks fill up, and a car at a car park gate waits only until a bay is free (S0007 07 review)', () => {
+    const { osm, plan } = plans.get('terasa')!, roads = plan.roads!;
+    const t = new RoadTraffic(roads, specs(120), { half: osm.half, lights: plan.detail.lights, seed: 1, rails: plan.tramLines.map((r) => r.p) }); t.setTarget(120);
+    const segs = t.net.segs, bays = segs.filter((s) => s.bay && s.live), gates = new Set(segs.filter((s) => s.hub).map((s) => s.id));
+    const atGate = new Map<number, number>(); let full = 0, worst = 0;
+    for (let k = 0; k < 600 / STEP; k++) {
+      t.step();
+      const on = new Set(t.cars.filter((c) => c.active && segs[c.seg].bay).map((c) => c.seg));
+      if (bays.every((b) => on.has(b.id))) full++;
+      for (const c of t.cars) {
+        if (c.active && gates.has(c.seg) && c.v < 0.1) atGate.set(c.id, (atGate.get(c.id) ?? 0) + STEP); else atGate.delete(c.id);
+        worst = Math.max(worst, atGate.get(c.id) ?? 0);
+      }
+    }
+    expect(full).toBeGreaterThan(0);
+    expect(worst).toBeLessThan(LOT_DWELL[1] + 10);
+  });
+});
+
