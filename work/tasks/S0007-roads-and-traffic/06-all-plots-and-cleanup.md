@@ -48,15 +48,33 @@ jams, the cathedral jam, the hlavna-south red run, one-way streets into car park
   Perf (start view, `check.mjs`): main High 16.7 ms, 1008 draw calls; this branch 16.7 ms, 1006 (final run). Main Low 16.7 ms, 244 (234 in my
   own count); this branch 16.7 ms, 256 (final run; 248 in my own count). The scene holds the same objects. The extra Low calls come from one street-life person (13 meshes) whose spot
   stands in the start view since the S0007 plan changes. With that person hidden, both builds come to 236-238.
+- **Second round (main session review).**
+  - Traffic from the first frame: the road simulation spreads the count over its lanes on its first step, and `js/world.ts` runs it `WARM_S` (60 s)
+    at plot load. In-plot cars, High at game start (count 27, cars of 24 non-bus slots in the 250 m square), t0 / t30 / t120: Terasa 17/15/15,
+    Juzna 13/15/12, Kulturpark 19/12/16, Business centre 17/10/11, Cathedral 4/4/7. The old game had 18, 16, 23, 23, 18 at t0. About 75-80 % of the old density;
+    Cathedral is low because its in-plot net is small and the dead ends are not driven. Core test: t0 at least 0.75 of the steady count.
+  - Juzna bike lanes and the zebras beside Aupark: OSM has none. No cycleway tag on Namestie osloboditelov (ways 134924304, 148079466, 213910631,
+    364700777, 467414012, 470714670, 932301269) or Juzna trieda (148079461, 298761204, 298761891, 470714666, 470714668), no highway=cycleway, no
+    sidewalk:*:bicycle. No crossing node by the Aupark stop: the nearest are 635082077 (unmarked, about 60 m), 1482497540 (traffic_signals),
+    1482497561 (crossing=traffic_signals) and the signal crossings of the junction 60 m west. The old game invented them. Left out.
+  - Buses on the asphalt: junction-fill tapers run at least 1:8 (`TAPER_RATE`), so the Toryska lane drop keeps the bus on the road. New core test
+    (bus bodies, 10 min): Terasa within 0.25 m. Held where they are now: Juzna 0.66 m (-87,-22, the S-curve from the Sturova bus lane),
+    Kulturpark 0.74 m (-130,227) and 0.34 m (-75,-65), Business centre 0.5 m (114,-93).
+  - A bus move shares a stretch with every move of its junction within 3.2 m (`W_CONFLICT_BUS`): the browser soak found an articulated bus and a car
+    side by side on the Juzna S-curve, 2.8 m apart. Test added.
+  - Car parks full from the start (`lifeCount('parked')` is the full preset count). A bay that no drawn car park holds whole gets its own asphalt,
+    so the Business centre car at (121,222) stands on asphalt (the audit was right: the bay stuck out of the thin street-side strip).
+  - Aisles in a surface car park are not streets: no kerb, no paint (test). No hedge lump on a drawn car park or in a bay (test). The Juzna hedge
+    stood on P5 (an OSM grass sliver, way 1363527182, drawn across the lot). Terasa and Cathedral had hedge lumps in aisle stalls too.
+  - Checks: `npm test` 53 files, 682 tests. `check.mjs all` PASS High (1006 draw calls) and Low (265), no console errors. Browser soak `--seed 1` PASS,
+    all counters 0. `s7-06-fixed-step` PASS. Shots `shots/06/after-t0-*` and `after-t60-*` (life 0) were looked at. Business centre view 1 is a roof close-up.
 - **Open.**
-  - Bus bodies over the kerb (core sampling, 10 min, more than 0.25 m off the asphalt): Terasa (-24..-33,-34.5), up to over 1.2 m. The lane drop on Toryska westbound:
-    the merge move cuts the taper corner. Juzna (-87,-22) under 0.6 m, Kulturpark (-75,-65) and (-215,0), Business centre (115,-95).
-    No fix and no asphalt test committed. Options are a gentler taper in the junction fill, or merge moves that shift before the taper.
+  - Aupark life on P5: not built, because it needs a decision. P5 is OSM way 50000955 (juzna.json parking 5, at (214,-45)). It has no aisle and no access
+    way. It lies inside the one-way Palarikova loop (carriageway 16), and its stalls open straight onto that street. The car-park life needs a way
+    that ends in the lot. Option 1: add an invented driveway in `scripts/build-osm-level.mjs`. Option 2: a new life mode, where cars enter and back out of a stall straight from a street lane (the sim would need a gap check).
+  - Dead-end streets get no parked cars beyond what the kerb bays already give.
+  - Low draw calls: 265 against 244 on main. Full car parks add parked-car LOD meshes, and one street-life person adds more (see Numbers).
   - Dead ends are not driven: no car enters a street it cannot leave. This covers the Cathedral one-ways Bocna and Masiarska (in OSM an 11 m gap
     of paving separates them from street 88, which leads on to the north edge), the two-way dead ends, and the Juzna one-ways into car parks. Bridging the gap or
     driving into the car parks is a decision.
-  - Not done: Aupark life on P5, the Juzna lot hedge row. Parked cars at the full preset count from the start were tried; this shows a parked car
-    6 cm above the ground at Business centre (121,222) on High (geometry audit), so it was taken back. Lines on aisles in car parks were
-    tried; they break the road-plan gap test and the audit's no-markings rule, so they were taken back. My shot of the Juzna lot shows bay
-    lines only.
-  - Low draw calls are above main by one street-life person (see Numbers), so the third box stays open. Shots are in `shots/06/` (before = main, after = this branch, three views per plot; not committed); I looked at them, the main session has not, so that box stays open. Final `check.mjs all`: High PASS 1006 draw calls, Low PASS 256, no console errors.
+  - The third box stays open: Low draw calls are above main. So does the shots box: the main session has not looked at the shots yet.
