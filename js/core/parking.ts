@@ -19,14 +19,14 @@ import type { OsmExtract } from '../types.js';
 export const BAY_W = 2.5, BAY_L = 5.0;         // m: a stall across the aisle (width along the aisle, depth)
 export const PAR_W = 2.2, PAR_L = 5.8;         // m: a parallel kerb bay
 export const AISLE_GAP = 0.25;                 // m: a stall starts this far from the edge of the carriageway it lies along
-export const LANE_GAP = 0.2, BED_GAP = 0.2, ZEBRA_GAP = 0.3, HOUSE_GAP = 0.2, BAY_GAP = 0.1;
+export const LANE_GAP = 0.2, BED_GAP = 0.2, ZEBRA_GAP = 0.3, HOUSE_GAP = 0.2, BAY_TOUCH = 0.01;      // (stalls side by side share their line)
 export const BED_HALF = 1.6;                   // m: half width of a track bed (road-plan.ts)
 export const JUNCTION_PAD = 4;                 // m: no bay within the widest arm's half width plus this of a junction node (the corner fills)
 export const LIFE_R = 26;                      // m: life bays lie at most this far from an in hub
 export const LIFE_N = 4;                       // life bays per car park at most
 export const LIFE_CLEAR = 1.25;                // m: a life path keeps every other bay this far from its line (a car is under 1 m half wide)
 
-export interface Bay { x: number; z: number; rot: number; w: number; l: number; kind: 'lot' | 'kerb'; life?: boolean }      // w across the car, l along it
+export interface Bay { x: number; z: number; rot: number; w: number; l: number; kind: 'lot' | 'kerb'; into?: number; life?: boolean }      // w across the car, l along it; into: the heading from the aisle into a stall
 /** Where cars come into a car park (in) or leave it (out): the end of the lane on the access carriageway `cw` (`end` 0: its start, 1: its end), the travel direction there. */
 export interface Hub { cw: number; end: 0 | 1; x: number; z: number; tx: number; tz: number; off: number }
 /** A life bay: `park` from the in hub to the stall mouth (the car then drives into the stall), `unpark` from the stall backwards out into the lot up to `cusp` (arc), then forward to the out hub. */
@@ -80,7 +80,7 @@ export function planParking(osm: OsmExtract, plan: RoadPlan, opts: ParkingOption
     const me = rectOf(b);
     for (const zb of zebras) if (Math.hypot(zb.x - b.x, zb.z - b.z) < 12 && rectsOverlap(me, zb.r)) return false;
     for (const h of houses) if (near(h.box, b.x, b.z, R + HOUSE_GAP)) { for (let i = 0; i < pts.length; i += 2) if (pointInRing(h.r, pts[i], pts[i + 1])) return false; if (pointLineRing(h.r, b.x, b.z) < Math.min(b.w, b.l) / 2 + HOUSE_GAP && pointInRing(h.r, b.x, b.z)) return false; }
-    for (const o of bays) if (Math.abs(o.x - b.x) < 7 && Math.abs(o.z - b.z) < 7 && rectsOverlap(me, rectOf(o), -BAY_GAP)) return false;
+    for (const o of bays) if (Math.abs(o.x - b.x) < 7 && Math.abs(o.z - b.z) < 7 && rectsOverlap(me, rectOf(o), BAY_TOUCH)) return false;
     return !opts.free || opts.free(ringOf(b), b.x, b.z);
   };
   const put = (b: Bay): boolean => { if (!fits(b)) return false; bays.push(b); return true; };
@@ -91,7 +91,7 @@ export function planParking(osm: OsmExtract, plan: RoadPlan, opts: ParkingOption
     for (const side of [1, -1]) for (let s = a + BAY_W / 2; s <= b - BAY_W / 2; s += BAY_W) {
       const [x, z, tx, tz] = at(q.c.p, q.cum, s), nx = -tz * side, nz = tx * side, d = q.c.w / 2 + AISLE_GAP + LANE_GAP + BAY_L / 2;
       const flip = hash(x * 1.3 + side, z * 0.7) < 0.25 ? Math.PI : 0;
-      const bay: Bay = { x: x + nx * d, z: z + nz * d, rot: Math.atan2(nx, nz) + flip, w: BAY_W, l: BAY_L, kind };
+      const bay: Bay = { x: x + nx * d, z: z + nz * d, rot: Math.atan2(nx, nz) + flip, w: BAY_W, l: BAY_L, kind, into: Math.atan2(nx, nz) };
       if (keep(bay)) put(bay);
     }
   };
@@ -137,7 +137,7 @@ export function planParking(osm: OsmExtract, plan: RoadPlan, opts: ParkingOption
     while (v + BAY_L <= v1 - 0.3) { const toAisle = k % 2 === 0 ? 1 : -1; lines.push([v + BAY_L / 2, -toAisle]); v += BAY_L; if (k % 2 === 0) v += 6; k++; }
     for (const [vc, dir] of lines) for (let u = u0 + BAY_W / 2 + 0.3; u <= u1 - BAY_W / 2; u += BAY_W) {
       const x = cx + ux * u + vx * vc, z = cz + uz * u + vz * vc, flip = hash(x * 1.3, z * 0.7) < 0.25 ? -1 : 1;
-      const b: Bay = { x, z, rot: Math.atan2(vx * dir * flip, vz * dir * flip), w: BAY_W, l: BAY_L, kind: 'lot' }; if (inside(b)) put(b);
+      const b: Bay = { x, z, rot: Math.atan2(vx * dir * flip, vz * dir * flip), w: BAY_W, l: BAY_L, kind: 'lot', into: Math.atan2(vx * dir, vz * dir) }; if (inside(b)) put(b);
     }
   }
 
@@ -192,8 +192,130 @@ export function planParking(osm: OsmExtract, plan: RoadPlan, opts: ParkingOption
     if (typical >= BAY_L - 0.6) { const [got, slots] = lay(true); if (got >= 0.4 * slots) continue; bays.length = before; }
     lay(false);
   }
-  return { bays, carParks: [] };
+  return planLife(plan, cws, bays, rails, houses);
 }
 
 /** Distance from (x, z) to the outline of a ring. */
 function pointLineRing(r: Ring, x: number, z: number): number { return pointLine(x, z, [...r, r[0], r[1]]); }
+
+// ── car parks with life ──
+/** A cubic Bezier from (x0, z0) heading t0 to (x3, z3) heading t3, sampled every half metre (the first point left out). */
+function bez(out: number[], x0: number, z0: number, t0: [number, number], x3: number, z3: number, t3: [number, number], k = 0.38): void {
+  const ch = Math.hypot(x3 - x0, z3 - z0); if (ch < 0.05) return;
+  const kk = ch * k, ax = x0 + t0[0] * kk, az = z0 + t0[1] * kk, bx = x3 - t3[0] * kk, bz = z3 - t3[1] * kk, N = Math.max(2, Math.ceil(ch / 0.5));
+  for (let i = 1; i <= N; i++) { const u = i / N, w = 1 - u; out.push(w * w * w * x0 + 3 * w * w * u * ax + 3 * w * u * u * bx + u * u * u * x3, w * w * w * z0 + 3 * w * w * u * az + 3 * w * u * u * bz + u * u * u * z3); }
+}
+/** The tightest radius along a line and the total heading change (a loop turns far more than the line's own end-to-end turn). */
+function curveOf(p: Line): { r: number; turn: number } {
+  let r = Infinity, turn = 0;
+  for (let i = 2; i + 2 < p.length; i += 2) {
+    const ax = p[i] - p[i - 2], az = p[i + 1] - p[i - 1], bx = p[i + 2] - p[i], bz = p[i + 3] - p[i + 1], la = Math.hypot(ax, az), lb = Math.hypot(bx, bz);
+    if (la < 1e-6 || lb < 1e-6) continue;
+    const t = Math.abs(Math.atan2(ax * bz - az * bx, ax * bx + az * bz)); turn += t;
+    if (t > 1e-3) r = Math.min(r, (la + lb) / 2 / t);
+  }
+  return { r, turn };
+}
+export const LIFE_RADIUS = 3.4;      // m: no life path turns tighter than this
+export const R_IN = 4, R_OUT = 3.6, R_BACK0 = 0.6;     // m: the quarter turn into a stall; backing out: straight until the car centre is this far out of the stall mouth, then a quarter turn
+function planLife(plan: RoadPlan, cws: { c: RoadPlan['carriageways'][number]; cum: number[]; box: number[] }[], bays: Bay[], rails: { p: Line; box: number[] }[], houses: { r: Ring; box: number[] }[]): ParkingPlan {
+  // the hubs: the lane ends of every carriageway that ends in a car park (a street, or an access way whose other end meets a street at a junction)
+  const marked = (ci: number): boolean => plan.carriageways[ci].k === 'main' || plan.carriageways[ci].k === 'street';
+  const hubs: { h: Hub; dir: 'in' | 'out' }[] = [];
+  for (const q of cws) {
+    const c = q.c; if (c.closed) continue;
+    for (const end of [0, 1] as const) {
+      if (c.ends[end] !== 'parking') continue;
+      if (c.k === 'lane') {
+        if (c.ends[1 - end] !== 'junction') continue;
+        const L = q.cum[q.cum.length - 1], s = end ? 0 : L, [ox, oz] = at(c.p, q.cum, s);
+        const j = plan.junctions.find((jj) => Math.hypot(jj.x - ox, jj.z - oz) < 1.5 && jj.arms.some((a) => marked(a.cw)));
+        if (!j) continue;
+      }
+      const L = q.cum[q.cum.length - 1], [ex, ez, tx, tz] = at(c.p, q.cum, end ? L : 0), part = end ? c.parts[c.parts.length - 1] : c.parts[0];
+      const gen = part.lanes.filter((l) => l.kind === 'general' && l.dir !== 0);
+      const arrive = gen.filter((l) => l.dir === (end ? 1 : -1)), leave = gen.filter((l) => l.dir === (end ? -1 : 1));
+      const right = (ls: typeof gen, d: number): number | null => (ls.length ? (d > 0 ? Math.max(...ls.map((l) => l.off)) : Math.min(...ls.map((l) => l.off))) : null);
+      const offIn = right(arrive, end ? 1 : -1), offOut = right(leave, end ? -1 : 1), sg = end ? 1 : -1;
+      if (offIn !== null) hubs.push({ dir: 'in', h: { cw: c.id, end, x: ex - tz * offIn, z: ez + tx * offIn, tx: tx * sg, tz: tz * sg, off: offIn } });
+      if (offOut !== null) hubs.push({ dir: 'out', h: { cw: c.id, end, x: ex - tz * offOut, z: ez + tx * offOut, tx: -tx * sg, tz: -tz * sg, off: offOut } });
+    }
+  }
+  // car parks: hubs within 30 m of each other
+  const uf = hubs.map((_, i) => i), find = (i: number): number => { while (uf[i] !== i) i = uf[i] = uf[uf[i]]; return i; };
+  for (let i = 0; i < hubs.length; i++) for (let j = i + 1; j < hubs.length; j++) if (Math.hypot(hubs[i].h.x - hubs[j].h.x, hubs[i].h.z - hubs[j].h.z) < 30) uf[find(i)] = find(j);
+  const groups = new Map<number, number[]>(); hubs.forEach((_, i) => { const r = find(i); groups.set(r, [...(groups.get(r) ?? []), i]); });
+  const carParks: CarPark[] = [], dropped = new Set<number>(), rect = (b: Bay) => ({ x: b.x, z: b.z, ux: Math.sin(b.rot), uz: Math.cos(b.rot), a: b.l / 2, b: b.w / 2 });
+  const lifeOf = new Map<number, number>();       // life bay -> car park
+  const nearOther = (x: number, z: number, own: number, gap: number): number[] => {
+    const out: number[] = [];
+    bays.forEach((b, i) => { if (i === own || Math.abs(b.x - x) > 6 || Math.abs(b.z - z) > 6) return; const r = rect(b), dx = x - r.x, dz = z - r.z, u = Math.abs(dx * r.ux + dz * r.uz) - r.a, v = Math.abs(-dx * r.uz + dz * r.ux) - r.b; if (Math.hypot(Math.max(0, u), Math.max(0, v)) < gap) out.push(i); });
+    return out;
+  };
+  for (const list of groups.values()) {
+    const ins = list.filter((i) => hubs[i].dir === 'in').map((i) => hubs[i].h), outs = list.filter((i) => hubs[i].dir === 'out').map((i) => hubs[i].h);
+    if (!ins.length || !outs.length) continue;
+    const cp: CarPark = { hubsIn: ins, hubsOut: outs, life: [] };
+    const cand = bays.map((b, i) => ({ b, i, d: Math.min(...ins.map((h) => Math.hypot(h.x - b.x, h.z - b.z))) })).filter((q) => q.b.kind === 'lot' && q.b.into !== undefined && q.d < LIFE_R && !lifeOf.has(q.i) && !dropped.has(q.i)).sort((a, b) => a.d - b.d || a.i - b.i);
+    for (const { b, i } of cand) {
+      if (cp.life.length >= LIFE_N) break;
+      const hx = Math.sin(b.into as number), hz = Math.cos(b.into as number), wx = hz, wz = -hx;
+      const mx = b.x - hx * b.l / 2, mz = b.z - hz * b.l / 2;
+      let bestLife: LifeBay | null = null, bestHit: number[] = [], bestLen = Infinity;
+      const arc = (out: number[], x: number, z: number, ax: number, az: number, ex: number, ez: number, R: number): void => {      // a quarter circle from (x, z) heading a, turning to heading e
+        const n = Math.ceil(R * Math.PI / 2 / 0.4); for (let k = 1; k <= n; k++) { const th = k / n * Math.PI / 2; out.push(x + ax * R * Math.sin(th) + ex * R * (1 - Math.cos(th)), z + az * R * Math.sin(th) + ez * R * (1 - Math.cos(th))); }
+      };
+      ins.forEach((H, hi) => outs.forEach((O, oi) => {
+        for (const ap of [1, -1]) for (const sg of [1, -1]) for (const lead of [0, 4, 8]) {
+          // in: along the aisle (ap: either way along the row) on its far side, `lead` m straight, then a quarter turn into the stall mouth, nose first
+          const ax = wx * ap, az = wz * ap, sx = mx - ax * R_IN - hx * R_IN, sz = mz - az * R_IN - hz * R_IN, lx = sx - ax * lead, lz = sz - az * lead;
+          const park = [H.x, H.z]; bez(park, H.x, H.z, [H.tx, H.tz], lx, lz, [ax, az]); for (let u = 0.5; u < lead; u += 0.5) park.push(lx + ax * u, lz + az * u); if (lead) park.push(sx, sz); arc(park, sx, sz, ax, az, hx, hz, R_IN);
+          const cp1 = curveOf(park); if (cp1.r < LIFE_RADIUS || cp1.turn > Math.PI * 1.2) continue;
+          // out: backwards out of the stall until the rear is in the aisle, a quarter turn backwards (sg: to either side), then forward to the out hub
+          const back = b.l / 2 + R_BACK0, rx = b.x - hx * back, rz = b.z - hz * back, kx = rx - hx * R_OUT + wx * sg * R_OUT, kz = rz - hz * R_OUT + wz * sg * R_OUT;
+          const un = [b.x + hx * 0.5, b.z + hz * 0.5]; for (let u = 0.5; u < back + 0.5 - 1e-6; u += 0.5) un.push(b.x + hx * (0.5 - Math.min(u, back + 0.5) ), b.z + hz * (0.5 - Math.min(u, back + 0.5)));
+          un.push(rx, rz); arc(un, rx, rz, -hx, -hz, wx * sg, wz * sg, R_OUT);
+          const cusp = cumOf(un)[un.length / 2 - 1];
+          const fwd = [kx, kz]; bez(fwd, kx, kz, [-wx * sg, -wz * sg], O.x, O.z, [O.tx, O.tz]);
+          const cf = curveOf(fwd); if (cf.r < LIFE_RADIUS || cf.turn > Math.PI * 1.2) continue;
+          const unpark = [...un, ...fwd.slice(2)], len = cumOf(park).at(-1)! + cumOf(unpark).at(-1)!;
+          // clear of houses, track beds, the streets (but near the hubs) and the other life bays; the static bays it touches are given up (at most 3)
+          const hit = new Set<number>(); let bad = false;
+          for (const [p, from] of [[park, H], [unpark, O]] as const) for (let k = 0; k < p.length && !bad; k += 2) {
+            const x = p[k], z = p[k + 1];
+            if (houses.some((h) => near4(h.box, x, z, 1.2) && (pointInRing(h.r, x, z) || pointLine(x, z, [...h.r, h.r[0], h.r[1]]) < 1.1))) bad = true;
+            else if (rails.some((r) => near4(r.box, x, z, 3) && pointLine(x, z, r.p) < BED_HALF + 1.1)) bad = true;
+            else if (Math.hypot(x - from.x, z - from.z) > 6 && Math.hypot(x - H.x, z - H.z) > 6 && cws.some((q) => q.c.k !== 'lane' && q.c.id !== from.cw && q.c.id !== H.cw && near4(q.box, x, z, q.c.w / 2 + 1) && pointLine(x, z, q.c.p) < q.c.w / 2 + 0.9)) bad = true;
+            else for (const o of nearOther(x, z, i, LIFE_CLEAR)) { if (lifeOf.has(o)) { bad = true; break; } hit.add(o); }
+          }
+          if (bad || hit.size > 3 || len >= bestLen) continue;
+          bestLen = len; bestHit = [...hit];
+          bestLife = { bay: i, hubIn: hi, hubOut: oi, park, unpark, cusp, mouth: [mx, mz], end: [b.x + hx * (b.l / 2 + 0.7), b.z + hz * (b.l / 2 + 0.7)] };
+        }
+      }));
+      if (!bestLife) continue;
+      // the paths of the life bays found so far may not run through this one
+      const mine = rect(b);
+      if (cp.life.some((l) => [l.park, l.unpark].some((p) => { for (let k = 0; k < p.length; k += 2) { const dx = p[k] - mine.x, dz = p[k + 1] - mine.z, u = Math.abs(dx * mine.ux + dz * mine.uz) - mine.a, v = Math.abs(-dx * mine.uz + dz * mine.ux) - mine.b; if (Math.hypot(Math.max(0, u), Math.max(0, v)) < LIFE_CLEAR) return true; } return false; }))) continue;
+      // a life bay keeps the stalls beside it empty (the nose swings while it backs out) and is never next to another life bay
+      const side = nearOther(b.x, b.z, i, 0).filter((o) => rectGap(rect(bays[o]), mine) < 0.6);
+      if (side.some((o) => lifeOf.has(o)) || [...lifeOf.keys()].some((o) => rectGap(rect(bays[o]), mine) < BAY_W + 0.6)) continue;
+      cp.life.push(bestLife); lifeOf.set(i, carParks.length); for (const h of [...bestHit, ...side]) dropped.add(h);
+      b.life = true; b.rot = b.into as number;
+    }
+    if (cp.life.length) carParks.push(cp);
+  }
+  // the static bays under a life path are given up; indices of the life bays follow
+  const keep = bays.map((_, i) => !dropped.has(i) || lifeOf.has(i)), index: number[] = []; let k = 0;
+  for (let i = 0; i < bays.length; i++) index.push(keep[i] ? k++ : -1);
+  for (const cp of carParks) for (const l of cp.life) l.bay = index[l.bay];
+  return { bays: bays.filter((_, i) => keep[i]), carParks };
+}
+/** Gap between two boxes (0 when they touch or overlap), sampled on the corners and edge middles of each against the other. */
+function rectGap(p: { x: number; z: number; ux: number; uz: number; a: number; b: number }, q: typeof p): number {
+  const d = (r: typeof p, x: number, z: number): number => { const dx = x - r.x, dz = z - r.z, u = Math.abs(dx * r.ux + dz * r.uz) - r.a, v = Math.abs(-dx * r.uz + dz * r.ux) - r.b; return Math.hypot(Math.max(0, u), Math.max(0, v)); };
+  let g = Infinity;
+  for (const [r, o] of [[p, q], [q, p]]) for (const [fu, fv] of [[1, 1], [1, -1], [-1, 1], [-1, -1], [1, 0], [-1, 0], [0, 1], [0, -1]]) g = Math.min(g, d(o, r.x + r.ux * r.a * fu - r.uz * r.b * fv, r.z + r.uz * r.a * fu + r.ux * r.b * fv));
+  return g;
+}
+const near4 = (box: number[], x: number, z: number, m: number): boolean => x > box[0] - m && x < box[2] + m && z > box[1] - m && z < box[3] + m;

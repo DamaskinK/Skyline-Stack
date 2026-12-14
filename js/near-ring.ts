@@ -439,7 +439,15 @@ export function buildNearRing(osm0: OsmExtract, kit: LevelAssets = {}, hide: Set
     for (const s of paved) if (x > s.box[0] - s.w && x < s.box[2] + s.w && z > s.box[1] - s.w && z < s.box[3] + s.w && pointLine(x, z, s.p) < s.w / 2 + 0.3) return true;
     return false;
   };
-  for (const g of osm.parking || []) addBays(bays, g.p, skipBay);
+  const planBays = (plan.roads as { bays?: { x: number; z: number; rot: number; w: number; l: number }[] } | null | undefined)?.bays;
+  if (planBays) for (const b of planBays) {        // S0007 05: the lines of the road plan's bays (the parked cars stand in them)
+    const hx = Math.sin(b.rot), hz = Math.cos(b.rot), rx = hz, rz = -hx, along = b.w < b.l;       // stalls: lines along the car at both sides; parallel bays: lines across at both ends
+    for (const k of [-1, 1]) {
+      const [cx, cz] = along ? [b.x + rx * k * b.w / 2, b.z + rz * k * b.w / 2] : [b.x + hx * k * b.l / 2, b.z + hz * k * b.l / 2], [dx, dz, h] = along ? [hx, hz, b.l / 2] : [rx, rz, b.w / 2];
+      const x0 = cx - dx * h, z0 = cz - dz * h, x1 = cx + dx * h, z1 = cz + dz * h;
+      if (!skipBay(cx, cz)) ribbon(bays, [x0, z0, x1, z1], 0.11, LAYER.mark, 3);
+    }
+  } else for (const g of osm.parking || []) addBays(bays, g.p, skipBay);
   mesh(bays, layerMat(null, 'mark', { color: 0xe6e3d8, roughness: 0.8 }), group);
   const cobble = tile(sidewalkTex); cobble.wrapS = cobble.wrapT = THREE.RepeatWrapping;
   group.userData.paved = pavedField(plan);      // S0006 21: squares and pedestrian zones are cobble edge to edge, never earth; earth is for the yards and wasteland far from any footway

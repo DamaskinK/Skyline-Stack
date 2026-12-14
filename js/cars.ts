@@ -132,7 +132,7 @@ export class ParkedCars {
       this.q.setFromAxisAngle(this.up, r); this.m.compose(this.p.set(x, y, z), this.q, this.one);
       const dx = x - this.cam.x, dy = y - this.cam.y, dz = z - this.cam.z;
       const d2 = dx * dx + dy * dy + dz * dz, lod = lodAt(d2, range); this.lods[i] = lod;
-      this.fleet.put(this.looks[i].body, lod, this.m, this.looks[i].colour, d2);
+      this.fleet.put(this.looks[i].body, lod, this.m, this.looks[i].colour, d2, TAIL_OFF);       // S0007 05: a parked car does not brake
     }
     this.fleet.end();
   }
