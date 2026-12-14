@@ -574,7 +574,7 @@ function flowOf(net: Net, lift: number[]): number[] {
   }
   return f;
 }
-export const SWING_LOOK = 30;          // m: a turning bus waits while a car on the lane beside it is this close to the junction (S0007 07)
+export const SWING_CLEAR = 4;          // m: a turning bus whose rear is this far into the junction no longer swings over the lane beside it (S0007 08)
 export const LIFT_MAX = 6, STARVED = 4;             // S0007 07: a move into a lane with less than 1/STARVED of the median lane's flow is chosen up to LIFT_MAX times more often
 /** S0007 07: the weight of every move: a move into a starved lane is lifted (by how much smaller its flow is than a STARVED-th of the median lane's), so every lane sees cars;
  *  a way into a car park is not (S0007 05 keeps its own weight). */
@@ -740,8 +740,10 @@ export class RoadTraffic {
       const dE = S.len - front;
       let ask = v.v * v.v / (2 * B_COMF) + v.v + 4, dW = dE;       // dW: to where it would wait
       for (const [z0, z1] of S.keep) if (z1 + v.len + 1 > S.len - STOP_GAP) { if (front < z0 + 0.1) ask = Math.max(ask, S.len - z0 + 3); dW = Math.min(dW, z0 - front); }       // a track too close to the line to wait between: it asks before the track
-      if (v.res >= 0 && this.sigState(S, t) !== 0 && dW > v.v * v.v / (2 * B_MAX) + 0.3) this.release(v);       // amber or red before it got there and it can still stop (before such a track: S0007 07, never on it)
       const clear = dW < dE && dW > -0.1 ? (dE + 2) / Math.max(3, v.v) + 2 : 0;       // (before such a track: it goes only if the light stays green until it is over the line, S0007 07)
+      // amber or red before it got there and it can still stop (before such a track: S0007 07, never on it); before such a track also when the green ends before it would be over
+      // the line (S0007 08: one held before the track by a tram started late in the green and crossed the line on red)
+      if (v.res >= 0 && dW > v.v * v.v / (2 * B_MAX) + 0.3 && (this.sigState(S, t) !== 0 || (clear > 0 && !this.greenFor(S, t, clear)))) this.release(v);
       if (v.res < 0 && this.head[v.seg] === v && dE < ask) { if (!clear || this.greenFor(S, t, clear)) this.grant(v, v.next, dE, t); else { v.deny = 'red'; v.denyBy = -1; } }
       if (v.res < 0) { const q = safeSpeed(dE - STOP_GAP); if (q < vt) { vt = q; why = v.deny; by = v.denyBy; } adv = Math.min(adv, dE - STOP_GAP); }
     }
@@ -759,6 +761,11 @@ export class RoadTraffic {
       let stopAt = Infinity, sWhy: Why = 'follow', sBy = -1;
       if (this.leaderGap < LOOK && this.leaderV < 3) { stopAt = front + this.leaderGap - FOLLOW.s0; sBy = this.leaderId; }
       if (!S.move && v.next >= 0 && v.res < 0 && S.len - STOP_GAP < stopAt) { stopAt = S.len - STOP_GAP; sWhy = v.deny; sBy = v.denyBy; }
+      // (S0007 08: and before a tram crossing where a tram comes: one stopped for it on the stretch where the same track runs along its lane)
+      for (const [si, base] of this.route(v)) {
+        if (base - front > 50) break;
+        for (const c of segs[si].tracks) { const a0 = base + c.a0; if (a0 < front - 0.05 || a0 - 1 >= stopAt) continue; const tram = this.tramNear(c.m, t); if (tram >= 0) { stopAt = a0 - 1; sWhy = 'obstacle'; sBy = tram; } }
+      }
       for (const [si, base] of this.route(v)) {
         if (base - front > 50) break;
         for (const [z0, z1] of segs[si].keep) {
@@ -842,9 +849,14 @@ export class RoadTraffic {
       if (this.heldBack(o, c, v, dE, t)) continue;       // waiting before an inner stop line that stays red until this car is through
       return deny('yield', o.id);
     }
-    // S0007 07: a bus turning swings its rear over the lane beside it (the right one in a left turn): it waits until no car comes along that lane to the junction
-    if (v.kind === 'bus' && M.cls !== 0) for (const N of segs) if (!N.move && N !== L && N.cw === L.cw && N.d === L.d && N.to === L.to && N.k === L.k + (M.cls === 2 ? -1 : 1))
-      for (const o of this.onSeg[N.id]) if (o.s + o.fwd > N.len - SWING_LOOK && o.s - o.back < N.len + 1) return deny('yield', o.id);
+    // S0007 07: a bus turning swings its rear over the lane beside it (the right one in a left turn): it waits while a car on that lane goes into the junction (it has
+    // its grant, or comes too fast to stop before the line). S0007 08: the lane beside it by where its stop line lies (a bus lane counts its own index, k + 1 was the lane
+    // two over), and the cars standing there wait for the bus instead (swingBy): a bus waited for a queue that waited for it.
+    if (v.kind === 'bus' && M.cls !== 0) for (const N of this.besideOf(L.id, M.cls === 2 ? 1 : -1)) {
+      const NL = segs[N].len;
+      for (const o of this.onSeg[N]) if ((o.res >= 0 && o.s - o.back < NL + 1) || (o.v > 1 && o.s + o.fwd + o.v * o.v / (2 * B_COMF) + 1 > NL - STOP_GAP && o.s + o.fwd < NL)) return deny('yield', o.id);
+    }
+    { const b = this.swingBy(L.id, t); if (b >= 0) return deny('yield', b); }
     // room beyond the junction
     const out = segs[M.to]; let rear = out.len, last = -1;
     for (const o of this.onSeg[M.to]) if (o.s - o.back < rear) { rear = o.s - o.back; last = o.id; }
@@ -895,6 +907,26 @@ export class RoadTraffic {
     for (const c of M.conflicts) if (c.a0 < s) clear = Math.max(clear, c.a1 + 0.5);
     for (const [z0, z1] of M.keep) if (z0 < s) clear = Math.max(clear, z1 + 0.5);
     return s - STOP_GAP - clear;
+  }
+  /** S0007 08: a bus beside lane li that turns away over it (its grant taken, its rear not yet SWING_CLEAR m into the junction): the id, -1 when none. */
+  private swingBy(li: number, t: number): number {
+    const segs = this.net.segs; void t;
+    for (const side of [1, -1] as const) for (const N of this.besideOf(li, side)) {
+      const cls = side === 1 ? 1 : 2;       // (a bus on the right of this lane swings over it in a right turn, one on the left in a left turn)
+      for (const o of this.onSeg[N]) if (o.kind === 'bus' && o.res >= 0 && segs[o.res].cls === cls) return o.id;
+      for (const m of segs[N].next) if (segs[m].cls === cls) for (const o of this.onSeg[m]) if (o.kind === 'bus' && o.s - o.back < SWING_CLEAR) return o.id;
+    }
+    return -1;
+  }
+  /** The lanes beside lane li at its end (to the same junction, the same street and way): side 1 on its right, -1 on its left, its end a lane width (1.5 to 4.5 m) off. */
+  private besideOf(li: number, side: 1 | -1): number[] {
+    const segs = this.net.segs, L = segs[li], e = L.p.length, ex = L.p[e - 2], ez = L.p[e - 1], tx = ex - L.p[e - 4], tz = ez - L.p[e - 3], tl = Math.hypot(tx, tz) || 1, out: number[] = [];
+    for (const N of segs) {
+      if (N.move || N === L || N.cw !== L.cw || N.d !== L.d || N.to !== L.to) continue;
+      const n = N.p.length, dx = N.p[n - 2] - ex, dz = N.p[n - 1] - ez, lat = (-dx * tz + dz * tx) / tl;      // positive: right of L's way (x east, z south)
+      if (lat * side > 1.5 && lat * side < 4.5) out.push(N.id);
+    }
+    return out;
   }
   private alongMove(M: Seg, u: number, out: Pt): void { if (u <= M.len) lineAt(M.p, M.cum, u, out); else { const L = this.net.segs[M.to]; lineAt(L.p, L.cum, u - M.len, out); } }
   private release(v: Veh): void { if (v.res < 0) return; const h = this.holders[v.res], i = h.indexOf(v); if (i >= 0) h.splice(i, 1); v.res = -1; }

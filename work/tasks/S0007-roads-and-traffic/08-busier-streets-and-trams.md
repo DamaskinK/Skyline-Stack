@@ -16,7 +16,7 @@ inside the trams; signals should have arrows where a turn may go (e.g. a green r
 **Blocked by:** 07
 
 **Type:** improve
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Signal heads with turn arrows where OSM allows the turn; arrow phases in the signal plan; permissive left turns give way
 - [ ] 120 cars on High: core soak all plots, seeds 1-3, zero stalls, deadlocks, red runs, overlaps; longest stand under 120 s

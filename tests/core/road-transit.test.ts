@@ -174,7 +174,7 @@ function soak(id: string, n: number, trams: number, seed: number, secs = 600): S
       if (pf) for (const l of stop) {
         if (c.hx * l.tx + c.hz * l.tz < 0.7) continue;
         const a0 = (pf[0] - l.x) * l.tx + (pf[1] - l.z) * l.tz, a1 = (fx - l.x) * l.tx + (fz - l.z) * l.tz, side = Math.abs(-(fx - l.x) * l.tz + (fz - l.z) * l.tx);
-        if (a0 < 0 && a1 >= 0 && side < 2 && lightState(l.light, l.group, t.time) === 2) redRuns++;
+        if (a0 < 0 && a1 >= 0 && side < 2 && lightState(l.light, l.group, t.time) === 2) { redRuns++; if (process.env.DBG) console.log('redrun', t.time.toFixed(1), `${c.kind}${c.id} seg${c.seg} s${c.s.toFixed(1)} v${c.v.toFixed(1)} ${c.why} @${fx.toFixed(1)},${fz.toFixed(1)}`); }
       }
       front.set(c.id, [fx, fz]);
       // stalls
