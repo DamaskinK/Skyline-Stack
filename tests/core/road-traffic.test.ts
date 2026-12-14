@@ -215,6 +215,17 @@ describe('a bus move keeps its distance from the moves beside it', () => {
 // S0007 06: the old simulation put its cars into the plot at once (wherever the camera did not look), so a plot had its traffic from the first frame. The road
 // simulation spreads the cars of the count over its lanes on its first step, and js/world.ts runs it WARM_S before the first frame: from then on the plot
 // holds about the cars it holds after ten minutes, and keeps them.
+describe('the seed', () => {
+  it('seed 0 (or a reset to 0) still draws: the cars get different speeds (S0007 07 review: the Lehmer generator stays at 0 from 0)', () => {
+    const p = planNearRing(JSON.parse(fs.readFileSync('assets/levels/kosice/plots/cathedral.json', 'utf8')) as OsmExtract);
+    const fleet = Array.from({ length: 20 }, (): CarSpec => ({ len: 4.4, wid: 1.8 }));
+    const t = new RoadTraffic(p.roads!, fleet, { half: p.osm.half, lights: p.detail.lights, seed: 0 }); t.setTarget(20);
+    const speeds = (): number => { for (let k = 0; k < 30; k++) t.step(); return new Set(t.cars.filter((c) => c.active).map((c) => (c as unknown as { cruise: number }).cruise)).size; };
+    expect(speeds()).toBeGreaterThan(5);
+    t.reset(0); expect(speeds()).toBeGreaterThan(5);
+  });
+});
+
 describe('the streets carry their traffic from the first step', () => {
   const ids = ['terasa', 'juzna', 'kulturpark', 'hlavna-south', 'cathedral'];
   const fleet = Array.from({ length: 96 }, (_, i): CarSpec | null => (i % 9 === 0 ? null : { len: [4.2, 4.6, 3.7, 4.0, 4.5, 4.7, 4.9][i % 7], wid: [1.8, 1.8, 1.7, 1.75, 1.85, 1.8, 1.9][i % 7] }));      // the slots of js/world.ts (its buses: the road-transit tests)

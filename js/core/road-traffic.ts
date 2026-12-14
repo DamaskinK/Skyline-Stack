@@ -606,14 +606,14 @@ export class RoadTraffic {
     if (opts.rails) this.setRails(opts.rails);
     this.transit = opts.transit ? opts.transit(this.net, opts.lights ?? [], opts.half) : null;
     this.veh = specs.map((s, i) => new Veh(i, s)); this.cars = this.veh;
-    this.seed = this.seed0 = opts.seed ?? 20260524;
+    this.seed = this.seed0 = (opts.seed ?? 20260524) || 1;       // (the Lehmer generator stays at 0 from 0: S0007 07 review)
     this.onSeg = this.net.segs.map(() => []); this.holders = this.net.segs.map(() => []); this.head = this.net.segs.map(() => null);
     this.lift = liftOf(this.net);
   }
   /** Seconds simulated since the last reset (the clock of the signals). */
   get time(): number { return this.steps * STEP; }
   /** Every car gone, the random stream back at `seed`, the clock at 0. */
-  reset(seed = this.seed0): void { this.seed = seed; this.steps = 0; this.acc = 0; for (const v of this.veh) v.clear(); for (const h of this.holders) h.length = 0; this.transit?.reset(); }
+  reset(seed = this.seed0): void { this.seed = seed || 1; this.steps = 0; this.acc = 0; for (const v of this.veh) v.clear(); for (const h of this.holders) h.length = 0; this.transit?.reset(); }
   /** Cars and buses may use the slots below n (a slot without a spec is never used); a car above the limit finishes its trip and is not replaced. */
   setTarget(n: number): void { this.limit = n; }
   /** The first n tram slots may run. */
