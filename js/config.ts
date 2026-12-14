@@ -255,3 +255,20 @@ export const CORRIDOR = {
   lampEvery: 34, treeEvery: 15,                         // metres between street lights and between street trees along a street (a tertiary street or wider carries them)
   maxTris: { high: 420000, medium: 300000, low: 160000 } as Record<string, number>,
 };
+
+// ── the road simulation (S0007: js/core/road-traffic.ts, js/core/road-transit.ts; S0007 07 review: its balance numbers live here) ──
+export const WARM_S = 60;            // s: at plot load the simulation runs this long before the first frame (S0007 06: queues at the lights, buses and trams on their lines)
+export const CRUISE = { bus: 8.5, tram: 8 };       // m/s: buses and trams keep this speed (cars draw theirs)
+export const LOT_W = 6;                    // weight of the way into a car park with a free bay (a turn is 1, straight on 3)
+export const LOT_DWELL = [20, 70];         // s: a car stands in its bay this long (evenly between)
+export const LOT_FILL = 0.6;               // share of the bays with a car at the start
+export const TRANSIT = {
+  busHeadway: 90,        // s between two buses of a line (a balance number: the timetable keeps it, the soak checks half of it)
+  tramHeadway: 120,      // s between two trams of a line
+  busDwell: 12,          // s a bus stands at a stop
+  tramDwell: 10,         // s a tram stands at a platform
+  hold: 0.6,             // a vehicle leaves a halt no sooner than this share of the headway after the one before it
+  holdMax: 20,           // s it may stand longer than its dwell for that
+  space: 0.6,            // a bus enters the plot after the bus of its line ahead has left it, the two at least this share of the headway apart at both plot edges
+};
+export const ROAD_TRAMS = 3;          // trams on the road simulation of a plot (slots after the cars, js/world.ts)

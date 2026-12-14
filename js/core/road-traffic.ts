@@ -23,10 +23,11 @@ import { lightState, PHASE } from './street-detail.js';
 import type { Light } from './street-detail.js';
 import type { RoadPlan } from './road-plan.js';
 import { BUS_AXLES, busBodies, busPose } from './bus-pose.js';
+import { CRUISE, LOT_DWELL, LOT_FILL, LOT_W, WARM_S } from '../config.js';
+export { CRUISE, LOT_DWELL, LOT_FILL, LOT_W, WARM_S };       // (balance numbers in js/config.ts, S0007 07 review)
 import type { BusPose } from './bus-pose.js';
 
 export const STEP = 1 / 30;            // s: one simulation step
-export const WARM_S = 60;            // s: at plot load the simulation runs this long before the first frame (S0007 06: queues at the lights, buses and trams on their lines)
 export const MAX_STEPS = 6;            // steps per frame at most (a long frame is dropped, the simulation does not catch up)
 export const MIN_LINK = 12;            // m: a lane shorter than this between two junction nodes joins them into one junction
 export const EDGE_IN = 15;             // m: a free carriageway end this close to the edge of the extract is a plot edge (cars come and go there)
@@ -591,7 +592,6 @@ function liftOf(net: Net): number[] {
 export interface RoadTrafficOptions { half: number; lights?: Light[]; seed?: number; transit?: (net: Net, lights: Light[], half: number) => Transit; rails?: number[][] }      // rails: the tram tracks (setRails), known when the net is built
 /** Rectangle of a body: centre, unit axis along it, half length and half width (js/core/boxes.ts Rect). */
 export interface Body { x: number; z: number; ux: number; uz: number; a: number; b: number }
-export const CRUISE = { bus: 8.5, tram: 8 };       // m/s: buses and trams keep this speed (cars draw theirs)
 const SECTIONS = { tram: [[3.0, 15.8, 9.4], [15.8, 24.4, 6.5]] };     // from the front bumper: two points of a section on the path (its chord) and its half length (a tram as js/trams.ts places it; a bus: js/core/bus-pose.ts)
 export class RoadTraffic {
   readonly net: Net; readonly cars: Car[];
@@ -1096,9 +1096,6 @@ export class RoadTraffic {
 }
 
 // ── car parks with life (S0007 05) ──
-export const LOT_W = 6;                    // weight of the way into a car park with a free bay (a turn is 1, straight on 3)
-export const LOT_DWELL = [20, 70];         // s: a car stands in its bay this long (evenly between)
-export const LOT_FILL = 0.6;               // share of the bays with a car at the start
 export const LOT_B = 1.5;                  // m/s2: braking into a bay and before the cusp
 export const LOT_CRAWL = 0.25;             // m/s: through the cusp
 export const LOT_V = 4, LOT_REV = 1.5;     // m/s: top speed in a car park, backing out

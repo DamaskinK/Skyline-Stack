@@ -215,6 +215,14 @@ describe('a bus move keeps its distance from the moves beside it', () => {
 // S0007 06: the old simulation put its cars into the plot at once (wherever the camera did not look), so a plot had its traffic from the first frame. The road
 // simulation spreads the cars of the count over its lanes on its first step, and js/world.ts runs it WARM_S before the first frame: from then on the plot
 // holds about the cars it holds after ten minutes, and keeps them.
+describe('the balance numbers', () => {
+  it('of the road simulation live in js/config.ts (S0007 07 review)', async () => {
+    const C = await import('../../js/config.js'), R = await import('../../js/core/road-traffic.js'), T = await import('../../js/core/road-transit.js');
+    for (const k of ['WARM_S', 'CRUISE', 'LOT_W', 'LOT_DWELL', 'LOT_FILL'] as const) expect(R[k]).toBe(C[k]);
+    expect(T.TRANSIT).toBe(C.TRANSIT); expect(C.ROAD_TRAMS).toBeGreaterThan(0);
+  });
+});
+
 describe('the seed', () => {
   it('seed 0 (or a reset to 0) still draws: the cars get different speeds (S0007 07 review: the Lehmer generator stays at 0 from 0)', () => {
     const p = planNearRing(JSON.parse(fs.readFileSync('assets/levels/kosice/plots/cathedral.json', 'utf8')) as OsmExtract);

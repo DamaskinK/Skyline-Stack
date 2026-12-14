@@ -1,7 +1,7 @@
 // The city around the tower: renderer, sky, ground, roads, traffic, props, background and moving sky life.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { CFG, PHASES, CHRISTMAS } from './config.js';
+import { CFG, PHASES, CHRISTMAS, ROAD_TRAMS } from './config.js';
 import { settings, gfx } from './settings.js';
 import { NEWTOWN } from './levels.js';
 import { addTrees, addHedges, addFlowerBeds, winterLights } from './vegetation.js';
@@ -458,7 +458,6 @@ let lightsNow: { lights: Light[]; update(dt: number): void; time(): number; rese
 // S0007 03 / 04 / 06: on a plot of a real city the cars, buses and trams drive on the road-plan simulation (js/core/road-traffic.ts), stepped on its fixed step;
 // this side places the models. Buses and trams run their lines on a timetable (js/core/road-transit.ts); the trams are drawn by js/trams.ts from the
 // simulation (slots MAX_CARS and on). The signal heads run on the road simulation's clock.
-const ROAD_TRAMS = 3;
 const roadSpecs: CarSpec[] = [
   ...Array.from({ length: MAX_CARS }, (_, i): CarSpec => (i % 9 === 0 ? { len: i % 18 === 0 ? BUS.len18 : BUS.len12, wid: 2.55, kind: 'bus' } : { len: SIZE[BODIES[lookBody[i]]].len, wid: SIZE[BODIES[lookBody[i]]].wid })),
   ...Array.from({ length: ROAD_TRAMS }, (): CarSpec => ({ len: 26.6, wid: 2.65, kind: 'tram' })),
