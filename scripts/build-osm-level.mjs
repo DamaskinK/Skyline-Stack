@@ -89,7 +89,7 @@ function parseOsmXml(xml) {
 }
 const wanted = (t) => t.highway || t.building || /^(park|garden|pitch|playground|dog_park)$/.test(t.leisure || '') || /^(grass|recreation_ground|village_green)$/.test(t.landuse || '') || /^(water|wood)$/.test(t.natural || '') || t.railway === 'tram' || t.amenity === 'parking';
 async function fetchOsmApi() {
-  const raw = { elements: [] }, seenIds = new Set();
+  const raw = { elements: [] }, seenIds = new Set(), relEl = new Map();       // relEl: the route relations taken, by id (their members get geometry from every plot's bbox)
   for (const pl of plotList) {
     const [s, w, n, e] = bboxOf(pl.site, PLOT_HALF + 10).split(',');
     const url = `https://api.openstreetmap.org/api/0.6/map?bbox=${w},${s},${e},${n}`;
@@ -108,9 +108,10 @@ async function fetchOsmApi() {
       seenIds.add('w' + wy.id); raw.elements.push({ type: 'way', id: wy.id, tags: wy.tags, geometry: geomOf(wy) });
     }
     for (const [id, p] of nodes) if ((p.tags.railway === 'tram_stop' || (p.tags.public_transport === 'stop_position' && p.tags.tram === 'yes') || /^(crossing|traffic_signals)$/.test(p.tags.highway || '')) && !seenIds.has('n' + id)) { seenIds.add('n' + id); raw.elements.push({ type: 'node', id: +id, lat: p.lat, lon: p.lon, tags: p.tags }); }
-    for (const rel of rels) if (/^(bus|tram)$/.test(rel.tags.route || '') && !seenIds.has('r' + rel.id)) {      // S0007 01: route relations, members in order with their geometry (as `out geom`)
-      seenIds.add('r' + rel.id);
-      raw.elements.push({ type: 'relation', id: rel.id, tags: rel.tags, members: rel.members.map((m) => ({ type: 'way', ref: m.ref, role: m.role, geometry: byId.has(m.ref) ? geomOf(byId.get(m.ref)) : undefined })) });
+    for (const rel of rels) if (/^(bus|tram)$/.test(rel.tags.route || '')) {      // S0007 01: route relations, members in order with their geometry (as `out geom`)
+      let el = relEl.get(rel.id);
+      if (!el) { seenIds.add('r' + rel.id); el = { type: 'relation', id: rel.id, tags: rel.tags, members: rel.members.map((m) => ({ type: 'way', ref: m.ref, role: m.role, geometry: undefined })) }; relEl.set(rel.id, el); raw.elements.push(el); }
+      for (const m of el.members) if (!m.geometry && byId.has(m.ref)) m.geometry = geomOf(byId.get(m.ref));       // (S0007 07 review: a member outside the first plot's bbox gets its geometry from the plot that has it)
     }
     console.error(`OSM API ${pl.id}: ${ways.length} ways, ${nodes.size} nodes`);
   }
