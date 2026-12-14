@@ -340,6 +340,7 @@ const LIFE_SHARE = [0.3, 0.45, 0.62, 0.78, 0.9, 1];     // share of the maximum 
 const CROWD: Record<string, number> = { low: 1.5, medium: 1.8, high: 2 };
 export function lifeCount(kind: LifeKind, plots: number, quality: string = settings.quality, crowd = false) {
   const q = (MAX_LIFE[quality] || MAX_LIFE.high)[kind], max = crowd && (kind === 'walkers' || kind === 'sit' || kind === 'stand') ? Math.round(q * (CROWD[quality] ?? 2)) : q, share = LIFE_SHARE[Math.max(0, Math.min(5, Math.round(plots)))];
+  if (kind === 'parked') return max;        // S0007 06: the car parks and kerb bays are full from the start (parked cars do not grow with the district)
   return Math.max(kind === 'dogs' ? (plots >= 2 ? 1 : 0) : 1, Math.round(max * share));
 }
 

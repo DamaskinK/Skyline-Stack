@@ -441,7 +441,8 @@ export function buildNearRing(osm0: OsmExtract, kit: LevelAssets = {}, hide: Set
   };
   const planBays = (plan.roads as { bays?: { x: number; z: number; rot: number; w: number; l: number }[] } | null | undefined)?.bays;
   if (planBays) for (const b of planBays) {        // S0007 05: the lines of the road plan's bays (the parked cars stand in them)
-    if (!(osm.parking || []).some((g) => Math.abs(polyArea(g.p)) > 40 && pointInRing(g.p, b.x, b.z))) fillPoly(lot, boxRing(b.x, b.z, b.w / 2, b.l / 2, b.rot), LAYER.lot, 9, UP, 0.04);      // a stall beside an aisle that no drawn car park holds gets its own asphalt
+    const stall = boxRing(b.x, b.z, b.w / 2, b.l / 2, b.rot);
+    if (!(osm.parking || []).some((g) => Math.abs(polyArea(g.p)) > 40 && stall.every((_, i) => i % 2 || pointInRing(g.p, stall[i], stall[i + 1])))) fillPoly(lot, stall, LAYER.lot, 9, UP, 0.04);      // a stall that no drawn car park holds whole gets its own asphalt (S0007 06: a kerb bay poking out of a thin strip)
     const hx = Math.sin(b.rot), hz = Math.cos(b.rot), rx = hz, rz = -hx, along = b.w < b.l;       // stalls: lines along the car at both sides; parallel bays: lines across at both ends
     for (const k of [-1, 1]) {
       const [cx, cz] = along ? [b.x + rx * k * b.w / 2, b.z + rz * k * b.w / 2] : [b.x + hx * k * b.l / 2, b.z + hz * k * b.l / 2], [dx, dz, h] = along ? [hx, hz, b.l / 2] : [rx, rz, b.w / 2];
