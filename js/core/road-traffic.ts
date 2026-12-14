@@ -22,6 +22,8 @@
 import { lightState } from './street-detail.js';
 import type { Light } from './street-detail.js';
 import type { RoadPlan } from './road-plan.js';
+import { BUS_AXLES, busBodies, busPose } from './bus-pose.js';
+import type { BusPose } from './bus-pose.js';
 
 export const STEP = 1 / 30;            // s: one simulation step
 export const MAX_STEPS = 6;            // steps per frame at most (a long frame is dropped, the simulation does not catch up)
@@ -459,7 +461,7 @@ export interface RoadTrafficOptions { half: number; lights?: Light[]; seed?: num
 /** Rectangle of a body: centre, unit axis along it, half length and half width (js/core/boxes.ts Rect). */
 export interface Body { x: number; z: number; ux: number; uz: number; a: number; b: number }
 export const CRUISE = { bus: 8.5, tram: 8 };       // m/s: buses and trams keep this speed (cars draw theirs)
-const SECTIONS = { tram: [[3.0, 15.8, 9.4], [15.8, 24.4, 6.5]], bus18: [[0.3, 10.15, 5.25], [10.6, 18.45, 4.15]] };     // from the front bumper: two points of a section on the path (its chord) and its half length (a tram as js/trams.ts places it)
+const SECTIONS = { tram: [[3.0, 15.8, 9.4], [15.8, 24.4, 6.5]] };     // from the front bumper: two points of a section on the path (its chord) and its half length (a tram as js/trams.ts places it; a bus: js/core/bus-pose.ts)
 export class RoadTraffic {
   readonly net: Net; readonly cars: Car[];
   private veh: Veh[]; private seed: number; private readonly seed0: number;
@@ -467,6 +469,7 @@ export class RoadTraffic {
   private onSeg: Veh[][] = []; private holders: Veh[][] = []; private head: (Veh | null)[] = [];
   private yieldQuery: YieldQuery | null = null; private obstacles: Obstacle[] = [];
   private p1: Pt = { x: 0, z: 0, tx: 0, tz: 0 }; private p2: Pt = { x: 0, z: 0, tx: 0, tz: 0 }; private q2 = [0, 0];
+  private busAt = {} as BusPose;
   constructor(plan: RoadPlan, specs: (CarSpec | null)[], opts: RoadTrafficOptions) {
     this.net = buildNet(plan, opts.half, opts.lights ?? []);
     this.transit = opts.transit ? opts.transit(this.net, opts.lights ?? [], opts.half) : null;
@@ -794,7 +797,8 @@ export class RoadTraffic {
   /** The body of vehicle i as rectangles: a car or solo bus one, an articulated bus or a tram one per section (each on the chord between its pivots). */
   bodies(i: number, out: Body[], alpha = 1): void {
     const v = this.veh[i], a = this.p1, b = this.p2;
-    const secs = v.kind === 'tram' ? SECTIONS.tram : v.kind === 'bus' && v.len > 15 ? SECTIONS.bus18 : null;
+    if (v.kind === 'bus') { busBodies(busPose((ds, o) => { this.along(i, BUS_AXLES.front + ds, alpha, o); }, v.len > 15, this.busAt), v.wid, out); return; }      // as js/world.ts draws it
+    const secs = v.kind === 'tram' ? SECTIONS.tram : null;
     if (v.line && secs) {
       for (const [d0, d1, h] of secs) {
         this.along(i, d0, alpha, a); this.along(i, d1, alpha, b);

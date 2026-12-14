@@ -1,7 +1,9 @@
 // S0007 04: buses and trams on the road-plan simulation (js/core/road-traffic.ts, js/core/road-transit.ts), stepped with a fixed step and no view, on the real plot data.
 import { describe, expect, it } from 'vitest';
 import { RoadTraffic, STEP } from '../../js/core/road-traffic.js';
-import type { CarSpec, Line } from '../../js/core/road-traffic.js';
+import type { Body, CarSpec, Line } from '../../js/core/road-traffic.js';
+import { BUS_AXLES, busBodies, busPose } from '../../js/core/bus-pose.js';
+import type { BusPose } from '../../js/core/bus-pose.js';
 import { transitOf, tramTracks } from '../../js/core/road-transit.js';
 import { planNearRing } from '../../js/core/placement.js';
 import type { Plan } from '../../js/core/placement.js';
@@ -56,6 +58,31 @@ describe('bus lines on the road plan', () => {
     const busLane = segs.filter((S) => !S.move && S.only === 1);
     expect(busLane.length).toBeGreaterThan(0);
     expect(buses.some((l) => l.path.some((si) => segs[si].only === 1 && !segs[si].move))).toBe(true);
+  });
+});
+
+describe('the bodies of a bus are its drawn pose', () => {
+  // js/world.ts draws a road bus with busPose (axles on the path, overhangs and joint off it); the soak checks overlaps on bodies(), so the two must be one shape,
+  // in a turn (where the articulated bus bends) and between two steps (the drawn frame interpolates)
+  it('Juzna trieda: every bus, straight and turning, at the step and half way to the next', () => {
+    const t = make('juzna', 90, 1), at = { x: 0, z: 0, tx: 0, tz: 0 }, pose = {} as BusPose;
+    let checked = 0, bent = 0, worst = 0;
+    for (let k = 0; k < 300 / STEP; k++) {
+      t.step();
+      if (k % 5) continue;
+      for (const c of t.cars) if (c.active && c.kind === 'bus') for (const alpha of [1, 0.5]) {
+        const want: Body[] = [], got: Body[] = [];
+        busBodies(busPose((ds, o) => { t.along(c.id, BUS_AXLES.front + ds, alpha, at); o.x = at.x; o.z = at.z; o.tx = at.tx; o.tz = at.tz; }, c.len > 15, pose), c.wid, want);
+        t.bodies(c.id, got, alpha);
+        expect(got.length).toBe(want.length);
+        want.forEach((w, q) => { const g = got[q]; worst = Math.max(worst, Math.hypot(g.x - w.x, g.z - w.z), Math.hypot(g.ux - w.ux, g.uz - w.uz) * 10, Math.abs(g.a - w.a), Math.abs(g.b - w.b)); });
+        if (c.len > 15 && Math.abs(pose.hx * pose.rz - pose.hz * pose.rx) > Math.sin(0.15)) bent++;
+        checked++;
+      }
+    }
+    expect(checked).toBeGreaterThan(1000);
+    expect(bent).toBeGreaterThan(20);
+    expect(worst).toBeLessThan(0.01);
   });
 });
 
@@ -120,8 +147,10 @@ function soak(id: string, n: number, trams: number, seed: number, secs = 600): S
     for (const id of [...front.keys()]) if (!byId.has(id)) { front.delete(id); nose.delete(id); still.delete(id); }
     if (k % 15) continue;
     for (const c of vs) { const seen = new Set<number>(); let q: typeof c | undefined = c; while (q && q.v < 0.1 && q.blocker >= 0 && !seen.has(q.id)) { seen.add(q.id); q = byId.get(q.blocker); } if (q && seen.has(q.id) && q.id === c.id) { cycles++; if ([...seen].some((i) => byId.get(i)?.kind !== 'car')) faceOffs++; } }
-    const bodies = vs.map((c) => { const out: { x: number; z: number; ux: number; uz: number; a: number; b: number }[] = []; t.bodies(c.id, out); return out; });
+    for (const alpha of [1, 0.5]) {      // the step and half way to the next (the drawn frame)
+    const bodies = vs.map((c) => { const out: { x: number; z: number; ux: number; uz: number; a: number; b: number }[] = []; t.bodies(c.id, out, alpha); return out; });
     for (let i = 0; i < vs.length; i++) for (let j = i + 1; j < vs.length; j++) if (bodies[i].some((a) => bodies[j].some((b) => rectsOverlap(a, b, 0.05)))) { overlaps++; if (process.env.DBG) console.log('overlap', t.time.toFixed(1), [vs[i], vs[j]].map((c) => `${c.kind}${c.id} seg${c.seg}${segs[c.seg].move ? 'M' : 'L'} s${c.s.toFixed(1)} v${c.v.toFixed(1)} ${c.why} @${c.x.toFixed(1)},${c.z.toFixed(1)}`).join(' | ')); }
+    }
   }
   const unserved = t.lines.filter((l) => !through.has(l.id)).map((l) => `${l.kind} ${l.refs.join('/') || 'track ' + l.track}`);
   void kinds;

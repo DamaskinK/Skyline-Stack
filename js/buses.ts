@@ -4,14 +4,9 @@
 // Frames (game, forward +z): bus12 has its origin on the rear axle, the bus18 parts on the joint pivot. The GLB nodes carry the right-hand wheel
 // positions in `extras.wheels` ([x, y, z, kind]: 1 single, 2 twin); the left wheels mirror x.
 import * as THREE from 'three';
+import { BUS_AXLES } from './core/bus-pose.js';
 
-export const BUS = {
-  wheelbase: 5.95,           // front axle to the rear (bus12) or middle (bus18) axle
-  pivotBack: 1.75,           // bus18: middle axle to the joint pivot
-  rearAxle: 4.95,            // bus18: pivot to the rear axle
-  front: 2.75,               // front axle to the front bumper
-  len12: 12.1, len18: 18.75, wheelR: 0.5,
-};
+export const BUS = { ...BUS_AXLES, wheelR: 0.5 };      // the axles and lengths: js/core/bus-pose.ts (the road simulation poses the bus with them)
 // distance behind the front axle of the rear end (for car following)
 export const busTail = (art: boolean) => (art ? BUS.len18 : BUS.len12) - BUS.front;
 

@@ -20,6 +20,8 @@ import type { Route, Spec, Stats, View, Obstacle } from './core/traffic.js';
 import type { Solid } from './core/junctions.js';
 import { RoadTraffic, STEP as ROAD_STEP } from './core/road-traffic.js';
 import type { Body as RoadBody, CarSpec, Pt as RoadPt } from './core/road-traffic.js';
+import { busPose } from './core/bus-pose.js';
+import type { BusPose } from './core/bus-pose.js';
 import { transitOf } from './core/road-transit.js';
 import type { TransitInput } from './core/road-transit.js';
 import type { RoadPlan } from './core/road-plan.js';
@@ -428,20 +430,17 @@ export function setBusModel(src: THREE.Object3D | null | undefined): void {
   catch (e) { console.warn('buses.glb:', e); fleet = null; }
 }
 type At = { x: number; z: number; tx: number; tz: number };
-const atF: At = { x: 0, z: 0, tx: 0, tz: 1 }, atM: At = { x: 0, z: 0, tx: 0, tz: 1 }, atR: At = { x: 0, z: 0, tx: 0, tz: 1 };
+const busAt = {} as BusPose;
 const busF = new THREE.Matrix4(), busR = new THREE.Matrix4(), busB = new THREE.Matrix4();
 const wrapA = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 const poseM = (m: THREE.Matrix4, x: number, z: number, h: number) => m.makeRotationY(h).setPosition(x, 0.04, z);
 // sample(ds, out): the point ds metres behind the front axle on the bus's path, with the path direction there
 function placeBus(i: number, c: Car, sample: (ds: number, out: At) => void, dist: number, doorOpen = 0): void {
   if (!fleet) return;
-  sample(0, atF); sample(BUS.wheelbase, atM);
-  let hx = atF.x - atM.x, hz = atF.z - atM.z; const hl = Math.hypot(hx, hz) || 1; hx /= hl; hz /= hl;
-  const h = Math.atan2(hx, hz), steer = Math.max(-0.6, Math.min(0.6, wrapA(Math.atan2(atF.tx, atF.tz) - h) * 1.6)), roll = dist / BUS.wheelR;
-  if (!c.art) { poseM(busF, atM.x, atM.z, h); fleet.put(busSlot[i], busF, null, null, roll, steer, doorOpen); busSeen[busSlot[i]] = { x: atM.x, z: atM.z, h, bend: 0, art: false }; return; }
-  const px = atM.x - hx * BUS.pivotBack, pz = atM.z - hz * BUS.pivotBack;
-  sample(BUS.wheelbase + BUS.pivotBack + BUS.rearAxle, atR);
-  const hr = Math.atan2(px - atR.x, pz - atR.z);
+  const P = busPose(sample, c.art, busAt);       // the same pose as the bodies of the road simulation (js/core/bus-pose.ts)
+  const h = Math.atan2(P.hx, P.hz), steer = Math.max(-0.6, Math.min(0.6, wrapA(Math.atan2(P.ftx, P.ftz) - h) * 1.6)), roll = dist / BUS.wheelR;
+  if (!c.art) { poseM(busF, P.x, P.z, h); fleet.put(busSlot[i], busF, null, null, roll, steer, doorOpen); busSeen[busSlot[i]] = { x: P.x, z: P.z, h, bend: 0, art: false }; return; }
+  const px = P.x, pz = P.z, hr = Math.atan2(P.rx, P.rz);
   poseM(busF, px, pz, h); poseM(busR, px, pz, hr); poseM(busB, px, pz, h + wrapA(hr - h) / 2);
   fleet.put(busSlot[i], busF, busR, busB, roll, steer, doorOpen); busSeen[busSlot[i]] = { x: px, z: pz, h, bend: wrapA(hr - h), art: true };
 }
