@@ -19,8 +19,8 @@ for (const n of plots) {
   await page.evaluate((n) => window.__debug.loadPlot(n), n);
   await page.waitForTimeout(1200);
   const st = await page.evaluate(async () => {
-    const { Trams } = await import('/js/trams.js'), { People } = await import('/js/fx.js'), { traffic } = await import('/js/world.js');
-    return { trams: Trams.line ? Trams.line.where() : null, line: Trams.line ? { lines: Trams.line.lines, stops: Trams.line.stops, platforms: Trams.line.platforms } : null, parked: People.parked.map((k) => k.ims.map((i) => i.count)), cars: traffic.count, routes: traffic.routes.length };
+    const { Trams } = await import('/js/trams.js'), { People } = await import('/js/fx.js'), { traffic, roadTraffic } = await import('/js/world.js');
+    return { trams: Trams.line ? Trams.line.where() : null, line: Trams.line ? { lines: Trams.line.lines, stops: Trams.line.stops, platforms: Trams.line.platforms } : null, parked: People.parked?.spots().length ?? 0, cars: traffic.count, lanes: roadTraffic()?.net.segs.filter((q) => !q.move).length ?? 0 };       // (S0007 07: the road simulation's lanes; the old routes are gone)
   });
   console.log(`plot ${n} ${quality}:`, JSON.stringify(st));
   const snap = (name, pos, look) => page.evaluate(async ([pos, look]) => {
