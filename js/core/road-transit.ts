@@ -120,7 +120,7 @@ type BusLine = Omit<Line, 'id' | 'headway'>;
 /** The bus lines of the plan as paths through the net (see the head of the file). */
 export function busLines(net: Net, plan: RoadPlan, stops: StopPost[], half: number): BusLine[] {
   const segs = net.segs, pt: Pt = { x: 0, z: 0, tx: 0, tz: 0 };
-  const usable = (S: Seg): boolean => S.live && S.only !== 2;
+  const usable = (S: Seg): boolean => S.live && S.only !== 2 && !S.fan;       // (S0007 07: not the fans and curves across a complex, where a bus would overlap)
   const inPlot = (S: Seg): [number, number] => [S.src ? S.extTo : 0, S.sink ? S.extFrom : S.len];
   // the lanes as points every 2 m (inside the plot)
   const lanePts = segs.map((S) => {

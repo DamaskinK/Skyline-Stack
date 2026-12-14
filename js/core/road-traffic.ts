@@ -70,7 +70,8 @@ export interface Seg {
   keep: [number, number][];                                            // stretches over tram tracks: nobody stops there
   sameIn: { m: number; sep: number }[];                                // moves out of the same lane: a car on m whose rear is before `sep` (on m) is still in front of a car on this one
   cw: number; d: number; k: number; n: number;                         // a lane: carriageway, direction along it, index from the right, lanes of its group
-  bay?: boolean; hub?: boolean; cusp?: number;                         // S0007 05 car parks: a bay (mouth to centre), the lane into a car park, the arc where a car backing out of a bay stops and drives forward
+  bay?: boolean; hub?: boolean; cusp?: number; fan?: boolean;     // fan (S0007 07): a move into a further lane, or one curve across a junction complex; buses keep off it
+                         // S0007 05 car parks: a bay (mouth to centre), the lane into a car park, the arc where a car backing out of a bay stops and drives forward
   only: 0 | 1 | 2; car: boolean;                                       // 1: buses only (bus lanes and the moves into and out of them), 2: trams only (tracks); car: a car may take it and still find a way out
   tracks: { m: number; a0: number; a1: number }[];                     // a lane: stretches [a0, a1] a tram crossing (m) runs over away from a junction
   lanes: { seg: number; b0: number; b1: number }[];                    // a tram crossing: the lanes it runs over (their stretch [b0, b1])
@@ -132,7 +133,7 @@ interface Group { lanes: number[]; from: number; to: number; internal: boolean; 
 interface LaneG { p: number[]; cw: number; d: number; k: number; n: number; from: number; to: number; group: number; internal: boolean; src: boolean; sink: boolean; dead: boolean; extTo: number; extFrom: number; sig: Seg['sig']; rank: number; bus?: boolean }
 /** Where a carriageway leaves the plot: its centre line there and the direction out (the run-ons of its lanes bend from here, js/core/road-transit.ts lays a tram track beside them). */
 export interface RunEnd { x: number; z: number; ox: number; oz: number }
-export interface Net { segs: Seg[]; sources: number[]; junctions: number; ends: RunEnd[] }
+export interface Net { segs: Seg[]; sources: number[]; junctions: number; ends: RunEnd[]; comp: number[] }       // comp: the junction (complex) every plan junction node belongs to
 
 export function buildNet(plan: RoadPlan, half: number, lights: Light[], rails: number[][] = []): Net {
   const cws = plan.carriageways, J = plan.junctions;
@@ -303,60 +304,114 @@ export function buildNet(plan: RoadPlan, half: number, lights: Light[], rails: n
   });
   const tanEnd = (p: number[]): [number, number] => { const m = p.length, l = Math.hypot(p[m - 2] - p[m - 4], p[m - 1] - p[m - 3]) || 1; return [(p[m - 2] - p[m - 4]) / l, (p[m - 1] - p[m - 3]) / l]; };
   const tanStart = (p: number[]): [number, number] => { const l = Math.hypot(p[2] - p[0], p[3] - p[1]) || 1; return [(p[2] - p[0]) / l, (p[3] - p[1]) / l]; };
-  const bez = (out: number[], x0: number, z0: number, t0: [number, number], x3: number, z3: number, t3: [number, number]): void => {
+  const bez = (out: number[], x0: number, z0: number, t0: [number, number], x3: number, z3: number, t3: [number, number], f = 0.38, g = f): void => {
     const ch = Math.hypot(x3 - x0, z3 - z0); if (ch < 0.05) return;
-    const k = ch * 0.38, ax = x0 + t0[0] * k, az = z0 + t0[1] * k, bx = x3 - t3[0] * k, bz = z3 - t3[1] * k, N = Math.max(2, Math.ceil(ch / 0.5));
+    const k = ch * f, k2 = ch * g, ax = x0 + t0[0] * k, az = z0 + t0[1] * k, bx = x3 - t3[0] * k2, bz = z3 - t3[1] * k2, N = Math.max(2, Math.ceil(ch / 0.5));
     for (let i = 1; i <= N; i++) { const u = i / N, w = 1 - u; out.push(w * w * w * x0 + 3 * w * w * u * ax + 3 * w * u * u * bx + u * u * u * x3, w * w * w * z0 + 3 * w * w * u * az + 3 * w * u * u * bz + u * u * u * z3); }
   };
+  // S0007 07: a line across a junction complex in one curve stays on the asphalt: every point near the centre line of a driven carriageway
+  const onRoad = (p: number[]): boolean => { for (let i = 0; i < p.length; i += 2) if (!cws.some((c, ci) => marked(ci) && lineDist(p[i], p[i + 1], c.p) < c.w / 2 + ON_ROAD)) return false; return true; };
   const groupsFrom = new Map<number, number[]>(); groups.forEach((g, gi) => { if (g.from >= 0 && !(g.bus && g.internal)) { const l = groupsFrom.get(g.from) ?? []; l.push(gi); groupsFrom.set(g.from, l); } });
   const busOn = (link: number, d: number): boolean => groups.some((g) => g.bus && g.link === link && g.d === d && g.lanes.length > 0);
   const firstLane = (gi: number): LaneG => lanes[groups[gi].lanes[0]];
   const U_MAX = 150 * Math.PI / 180;
+  const bend = (node: number): boolean => J[node].arms.length === 2;      // S0007 07: a node of two arms only is a bend of one street (a turning loop): it may turn back on itself
+  /** Shortens lane segment `si` (lane `li`) by T m at its end or start; returns the undo. */
+  const trim = (si: number, li: number, atEnd: boolean, T: number): (() => void) => {
+    const S = segs[si], ln = lanes[li], p0 = S.p, e0 = S.extFrom;
+    if (S.len < T + 6 || (atEnd ? S.sink : S.src)) return () => {};
+    const p: number[] = [], a = atEnd ? 0 : T, b = atEnd ? S.len - T : S.len;
+    lineAt(p0, S.cum, a, pt); p.push(pt.x, pt.z); for (let i = 0; i < S.cum.length; i++) if (S.cum[i] > a + 0.05 && S.cum[i] < b - 0.05) p.push(p0[2 * i], p0[2 * i + 1]); lineAt(p0, S.cum, b, pt); p.push(pt.x, pt.z);
+    const set = (q: number[], e: number): void => { const cum = cumOf(q); Object.assign(S, { p: q, cum, len: cum[cum.length - 1], cap: capsOf(q, cum), extFrom: e }); ln.p = q; };
+    set(dedupe(p), S.sink ? e0 - a : e0);
+    return () => set(p0, e0);
+  };
+  const extra: { from: number; to: number; rank: number; done?: boolean; build: () => boolean }[] = [];
   lanes.forEach((L, li) => {
     if (L.internal || L.to < 0 || L.dead) return;
     const sIn = segOf.get(li) as number, tIn = tanEnd(L.p), C = comp[L.to];
     // the ways through the junction: group paths over its inner stretches, the fewest first
     type Q = { node: number; tan: [number, number]; link: number; d: number; chain: number[] };
-    const todo: Q[] = [{ node: L.to, tan: tIn, link: groups[L.group].link, d: L.d, chain: [] }], seen = new Set<number>(), found = new Map<number, number[]>();
+    const todo: Q[] = [{ node: L.to, tan: tIn, link: groups[L.group].link, d: L.d, chain: [] }], seen = new Set<number>(), found = new Map<number, number[] | null>();
     while (todo.length) {
       const q = todo.shift() as Q; if (q.chain.length > 5) continue;
       for (const gi of groupsFrom.get(q.node) ?? []) {
         const g = groups[gi]; if (g.link === q.link && g.d === -q.d) continue;               // back along the same street
-        const ts = tanStart(firstLane(gi).p); if (Math.abs(angle(q.tan[0], q.tan[1], ts[0], ts[1])) > U_MAX) continue;
+        const ts = tanStart(firstLane(gi).p); if (!bend(q.node) && Math.abs(angle(q.tan[0], q.tan[1], ts[0], ts[1])) > U_MAX) continue;
         if (!g.lanes.length) continue;
         if (g.internal) { if (seen.has(gi) || g.to < 0 || comp[g.to] !== C) continue; seen.add(gi); todo.push({ node: g.to, tan: tanEnd(firstLane(gi).p), link: g.link, d: g.d, chain: [...q.chain, gi] }); }
         else if (!found.has(gi)) found.set(gi, q.chain);
       }
     }
+    // S0007 07: the streets out of the complex that no inner stretch leads to are reached in one curve across it (null: no chain)
+    groups.forEach((g, gi) => { if (!g.internal && g.from >= 0 && comp[g.from] === C && g.lanes.length && !found.has(gi) && !(g.bus && g.internal) && !(g.link === groups[L.group].link && g.d === -L.d)) found.set(gi, null); });
     // straight on into the lane of the same index (an extra lane on the way in is a turn lane); two lanes merge into one only where a lane would have no way on
     // bus lanes (S0007 04): a bus lane goes straight or right into the bus lane beyond, or into the right lane where there is none; the right lane of a stretch
     // without a bus lane leads buses straight or right into the bus lane beyond. These moves are for buses only.
+    // S0007 07 (fans, no buses): the left lane goes on into the lanes gained beyond the junction, a turn may end in the next lane too
     const inBus = busOn(groups[L.group].link, L.d);
     for (const merge of [false, true]) for (const [go, chain] of found) {
       if (merge && (segs[sIn].next.some((m) => !lotWays.has(segs[segs[m].to].cw)) || L.bus)) break;       // (a way into a car park is no way on: S0007 07)
-      const G = groups[go], tOut = tanStart(firstLane(go).p), turn = angle(tIn[0], tIn[1], tOut[0], tOut[1]);
-      if (Math.abs(turn) > U_MAX) continue;
-      const cls: 0 | 1 | 2 = turn > 0.6 ? 1 : turn < -0.6 ? 2 : 0, m = G.lanes.length;
-      let outK: number, only: 0 | 1 = 0;
+      const G = groups[go], tOut = tanStart(firstLane(go).p), turn = angle(tIn[0], tIn[1], tOut[0], tOut[1]), back = Math.abs(turn) > U_MAX;
+      const bent = !!chain && !chain.length && bend(L.to);       // (the lanes of a bend keep their order, however sharp it is)
+      if (back && !bent) continue;
+      const cls: 0 | 1 | 2 = bent ? 0 : turn > 0.6 ? 1 : turn < -0.6 ? 2 : 0, m = G.lanes.length;
+      let outK: number, only: 0 | 1 = 0; const fans: number[] = [];
       if (L.bus || G.bus) { outK = cls === 2 || (!L.bus && (L.k !== 0 || inBus)) || (L.bus && !G.bus && busOn(G.link, G.d)) ? -1 : 0; only = 1; }
-      else outK = cls === 1 ? (L.k === 0 ? 0 : -1) : cls === 2 ? (L.k === L.n - 1 ? m - 1 : -1) : merge || L.k < m ? Math.min(L.k, m - 1) : -1;
-      if (outK < 0) continue;
-      const Lo = lanes[G.lanes[outK]], so = segOf.get(G.lanes[outK]); if (so === undefined || Lo.dead) continue;
-      // the line: Bezier at every node, the inner stretches between
-      const p = [L.p[L.p.length - 2], L.p[L.p.length - 1]]; let tan = tIn;
-      for (const gi of chain) {
-        const I = groups[gi], li2 = I.lanes[cls === 1 ? 0 : cls === 2 ? I.lanes.length - 1 : Math.min(L.k, I.lanes.length - 1)], ip = lanes[li2].p;
-        bez(p, p[p.length - 2], p[p.length - 1], tan, ip[0], ip[1], tanStart(ip));
-        for (let i = 2; i < ip.length; i += 2) p.push(ip[i], ip[i + 1]);
-        tan = tanEnd(ip);
+      else {
+        outK = cls === 1 ? (L.k === 0 ? 0 : -1) : cls === 2 ? (L.k === L.n - 1 ? m - 1 : -1) : merge || L.k < m ? Math.min(L.k, m - 1) : -1;
+        if (!merge && outK >= 0 && m > 1) { if (cls === 1) fans.push(1); else if (cls === 2) fans.push(m - 2); else if (L.k === L.n - 1) for (let k = L.n; k < m; k++) fans.push(k); }
       }
-      bez(p, p[p.length - 2], p[p.length - 1], tan, Lo.p[0], Lo.p[1], tOut);
-      const line = dedupe(p); if (line.length < 4) line.push(Lo.p[0] + tOut[0] * 0.1, Lo.p[1] + tOut[1] * 0.1);
-      if (!drivable(line, turn)) continue;
-      const M = blank(line, true); Object.assign(M, { from: sIn, to: so, junction: C, turn, cls, rank: L.rank, only });
-      segs[sIn].next.push(M.id); segs[so].into.push(M.id); segs.push(M);
+      if (outK < 0) continue;
+      for (const k of [outK, ...fans]) {
+        const Lo = lanes[G.lanes[k]], so = segOf.get(G.lanes[k]); if (so === undefined || Lo.dead) continue;
+        // the line: Bezier at every node, the inner stretches between (the first of the curve shapes a car can follow); else one curve across the complex
+        let swing = 0;       // the heading changes the way through the inner stretches takes (at the nodes and along them)
+        const via = ([f, g]: number[], inner: number[]): number[] => {
+          const p = [L.p[L.p.length - 2], L.p[L.p.length - 1]]; let tan = tIn; swing = 0;
+          for (const gi of inner) {
+            const I = groups[gi], li2 = I.lanes[cls === 1 ? 0 : cls === 2 ? I.lanes.length - 1 : Math.min(L.k, I.lanes.length - 1)], ip = lanes[li2].p, t0 = tanStart(ip), t1 = tanEnd(ip);
+            swing += Math.abs(angle(tan[0], tan[1], t0[0], t0[1])) + Math.abs(angle(t0[0], t0[1], t1[0], t1[1]));
+            bez(p, p[p.length - 2], p[p.length - 1], tan, ip[0], ip[1], t0, f, f);
+            for (let i = 2; i < ip.length; i += 2) p.push(ip[i], ip[i + 1]);
+            tan = tanEnd(ip);
+          }
+          if (inner.length) swing += Math.abs(angle(tan[0], tan[1], tOut[0], tOut[1]));
+          bez(p, p[p.length - 2], p[p.length - 1], tan, Lo.p[0], Lo.p[1], tOut, f, g);
+          const line = dedupe(p); if (line.length < 4) line.push(Lo.p[0] + tOut[0] * 0.1, Lo.p[1] + tOut[1] * 0.1);
+          return line;
+        };
+        const make = (pass: number, winding = false): number[] | null => { for (const f of SHAPES) { const q = via(f, pass ? [] : chain as number[]); if (drivable(q, winding ? Math.max(Math.abs(turn), swing) : turn) > 0 && (!pass || onRoad(q))) return q; } return null; };       // winding: a way in for a lane no car reaches may follow the turns of the inner stretches
+        const add = (line: number[], fan: boolean): void => {
+          const M = blank(line, true); Object.assign(M, { from: sIn, to: so, junction: C, turn, cls, rank: L.rank, only, ...(fan ? { fan } : {}) });
+          segs[sIn].next.push(M.id); segs[so].into.push(M.id); segs.push(M);
+        };
+        // S0007 07: a way through the inner stretches whose own light and an inner stop line are never green together: one curve across the complex instead, if one keeps off those lines
+        const trapped = (line: number[]): boolean => {
+          const own = segs[sIn].sig, mk = stopMarks(blank(line, true), lights).filter((q) => !(own && own.light === q.light && own.group === q.group && q.s < 2)); if (!mk.length) return false;
+          for (let u = 0; u < PHASE.period; u += 0.25) if ((!own || lightState(own.light, own.group, u) === 0) && mk.every((q) => lightState(q.light, q.group, u) === 0)) return false;
+          return true;
+        };
+        let base = k === outK && chain ? make(0) : null;
+        if (base && chain && chain.length && !only && trapped(base)) { const d = make(1); if (d && !trapped(d)) { add(d, true); continue; } }
+        // S0007 07: a bend too tight between the ends of its lanes: the curve starts earlier and ends later (the lanes of a bend lead only into each other)
+        if (!base && bent) for (const T of BEND_TRIM) { const a = trim(sIn, li, true, T), b = trim(so, G.lanes[k], false, T); base = make(0); if (base) break; a(); b(); }
+        if (base) { add(base, false); continue; }
+        // S0007 07: the fans and the curves across a complex only feed a lane that no other move reaches (they are added once every lane has its own moves)
+        if (only) continue;
+        extra.push({ from: sIn, to: so, rank: (k !== outK ? (chain && chain.length ? 4 : 0) : chain ? 2 : 3) * 10 - L.rank,       // (a fan through the inner stretches of a complex crosses every move there: the last resort)
+           build: () => { const line = chain && chain.length ? make(0, true) ?? make(1) : make(chain ? 0 : 1); if (line) add(line, true); return !!line; } });
+      }
     }
   });
+  // S0007 07: a lane no car can reach from the plot edge gets one more way in, from a lane a car can reach: the fan or curve of the first kind that can be driven
+  // (a gained lane, a turn into the next lane, a curve across a complex), until no more lane is won
+  {
+    const reached = new Set<number>(), walk = (from: number[]): void => { const todo = from.slice(); while (todo.length) { const i = todo.pop() as number; if (reached.has(i)) continue; reached.add(i); const S = segs[i]; if (S.move) todo.push(S.to); else for (const m of S.next) if (!segs[m].only) todo.push(m); } };
+    walk(segs.filter((S) => !S.move && S.src).map((S) => S.id));
+    extra.sort((p, q) => p.rank - q.rank);
+    for (let won = true; won;) { won = false; for (const e of extra) if (!e.done && !reached.has(e.to) && reached.has(e.from) && e.build()) { e.done = true; won = true; walk([e.to]); break; } }       // (from the first kind again: a lane won may open a better way to the next)
+  }
   addCarParks(plan, segs, J.length);        // S0007 05
   settle(segs, new Set(), dead);
   // the stretches moves of one junction share
@@ -372,7 +427,7 @@ export function buildNet(plan: RoadPlan, half: number, lights: Light[], rails: n
       const P = list[i], Q = list[j], A = sm[i], B = sm[j];
       if (A.box[0] - W_CONFLICT_BUS > B.box[2] || B.box[0] - W_CONFLICT_BUS > A.box[2] || A.box[1] - W_CONFLICT_BUS > B.box[3] || B.box[1] - W_CONFLICT_BUS > A.box[3]) continue;
       if (P.from === Q.from) {       // out of one lane: the two run together at first, then part
-        const sepOn = (X: typeof A, Y: typeof A): number => { for (let k = 0; k < X.a.length; k++) { let d = 1e9; for (let l = 0; l < Y.a.length; l++) d = Math.min(d, Math.hypot(X.x[k] - Y.x[l], X.z[k] - Y.z[l])); if (d > W_FOLLOW) return X.a[k]; } return X.a[X.a.length - 1]; };
+        const sepOn = (X: typeof A, Y: typeof A): number => { for (let k = X.a.length - 1; k >= 0; k--) { let d = 1e9; for (let l = 0; l < Y.a.length; l++) d = Math.min(d, Math.hypot(X.x[k] - Y.x[l], X.z[k] - Y.z[l])); if (d <= W_FOLLOW) return X.a[Math.min(X.a.length - 1, k + 1)]; } return X.a[0]; };       // (where they part for good: two curves may come close again after a first parting, S0007 07)
         P.sameIn.push({ m: Q.id, sep: sepOn(B, A) }); Q.sameIn.push({ m: P.id, sep: sepOn(A, B) });
         continue;
       }
@@ -380,7 +435,7 @@ export function buildNet(plan: RoadPlan, half: number, lights: Light[], rails: n
       const w = P.only === 1 || Q.only === 1 ? W_CONFLICT_BUS : W_CONFLICT;
       for (let k = 0; k < A.a.length; k++) for (let l = 0; l < B.a.length; l++) if (Math.hypot(A.x[k] - B.x[l], A.z[k] - B.z[l]) < w) { a0 = Math.min(a0, A.a[k]); a1 = Math.max(a1, A.a[k]); b0 = Math.min(b0, B.a[l]); b1 = Math.max(b1, B.a[l]); }
       if (a1 < 0) continue;
-      const merge = P.to === Q.to;
+      const merge = P.to === Q.to && !P.fan && !Q.fan;       // (S0007 07: a fan or curve across a complex shares its last stretch one car at a time)
       P.conflicts.push({ m: Q.id, a0, a1, b0, b1, merge }); Q.conflicts.push({ m: P.id, a0: b0, a1: b1, b0: a0, b1: a1, merge });
     }
   }
@@ -405,7 +460,7 @@ export function buildNet(plan: RoadPlan, half: number, lights: Light[], rails: n
   }
   if (out.size) settle(segs, out, dead);
   const sources = segs.filter((s) => !s.move && s.src && s.car).map((s) => s.id);
-  return { segs, sources, junctions: new Set(comp).size, ends: runEnds };
+  return { segs, sources, junctions: new Set(comp).size, ends: runEnds, comp };
 }
 export const POCKET_MIN = 7;           // m: room before an inner stop line for a car to wait in (a move whose lights are never green together needs it, S0007 06)
 /** Which segments are driven: `live`, a way out of the plot can be reached from it (a lane keeps only its live moves), and `car`, a car may take it (no bus or tram segment) and still find a way out without one. */
@@ -487,15 +542,48 @@ export function guideOn(x: number, z: number, ox: number, oz: number, lx: number
   return out;
 }
 /** Can a car follow this line: no curve tighter than MIN_RADIUS, no loop (the heading turns no more than the move's own turn and a margin). */
-function drivable(p: number[], turn: number): boolean {
-  let total = 0;
+/** Can a car follow this line: no curve tighter than MIN_RADIUS, no loop (the heading turns no more than the move's own turn and a margin). The tightest radius, -1 when not. */
+function drivable(p: number[], turn: number): number {
+  let total = 0, rMin = 1e9;
   for (let i = 2; i + 2 < p.length; i += 2) {
     const ax = p[i] - p[i - 2], az = p[i + 1] - p[i - 1], bx = p[i + 2] - p[i], bz = p[i + 3] - p[i + 1], la = Math.hypot(ax, az), lb = Math.hypot(bx, bz);
     if (la < 1e-6 || lb < 1e-6) continue;
     const t = angle(ax, az, bx, bz); total += Math.abs(t);
-    if (Math.abs(t) > 1e-3 && (la + lb) / 2 / Math.abs(t) < MIN_RADIUS) return false;
+    if (Math.abs(t) > 1e-3) rMin = Math.min(rMin, (la + lb) / 2 / Math.abs(t));
   }
-  return total < Math.abs(turn) + 1.2;
+  return rMin >= MIN_RADIUS && total < Math.abs(turn) + 1.2 ? rMin : -1;
+}
+export const SHAPES = [[0.38, 0.38], [0.3, 0.3], [0.46, 0.46], [0.55, 0.55], [0.25, 0.25], [0.65, 0.65], [0.2, 0.55], [0.55, 0.2], [0.3, 0.7], [0.7, 0.3], [0.15, 0.4], [0.4, 0.15]];       // S0007 07: handle lengths (shares of the chord, at the start and the end) of the curves a move is tried with, in turn
+export const BEND_TRIM = [3, 6, 9];  // m: a bend too tight to drive between its lane ends is tried with both lanes this much shorter (S0007 07)
+export const ON_ROAD = 1.5;           // m: a curve across a junction complex keeps this close to the edge of a driven carriageway
+
+/** The share of the cars every segment would carry if they spread by the weights of choose (straight 3, a turn 1, shared by the moves of one kind), with each move
+ *  weighted by `lift`, from sources weighted by their lanes. */
+function flowOf(net: Net, lift: number[]): number[] {
+  const segs = net.segs, f = segs.map(() => 0), into = segs.map(() => 0), w = segs.map(() => 0);
+  for (const S of segs) if (!S.move && !S.hub && !S.bay) {
+    const next = S.next.filter((m) => segs[m].car && !segs[segs[m].to].hub), per = [0, 0, 0]; for (const m of next) per[segs[m].cls]++;
+    let tot = 0; for (const m of next) tot += w[m] = (segs[m].cls === 0 ? 3 : 1) / per[segs[m].cls] * lift[m]; for (const m of next) w[m] /= tot;
+  }
+  let n = 0; for (const si of net.sources) n += segs[si].n;
+  for (let it = 0; it < 120; it++) {
+    into.fill(0); for (const si of net.sources) into[si] = segs[si].n / n;
+    for (const S of segs) if (S.move && w[S.id] > 0) into[S.to] += (into[S.id] = f[S.from] * w[S.id]);
+    for (let i = 0; i < f.length; i++) f[i] = into[i];
+  }
+  return f;
+}
+export const SWING_LOOK = 30;          // m: a turning bus waits while a car on the lane beside it is this close to the junction (S0007 07)
+export const LIFT_MAX = 6, STARVED = 4;             // S0007 07: a move into a lane with less than 1/STARVED of the median lane's flow is chosen up to LIFT_MAX times more often
+/** S0007 07: the weight of every move: a move into a starved lane is lifted (by how much smaller its flow is than a STARVED-th of the median lane's), so every lane sees cars;
+ *  a way into a car park is not (S0007 05 keeps its own weight). */
+function liftOf(net: Net): number[] {
+  const segs = net.segs, lift = segs.map(() => 1), lanes = segs.filter((S) => !S.move && S.car && !S.hub && !S.bay).map((S) => S.id);
+  for (let round = 0; round < 3; round++) {
+    const f = flowOf(net, lift), med = lanes.map((i) => f[i]).sort((a, b) => a - b)[lanes.length >> 1] || 1;
+    for (const S of segs) if (S.move && S.car && !segs[S.to].hub) lift[S.id] = Math.min(LIFT_MAX, Math.max(1, med / STARVED / Math.max(1e-9, f[S.to])));
+  }
+  return lift;
 }
 
 // ── the simulation ──
@@ -520,6 +608,7 @@ export class RoadTraffic {
     this.veh = specs.map((s, i) => new Veh(i, s)); this.cars = this.veh;
     this.seed = this.seed0 = opts.seed ?? 20260524;
     this.onSeg = this.net.segs.map(() => []); this.holders = this.net.segs.map(() => []); this.head = this.net.segs.map(() => null);
+    this.lift = liftOf(this.net);
   }
   /** Seconds simulated since the last reset (the clock of the signals). */
   get time(): number { return this.steps * STEP; }
@@ -649,10 +738,11 @@ export class RoadTraffic {
     // the junction ahead: wait before the stop line until the move is granted
     if (!S.move && v.next >= 0) {
       const dE = S.len - front;
-      if (v.res >= 0 && this.sigState(S, t) !== 0 && dE > v.v * v.v / (2 * B_MAX) + 0.3) this.release(v);       // amber or red before it got there and it can still stop
-      let ask = v.v * v.v / (2 * B_COMF) + v.v + 4;
-      for (const [z0, z1] of S.keep) if (z1 + v.len + 1 > S.len - STOP_GAP && front < z0 + 0.1) ask = Math.max(ask, S.len - z0 + 3);       // a track too close to the line to wait between: it asks before the track
-      if (v.res < 0 && this.head[v.seg] === v && dE < ask) this.grant(v, v.next, dE, t);
+      let ask = v.v * v.v / (2 * B_COMF) + v.v + 4, dW = dE;       // dW: to where it would wait
+      for (const [z0, z1] of S.keep) if (z1 + v.len + 1 > S.len - STOP_GAP) { if (front < z0 + 0.1) ask = Math.max(ask, S.len - z0 + 3); dW = Math.min(dW, z0 - front); }       // a track too close to the line to wait between: it asks before the track
+      if (v.res >= 0 && this.sigState(S, t) !== 0 && dW > v.v * v.v / (2 * B_MAX) + 0.3) this.release(v);       // amber or red before it got there and it can still stop (before such a track: S0007 07, never on it)
+      const clear = dW < dE && dW > -0.1 ? (dE + 2) / Math.max(3, v.v) + 2 : 0;       // (before such a track: it goes only if the light stays green until it is over the line, S0007 07)
+      if (v.res < 0 && this.head[v.seg] === v && dE < ask) { if (!clear || this.greenFor(S, t, clear)) this.grant(v, v.next, dE, t); else { v.deny = 'red'; v.denyBy = -1; } }
       if (v.res < 0) { const q = safeSpeed(dE - STOP_GAP); if (q < vt) { vt = q; why = v.deny; by = v.denyBy; } adv = Math.min(adv, dE - STOP_GAP); }
     }
     // signal stop lines on the way (inside a junction too): red stops the car, amber when it still can
@@ -752,6 +842,9 @@ export class RoadTraffic {
       if (this.heldBack(o, c, v, dE, t)) continue;       // waiting before an inner stop line that stays red until this car is through
       return deny('yield', o.id);
     }
+    // S0007 07: a bus turning swings its rear over the lane beside it (the right one in a left turn): it waits until no car comes along that lane to the junction
+    if (v.kind === 'bus' && M.cls !== 0) for (const N of segs) if (!N.move && N !== L && N.cw === L.cw && N.d === L.d && N.to === L.to && N.k === L.k + (M.cls === 2 ? -1 : 1))
+      for (const o of this.onSeg[N.id]) if (o.s + o.fwd > N.len - SWING_LOOK && o.s - o.back < N.len + 1) return deny('yield', o.id);
     // room beyond the junction
     const out = segs[M.to]; let rear = out.len, last = -1;
     for (const o of this.onSeg[M.to]) if (o.s - o.back < rear) { rear = o.s - o.back; last = o.id; }
@@ -849,7 +942,8 @@ export class RoadTraffic {
     if (S.bay) return -1;                                  // S0007 05: a car in a bay stands there until its time is up (lots)
     if (S.hub) return this.parkMove(S, v);
     const next = S.next.filter((m) => segs[m].car); if (!next.length) return -1;
-    const all = next.map((m) => (segs[m].cls === 0 ? 3 : 1) * this.lotOpen(m)), open = next.filter((_, i) => all[i] > 0), w = all.filter((q) => q > 0);
+    const per = [0, 0, 0]; for (const m of next) if (!segs[segs[m].to].hub) per[segs[m].cls]++;       // (S0007 07: the moves of one kind share its weight, so fans do not add turns; a way into a car park keeps its own)
+    const all = next.map((m) => (segs[m].cls === 0 ? 3 : 1) / (segs[segs[m].to].hub ? 1 : per[segs[m].cls]) * this.lift[m] * this.lotOpen(m)), open = next.filter((_, i) => all[i] > 0), w = all.filter((q) => q > 0);
     if (!open.length) return -1;       // (only into full car parks: it asks again every step, js plan)
     next.length = 0; next.push(...open);
     const tot = w.reduce((a, b) => a + b, 0); let x = this.rnd() * tot, k = 0;
@@ -942,6 +1036,9 @@ export class RoadTraffic {
   // ── car parks with life (S0007 05) ──
   private taken = new Map<number, number>();         // bay segment -> the car that has it
   /** How likely move m is taken: a move into a car park only while it has a free bay. */
+  private readonly lift: number[];
+  /** The lane's own light stays green (or it has none) for the next `secs` s. */
+  private greenFor(S: Seg, t: number, secs: number): boolean { for (let u = 0; u <= secs; u += 0.25) if (this.sigState(S, t + u) !== 0) return false; return true; }
   private lotOpen(m: number): number { const segs = this.net.segs, L = segs[segs[m].to]; return !L.hub ? 1 : L.next.some((pm) => !this.taken.has(segs[pm].to)) ? LOT_W : 0; }
   /** Car v takes move m: into a car park it takes a free bay there. */
   private reserve(v: Veh, m: number): void {
