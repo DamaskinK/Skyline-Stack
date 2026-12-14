@@ -19,7 +19,7 @@ import { roofWings, wingsFromBoxes } from './core/roof-wings.js';
 import type { RoofOverride } from './core/landmark-sites.js';
 import { planNearRing, slabBox, PLAZA_HALF, PAD_HALF, BASIN_MAX, hash, insideRing, polyArea } from './core/placement.js';
 import { LAYER_Y } from './core/layers.js';
-import { offsetLine, offsetMitre, pointLine, ringBox, ringRing, roadLine } from './core/geometry2d.js';
+import { boxRing, offsetLine, offsetMitre, pointInRing, pointLine, ringBox, ringRing, roadLine } from './core/geometry2d.js';
 import { fitSiteOutline, inSite } from './core/site-outline.js';
 import type { Circle } from './core/placement.js';
 import { buildOldTracks, buildTramLine } from './trams.js';
@@ -441,6 +441,7 @@ export function buildNearRing(osm0: OsmExtract, kit: LevelAssets = {}, hide: Set
   };
   const planBays = (plan.roads as { bays?: { x: number; z: number; rot: number; w: number; l: number }[] } | null | undefined)?.bays;
   if (planBays) for (const b of planBays) {        // S0007 05: the lines of the road plan's bays (the parked cars stand in them)
+    if (!(osm.parking || []).some((g) => Math.abs(polyArea(g.p)) > 40 && pointInRing(g.p, b.x, b.z))) fillPoly(lot, boxRing(b.x, b.z, b.w / 2, b.l / 2, b.rot), LAYER.lot, 9, UP, 0.04);      // a stall beside an aisle that no drawn car park holds gets its own asphalt
     const hx = Math.sin(b.rot), hz = Math.cos(b.rot), rx = hz, rz = -hx, along = b.w < b.l;       // stalls: lines along the car at both sides; parallel bays: lines across at both ends
     for (const k of [-1, 1]) {
       const [cx, cz] = along ? [b.x + rx * k * b.w / 2, b.z + rz * k * b.w / 2] : [b.x + hx * k * b.l / 2, b.z + hz * k * b.l / 2], [dx, dz, h] = along ? [hx, hz, b.l / 2] : [rx, rz, b.w / 2];
