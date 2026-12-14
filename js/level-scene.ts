@@ -15,11 +15,15 @@ import { setTowerKit, setPlotTowerKits } from './entities.js';
 import { landmarkHide, buildLandmarks, landmarkClear } from './landmarks/index.js';
 import { cityById } from './levels.js';
 import { towerCircles } from './core/placement.js';
+import type { Plan } from './core/placement.js';
+import { tramTracks } from './core/road-transit.js';
 import { bakeWalkHeights } from './walk-height.js';
 import { traffic } from './world.js';
 import { People } from './fx.js';
 import { Trams } from './trams.js';
 traffic.obstacles = () => Trams.line?.bodies() ?? [];       // S0006 24: the cars wait for the trams (their bodies and the track they sweep next)
+traffic.onRoadStep = (dt) => Trams.line?.sync(dt);       // S0007 04: on a road-plan plot the trams run on the road simulation
+Trams.onCount = (n) => traffic.setTramCount(n);
 import { setPerchSources } from './birds.js';
 import { buildConstructionSite } from './construction-site.js';
 import { Corridor } from './corridor.js';
@@ -102,8 +106,8 @@ export function applyLevelAssets(id: string, assets: LevelAssets, plot: Plot | n
     const site = buildConstructionSite(assets as Record<string, unknown>, near); if (site) group.add(site);
     People.setSite((site?.userData.outline as SiteOutline | undefined) ?? null);                // only builders inside the hoarding: walkers, cyclists and dog walkers keep out   // S0005 11: fence, cabins, machines round the tower
     traffic.cap = (plot && TRAFFIC_CAP[plot.id]) || 999;
-    traffic.setLights(near.userData.streetLights || null); traffic.setRoadPlan((near.userData.plan as { roads?: RoadPlan | null } | undefined)?.roads ?? null, osm.half); traffic.setRoutes(near.userData.carRoutes, near.userData.carInfo); People.setRoutes(near.userData.walkRoutes); People.heights = bakeWalkHeights([...People.routes, ...People.zebras.map((z) => ({ p: [...crossPoint(z.c, 0), ...crossPoint(z.c, pathLength(z.c))] }))], [near, lm]); People.signals = near.userData.streetLights || null;
-    Trams.use(near.userData.tram); People.setParked(near.userData.parked);
+    traffic.setLights(near.userData.streetLights || null); const rp = near.userData.plan as Plan | undefined; traffic.setRoadPlan(rp?.roads ?? null, osm.half, rp ? { stops: rp.busStops, tracks: tramTracks(rp) } : undefined); traffic.setRoutes(near.userData.carRoutes, near.userData.carInfo); People.setRoutes(near.userData.walkRoutes); People.heights = bakeWalkHeights([...People.routes, ...People.zebras.map((z) => ({ p: [...crossPoint(z.c, 0), ...crossPoint(z.c, pathLength(z.c))] }))], [near, lm]); People.signals = near.userData.streetLights || null;
+    Trams.use(near.userData.tram); Trams.line?.follow(rp?.roads ? () => traffic.roadTrams() : null); People.setParked(near.userData.parked);
     Christmas.use(near, plot ? plot.id : null);       // S0006 14: market, tree, rink and garlands when the Christmas theme is on
   } else Christmas.use(null, null);
   // Newtown: the procedural city is the scene; the whole city moves so the plot's site sits at the world origin

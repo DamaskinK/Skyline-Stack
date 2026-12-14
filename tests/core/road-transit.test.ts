@@ -101,7 +101,7 @@ function soak(id: string, n: number, trams: number, seed: number, secs = 600): S
       // stalls
       const excused = (id: number, depth = 0): boolean => {
         const o = byId.get(id); if (!o || o.v > 0.1) return true;
-        if (o.why === 'red' || o.why === 'zebra' || o.why === 'stop') return true;
+        if (o.why === 'red' || o.why === 'zebra' || (o.why === 'stop' && o.dwell >= 0)) return true;       // (a bus waiting at the plot edge for its timetable is no excuse)
         if ((o.why === 'follow' || o.why === 'room' || o.why === 'yield' || o.why === 'obstacle') && o.blocker >= 0 && depth < 40) return excused(o.blocker, depth + 1);       // (behind, or giving way to, one that moves or waits for a reason)
         return false;
       };

@@ -357,10 +357,10 @@ function stopInfo() {
       const tw = Trams.line?.where() ?? []; out.trams = Math.max(out.trams, tw.length);
       if (f % 6 === 0) tw.forEach((q) => { _fs.set(q.x + ox, 2, q.z + oz); if (frustum.containsPoint(_fs)) tramView++; });
       tw.forEach((q, i) => {
-        const nx = q.x + ox + q.hx * 9.4, nz = q.z + oz + q.hz * 9.4, hs = (thist[i] ??= []), pv = tprev[i];
+        const k = q.id ?? i, nx = q.x + ox + q.hx * 9.4, nz = q.z + oz + q.hz * 9.4, hs = (thist[k] ??= []), pv = tprev[k];       // (S0007 04: by the tram's run, trams come and go)
         if (q.moving) { hs.push({ age: 0, hx: q.hx, hz: q.hz, t, v: 1 }); while (hs.length && t - hs[0].t > 3) hs.shift(); if (hs.some((u) => u.hx * q.hx + u.hz * q.hz < -0.866)) { hs.length = 0; out.tramUturns++; out.uturns++; note('tram-uturn', i, q.x, q.z, t); } } else hs.length = 0;
         if (pv && sig && q.moving && Math.hypot(nx - pv.fx, nz - pv.fz) < 6 && crossed(pv.fx, pv.fz, nx, nz, q.hx, q.hz, t)) { out.tramRedRuns++; out.redRuns++; note('tram-red', i, q.x, q.z, t); }
-        tprev[i] = { fx: nx, fz: nz };
+        tprev[k] = { fx: nx, fz: nz };
       });
     }
     camera.position.copy(saveP); camera.quaternion.copy(saveQ); camera.updateMatrixWorld();

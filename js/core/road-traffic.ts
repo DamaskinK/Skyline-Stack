@@ -70,11 +70,11 @@ export interface Seg {
   lanes: { seg: number; b0: number; b1: number }[];                    // a tram crossing: the lanes it runs over (their stretch [b0, b1])
 }
 /** A bus or tram line: its path through the net (a lane, a move, a lane, ...), the arc where each of them starts along the path, and its halts. */
-export interface Line { id: number; kind: 'bus' | 'tram'; refs: string[]; path: number[]; start: number[]; halts: Halt[]; headway: number; track?: number; ext0?: number; gate?: number; exit?: number }       // gate, exit: arcs where the path enters and leaves the plot (a vehicle waits before the gate in the fog while the timetable says so)
+export interface Line { id: number; kind: 'bus' | 'tram'; refs: string[]; path: number[]; start: number[]; halts: Halt[]; headway: number; track?: number; ext0?: number; gate?: number; exit?: number }       // gate, exit: arcs where the path enters and leaves the plot
 /** Where a vehicle of a line stands: path index `pi`, front bumper `s` m along that segment (`at` along the path), for `dur` s; `stop`: index of the stop it serves. */
 export interface Halt { pi: number; s: number; at: number; dur: number; stop: number }
 /** The timetable of the lines (js/core/road-transit.ts): releases vehicles with sim.launch and says when a vehicle may leave a halt. */
-export interface Transit { lines: Line[]; step(sim: RoadTraffic, t: number): void; mayLeave(c: Car, halt: number, t: number): boolean; mayEnter?(c: Car, t: number): boolean; reset(): void }
+export interface Transit { lines: Line[]; step(sim: RoadTraffic, t: number): void; mayLeave(c: Car, halt: number, t: number): boolean; reset(): void }
 
 /** A car of the simulation (read only outside). x, z: centre; hx, hz: heading; braking: the brake lights are on. */
 export interface Car {
@@ -632,9 +632,6 @@ export class RoadTraffic {
         }
       }
     }
-    // the plot edge of its line ahead while the timetable holds it in the fog: wait before it
-    const gate = v.line?.gate;
-    if (gate !== undefined && front < gate && gate - front < LOOK && this.transit?.mayEnter?.(v, t) === false) { const q = safeSpeed(gate - front - 0.5); if (q < vt) { vt = q; why = 'stop'; by = -1; } adv = Math.min(adv, Math.max(0, gate - front - 0.5)); }
     // a halt of its line ahead: stop there, stand the dwell, leave when the timetable lets it
     if (v.line && v.halt < v.line.halts.length) {
       const h = v.line.halts[v.halt], d = h.at - (v.pa + v.fwd);
@@ -787,6 +784,8 @@ export class RoadTraffic {
     while (k < hi) { const m = (k + hi + 1) >> 1; if (st[m] <= u) k = m; else hi = m - 1; }
     const S = this.net.segs[l.path[k]]; lineAt(S.p, S.cum, u - st[k], out);
   }
+  /** A bus or tram drawn between its last two steps: the arc of its front bumper along its path. */
+  noseAt(i: number, alpha: number): number { const v = this.veh[i]; return v.ppa + (v.pa - v.ppa) * alpha + v.fwd; }
   /** A bus or tram drawn between its last two steps: the point `back` m behind its front bumper on its path, and the direction there. False for a car. */
   along(i: number, back: number, alpha: number, out: Pt): boolean {
     const v = this.veh[i]; if (!v.line) return false;

@@ -79,35 +79,33 @@ function edgesOf(segs: Seg[], l: Omit<Line, 'id' | 'headway'>, half: number): { 
 }
 
 function timetable(lines: Line[]): Transit {
-  const due: number[] = [], left = new Map<number, number>(), last: number[] = [], ahead = new Map<number, number>(); let sim: RoadTraffic | null = null;
-  // one bus of a line in the plot at a time: it enters after the one ahead has left, so that the two pass the plot edges at least TRANSIT.space headways apart
-  // (a bus delayed in the town never brings the next one on as a column)
-  const out = lines.map((l) => l.exit ?? Infinity);
-  const entered = new Map<number, number>(), exited = new Map<number, number>();
+  const due: number[] = [], left = new Map<number, number>();
+  // one vehicle of a line in the plot at a time: the next is released once the one ahead has left the plot, and late enough that (at cruise) the two pass
+  // both plot edges at least TRANSIT.space headways apart. A vehicle delayed in the town never brings the next one on as a column; the next waits unreleased,
+  // so nothing stands at the plot edge.
+  const lastOf: number[] = [], entered = new Map<number, number>(), exited = new Map<number, number>();
+  const gap = (l: Line): number => TRANSIT.space * l.headway;
   const reset = (): void => {
-    left.clear(); ahead.clear(); last.length = 0; entered.clear(); exited.clear();
+    left.clear(); lastOf.length = 0; entered.clear(); exited.clear();
     for (const kind of ['bus', 'tram'] as const) { const of = lines.filter((l) => l.kind === kind); of.forEach((l, j) => { due[l.id] = j * l.headway / of.length; }); }
   };
   reset();
   return {
     lines, reset,
     step(s: RoadTraffic, t: number): void {
-      sim = s;
-      for (const c of s.cars) if (c.active && c.line && c.line.gate !== undefined) { if (!entered.has(c.id) && c.pa >= c.line.gate) entered.set(c.id, t); if (!exited.has(c.id) && c.pa >= out[c.line.id]) exited.set(c.id, t); }
+      for (const c of s.cars) { const l = c.line; if (!c.active || !l || l.gate === undefined || l.exit === undefined) continue; if (!entered.has(c.id) && c.pa >= l.gate) entered.set(c.id, t); if (!exited.has(c.id) && c.pa >= l.exit) exited.set(c.id, t); }
       for (const kind of ['bus', 'tram'] as const) {
         const waiting = lines.filter((l) => l.kind === kind && due[l.id] <= t + 1e-9).sort((a, b) => due[a.id] - due[b.id] || a.id - b.id);
         for (const l of waiting) {
-          const p = last[l.id] === undefined ? null : s.cars[last[l.id]];
-          if (p && p.active && p.line === l && l.gate !== undefined && p.pa + p.len / 2 < l.gate) continue;       // the last one still waits at the plot edge
+          const k = lastOf[l.id], p = k === undefined ? null : s.cars[k], on = !!p && p.active && p.line === l;
+          if (on && l.gate !== undefined && l.exit !== undefined) {
+            const q = p as Car, en = entered.get(q.id), ex = exited.get(q.id), runIn = l.gate / CRUISE[l.kind];
+            if (ex === undefined || t + runIn < ex + gap(l) - (l.exit - l.gate) / CRUISE[l.kind] || (en !== undefined && t + runIn < en + gap(l))) continue;
+          }
           const slot = s.freeSlot(kind); if (slot < 0) break;
-          if (s.launch(slot, l)) { entered.delete(slot); exited.delete(slot); due[l.id] = t + l.headway; if (p && p.active && p.line === l) ahead.set(slot, p.id); else ahead.delete(slot); last[l.id] = slot; }
+          if (s.launch(slot, l)) { due[l.id] = t + l.headway; lastOf[l.id] = slot; entered.delete(slot); exited.delete(slot); }
         }
       }
-    },
-    mayEnter(c: Car, t: number): boolean {
-      const l = c.line as Line, a = ahead.get(c.id), p = a === undefined || !sim ? null : sim.cars[a]; if (!p || l.gate === undefined) return true;
-      const ex = exited.get(p.id), en = entered.get(p.id); if (ex === undefined) return !(p.active && p.line === l);
-      const gap = TRANSIT.space * l.headway; return t - ex >= gap - (out[l.id] - l.gate) / CRUISE[l.kind] && (en === undefined || t - en >= gap);
     },
     mayLeave(c: Car, halt: number, t: number): boolean {
       const l = c.line as Line, key = l.id * 256 + halt, prev = left.get(key), h = l.halts[halt];

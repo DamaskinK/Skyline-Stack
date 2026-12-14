@@ -134,12 +134,12 @@ export function buildOldTracks(plan: Plan, group: THREE.Group): void {
 }
 
 export interface TramHost { group: THREE.Group; plan: Plan; model?: THREE.Object3D | null }
-interface TramRun { sections: THREE.Object3D[]; run: { r: Route; sch: Schedule }; sch: Schedule; phase: number; visible: boolean; at?: { s: number; moving: boolean }; still: number; dwellId: number }
+interface TramRun { sections: THREE.Object3D[]; run: { r: Route; sch: Schedule }; sch: Schedule; phase: number; visible: boolean; at?: { s: number; moving: boolean }; still: number; dwellId: number; runId: number }
 export interface TramPlatform { x: number; z: number; rot: number; tx: number; tz: number; w: number; len: number; line: number; s: number }
 export interface TramLine {
   platforms: TramPlatform[]; lines: number; trams: number; stops: number;
   activeRails?: number[][];
-  where(): { x: number; z: number; hx: number; hz: number; moving: boolean }[];
+  where(): { x: number; z: number; hx: number; hz: number; moving: boolean; id: number }[];       // id: the same while one tram runs one way (a new run is a new id)
   /** The centre of every section of every running tram (x, z) and the half width: what a car must keep clear of (js/world.ts). */
   bodies(): { x: number; z: number; r: number; zone: boolean }[];
   /** The boxes of every section of every running tram (world frame of the group), for the audits. */
@@ -148,7 +148,12 @@ export interface TramLine {
   stopped(): { x: number; z: number; hx: number; hz: number; t: number; dur: number; atStop: boolean; token: number; doors: [number, number][] }[]; setCount(n: number): void; update(dt: number): void; reset(): void;
   /** The signals of the street detail: the trams stop at the line on red (their timetables are played forward with the light cycle). */
   setSignals(lights: Light[] | null): void;
+  /** S0007 04: on a road-plan plot the trams run on the road simulation (js/world.ts traffic.roadTrams): `feed` gives each tram slot's track (index of the line),
+   *  nose metres along it and speed, or null; then the timetables rest and `sync` places the trams after each traffic step. Null: back to the timetables. */
+  follow(feed: (() => (TramFeed | null)[]) | null): void;
+  sync(dt: number): void;
 }
+export interface TramFeed { track: number; s: number; v: number }
 export function buildTramLine(osm: OsmExtract, { group, plan, model }: TramHost): TramLine | null {
   const lines = plan.tramLines;
   if (!lines.length) return null;
@@ -222,7 +227,7 @@ export function buildTramLine(osm: OsmExtract, { group, plan, model }: TramHost)
   const secIms = kit ? kit.sections.map((list) => list.map(mk)) : [], panIms = kit ? kit.pan.map(mk) : [];
   if (runs.length) for (let i = 0; i < MAX; i++) {
     const run = runs[i % runs.length], slot = runs.length === 1 ? i / MAX : i === 0 ? 0 : i === 1 ? 0.95 : 0.5;
-    trams.push({ sections: PIVOTS.map(() => new THREE.Object3D()), run, sch: run.sch, phase: slot * run.sch.period, visible: false, still: 0, dwellId: 0 });
+    trams.push({ sections: PIVOTS.map(() => new THREE.Object3D()), run, sch: run.sch, phase: slot * run.sch.period, visible: false, still: 0, dwellId: 0, runId: i });
   }
   let clock = 0, want = 1;
   const TRAM_DWELL = 10;
@@ -236,8 +241,9 @@ export function buildTramLine(osm: OsmExtract, { group, plan, model }: TramHost)
   const doorStep = new THREE.InstancedMesh(box(0.16, 0.05, 1.24, 0, 0, 0), new THREE.MeshStandardMaterial({ color: 0xe6c84a, roughness: 0.6 }), MAX * 4);
   for (const im of [doorGlow, doorLeaf, doorStep]) { im.name = 'tram-door'; im.frustumCulled = false; im.count = 0; group.add(im); }
   const panM = new THREE.Matrix4(), panS = new THREE.Matrix4(), dm = new THREE.Matrix4(), ds = new THREE.Matrix4();
+  let feed: (() => (TramFeed | null)[]) | null = null;
   const place = (t: TramRun): void => {
-    const at = t.sch.at(clock + t.phase); t.at = at;
+    const at = feed && t.at ? t.at : t.sch.at(clock + t.phase); t.at = at;
     t.sections.forEach((m, k) => {
       const [d0, d1] = PIVOTS[k], f = pointAtExt(t.run.r, at.s - d0), b = pointAtExt(t.run.r, at.s - d1);
       m.position.set((f[0] + b[0]) / 2, BODY_Y, (f[1] + b[1]) / 2);
@@ -284,7 +290,7 @@ export function buildTramLine(osm: OsmExtract, { group, plan, model }: TramHost)
     // where each running tram is (front section, metres, heading) and whether it drives: for the checks
     where: () => trams.filter((t) => t.visible).map((t) => {
       const m = t.sections[0]; pivot.set(0, 0, 1).applyQuaternion(m.quaternion);
-      return { x: m.position.x, z: m.position.z, hx: pivot.x, hz: pivot.z, moving: (t.at as { moving: boolean }).moving };
+      return { x: m.position.x, z: m.position.z, hx: pivot.x, hz: pivot.z, moving: (t.at as { moving: boolean }).moving, id: t.runId };
     }),
     bodies: () => trams.filter((t) => t.visible && onTrack(t)).flatMap((t) => {
       const real = t.sections.flatMap((m, k) => {      // discs <= 1.0 m apart covering the full section rect including all four corners
@@ -311,9 +317,25 @@ export function buildTramLine(osm: OsmExtract, { group, plan, model }: TramHost)
         // the lights run on the scene clock; this tram's table runs on clock + phase
         t.sch = makeSignalSchedule(r.len, stops, { span, speed: 8.5, dwell: 10, pause: GAP, ...runBounds(r), cycle: PHASE.period, stopFor: (s, tt) => { const q = pointAtExt(r, s); return stopAhead(lights, tt - t.phase, q[0], q[1], q[2], q[3], 45, TRAM_CLEAR); } });
       }
-      trams.forEach((t) => { if (t.visible) place(t); }); flush();
+      if (!feed) { trams.forEach((t) => { if (t.visible) place(t); }); flush(); }
     },
-    setCount(n) { want = n; trams.forEach((t, i) => { t.visible = i < n; if (t.visible) place(t); }); flush(); },
+    follow(f) {
+      feed = f; for (const t of trams) { t.still = 0; t.at = undefined; }
+      if (f) this.sync(0); else this.setCount(want);
+    },
+    sync(dt) {
+      if (!feed) return;
+      const list = feed();
+      trams.forEach((t, i) => {
+        const a = list[i], r = a ? lines[a.track] : undefined;
+        if (!a || !r) { if (t.visible) t.runId += MAX; t.visible = false; t.still = 0; return; }
+        if (t.visible && (t.run.r !== r || (t.at && a.s < t.at.s - 5))) t.runId += MAX;       // (a new run in the same slot)
+        t.visible = true; t.run = { r, sch: t.run.sch }; t.at = { s: a.s, moving: a.v > 0.05 }; place(t);
+        if (t.at.moving) t.still = 0; else { if (t.still === 0) t.dwellId++; t.still += dt; }
+      });
+      flush();
+    },
+    setCount(n) { want = n; if (feed) return; trams.forEach((t, i) => { t.visible = i < n; if (t.visible) place(t); }); flush(); },
     stopped() {
       const out: { x: number; z: number; hx: number; hz: number; t: number; dur: number; atStop: boolean; token: number; doors: [number, number][] }[] = [];
       trams.forEach((t, ti) => {
@@ -327,16 +349,16 @@ export function buildTramLine(osm: OsmExtract, { group, plan, model }: TramHost)
       });
       return out;
     },
-    reset() { clock = 0; for (const t of trams) { t.still = 0; t.dwellId = 0; } trams.forEach((t) => { if (t.visible) place(t); }); flush(); },
-    update(dt) { clock += dt; trams.forEach((t) => { if (t.visible) { place(t); if (t.at?.moving) t.still = 0; else { if (t.still === 0) t.dwellId++; t.still += dt; } } }); flush(); },
+    reset() { clock = 0; for (const t of trams) { t.still = 0; t.dwellId = 0; } if (feed) { this.sync(0); return; } trams.forEach((t) => { if (t.visible) place(t); }); flush(); },
+    update(dt) { clock += dt; if (feed) return; trams.forEach((t) => { if (t.visible) { place(t); if (t.at?.moving) t.still = 0; else { if (t.still === 0) t.dwellId++; t.still += dt; } } }); flush(); },
   };
 }
 
 // The tram line of the scene in view; People.applyTraffic sets how many run, main.js advances the clock.
-export const Trams: { line: TramLine | null; want: number; use(line: TramLine | null | undefined): void; setCount(n: number): void; update(dt: number): void; reset(): void } = {
-  line: null, want: 1,
+export const Trams: { line: TramLine | null; want: number; onCount: ((n: number) => void) | null; use(line: TramLine | null | undefined): void; setCount(n: number): void; update(dt: number): void; reset(): void } = {
+  line: null, want: 1, onCount: null,
   use(line) { this.line = line || null; this.setCount(this.want); },
-  setCount(n) { this.want = n; this.line?.setCount(n); },
+  setCount(n) { this.want = n; this.line?.setCount(n); this.onCount?.(n); },       // (onCount: the road simulation runs that many, js/level-scene.ts)
   update(dt) { this.line?.update(dt); },
   reset() { this.line?.reset(); },
 };
