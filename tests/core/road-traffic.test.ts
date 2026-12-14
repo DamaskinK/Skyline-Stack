@@ -48,7 +48,7 @@ describe('cars on Terasa', () => {
         const excused = (id: number, depth = 0): boolean => {
           const c = byId.get(id); if (!c || c.v > 0.1) return true;
           if (c.why === 'red' || c.why === 'zebra' || c.why === 'parked') return true;      // (parked: in a bay of a car park, S0007 05)
-          if ((c.why === 'follow' || c.why === 'room') && depth < 40) return excused(c.blocker, depth + 1);
+          if ((c.why === 'follow' || c.why === 'room' || ((c.why === 'yield' || c.why === 'obstacle') && c.blocker >= 0)) && depth < 40) return excused(c.blocker, depth + 1);
           return false;
         };
         for (const c of cars) {

@@ -77,7 +77,7 @@ describe('car parks with life', () => {
       for (let k = 0; k < 600 / STEP; k++) {
         t.step();
         const cars = t.cars.filter((c) => c.active), byId = new Map(cars.map((c) => [c.id, c]));
-        const excused = (cid: number, depth = 0): boolean => { const c = byId.get(cid); if (!c || c.v > 0.1) return true; if (c.why === 'red' || c.why === 'zebra' || c.why === 'parked') return true; if ((c.why === 'follow' || c.why === 'room') && depth < 40) return excused(c.blocker, depth + 1); return false; };
+        const excused = (cid: number, depth = 0): boolean => { const c = byId.get(cid); if (!c || c.v > 0.1) return true; if (c.why === 'red' || c.why === 'zebra' || c.why === 'parked') return true; if ((c.why === 'follow' || c.why === 'room' || ((c.why === 'yield' || c.why === 'obstacle') && c.blocker >= 0)) && depth < 40) return excused(c.blocker, depth + 1); return false; };
         for (const c of cars) {
           const p = c.why === 'parked', was = wasParked.get(c.id) ?? false;
           if (p && !was) ins++; if (!p && was) outs++; wasParked.set(c.id, p);
