@@ -1,6 +1,6 @@
 // S0007 03: the traffic simulation on the road plan (js/core/road-traffic.ts), stepped with a fixed step and no view, on Terasa's real data.
 import { describe, expect, it } from 'vitest';
-import { RoadTraffic, STEP, WARM_S } from '../../js/core/road-traffic.js';
+import { RoadTraffic, STEP, WARM_S, W_CONFLICT_BUS, lineAt } from '../../js/core/road-traffic.js';
 import type { CarSpec } from '../../js/core/road-traffic.js';
 import { planNearRing } from '../../js/core/placement.js';
 import { rectsOverlap } from '../../js/core/boxes.js';
@@ -187,6 +187,28 @@ describe('every move through the signals of a junction complex can be driven', (
       if (green < 4 && room < 6) stuck.push(`move ${M.id}: green ${green.toFixed(1)} s, room ${room.toFixed(1)} m`);
     }
     expect(stuck).toEqual([]);
+  });
+});
+
+// S0007 06: an articulated bus on the S-curve out of the Sturova bus lane met a car on the turn beside it (Juzna, browser soak Low): the two moves
+// came 2.8 m close and shared no stretch. A move for buses keeps W_CONFLICT_BUS from every move of its junction it does not share a stretch with.
+describe('a bus move keeps its distance from the moves beside it', () => {
+  const ids = ['terasa', 'juzna', 'kulturpark', 'hlavna-south', 'cathedral'];
+  for (const id of ids) it(id, () => {
+    const p = planNearRing(JSON.parse(fs.readFileSync(`assets/levels/kosice/plots/${id}.json`, 'utf8')) as OsmExtract);
+    const t = new RoadTraffic(p.roads!, [], { half: p.osm.half, lights: p.detail.lights, seed: 1, rails: p.tramLines.map((r) => r.p) });
+    const segs = t.net.segs, close: string[] = [];
+    const pts = (M: typeof segs[number]): number[][] => { const out: number[][] = []; for (let u = 0; u <= M.len; u += 0.5) { const q = { x: 0, z: 0, tx: 0, tz: 0 }; lineAt(M.p, M.cum, u, q); out.push([q.x, q.z]); } return out; };
+    for (const M of segs) {
+      if (!M.move || !M.live || M.only !== 1) continue;
+      const A = pts(M);
+      for (const N of segs) {
+        if (N === M || !N.move || !N.live || N.junction !== M.junction || N.from === M.from || M.conflicts.some((c) => c.m === N.id)) continue;
+        let d = 1e9; for (const [x, z] of pts(N)) for (const [ax, az] of A) d = Math.min(d, Math.hypot(x - ax, z - az));
+        if (d < W_CONFLICT_BUS - 0.05) close.push(`bus move ${M.id} and move ${N.id}: ${d.toFixed(2)} m`);
+      }
+    }
+    expect(close).toEqual([]);
   });
 });
 

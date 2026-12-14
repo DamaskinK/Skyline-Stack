@@ -41,6 +41,7 @@ export const LOOK = 60;                // m ahead a car looks for the one in fro
 export const FAIR = 8;                 // s: a car that waited this long at a give-way goes before the ones with priority that are still coming
 export const ETA = 3.5;                // s: a car with priority closer than this to its entry is waited for
 export const W_CONFLICT = 2.6;         // m: two moves whose lines come closer than this share a stretch (one car at a time)
+export const W_CONFLICT_BUS = 3.2;     // m: the same when one of them is a bus move (a bus is 0.75 m wider, an articulated one swings in on a curve; S0007 06)
 export const W_FOLLOW = 2.2;           // m: two moves out of one lane run together until they are this far apart (the one in front is followed)
 export const STUB_MIN = 80;            // m: a carriageway with both ends free and shorter than this is not driven (S0007 06)
 export const MIN_RADIUS = 3;           // m: a move with a tighter curve is not driven
@@ -369,14 +370,15 @@ export function buildNet(plan: RoadPlan, half: number, lights: Light[], rails: n
     const sm = list.map(sample);
     for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
       const P = list[i], Q = list[j], A = sm[i], B = sm[j];
-      if (A.box[0] - W_CONFLICT > B.box[2] || B.box[0] - W_CONFLICT > A.box[2] || A.box[1] - W_CONFLICT > B.box[3] || B.box[1] - W_CONFLICT > A.box[3]) continue;
+      if (A.box[0] - W_CONFLICT_BUS > B.box[2] || B.box[0] - W_CONFLICT_BUS > A.box[2] || A.box[1] - W_CONFLICT_BUS > B.box[3] || B.box[1] - W_CONFLICT_BUS > A.box[3]) continue;
       if (P.from === Q.from) {       // out of one lane: the two run together at first, then part
         const sepOn = (X: typeof A, Y: typeof A): number => { for (let k = 0; k < X.a.length; k++) { let d = 1e9; for (let l = 0; l < Y.a.length; l++) d = Math.min(d, Math.hypot(X.x[k] - Y.x[l], X.z[k] - Y.z[l])); if (d > W_FOLLOW) return X.a[k]; } return X.a[X.a.length - 1]; };
         P.sameIn.push({ m: Q.id, sep: sepOn(B, A) }); Q.sameIn.push({ m: P.id, sep: sepOn(A, B) });
         continue;
       }
       let a0 = 1e9, a1 = -1, b0 = 1e9, b1 = -1;
-      for (let k = 0; k < A.a.length; k++) for (let l = 0; l < B.a.length; l++) if (Math.hypot(A.x[k] - B.x[l], A.z[k] - B.z[l]) < W_CONFLICT) { a0 = Math.min(a0, A.a[k]); a1 = Math.max(a1, A.a[k]); b0 = Math.min(b0, B.a[l]); b1 = Math.max(b1, B.a[l]); }
+      const w = P.only === 1 || Q.only === 1 ? W_CONFLICT_BUS : W_CONFLICT;
+      for (let k = 0; k < A.a.length; k++) for (let l = 0; l < B.a.length; l++) if (Math.hypot(A.x[k] - B.x[l], A.z[k] - B.z[l]) < w) { a0 = Math.min(a0, A.a[k]); a1 = Math.max(a1, A.a[k]); b0 = Math.min(b0, B.a[l]); b1 = Math.max(b1, B.a[l]); }
       if (a1 < 0) continue;
       const merge = P.to === Q.to;
       P.conflicts.push({ m: Q.id, a0, a1, b0, b1, merge }); Q.conflicts.push({ m: P.id, a0: b0, a1: b1, b0: a0, b1: a1, merge });
