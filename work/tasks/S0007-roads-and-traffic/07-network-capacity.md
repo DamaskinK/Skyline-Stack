@@ -14,7 +14,7 @@ see a car and the count cannot go above 90 without long stands. Give the network
 **Blocked by:** 06
 
 **Type:** improve
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Core soak at 120 cars on High, all plots, seeds 1-3: zero stalls, deadlocks, red runs, overlaps; longest stand under 120 s
 - [ ] Lane-coverage test passes on all five plots
