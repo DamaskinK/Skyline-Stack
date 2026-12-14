@@ -1,0 +1,156 @@
+// S0007 04: buses and trams on the road-plan simulation (js/core/road-traffic.ts, js/core/road-transit.ts), stepped with a fixed step and no view, on the real plot data.
+import { describe, expect, it } from 'vitest';
+import { RoadTraffic, STEP } from '../../js/core/road-traffic.js';
+import type { CarSpec, Line } from '../../js/core/road-traffic.js';
+import { transitOf, tramTracks } from '../../js/core/road-transit.js';
+import { planNearRing } from '../../js/core/placement.js';
+import type { Plan } from '../../js/core/placement.js';
+import type { OsmExtract } from '../../js/types.js';
+import { rectsOverlap } from '../../js/core/boxes.js';
+import { lightState } from '../../js/core/street-detail.js';
+
+const nodeFs = 'node:fs';
+const fs = (await import(/* @vite-ignore */ nodeFs)) as { readFileSync(p: string, e: string): string };
+const plans = new Map<string, Plan>();
+const planOf = (id: string): Plan => { let p = plans.get(id); if (!p) { const osm = JSON.parse(fs.readFileSync(`assets/levels/kosice/plots/${id}.json`, 'utf8')) as OsmExtract; p = planNearRing(osm); plans.set(id, p); } return p; };
+// the slots of the game (js/world.ts): every 9th of 96 is a bus (every 18th articulated), then three trams
+const specs = (n: number): CarSpec[] => [
+  ...Array.from({ length: n }, (_, i): CarSpec => (i % 9 === 0 ? { len: i % 18 === 0 ? 18.75 : 12.1, wid: 2.55, kind: 'bus' } : { len: [4.2, 4.6, 3.7, 4.0, 4.5, 4.7, 4.9][i % 7], wid: [1.8, 1.8, 1.7, 1.75, 1.85, 1.8, 1.9][i % 7] })),
+  ...Array.from({ length: 3 }, (): CarSpec => ({ len: 26.6, wid: 2.65, kind: 'tram' })),
+];
+const make = (id: string, n: number, seed: number, trams = 3): RoadTraffic => {
+  const plan = planOf(id), roads = plan.roads!, lights = plan.detail.lights;
+  const t = new RoadTraffic(roads, specs(n), { half: plan.osm.half, lights, seed, transit: transitOf(roads, { stops: plan.busStops, tracks: tramTracks(plan) }) });
+  t.setTarget(n); t.setTramTarget(trams); t.setRails(plan.tramLines.map((r) => r.p));
+  return t;
+};
+const ptLine = (x: number, z: number, p: number[]): number => { let d = 1e9; for (let i = 0; i + 3 < p.length; i += 2) { const ax = p[i], az = p[i + 1], dx = p[i + 2] - ax, dz = p[i + 3] - az, l2 = dx * dx + dz * dz || 1, u = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)); d = Math.min(d, Math.hypot(x - ax - dx * u, z - az - dz * u)); } return d; };
+
+describe('bus lines on the road plan', () => {
+  it('Terasa: line 71 runs both ways, each direction along its OSM route inside the plot', () => {
+    const plan = planOf('terasa'), t = make('terasa', 90, 1), half = plan.osm.half;
+    const buses = t.lines.filter((l) => l.kind === 'bus' && l.refs.includes('71'));
+    // every OSM direction of the line: the points of its route inside the plot lie on the path of one bus line, driven the same way
+    for (const r of plan.roads!.lines.filter((l) => l.k === 'bus' && l.ref === '71')) {
+      const pts: [number, number, number, number][] = [];
+      for (const p of r.p) for (let i = 0; i + 3 < p.length; i += 2) {
+        const n = Math.ceil(Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]) / 4);
+        for (let k = 0; k < n; k++) { const x = p[i] + (p[i + 2] - p[i]) * k / n, z = p[i + 1] + (p[i + 3] - p[i + 1]) * k / n, l = Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]); if (Math.max(Math.abs(x), Math.abs(z)) < half - 20) pts.push([x, z, (p[i + 2] - p[i]) / l, (p[i + 3] - p[i + 1]) / l]); }
+      }
+      const on = (ln: Line, x: number, z: number, tx: number, tz: number): boolean => ln.path.some((si) => { const S = t.net.segs[si]; if (ptLine(x, z, S.p) > 8) return false; const k = nearestTangent(S.p, x, z); return k[0] * tx + k[1] * tz > 0.7; });
+      const covered = (ln: Line): number => pts.filter(([x, z, tx, tz]) => on(ln, x, z, tx, tz)).length / pts.length;
+      if (process.env.DBG) for (const ln of buses) console.log(ln.refs.join('/'), covered(ln).toFixed(3), pts.filter(([x, z, tx, tz]) => !on(ln, x, z, tx, tz)).map(([x, z]) => `${x.toFixed(0)},${z.toFixed(0)}`).join(' '));
+      expect(pts.length).toBeGreaterThan(50);
+      expect(Math.max(...buses.map(covered))).toBeGreaterThan(0.9);
+    }
+    expect(buses.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('Juzna trieda: lines run on both bus streets beside Aupark (Juzna trieda and Sturova), in their bus lane on Sturova', () => {
+    const plan = planOf('juzna'), t = make('juzna', 90, 1), cws = plan.roads!.carriageways, segs = t.net.segs;
+    const streets = (l: Line): string[] => l.path.filter((si) => !segs[si].move && segs[si].cw >= 0).map((si) => cws[segs[si].cw].name ?? '');
+    const buses = t.lines.filter((l) => l.kind === 'bus');
+    expect(buses.some((l) => streets(l).includes('Južná trieda'))).toBe(true);
+    expect(buses.some((l) => streets(l).includes('Štúrova'))).toBe(true);
+    // where Sturova has a bus lane, a bus line takes it
+    const busLane = segs.filter((S) => !S.move && S.only === 1);
+    expect(busLane.length).toBeGreaterThan(0);
+    expect(buses.some((l) => l.path.some((si) => segs[si].only === 1 && !segs[si].move))).toBe(true);
+  });
+});
+
+// The soak: every vehicle counted, seen or not, the run-on in the fog included.
+//  spacing: the smallest time between two vehicles of a line passing the same point of its path (where it enters the plot, each halt, where it leaves), against the headway;
+//  served: lines whose vehicles drove through the plot; stops: the bus shelters within 12 m of a bus path where no bus stood its dwell;
+//  overlaps of two bodies, red runs (a front bumper over a stop line at red), deadlocks (a ring of standing vehicles each held by the next), face-offs (such a ring with a bus or tram in it),
+//  stalls: the longest stand that is not at a red light, a zebra, a halt or behind / giving way to one that moves or waits at one of those.
+interface Soak { spacing: number; unserved: string[]; stopsMissed: number[]; overlaps: number; redRuns: number; cycles: number; faceOffs: number; stall: number; buses: number; trams: number; through: number; dwells: number }
+function soak(id: string, n: number, trams: number, seed: number, secs = 600): Soak {
+  const plan = planOf(id), t = make(id, n, seed, trams), half = plan.osm.half, stop = t.stopLines(), segs = t.net.segs;
+  const at = { x: 0, z: 0, tx: 0, tz: 0 }, inPlot = (x: number, z: number): boolean => Math.max(Math.abs(x), Math.abs(z)) < half;
+  // the check points of each line: where it enters and leaves the plot, its halts
+  const marks = t.lines.map((l) => {
+    const len = l.start[l.start.length - 1] + segs[l.path[l.path.length - 1]].len, pts: number[] = [];
+    let was = false; for (let u = 0; u <= len; u += 2) { const S = l.start.findIndex((a, i) => u >= a && u < a + segs[l.path[i]].len); if (S < 0) continue; const g = segs[l.path[S]]; const q = { x: 0, z: 0, tx: 0, tz: 0 }; const cum = g.cum, p = g.p; void cum; const w = u - l.start[S]; let k = 1; while (k < g.cum.length - 1 && g.cum[k] < w) k++; const f = (w - g.cum[k - 1]) / ((g.cum[k] - g.cum[k - 1]) || 1); q.x = p[2 * k - 2] + (p[2 * k] - p[2 * k - 2]) * f; q.z = p[2 * k - 1] + (p[2 * k + 1] - p[2 * k - 1]) * f; const now = inPlot(q.x, q.z); if (now !== was) pts.push(u); was = now; }
+    return [...pts, ...l.halts.map((h) => h.at)].sort((a, b) => a - b);
+  });
+  const passes = new Map<string, number>(), nose = new Map<number, number>(), through = new Set<number>(), served = new Set<number>();
+  const busPaths = t.lines.filter((l) => l.kind === 'bus').map((l) => l.path.filter((si) => !segs[si].move));
+  // a stop on the kerb at the right of a bus path (a stop across the street serves the other way, which no line of the plot may run)
+  const kerbRight = (x: number, z: number, p: number[]): boolean => { for (let i = 0; i + 3 < p.length; i += 2) { const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], l = Math.hypot(dx, dz) || 1, u = ((x - p[i]) * dx + (z - p[i + 1]) * dz) / l, side = (-(x - p[i]) * dz + (z - p[i + 1]) * dx) / l; if (u >= 0 && u <= l && side > 0 && side < 12) return true; } return false; };
+  const stopsNear = plan.busStops.map((p, k) => ({ p, k })).filter(({ p }) => busPaths.some((path) => path.some((si) => kerbRight(p.x, p.z, segs[si].p)))).map(({ k }) => k);
+  const stopped = new Set<number>(), front = new Map<number, [number, number]>(), still = new Map<number, number>();
+  let spacing = Infinity, overlaps = 0, redRuns = 0, cycles = 0, faceOffs = 0, stall = 0, dwells = 0;
+  const kinds = new Set<string>(), busIds = new Set<number>(), tramIds = new Set<number>();
+  for (let k = 0; k < secs / STEP; k++) {
+    t.step();
+    const vs = t.cars.filter((c) => c.active), byId = new Map(vs.map((c) => [c.id, c]));
+    for (const c of vs) {
+      if (c.kind === 'bus') busIds.add(c.id); if (c.kind === 'tram') tramIds.add(c.id);
+      kinds.add(c.kind);
+      // the front bumper
+      let fx: number, fz: number;
+      if (t.along(c.id, 0, 1, at)) { fx = at.x; fz = at.z; } else { fx = c.x + c.hx * c.len / 2; fz = c.z + c.hz * c.len / 2; }
+      const pf = front.get(c.id);
+      if (pf) for (const l of stop) {
+        if (c.hx * l.tx + c.hz * l.tz < 0.7) continue;
+        const a0 = (pf[0] - l.x) * l.tx + (pf[1] - l.z) * l.tz, a1 = (fx - l.x) * l.tx + (fz - l.z) * l.tz, side = Math.abs(-(fx - l.x) * l.tz + (fz - l.z) * l.tx);
+        if (a0 < 0 && a1 >= 0 && side < 2 && lightState(l.light, l.group, t.time) === 2) redRuns++;
+      }
+      front.set(c.id, [fx, fz]);
+      // stalls
+      const excused = (id: number, depth = 0): boolean => {
+        const o = byId.get(id); if (!o || o.v > 0.1) return true;
+        if (o.why === 'red' || o.why === 'zebra' || o.why === 'stop') return true;
+        if ((o.why === 'follow' || o.why === 'room' || o.why === 'yield' || o.why === 'obstacle') && o.blocker >= 0 && depth < 40) return excused(o.blocker, depth + 1);       // (behind, or giving way to, one that moves or waits for a reason)
+        return false;
+      };
+      if (c.v < 0.1 && !excused(c.id)) still.set(c.id, (still.get(c.id) ?? 0) + STEP); else still.delete(c.id);
+      if (process.env.DBG && (still.get(c.id) ?? 0) > 15 && (still.get(c.id) ?? 0) < 15 + STEP * 1.5) { const chain: string[] = []; let q: typeof c | undefined = c; for (let d = 0; q && d < 6; d++) { chain.push(`${q.kind}${q.id} ${q.why} seg${q.seg}${segs[q.seg].move ? 'M' : 'L'} s${q.s.toFixed(1)}/${segs[q.seg].len.toFixed(0)} v${q.v.toFixed(1)} dw${q.dwell.toFixed(0)} @${q.x.toFixed(0)},${q.z.toFixed(0)}`); q = byId.get(q.blocker); } console.log('stall', t.time.toFixed(1), chain.join(' <- '), c.why === 'obstacle' ? vs.filter((o) => o.kind === 'tram').map((o) => `tram${o.id} ${o.why} seg${o.seg} s${o.s.toFixed(0)}/${segs[o.seg].len.toFixed(0)} v${o.v.toFixed(1)} by${o.blocker} @${o.x.toFixed(0)},${o.z.toFixed(0)}`).join(' ; ') : ''); }
+      stall = Math.max(stall, still.get(c.id) ?? 0);
+      // lines: check points, halts
+      if (c.line) {
+        const li = c.line.id, nz = c.pa + c.len / 2, pn = nose.get(c.id);
+        if (pn !== undefined) for (const m of marks[li]) if (pn < m && nz >= m) { const key = `${li}:${m}`, last = passes.get(key); if (last !== undefined) { const g = (t.time - last) / c.line.headway; if (process.env.DBG && g < 0.55) console.log("gap", key, c.kind, c.id, t.time.toFixed(1), g.toFixed(2)); spacing = Math.min(spacing, g); } passes.set(key, t.time); }
+        nose.set(c.id, nz);
+        if (marks[li].length && nz > marks[li][marks[li].length - 1]) through.add(li);
+        if (c.dwell >= 0 && c.dwell < STEP * 1.5) { dwells++; const h = c.line.halts[c.halt]; if (h && h.stop >= 0) stopped.add(h.stop); }
+      }
+    }
+    for (const id of [...front.keys()]) if (!byId.has(id)) { front.delete(id); nose.delete(id); still.delete(id); }
+    if (k % 15) continue;
+    for (const c of vs) { const seen = new Set<number>(); let q: typeof c | undefined = c; while (q && q.v < 0.1 && q.blocker >= 0 && !seen.has(q.id)) { seen.add(q.id); q = byId.get(q.blocker); } if (q && seen.has(q.id) && q.id === c.id) { cycles++; if ([...seen].some((i) => byId.get(i)?.kind !== 'car')) faceOffs++; } }
+    const bodies = vs.map((c) => { const out: { x: number; z: number; ux: number; uz: number; a: number; b: number }[] = []; t.bodies(c.id, out); return out; });
+    for (let i = 0; i < vs.length; i++) for (let j = i + 1; j < vs.length; j++) if (bodies[i].some((a) => bodies[j].some((b) => rectsOverlap(a, b, 0.05)))) { overlaps++; if (process.env.DBG) console.log('overlap', t.time.toFixed(1), [vs[i], vs[j]].map((c) => `${c.kind}${c.id} seg${c.seg}${segs[c.seg].move ? 'M' : 'L'} s${c.s.toFixed(1)} v${c.v.toFixed(1)} ${c.why} @${c.x.toFixed(1)},${c.z.toFixed(1)}`).join(' | ')); }
+  }
+  const unserved = t.lines.filter((l) => !through.has(l.id)).map((l) => `${l.kind} ${l.refs.join('/') || 'track ' + l.track}`);
+  void kinds;
+  return { spacing, unserved, stopsMissed: stopsNear.filter((k) => !stopped.has(k)), overlaps, redRuns, cycles, faceOffs, stall, buses: busIds.size, trams: tramIds.size, through: through.size, dwells };
+}
+
+describe('the transit soak: 10 game minutes', () => {
+  // the fleets of js/fx.ts MAX_LIFE: High 90 cars and buses, 3 trams; Low 24 and 1
+  for (const id of ['terasa', 'hlavna-south', 'kulturpark', 'juzna']) for (const [q, n, trams] of [['High', 90, 3], ['Low', 24, 1]] as [string, number, number][]) for (const seed of [1, 2]) {
+    it(`${id} seed ${seed}, the ${q} fleet: buses and trams in every direction, spaced, at every stop; no overlap, red run, deadlock or face-off`, () => {
+      const r = soak(id, n, trams, seed);
+      if (process.env.DBG) console.log(id, q, seed, JSON.stringify(r));
+      expect(r.unserved).toEqual([]);
+      expect(r.stopsMissed).toEqual([]);
+      expect(r.spacing).toBeGreaterThan(0.5);
+      expect(r.overlaps).toBe(0);
+      expect(r.redRuns).toBe(0);
+      expect(r.cycles).toBe(0);
+      expect(r.faceOffs).toBe(0);
+      expect(r.stall).toBeLessThan(20);
+    });
+  }
+});
+
+function nearestTangent(p: number[], x: number, z: number): [number, number] {
+  let best = 1e9, t: [number, number] = [1, 0];
+  for (let i = 0; i + 3 < p.length; i += 2) {
+    const ax = p[i], az = p[i + 1], dx = p[i + 2] - ax, dz = p[i + 3] - az, l2 = dx * dx + dz * dz || 1, u = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)), d = Math.hypot(x - ax - dx * u, z - az - dz * u);
+    if (d < best) { best = d; const l = Math.sqrt(l2); t = [dx / l, dz / l]; }
+  }
+  return t;
+}

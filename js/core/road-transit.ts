@@ -1,0 +1,338 @@
+// Bus and tram lines on the road-plan traffic (S0007 04), plain data, no Three.js. The simulation (js/core/road-traffic.ts) drives the vehicles; this module
+// says where they go and when they start:
+//  - Bus lines: every OSM route=bus relation of the plot (js/core/road-plan.ts `lines`) becomes a path through the lane network that follows its ways in their
+//    direction, from a plot edge to a plot edge. The path keeps to the bus lane where the street has one, else to the right lane (a turn ahead may need another).
+//    Relations that come out as the same path are one line (their refs together). The halts are the real bus stops beside the path (the shelters of the plan).
+//  - Tram lines: every running track of the plot (the line of rails a tram drives one way, with its run-on into the fog at both ends) becomes a chain of
+//    track lanes and crossings. A crossing is the stretch where the track runs over car moves or lanes (or another track): it is a move of its own, sharing
+//    stretches with the car moves like two moves of a junction, so cars and trams hold the same reservations. A signal stop line just before a crossing is
+//    the tram's stop line there.
+//  - Timetable: each line releases a vehicle every `headway` seconds (lines of one kind start staggered). A vehicle that cannot start on time (no free slot,
+//    the first lane full) starts as soon as it can, and the next one a whole headway later, so two vehicles of a line never start closer than the headway.
+//    At a halt a vehicle stands its dwell, and longer while the one before it left that halt less than HOLD x headway ago (at most HOLD_MAX s more): buses
+//    and trams of a line do not close up into a column.
+import { CRUISE, cumOf, lineAt, newSeg, R_OUT, stopMarks, STOP_GAP } from './road-traffic.js';
+import type { Car, Line, Net, Pt, RoadTraffic, Seg, Transit } from './road-traffic.js';
+import type { RoadPlan } from './road-plan.js';
+import type { Light } from './street-detail.js';
+import { pointAt, snapStops } from './tram-route.js';
+import type { Route } from './tram-route.js';
+
+export const TRANSIT = {
+  busHeadway: 90,        // s between two buses of a line (a balance number: the timetable keeps it, the soak checks half of it)
+  tramHeadway: 120,      // s between two trams of a line
+  busDwell: 12,          // s a bus stands at a stop
+  tramDwell: 10,         // s a tram stands at a platform
+  hold: 0.6,             // a vehicle leaves a halt no sooner than this share of the headway after the one before it
+  holdMax: 20,           // s it may stand longer than its dwell for that
+  space: 0.6,            // a bus enters the plot after the bus of its line ahead has left it, the two at least this share of the headway apart at both plot edges
+};
+export const ROUTE_NEAR = 7.5;         // m: a lane point this close to a route way (driven the same way) lies on the route
+export const OFF_ROUTE = 25;           // cost factor of a metre of path off the route
+export const STOP_REACH = 9;           // m: a stop post this far to the right of a lane centre is a stop of the buses on it
+export const HALT_IN = 20, HALT_SHIFT = 45;        // m: a bus halts with its front at least HALT_IN into a lane (an articulated bus is 18.75 m), at most HALT_SHIFT from the stop's own spot
+export const BUS_DOOR = 3, BUS_NOSE = 2.75;         // m: the front axle stands BUS_DOOR past the post, the front bumper BUS_NOSE ahead of the axle
+export const TRAM_SIDE = 9;            // m: a track this far beside the line of a signal arm (in the median of a divided road) obeys the arm's stop line
+export const W_SIDE = 2.9;             // m: a lane running beside a track this close to it shares the stretch (a bus is 2.55 m wide, a tram 2.65 m)
+export const W_TRAM = 3.6;             // m: a car or tram line this close to a track shares the stretch with the tram
+export const TRAM_LANE_MIN = 32;       // m: two crossings of a track closer than this are one (a tram never waits between them)
+export const TRAM_LEN = 26.6, TRAM_END_FAR = 240;  // m: a tram; a track runs only when both its ends are this far from the plot centre (it enters and leaves out of view)
+
+export interface StopPost { x: number; z: number }
+/** A running tram track: its line (driven from the first point to the last), the halts (front of the tram, m along `p`) and the run-on before and after it. */
+export interface TramTrack { p: number[]; stops: number[]; ext: [number, number]; line: number }
+export interface TransitInput { stops: StopPost[]; tracks?: TramTrack[]; busHeadway?: number; tramHeadway?: number }
+
+/** The tracks a tram runs on (the rails of the placement plan, js/core/placement.ts): long enough, both ends far out, the ones nearest the tower first (four at most). */
+export function tramTracks(plan: { tramLines: Route[]; platforms: { s: number; line: number }[]; osm: { stops?: [number, number][] } }): TramTrack[] {
+  const lines = plan.tramLines;
+  const stopsOf = (r: Route, li: number): number[] => { const m = plan.platforms.filter((p) => p.line === li).map((p) => Math.min(r.len - 2, p.s + 8.0)); return m.length ? m.sort((a, b) => a - b) : snapStops(r, plan.osm.stops || [], 16, 60); };
+  const dOf = (r: Route): number => { let d = 1e9; for (let i = 0; i < r.p.length; i += 2) d = Math.min(d, Math.hypot(r.p[i], r.p[i + 1])); return d; };
+  const endsFar = (r: Route): boolean => { const n = r.p.length; return Math.min(Math.hypot(r.p[0], r.p[1]), Math.hypot(r.p[n - 2], r.p[n - 1])) >= TRAM_END_FAR; };
+  const edgeRun = (x: number, z: number): number => Math.max(50, 370 - Math.hypot(x, z));       // so a tram enters and leaves past the fog (320 m)
+  return lines.map((r, li) => ({ r, li })).filter(({ r }) => r.len > TRAM_LEN + 40 && endsFar(r)).sort((a, b) => (Math.floor(dOf(a.r) / 8) - Math.floor(dOf(b.r) / 8)) || b.r.len - a.r.len).slice(0, 4)
+    .map(({ r, li }) => ({ p: r.p, stops: stopsOf(r, li), ext: [edgeRun(r.p[0], r.p[1]), edgeRun(r.p[r.p.length - 2], r.p[r.p.length - 1]) + TRAM_LEN] as [number, number], line: li }));
+}
+
+/** The lines of a plot and their timetable, for `new RoadTraffic(plan, specs, { transit: transitOf(plan, input) })`. */
+export function transitOf(plan: RoadPlan, input: TransitInput): (net: Net, lights: Light[], half: number) => Transit {
+  return (net, lights, half) => {
+    const lines: Line[] = [];
+    for (const l of busLines(net, plan, input.stops, half)) lines.push({ ...l, id: lines.length, headway: input.busHeadway ?? TRANSIT.busHeadway, ...edgesOf(net.segs, l, half) });
+    const tracks = (input.tracks ?? []).map((tr) => ({ ...tr, ext: [...tr.ext] as [number, number] })), full = tracks.map(trackRunOn), crossings: number[][] = [];
+    tracks.forEach((tr, ti) => {
+      const l = addTrack(net, tr, ti, full, lights, half); if (!l) { crossings.push([]); return; }
+      crossings.push(l.path.filter((si) => net.segs[si].move));
+      lines.push({ ...l, id: lines.length, headway: input.tramHeadway ?? TRANSIT.tramHeadway, ...edgesOf(net.segs, l, half) });
+    });
+    for (let i = 0; i < crossings.length; i++) for (let j = i + 1; j < crossings.length; j++) for (const a of crossings[i]) for (const b of crossings[j]) trackConflict(net.segs[a], net.segs[b]);
+    return timetable(lines);
+  };
+}
+
+// ── the timetable ──
+/** The arcs where a path enters and leaves the plot square. */
+function edgesOf(segs: Seg[], l: Omit<Line, 'id' | 'headway'>, half: number): { gate?: number; exit?: number } {
+  const pt: Pt = { x: 0, z: 0, tx: 0, tz: 0 }; let gate: number | undefined, exit: number | undefined;
+  l.path.forEach((si, j) => { const S = segs[si]; for (let s = 0; s <= S.len; s += 2) { lineAt(S.p, S.cum, s, pt); if (Math.max(Math.abs(pt.x), Math.abs(pt.z)) < half) { gate ??= l.start[j] + s; exit = l.start[j] + s; } } });
+  return { gate, exit };
+}
+
+function timetable(lines: Line[]): Transit {
+  const due: number[] = [], left = new Map<number, number>(), last: number[] = [], ahead = new Map<number, number>(); let sim: RoadTraffic | null = null;
+  // one bus of a line in the plot at a time: it enters after the one ahead has left, so that the two pass the plot edges at least TRANSIT.space headways apart
+  // (a bus delayed in the town never brings the next one on as a column)
+  const out = lines.map((l) => l.exit ?? Infinity);
+  const entered = new Map<number, number>(), exited = new Map<number, number>();
+  const reset = (): void => {
+    left.clear(); ahead.clear(); last.length = 0; entered.clear(); exited.clear();
+    for (const kind of ['bus', 'tram'] as const) { const of = lines.filter((l) => l.kind === kind); of.forEach((l, j) => { due[l.id] = j * l.headway / of.length; }); }
+  };
+  reset();
+  return {
+    lines, reset,
+    step(s: RoadTraffic, t: number): void {
+      sim = s;
+      for (const c of s.cars) if (c.active && c.line && c.line.gate !== undefined) { if (!entered.has(c.id) && c.pa >= c.line.gate) entered.set(c.id, t); if (!exited.has(c.id) && c.pa >= out[c.line.id]) exited.set(c.id, t); }
+      for (const kind of ['bus', 'tram'] as const) {
+        const waiting = lines.filter((l) => l.kind === kind && due[l.id] <= t + 1e-9).sort((a, b) => due[a.id] - due[b.id] || a.id - b.id);
+        for (const l of waiting) {
+          const p = last[l.id] === undefined ? null : s.cars[last[l.id]];
+          if (p && p.active && p.line === l && l.gate !== undefined && p.pa + p.len / 2 < l.gate) continue;       // the last one still waits at the plot edge
+          const slot = s.freeSlot(kind); if (slot < 0) break;
+          if (s.launch(slot, l)) { entered.delete(slot); exited.delete(slot); due[l.id] = t + l.headway; if (p && p.active && p.line === l) ahead.set(slot, p.id); else ahead.delete(slot); last[l.id] = slot; }
+        }
+      }
+    },
+    mayEnter(c: Car, t: number): boolean {
+      const l = c.line as Line, a = ahead.get(c.id), p = a === undefined || !sim ? null : sim.cars[a]; if (!p || l.gate === undefined) return true;
+      const ex = exited.get(p.id), en = entered.get(p.id); if (ex === undefined) return !(p.active && p.line === l);
+      const gap = TRANSIT.space * l.headway; return t - ex >= gap - (out[l.id] - l.gate) / CRUISE[l.kind] && (en === undefined || t - en >= gap);
+    },
+    mayLeave(c: Car, halt: number, t: number): boolean {
+      const l = c.line as Line, key = l.id * 256 + halt, prev = left.get(key), h = l.halts[halt];
+      if (prev !== undefined && t - prev < TRANSIT.hold * l.headway && c.dwell < h.dur + TRANSIT.holdMax) return false;
+      left.set(key, t); return true;
+    },
+  };
+}
+
+// ── bus lines ──
+type BusLine = Omit<Line, 'id' | 'headway'>;
+/** The bus lines of the plan as paths through the net (see the head of the file). */
+export function busLines(net: Net, plan: RoadPlan, stops: StopPost[], half: number): BusLine[] {
+  const segs = net.segs, pt: Pt = { x: 0, z: 0, tx: 0, tz: 0 };
+  const usable = (S: Seg): boolean => S.live && S.only !== 2;
+  const inPlot = (S: Seg): [number, number] => [S.src ? S.extTo : 0, S.sink ? S.extFrom : S.len];
+  // the lanes as points every 2 m (inside the plot)
+  const lanePts = segs.map((S) => {
+    if (S.move || !usable(S)) return null;
+    const [a, b] = inPlot(S), x: number[] = [], z: number[] = [], tx: number[] = [], tz: number[] = [];
+    for (let s = a + 1; s < b; s += 2) { lineAt(S.p, S.cum, s, pt); x.push(pt.x); z.push(pt.z); tx.push(pt.tx); tz.push(pt.tz); }
+    return { x, z, tx, tz, len: Math.max(0, b - a) };
+  });
+  const out: BusLine[] = [], byKey = new Map<string, BusLine>();
+  const seen = new Map<string, number[] | null>();
+  for (const rel of plan.lines) {
+    if (rel.k !== 'bus') continue;
+    const gkey = rel.p.map((q) => q.map((v) => v.toFixed(1)).join(',')).join('|');
+    let path = seen.get(gkey);
+    if (path === undefined) { path = routePath(rel.p); seen.set(gkey, path); }
+    if (!path) continue;
+    const key = path.join(','), had = byKey.get(key);
+    if (had) { if (!had.refs.includes(rel.ref)) had.refs.push(rel.ref); continue; }
+    const line: BusLine = { kind: 'bus', refs: [rel.ref], path, start: starts(segs, path), halts: busHalts(segs, path, stops) };
+    byKey.set(key, line); out.push(line);
+  }
+  for (const l of out) l.refs.sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+  return out;
+
+  // the path of one route: the cheapest way from a plot edge through the start and the end of the route to a plot edge, a metre off the route costing OFF_ROUTE
+  function routePath(pieces: number[][]): number[] | null {
+    const rx: number[] = [], rz: number[] = [], rtx: number[] = [], rtz: number[] = [], ru: number[] = []; let u0 = 0;
+    for (const p of pieces) {
+      const c = cumOf(p), L = c[c.length - 1];
+      for (let s = 0; s <= L; s += 2) { lineAt(p, c, s, pt); rx.push(pt.x); rz.push(pt.z); rtx.push(pt.tx); rtz.push(pt.tz); ru.push(u0 + s); }
+      u0 += L + 1;
+    }
+    if (!rx.length) return null;
+    const box = [Math.min(...rx) - ROUTE_NEAR, Math.min(...rz) - ROUTE_NEAR, Math.max(...rx) + ROUTE_NEAR, Math.max(...rz) + ROUTE_NEAR];
+    // which lanes lie on the route, and where along it
+    const on = new Map<number, number>();
+    segs.forEach((S, si) => {
+      const q = lanePts[si]; if (!q || !q.x.length) return;
+      let hit = 0, us = 0;
+      for (let i = 0; i < q.x.length; i++) {
+        const x = q.x[i], z = q.z[i]; if (x < box[0] || x > box[2] || z < box[1] || z > box[3]) continue;
+        let best = ROUTE_NEAR, bu = -1;
+        for (let k = 0; k < rx.length; k++) { const d = Math.abs(rx[k] - x) + Math.abs(rz[k] - z); if (d > 2 * ROUTE_NEAR) continue; const e = Math.hypot(rx[k] - x, rz[k] - z); if (e < best && rtx[k] * q.tx[i] + rtz[k] * q.tz[i] > 0.7) { best = e; bu = ru[k]; } }
+        if (bu >= 0) { hit++; us += bu; }
+      }
+      if (hit / q.x.length >= 0.6) on.set(si, us / hit);
+    });
+    if (!on.size) return null;
+    const uMin = Math.min(...on.values()), uMax = Math.max(...on.values());
+    const phaseAfter = (si: number, ph: number): number => { const u = on.get(si); if (u === undefined) return ph; if (ph === 0 && u <= uMin + 25) ph = 1; if (ph === 1 && u >= uMax - 25) ph = 2; return ph; };
+    const laneCost = (S: Seg): number => { const q = lanePts[S.id] as { len: number }; return q.len * (on.has(S.id) ? 1 : OFF_ROUTE) * (S.only === 1 ? 0.7 : 1 + 0.25 * S.k) + 0.01 * (S.len - q.len); };
+    // Dijkstra over (segment, phase)
+    const N = segs.length * 3, dist = new Float64Array(N).fill(Infinity), prev = new Int32Array(N).fill(-1), done = new Uint8Array(N);
+    for (const S of segs) if (!S.move && S.src && usable(S)) { const ph = phaseAfter(S.id, 0), k = S.id * 3 + ph, c = laneCost(S); if (c < dist[k]) dist[k] = c; }
+    let goal = -1;
+    for (;;) {
+      let k = -1, best = Infinity; for (let i = 0; i < N; i++) if (!done[i] && dist[i] < best) { best = dist[i]; k = i; }
+      if (k < 0) break;
+      done[k] = 1; const si = Math.floor(k / 3), ph = k % 3, S = segs[si];
+      if (!S.move && S.sink && ph === 2) { goal = k; break; }
+      const relax = (sj: number, nph: number, c: number): void => { const kk = sj * 3 + nph; if (!done[kk] && dist[k] + c < dist[kk]) { dist[kk] = dist[k] + c; prev[kk] = k; } };
+      if (S.move) { const L = segs[S.to]; if (usable(L)) relax(L.id, phaseAfter(L.id, ph), laneCost(L)); }
+      else for (const m of S.next) if (usable(segs[m])) relax(m, ph, segs[m].len);
+    }
+    if (goal < 0) return null;
+    const path: number[] = []; for (let k = goal; k >= 0; k = prev[k]) path.push(Math.floor(k / 3));
+    path.reverse();
+    const onLen = path.reduce((a, si) => a + (on.has(si) ? (lanePts[si] as { len: number }).len : 0), 0);
+    return onLen >= 60 ? path : null;
+  }
+}
+const starts = (segs: Seg[], path: number[]): number[] => { const out: number[] = []; let a = 0; for (const si of path) { out.push(a); a += segs[si].len; } return out; };
+/** The halts of a bus path: every stop post up to STOP_REACH m to the right of one of its lanes; the bus stands with its front axle BUS_DOOR past the post. */
+function busHalts(segs: Seg[], path: number[], stops: StopPost[]): Line['halts'] {
+  const st = starts(segs, path), out: Line['halts'] = [];
+  stops.forEach((post, id) => {
+    let best: { pi: number; s: number; d: number } | null = null;
+    path.forEach((si, pi) => {
+      const S = segs[si]; if (S.move) return;
+      const a = S.src ? S.extTo : 0, b = S.sink ? S.extFrom : S.len;
+      for (let i = 0; i + 3 < S.p.length; i += 2) {
+        const ax = S.p[i], az = S.p[i + 1], dx = S.p[i + 2] - ax, dz = S.p[i + 3] - az, l = Math.hypot(dx, dz); if (l < 1e-6) continue;
+        const u = ((post.x - ax) * dx + (post.z - az) * dz) / l, side = (-(post.x - ax) * dz + (post.z - az) * dx) / l;       // side > 0: right of the lane (x east, z south)
+        if (u < 0 || u > l || side <= 0 || side > STOP_REACH) continue;
+        const s = S.cum[i / 2] + u; if (s < a || s > b) continue;
+        if (!best || side < best.d) best = { pi, s, d: side };
+      }
+    });
+    if (!best) return;
+    // the nearest place on the path to that where a whole bus stands in a lane (not with its rear in a junction, nor over the stop line)
+    const b0 = best as { pi: number; s: number }, want = st[b0.pi] + b0.s + BUS_DOOR + BUS_NOSE;
+    let at = -1, pi = -1;
+    path.forEach((si, j) => {
+      const S = segs[si]; if (S.move) return;
+      const lo = st[j] + Math.max(HALT_IN, S.src ? S.extTo + 5 : 0), hi = st[j] + (S.sink ? S.extFrom : S.len - STOP_GAP - 2); if (hi < lo) return;
+      const a = Math.max(lo, Math.min(hi, want)); if (at < 0 || Math.abs(a - want) < Math.abs(at - want)) { at = a; pi = j; }
+    });
+    if (pi < 0 || Math.abs(at - want) > HALT_SHIFT) return;
+    out.push({ pi, s: at - st[pi], at, dur: TRANSIT.busDwell, stop: id });
+  });
+  out.sort((a, b) => a.at - b.at);
+  return out.filter((h, i) => i === 0 || h.at - out[i - 1].at > 25);
+}
+
+// ── tram tracks ──
+const subLine = (p: number[], cum: number[], a: number, b: number): number[] => {
+  const pt: Pt = { x: 0, z: 0, tx: 0, tz: 0 }, out: number[] = []; lineAt(p, cum, a, pt); out.push(pt.x, pt.z);
+  for (let i = 0; i < cum.length; i++) if (cum[i] > a + 0.05 && cum[i] < b - 0.05) out.push(p[2 * i], p[2 * i + 1]);
+  lineAt(p, cum, b, pt); out.push(pt.x, pt.z); return out;
+};
+/** The line of a track with its straight run-on at both ends, at least ext[0] before and ext[1] after it, and out past every car run-on (R_OUT + TRAM_OUT from the
+ *  plot centre; a tram starts and ends out there): where the run-on of a street crosses it, that is a crossing like any other. `ext` comes back with the lengths taken. */
+export const TRAM_OUT = 40;
+function trackRunOn(tr: TramTrack): number[] {
+  const q = tr.p, n = q.length; if (n < 4) return q.slice();
+  const out = (x: number, z: number, ox: number, oz: number, min: number, far: number): number => { let L = min; while (Math.hypot(x + ox * L, z + oz * L) < far && L < 2000) L += 5; return L; };
+  const t0x = q[2] - q[0], t0z = q[3] - q[1], l0 = Math.hypot(t0x, t0z) || 1, t1x = q[n - 2] - q[n - 4], t1z = q[n - 1] - q[n - 3], l1 = Math.hypot(t1x, t1z) || 1;
+  tr.ext[0] = out(q[0], q[1], -t0x / l0, -t0z / l0, tr.ext[0], R_OUT + TRAM_OUT); tr.ext[1] = out(q[n - 2], q[n - 1], t1x / l1, t1z / l1, tr.ext[1], R_OUT + TRAM_OUT + TRAM_LEN);
+  return [q[0] - t0x / l0 * tr.ext[0], q[1] - t0z / l0 * tr.ext[0], ...q, q[n - 2] + t1x / l1 * tr.ext[1], q[n - 1] + t1z / l1 * tr.ext[1]];
+}
+/** Two crossings of different tracks that come closer than W_TRAM (not side by side) share that stretch. */
+function trackConflict(A: Seg, B: Seg): void {
+  const pt: Pt = { x: 0, z: 0, tx: 0, tz: 0 }, sm = (S: Seg): number[][] => { const o: number[][] = []; for (let s = 0; s <= S.len; s += 0.5) { lineAt(S.p, S.cum, s, pt); o.push([pt.x, pt.z, pt.tx, pt.tz, s]); } return o; };
+  const a = sm(A), b = sm(B); let a0 = 1e9, a1 = -1, b0 = 1e9, b1 = -1;
+  for (const p of a) for (const q of b) if (Math.hypot(p[0] - q[0], p[1] - q[1]) < W_TRAM && Math.abs(p[2] * q[2] + p[3] * q[3]) < 0.95) { a0 = Math.min(a0, p[4]); a1 = Math.max(a1, p[4]); b0 = Math.min(b0, q[4]); b1 = Math.max(b1, q[4]); }
+  if (a1 < 0) return;
+  A.conflicts.push({ m: B.id, a1, b0, b1, merge: false }); B.conflicts.push({ m: A.id, a1: b1, b0: a0, b1: a1, merge: false });
+}
+/** Adds the lanes and crossings of a tram track to the net (see the head of the file) and returns its line, or null when it gives no path. `full`: every track with its run-on. */
+function addTrack(net: Net, tr: TramTrack, ti: number, full: number[][], lights: Light[], half: number): BusLine | null {
+  const segs = net.segs, pt: Pt = { x: 0, z: 0, tx: 0, tz: 0 };
+  if (tr.p.length < 4) return null;
+  const P = full[ti], C = cumOf(P), L = C[C.length - 1];
+  // contacts with the car lines and the other tracks, every 0.5 m
+  const xs: number[] = [], zs: number[] = [], tx: number[] = [], tz: number[] = [], ss: number[] = [];
+  for (let s = 0; s <= L; s += 0.5) { lineAt(P, C, s, pt); if (Math.hypot(pt.x, pt.z) > R_OUT + 30) continue; xs.push(pt.x); zs.push(pt.z); tx.push(pt.tx); tz.push(pt.tz); ss.push(s); }       // (nothing else drives further out)
+  type Hit = { seg: number; a: number; b: number };
+  const hits: Hit[] = [];
+  const others = full.filter((_, j) => j !== ti).map((p) => { const o = newSeg(-1, p, true); o.only = 2; o.live = true; return o; });
+  for (const S of [...segs, ...others]) {
+    if (!S.live || (S.only === 2 && S.id >= 0)) continue;
+    let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (let i = 0; i < S.p.length; i += 2) { x0 = Math.min(x0, S.p[i]); x1 = Math.max(x1, S.p[i]); z0 = Math.min(z0, S.p[i + 1]); z1 = Math.max(z1, S.p[i + 1]); }
+    for (let k = 0; k < xs.length; k++) {
+      const x = xs[k], z = zs[k]; if (x < x0 - W_TRAM || x > x1 + W_TRAM || z < z0 - W_TRAM || z > z1 + W_TRAM) continue;
+      for (let i = 0; i + 3 < S.p.length; i += 2) {
+        const ax = S.p[i], az = S.p[i + 1], dx = S.p[i + 2] - ax, dz = S.p[i + 3] - az, l2 = dx * dx + dz * dz; if (l2 < 1e-12) continue;
+        const u = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2));
+        const d = Math.hypot(x - ax - dx * u, z - az - dz * u); if (d >= W_TRAM) continue;
+        const along = Math.abs((dx * tx[k] + dz * tz[k]) / Math.sqrt(l2)) > 0.95;
+        if (along && (S.only === 2 || d >= W_SIDE)) continue;       // beside it: the other track of a double track, a lane with room between
+        hits.push({ seg: S.id, a: ss[k], b: S.cum[i / 2] + u * Math.sqrt(l2) }); break;
+      }
+    }
+  }
+  // zones: runs of contacts; a signal stop line just before one is where the tram waits for it; zones closer than TRAM_LANE_MIN are one
+  const tmp = newSeg(-1, P, false), marks = stopMarks(tmp, lights, TRAM_SIDE);
+  const zs0 = hits.map((h) => h.a).sort((a, b) => a - b), zones: { a0: number; a1: number; sig: Seg['sig'] }[] = [];
+  for (const a of zs0) { const z = zones[zones.length - 1]; if (z && a - z.a1 < 3) z.a1 = a; else zones.push({ a0: a, a1: a, sig: null }); }
+  for (const z of zones) {
+    z.a0 -= 1.5; z.a1 += 1.5;
+    const mk = marks.find((m) => m.s > z.a0 - 30 && m.s < z.a1);
+    if (mk) { z.a0 = Math.min(z.a0, mk.s - 0.3); z.sig = { light: mk.light, group: mk.group }; }
+  }
+  const merged: typeof zones = [];
+  for (const z of zones) { const m = merged[merged.length - 1]; if (m && z.a0 - m.a1 < TRAM_LANE_MIN) m.a1 = Math.max(m.a1, z.a1); else merged.push({ ...z }); }
+  while (merged.length && merged[0].a0 < TRAM_LEN + 5) merged.shift();       // (never at the very start: the tram is released there)
+  while (merged.length && merged[merged.length - 1].a1 > L - 5) merged.pop();
+  // the segments: lane, crossing, lane, ..., lane
+  const path: number[] = [], cuts: number[] = [0];
+  for (const z of merged) cuts.push(z.a0, z.a1);
+  cuts.push(L);
+  for (let i = 0; i + 1 < cuts.length; i++) {
+    const a = cuts[i], b = cuts[i + 1], cross = i % 2 === 1, S = newSeg(segs.length, subLine(P, C, a, b), cross);
+    Object.assign(S, { only: 2, live: true, car: false, junction: -2 - ti, rank: 9, src: i === 0, sink: i === cuts.length - 2 });
+    S.extTo = 0; S.extFrom = S.len;
+    if (!cross && i + 2 < cuts.length) S.sig = merged[(i / 2) | 0].sig;
+    const own = cross ? segs[segs.length - 1].sig : S.sig;
+    S.marks = stopMarks(S, lights, TRAM_SIDE).filter((mk) => !(own && own.light === mk.light && own.group === mk.group && (cross ? mk.s < 2 : mk.s > S.len - 2)));
+    if (path.length) { const pr = segs[path[path.length - 1]]; if (cross) { S.from = pr.id; pr.next = [S.id]; } else { pr.to = S.id; S.into = [pr.id]; } }
+    segs.push(S); path.push(S.id);
+  }
+  // the crossings share stretches with what they run over
+  for (const h of hits) {
+    const zi = merged.findIndex((z) => h.a >= z.a0 && h.a <= z.a1); if (zi < 0 || h.seg < 0) continue;
+    const T = segs[path[2 * zi + 1]], a = h.a - merged[zi].a0, O = segs[h.seg];
+    if (O.move) {
+      let c = T.conflicts.find((x) => x.m === O.id);
+      if (!c) { c = { m: O.id, a1: a, b0: h.b, b1: h.b, merge: false }; T.conflicts.push(c); (T as Seg & { a0s?: Map<number, number> }).a0s = ((T as Seg & { a0s?: Map<number, number> }).a0s ?? new Map()).set(O.id, a); }
+      c.a1 = Math.max(c.a1, a); c.b0 = Math.min(c.b0, h.b); c.b1 = Math.max(c.b1, h.b);
+    } else {
+      let c = T.lanes.find((x) => x.seg === O.id); if (!c) { c = { seg: O.id, b0: h.b, b1: h.b }; T.lanes.push(c); }
+      c.b0 = Math.min(c.b0, h.b); c.b1 = Math.max(c.b1, h.b);
+    }
+  }
+  for (let zi = 0; zi < merged.length; zi++) {
+    const T = segs[path[2 * zi + 1]] as Seg & { a0s?: Map<number, number> };
+    for (const c of T.conflicts) segs[c.m].conflicts.push({ m: T.id, a1: c.b1, b0: T.a0s?.get(c.m) ?? 0, b1: c.a1, merge: false });
+    delete T.a0s;
+    for (const c of T.lanes) segs[c.seg].tracks.push({ m: T.id, a0: c.b0, a1: c.b1 });
+  }
+  return { kind: 'tram', refs: [], path, start: starts(segs, path), halts: tramHalts(segs, path, tr), track: tr.line, ext0: tr.ext[0] };
+}
+function tramHalts(segs: Seg[], path: number[], tr: TramTrack): Line['halts'] {
+  const st = starts(segs, path), out: Line['halts'] = [];
+  for (const s of tr.stops) {
+    const at = s + tr.ext[0], pi = st.findIndex((a, i) => at >= a && at < a + segs[path[i]].len);
+    if (pi < 0 || segs[path[pi]].move) continue;
+    const S = segs[path[pi]], local = Math.min(at - st[pi], S.sink ? S.len : S.len - STOP_GAP - 1);
+    out.push({ pi, s: local, at: st[pi] + local, dur: TRANSIT.tramDwell, stop: -1 });
+  }
+  return out;
+}
+void pointAt;
