@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { CFG, DIFFICULTY, BTYPES, ENDLESS_COLORS, WEATHER, WEATHER_PROFILES, phaseAt } from './config.js';
 import { Run, CALM_WIND } from './core/run.js';
-import { scene } from './world.js';
+import { scene, traffic } from './world.js';
 import { BUILDING_TYPES, buildingTypeById } from './building-types.js';
 import { makeBlockMesh, makeFoundation, makeRoof, makeCrown } from './entities.js';
 import { FX, People, strikeBolt } from './fx.js';
@@ -114,6 +114,7 @@ export class Game {
     // the loaded files are typed by manifest id in LevelAssets; the extract is the plot's OSM json
     applyLevelAssets(cityId, assets as LevelAssets, plot, osm as OsmExtract | null);
     showDistrictTowers(cityId, plotId, cityProgress(loadDistrictProgress(), cityId).plots);
+    traffic.warmUp();       // S0007 07 review: the road simulation's warm-up runs behind the black of the load, not in the first frame
     return errors;
   }
 

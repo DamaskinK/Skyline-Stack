@@ -476,7 +476,7 @@ const hideCar = (i: number) => { for (const x of [busMesh, busLights]) x.setMatr
 export interface BusAtStop { stop: number; x: number; z: number; hx: number; hz: number; t: number; dur: number; art: boolean }
 /** What the browser checks read of the traffic: vehicles that appeared in the camera view, vehicles driving now, vehicles standing now. */
 export interface TrafficStats { popInView: number; active: number; waiting: number }
-export const traffic: { cap: number; count: number; want: number; mode: 'grid' | 'osm'; stats: TrafficStats; setLights(h: { lights: Light[]; update(dt: number): void; time(): number } | null): void; setCount(n: number): void; resetSim(seed?: number): void; setRoadPlan(roads: RoadPlan | null, half: number, transit?: TransitInput, rails?: number[][]): void; setTramCount(n: number): void; roadTrams(): ({ track: number; s: number; v: number } | null)[]; onRoadStep: ((dt: number) => void) | null; onRoadTick: ((dt: number) => void) | null; obstacles: (() => Obstacle[]) | null; dwelling(): BusAtStop[]; spots(): { x: number; z: number; hx: number; hz: number; v: number; bus: boolean; stuck: number; id: number; by: number; r: number; s: number; len: number; age: number; fwd: number; dwell: boolean; parked: boolean; st: string; hb: number }[]; boxes(): Map<number, Rect[]>; updateRoutes(dt: number): void; update(dt: number): void } = {
+export const traffic: { cap: number; count: number; want: number; mode: 'grid' | 'osm'; stats: TrafficStats; setLights(h: { lights: Light[]; update(dt: number): void; time(): number } | null): void; setCount(n: number): void; resetSim(seed?: number): void; setRoadPlan(roads: RoadPlan | null, half: number, transit?: TransitInput, rails?: number[][]): void; setTramCount(n: number): void; roadTrams(): ({ track: number; s: number; v: number } | null)[]; onRoadStep: ((dt: number) => void) | null; onRoadTick: ((dt: number) => void) | null; obstacles: (() => Obstacle[]) | null; dwelling(): BusAtStop[]; spots(): { x: number; z: number; hx: number; hz: number; v: number; bus: boolean; stuck: number; id: number; by: number; r: number; s: number; len: number; age: number; fwd: number; dwell: boolean; parked: boolean; st: string; hb: number }[]; boxes(): Map<number, Rect[]>; warmUp(): void; updateRoutes(dt: number): void; update(dt: number): void } = {
   cap: 999, count: 34, want: 34, mode: 'grid', stats: { popInView: 0, active: 0, waiting: 0 },
   setLights(h) { lightsNow = h; },
   /** S0006 46: traffic, lights and trams back to their state at plot load (seeded, clocks at 0), for the soaks. */
@@ -524,12 +524,17 @@ export const traffic: { cap: number; count: number; want: number; mode: 'grid' |
     }
     return out;
   },
+  warmUp() {
+    if (!road || !roadWarm) return; roadWarm = false;
+    road.setObstacles(road.lines.some((l) => l.kind === 'tram') ? [] : (this.obstacles ? this.obstacles() : []));
+    for (let k = 0; k < Math.round(WARM_S / ROAD_STEP); k++) { road.step(); lightsNow?.update(ROAD_STEP); this.onRoadTick?.(ROAD_STEP); }       // S0007 06: the first frame after a load or reset sees the traffic of a running plot
+  },
   updateRoutes(dt) {
     if (!road) return;
     fleet?.begin(); startCars(); busSeen.length = 0;
+    this.warmUp();       // (when the load did not: a reset of the debug runs)
     road.setObstacles(road.lines.some((l) => l.kind === 'tram') ? [] : (this.obstacles ? this.obstacles() : []));       // (trams on the road sim are its own vehicles)
     const tick = (): void => { lightsNow?.update(ROAD_STEP); this.onRoadTick?.(ROAD_STEP); };
-    if (roadWarm) { roadWarm = false; for (let k = 0; k < Math.round(WARM_S / ROAD_STEP); k++) { road.step(); tick(); } }       // S0007 06: the first frame after a load or reset sees the traffic of a running plot
     road.advance(dt, tick);
     const at: At = { x: 0, z: 0, tx: 0, tz: 1 };
     viewProj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); viewFrustum.setFromProjectionMatrix(viewProj);
