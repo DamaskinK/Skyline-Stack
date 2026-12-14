@@ -15,8 +15,14 @@ Frame (game): x across (the doors are on the right, -x), y up, z forward. One un
   bus12          solo bus, origin on the rear axle (front at z = +8.70, rear at z = -3.40)
   bus_wheel      single front wheel (tyre + rim), hub at the origin, axle along x, outer face toward +x
   bus_wheel2     twin wheel of the driven axles, same frame
+  <section>_glass_LOD0  (S0007 08) the see-through glazing of bus12, bus18_front, bus18_rear: material `bus_glass` (alpha blend, tinted), drawn after
+                 the saloon; LOD0 only, the LOD1 bodies carry the glass as opaque atlas faces and no saloon (Low stays cheap)
 Section nodes carry `extras.wheels`: [[x, y, z, kind], ...] for the right-hand wheels (kind 1 single, 2 twin); the left ones mirror x.
-One material `bus_atlas` (colour, ORM with baked occlusion, emission for the LED displays and lamps) shared by every node.
+The saloon (S0007 08, after the SOR NB 12 interior photos on Wikimedia Commons, see the S0007 08 ticket): the body is hollow (4.5 cm shell), the windows,
+the door leaves, the windscreen and the rear window are real openings; inside a floor, a ceiling, wheel housings, the raised rear platform, the dashboard,
+wall-hung double seats in rows, seats on the housings, a rear bench, the driver's seat and screen, yellow poles and rails.
+Section LOD0 nodes carry `extras.seats` = {seats: [[x, y, z, rot], ...], stand: [[x, y, z], ...]}, also written to `<out>-seats.json` (buses-seats.json).
+One material `bus_atlas` (colour, ORM with baked occlusion, emission for the LED displays and lamps) shared by every body node.
 """
 import os, sys, math, json, tempfile, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -56,6 +62,12 @@ RINGS = [(0.30, 1.235, 0.05, 0.05, 0.30), (0.36, 1.268, 0.015, 0.015, 0.32), (0.
          (3.02, 1.150, 0.32, 0.14, 0.25), (3.08, 1.060, 0.43, 0.20, 0.23), (3.11, 0.930, 0.55, 0.27, 0.20)]
 Y_ROOF = RINGS[-1][0]
 Y_BELT0, Y_BELT1, Y_WIN1, Y_HEAD1 = 1.13, 1.18, 2.56, 2.80          # white belt line, top of the windows, top of the navy header
+# the saloon (S0007 08): a hollow body with a WALL thick shell, a floor, a ceiling, glazed openings, seats on the floor and on the wheel housings
+WALL = 0.045
+Y_FLOOR, Y_CEIL = 0.36, 2.66                  # low floor and ceiling above the road
+Y_GL0, Y_GL1 = Y_BELT1 + 0.05, Y_WIN1 - 0.05  # the open glass of the side windows (the frit borders stay paint)
+HOUSE_TOP, POD_TOP, POD_LEN = 1.16, 0.75, 0.95     # wheel housing tops (seats sit on them), the raised rear platform over the engine
+SEAT_PITCH = 0.80
 
 
 def ring_at(y):
@@ -67,7 +79,8 @@ def ring_at(y):
 
 
 # ------------------------------------------------------------------ mesh builder (game coordinates, a class per face)
-CLASSES = ['paint', 'roof', 'joint', 'dark', 'bellows', 'tyre', 'rim', 'mirror']
+CLASSES = ['paint', 'roof', 'joint', 'dark', 'bellows', 'tyre', 'rim', 'mirror', 'cabin', 'ceil', 'floor', 'seat', 'shell', 'pole', 'dash', 'glass']
+INTERIOR = {'cabin', 'ceil', 'floor', 'seat', 'shell', 'pole', 'dash'}     # dropped from LOD1 (Low): its glass is opaque
 class Mesh:
     def __init__(self): self.v = []; self.f = []; self.c = []
     def V(self, p): self.v.append(tuple(p)); return len(self.v) - 1
@@ -174,12 +187,166 @@ def door_cuts(cut, doors):
         cut.box(-1.40, -W + 0.025, 0.31, Y_WIN1 + 0.02, a, b, 'paint')
 
 
+def side_panes(zf, zr, front, rear, doors, right):
+    """Side window panes (z0, z1): the glazing band split into panes about 1.45 m long, 8 cm pillars between them, broken by the doors (right side)."""
+    z_lo, z_hi = zr + (0.6 if rear != 'joint' else 0.25), zf - (0.9 if front == 'nose' else 0.25)
+    runs, a = [], z_lo
+    for c0, c1 in sorted((min(d) - 0.1, max(d) + 0.1) for d in doors) if right else []:
+        if c1 < z_lo or c0 > z_hi: continue
+        if c0 > a: runs.append((a, c0))
+        a = max(a, c1)
+    if z_hi > a: runs.append((a, z_hi))
+    panes = []
+    for a, b in runs:
+        n = max(1, int(round((b - a) / 1.45)))
+        for k in range(n):
+            p0, p1 = a + (b - a) * k / n + 0.04, a + (b - a) * (k + 1) / n - 0.04
+            if p1 - p0 > 0.35: panes.append((p0, p1))
+    return panes
+
+
+def door_panes(doors):
+    """Glass of the two door leaves (z0, z1) per door: a 8 cm frame round each leaf, a rubber seam in the middle."""
+    out = []
+    for z0, z1 in doors:
+        a, b = min(z0, z1), max(z0, z1); mid = (a + b) / 2
+        out += [(a + 0.08, mid - 0.05), (mid + 0.05, b - 0.08)]
+    return out
+Y_DOOR_GL = (0.62, 2.44)
+
+
+def end_z(zend, y, x, kind):
+    """z of the body surface at the nose (kind 'nose', zend = zf) or the tail ('tail', zend = zr) at height y and across position x."""
+    hw, sf, sr, rad = ring_at(y)
+    cx = hw - rad; inset = rad - math.sqrt(max(rad * rad - (abs(x) - cx) ** 2, 0.0)) if abs(x) > cx else 0.0
+    return zend - sf - inset if kind == 'nose' else zend + sr + inset
+
+
+def cavity(name, zf, zr, front, rear, axles):
+    """The saloon volume (to subtract from the body): the body rings inset by WALL from the floor to the ceiling, less the wheel housings,
+    the raised rear platform and the dashboard (those stay solid)."""
+    m = Mesh(); rings = []
+    for y in (Y_FLOOR, 1.19, 2.56, Y_CEIL):
+        hw, sf, sr, rad = ring_at(y)
+        f = zf - (sf + WALL if front == 'nose' else WALL); r_ = zr + (sr + WALL if rear == 'tail' else WALL)
+        rf = max(rad - WALL, 0.06) if front == 'nose' else 0.08; rr = max(rad - WALL, 0.06) if rear == 'tail' else 0.08
+        rings.append([(x, y, z) for x, z in rrect_plan(hw - WALL, f, r_, rf, rr, 3)])
+    m.loft(rings, 'cabin', cap0=True, cap1=True)
+    m.c[-2] = CLASSES.index('floor'); m.c[-1] = CLASSES.index('ceil')
+    co = m.object(name + '_cav')
+    n = Mesh()
+    for z, kind in axles:
+        for s in (1, -1): n.box(*sorted((s * 0.30, s * 1.6)), -0.2, HOUSE_TOP, z - 0.80, z + 0.80, 'shell')
+    if rear == 'tail': n.box(-1.6, 1.6, -0.2, POD_TOP, zr - 0.5, zr + WALL + POD_LEN, 'shell')
+    if front == 'nose': n.box(-0.6, 1.6, -0.2, 1.0, zf - 0.80, zf + 0.5, 'dash')
+    no = n.object(name + '_notch')
+    boolean(co, no, 'DIFFERENCE', False); evaluated_copy(co); bpy.data.objects.remove(no)
+    return co
+
+
+def tunnels(t, zf, zr, front, rear, doors):
+    """Window openings through the shell into the saloon: side panes both sides, the door leaves, the windscreen, the rear window. Walls 'dark'."""
+    for s in (1, -1):
+        for p0, p1 in side_panes(zf, zr, front, rear, doors, s < 0):
+            t.box(*sorted((s * (W - 0.2), s * (W + 0.3))), Y_GL0, Y_GL1, p0, p1, 'dark')
+    for p0, p1 in door_panes(doors): t.box(-1.5, -1.0, *Y_DOOR_GL, p0, p1, 'dark')
+    if front == 'nose': t.box(-1.06, 1.06, 1.02, 2.53, zf - 0.6, zf + 0.5, 'dark')
+    if rear == 'tail': t.box(-1.04, 1.04, 1.45, 2.58, zr - 0.5, zr + 0.6, 'dark')
+
+
+def glazing(g, zf, zr, front, rear, doors):
+    """Glass panes 1.2 cm inside the outer surface, a little larger than the openings (the edges hide in the shell)."""
+    for s in (1, -1):
+        for p0, p1 in side_panes(zf, zr, front, rear, doors, s < 0):
+            y0, y1 = Y_GL0 - 0.02, Y_GL1 + 0.02; x0, x1 = s * (ring_at(y0)[0] - 0.012), s * (ring_at(y1)[0] - 0.012)
+            g.poly([(x0, y0, p0 - 0.02), (x0, y0, p1 + 0.02), (x1, y1, p1 + 0.02), (x1, y1, p0 - 0.02)], 'glass')
+    for p0, p1 in door_panes(doors):
+        y0, y1 = Y_DOOR_GL[0] - 0.02, Y_DOOR_GL[1] + 0.02
+        g.poly([(-1.24, y0, p0 - 0.02), (-1.24, y0, p1 + 0.02), (-1.24, y1, p1 + 0.02), (-1.24, y1, p0 - 0.02)], 'glass')
+    def curved(zend, kind, xm, ys):
+        xs = [-xm, -0.5 * (xm + 0.945), -0.945, 0.945, 0.5 * (xm + 0.945), xm]           # flat between the corner arcs (body half width less the radius)
+        grid = [[(x, y, end_z(zend, y, x, kind) + (-0.012 if kind == 'nose' else 0.012)) for x in xs] for y in ys]
+        for a, b in zip(grid, grid[1:]):
+            for k in range(len(xs) - 1): g.poly([a[k], a[k + 1], b[k + 1], b[k]], 'glass')
+    if front == 'nose': curved(zf, 'nose', 1.08, (1.00, 1.19, 2.55))
+    if rear == 'tail': curved(zr, 'tail', 1.06, (1.43, 2.60))
+
+
+def displays(g, key, zf, zr, front, rear, doors):
+    """The side destination display and the rear route number now stand behind the glass: flat painted panels inside."""
+    if key in DEST:
+        z0 = doors[0][0] - 0.95; x = -(ring_at(2.27)[0] - 0.07)
+        g.poly([(x, 2.10, z0 - 0.02), (x, 2.10, z0 + 0.82), (x, 2.44, z0 + 0.82), (x, 2.44, z0 - 0.02)], 'paint')
+    if rear == 'tail':
+        z = zr + ring_at(2.42)[2] + 0.07
+        g.poly([(-0.32, 2.28, z), (0.32, 2.28, z), (0.32, 2.56, z), (-0.32, 2.56, z)], 'paint')
+
+
+def seat_layout(zf, zr, front, rear, axles, doors):
+    """Seats of a section in the bus frame: [x, y, z, rot] per seat (x, z: the middle of the cushion, y: its surface, rot: facing, 0 = forward +z),
+    and standing places by the doors [x, y, z]. Double seats in rows along both walls (an aisle of 0.54 m), none beside a door or in the cab,
+    a double seat on each wheel housing, a bench of five on the rear platform."""
+    seats, rows = [], []                                   # rows: (side, z of the cushion middle, y of the cushion, on a housing)
+    z_back = zr + (ring_at(Y_FLOOR)[2] + WALL if rear == 'tail' else WALL)
+    a0 = z_back + POD_LEN if rear == 'tail' else z_back + 0.6
+    b0 = zf - 2.0 if front == 'nose' else zf - WALL - 0.6
+    for s in (1, -1):
+        block = [(z - 0.80, z + 0.80) for z, _ in axles] + ([(min(d) - 0.2, max(d) + 0.2) for d in doors] if s < 0 else [])
+        runs, a = [], a0
+        for c0, c1 in sorted(block):
+            if c1 < a0 or c0 > b0: continue
+            if c0 > a: runs.append((a, c0))
+            a = max(a, c1)
+        if b0 > a: runs.append((a, b0))
+        for a, b in runs:
+            z = a + 0.30
+            while z + 0.42 <= b: rows.append((s, z, 0.80, False)); z += SEAT_PITCH
+        for z, _ in axles:
+            if a0 - 0.5 < z < b0 - 0.2: rows.append((s, z, HOUSE_TOP + 0.08, True))
+    for s, z, y, _ in rows:
+        for x in (0.49, 0.93): seats.append([round(s * x, 3), y, round(z - 0.03, 3), 0.0])
+    bench = []
+    if rear == 'tail':
+        for x in (-0.8, -0.4, 0.0, 0.4, 0.8): bench.append([x, POD_TOP + 0.45, round(z_back + 0.33, 3), 0.0])
+    stand = []
+    for d in doors:
+        zc = (d[0] + d[1]) / 2
+        for dz in (-0.35, 0.35): stand.append([-0.62, Y_FLOOR, round(zc + dz, 3)])
+    return rows, seats + bench, stand, z_back
+
+
+def interior(m, zf, zr, front, rear, axles, doors, rows, z_back):
+    """Seats (blue cushion and backrest, a grey leg at the aisle), the rear bench, the driver's seat and cab screen, yellow grab poles and rails."""
+    def seat(x0, x1, y, z, h=0.60):
+        """A seat in one piece: the L of cushion and backrest in side view, extruded across (wall-hung, no legs)."""
+        prof = [(y - 0.07, z + 0.20), (y, z + 0.20), (y, z - 0.24), (y + h, z - 0.24), (y + h, z - 0.30), (y - 0.07, z - 0.30)]
+        m.loft([[(x0, a, b) for a, b in prof], [(x1, a, b) for a, b in prof]], 'seat', True, True)
+    for s, z, y, housing in rows: seat(*sorted((s * 0.27, s * 1.15)), y, z)
+    if rear == 'tail':
+        seat(-1.0, 1.0, POD_TOP + 0.45, z_back + 0.36)
+        m.box(-1.0, 1.0, POD_TOP, POD_TOP + 0.38, z_back + 0.32, z_back + 0.52, 'shell')
+    if front == 'nose':
+        seat(0.38, 0.86, 0.90, zf - 1.22, 0.70)
+        m.box(0.15, 1.18, Y_FLOOR, 1.62, zf - 1.80, zf - 1.75, 'shell')
+        m.tube([(0.62, 1.05, zf - 0.90), (0.62, 1.07, zf - 0.93)], 0.16, 'dash', 8)          # steering wheel (a flat disc)
+    rail0 = z_back + (POD_LEN if rear == 'tail' else 0.4); rail1 = zf - (1.9 if front == 'nose' else WALL + 0.4)
+    for s in (1, -1): m.tube([(s * 0.42, 2.30, rail0), (s * 0.42, 2.30, rail1)], 0.018, 'pole', 4)
+    for k, (s, z, y, housing) in enumerate(rows):
+        if not housing and k % 2 == 1: m.tube([(s * 0.26, Y_FLOOR, z + 0.26), (s * 0.26, 2.31, z + 0.26)], 0.02, 'pole', 4)
+    for d in doors:
+        for zz in (min(d) - 0.06, max(d) + 0.06): m.tube([(-1.10, Y_FLOOR, zz), (-1.10, 2.31, zz)], 0.02, 'pole', 4)
+
+
 def build_section(name, zf, zr, front, rear, axles, doors, pods, mirror_zf=None):
     m = Mesh(); section(m, zf, zr, front, rear)
     o = m.object(name)
     cut = Mesh(); wells(cut, axles); door_cuts(cut, doors)
     co = cut.object(name + '_cut')
     boolean(o, co, 'DIFFERENCE', False); evaluated_copy(o); bpy.data.objects.remove(co)
+    cav = cavity(name, zf, zr, front, rear, axles)
+    boolean(o, cav, 'DIFFERENCE', False); evaluated_copy(o); bpy.data.objects.remove(cav)
+    tun = Mesh(); tunnels(tun, zf, zr, front, rear, doors); to = tun.object(name + '_win')
+    boolean(o, to, 'DIFFERENCE', False); evaluated_copy(o); bpy.data.objects.remove(to)
     extra = Mesh()
     for p in pods: pod(extra, *p)
     if mirror_zf is not None: mirrors(extra, mirror_zf)
@@ -196,10 +363,18 @@ def build_section(name, zf, zr, front, rear, axles, doors, pods, mirror_zf=None)
                 q0 = [(x_in, y0, z0), (x_out, y0, z0), (x_out, y1, z1), (x_in, y1, z1)]
                 q1 = [(x, y + nrm.y * t, zz + nrm.z * t) for x, y, zz in q0]
                 extra.loft([[q0[0], q0[1], q1[1], q1[0]], [q0[3], q0[2], q1[2], q1[3]]], 'dark', True, True)
-    if extra.f:
-        eo = extra.object(name + '_extra')
-        bpy.ops.object.select_all(action='DESELECT'); eo.select_set(True); o.select_set(True); bpy.context.view_layer.objects.active = o; bpy.ops.object.join()
-    return bpy.context.view_layer.objects.active if extra.f else o
+    rows, seats, stand, z_back = seat_layout(zf, zr, front, rear, axles, doors)
+    interior(extra, zf, zr, front, rear, axles, doors, rows, z_back)
+    eo = extra.object(name + '_extra')
+    g = Mesh(); glazing(g, zf, zr, front, rear, doors); displays(g, name, zf, zr, front, rear, doors)
+    zc = (zf + zr) / 2
+    go = orient(g.object(name + '_glass'), lambda c: Vector((0, -zc, 1.7)))
+    bpy.ops.object.select_all(action='DESELECT')
+    for x in (eo, go, o): x.select_set(True)
+    bpy.context.view_layer.objects.active = o; bpy.ops.object.join()
+    o = bpy.context.view_layer.objects.active
+    o['seats'] = json.dumps({'seats': seats, 'stand': stand})
+    return o
 
 
 def build_bellows(name):
@@ -325,14 +500,10 @@ def paint_side(key, zf, zr, front, rear, axles, doors, right):
     cv.paint(cv.rect(cv.u0, cv.u1, Y_BELT1, Y_WIN1), C['glass'], 0.06, 0.0)                                     # flush glazing band
     cv.paint(cv.rect(cv.u0, cv.u1, Y_WIN1, Y_HEAD1), C['navy'], 0.3, 0.1)                                       # navy header above the windows
     cv.paint(cv.rect(cv.u0, cv.u1, Y_BELT0, Y_BELT1), C['white'], 0.3, 0.05)                                    # white belt line
-    # window pillars: black frit seams every pane, sliding top lights
-    z_lo, z_hi = zr + (0.6 if rear != 'joint' else 0.25), zf - (0.9 if front == 'nose' else 0.25)
-    n = max(1, int(round((z_hi - z_lo) / 1.45)))
-    for k in range(n + 1):
-        z = z_lo + (z_hi - z_lo) * k / n; cv.paint(cv.rect(z - 0.035, z + 0.035, Y_BELT1, Y_WIN1), 0x050608, 0.4)
-        if k < n:
-            za, zb = z + 0.15, z + (z_hi - z_lo) / n * 0.55
-            cv.paint(cv.rect(za, zb, Y_WIN1 - 0.36, Y_WIN1 - 0.335), 0x1b2028, 0.2)
+    # window pillars between the open panes (S0007 08: the panes are real openings with glass, see side_panes): black frit
+    panes = side_panes(zf, zr, front, rear, doors, right)
+    for (_, a), (b, _) in zip(panes, panes[1:]):
+        if b - a < 0.3: cv.paint(cv.rect(a, b, Y_BELT1, Y_WIN1), 0x050608, 0.4)
     cv.paint(cv.rect(cv.u0, cv.u1, Y_BELT1, Y_BELT1 + 0.05), 0x050608, 0.4)                                     # frit along the bottom and top edges of the glass
     cv.paint(cv.rect(cv.u0, cv.u1, Y_WIN1 - 0.05, Y_WIN1), 0x050608, 0.4)
     # doors (right side): glazed leaves to the floor, a rubber seam in the middle and round the edges, a step plate below
@@ -499,6 +670,9 @@ def proj_material(name, cv, axes, offset, mode):
 FLAT = {  # class: (colour, roughness, metal, emission)
     'roof': (C['blue'], 0.35, 0.15, 0), 'joint': (C['grey'], 0.6, 0.0, 0), 'dark': (0x17181a, 0.9, 0.0, 0), 'bellows': (C['bellows'], 0.75, 0.0, 0),
     'tyre': (C['tyre'], 0.92, 0.0, 0), 'rim': (C['rim'], 0.35, 0.75, 0), 'mirror': (C['mirror'], 0.35, 0.1, 0),
+    # the saloon (S0007 08, after the SOR NB 12 interior photos): light grey walls and ceiling, a grey floor, blue fabric seats on grey legs, yellow poles
+    'cabin': (0xb4b3ad, 0.8, 0.0, 0), 'ceil': (0xdcdad3, 0.7, 0.0, 0), 'floor': (0x5c6166, 0.85, 0.0, 0), 'seat': (0x2a4d8c, 0.9, 0.0, 0),
+    'shell': (0x80858b, 0.55, 0.0, 0), 'pole': (0xf0c018, 0.35, 0.1, 0), 'dash': (0x26292d, 0.6, 0.0, 0), 'glass': (C['glass'], 0.06, 0.0, 0),
 }
 def flat_material(name, cls, mode):
     m = bpy.data.materials.new(name); m.use_nodes = True; nt = m.node_tree
@@ -524,6 +698,7 @@ def main():
     wh1 = build_wheel('wheel', 0.29); wh2 = build_wheel('wheel2', 0.56)
     OFF = {'b18f': (0, 0, 0), 'b18r': (0, 0, 0), 'bellows': (0, 0, 0), 'b12': (8.0, 0, 0), 'wheel': (20.0, 0, 0), 'wheel2': (20.0, 0, 4.0)}
     parts = {'b18f': b18f, 'b18r': b18r, 'bellows': bel, 'b12': b12, 'wheel': wh1, 'wheel2': wh2}
+    SEATS = {k: json.loads(o['seats']) for k, o in parts.items() if 'seats' in o}
     for k, o in parts.items():
         ox, oy, oz = OFF[k]; o.location = (ox, -oz, oy); o.name = k
         bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); bpy.context.view_layer.objects.active = o; bpy.ops.object.transform_apply(location=True)
@@ -569,6 +744,10 @@ def main():
             else: s = slot(('flat', c))
             pidx.append(s)
         o['slot_idx'] = pidx
+    for key in spec:                                                     # triangles per class (the budget of the saloon)
+        me = parts[key].data; cnt = {}
+        for p in me.polygons: c = CLASSES[me.attributes['cls'].data[p.index].value]; cnt[c] = cnt.get(c, 0) + len(p.vertices) - 2
+        log('tris by class', key, dict(sorted(cnt.items(), key=lambda kv: -kv[1])))
     # one object: join everything, keep the part as a face attribute
     for i, (key, o) in enumerate(parts.items()):
         me = o.data; a = me.attributes.new('part', 'INT', 'FACE'); a.data.foreach_set('value', [i] * len(me.polygons))
@@ -576,7 +755,8 @@ def main():
     # UVs: per slot group a density (px per metre relative): front 1.6, rear 1.1, sides 1.0, roof 0.45, bellows 0.6, wheels 0.7, dark 0.3
     def dens(k):
         if k[0] == 'proj': return {'F': 1.7, 'B': 1.1, 'R': 1.0, 'L': 0.9, 'T': 0.55, 'W': 1.6}[k[2]]
-        return {'roof': 0.45, 'joint': 0.25, 'dark': 0.25, 'bellows': 0.55, 'tyre': 0.5, 'rim': 0.8, 'mirror': 0.35}[k[1]]
+        return {'roof': 0.45, 'joint': 0.25, 'dark': 0.25, 'bellows': 0.55, 'tyre': 0.5, 'rim': 0.8, 'mirror': 0.35, 'cabin': 0.15, 'ceil': 0.12, 'floor': 0.15,
+                'seat': 0.2, 'shell': 0.15, 'pole': 0.2, 'dash': 0.15, 'glass': 0.1}[k[1]]
     pieces = []
     for key, o in parts.items():
         for si in sorted(set(o['slot_idx'])):
@@ -622,7 +802,15 @@ def main():
         for p in J.data.polygons: p.material_index = sl[p.index].value
     imgs = make_images(SIZE); imgs['orm'].colorspace_settings.name = 'Non-Color'
     assign(mats('col')); bake(J, imgs['color'], 'EMIT', samples=1)
-    t = time.time(); bake(J, imgs['ao'], 'AO', samples=64); log('baked AO', round(time.time() - t, 1), 's')
+    # the glass must not shade the saloon: bake the occlusion without it, then put it back
+    GL = CLASSES.index('glass')
+    G = bpy.data.objects.new('bus_glass_tmp', J.data.copy())
+    for ob_, keep in ((G, True), (J, False)):
+        bm = bmesh.new(); bm.from_mesh(ob_.data); lay = bm.faces.layers.int.get('cls')
+        bmesh.ops.delete(bm, geom=[f for f in bm.faces if (f[lay] == GL) != keep], context='FACES'); bm.to_mesh(ob_.data); bm.free()
+    t = time.time(); bake(J, imgs['ao'], 'AO', samples=160); log('baked AO', round(time.time() - t, 1), 's')
+    sc.collection.objects.link(G); bpy.ops.object.select_all(action='DESELECT'); G.select_set(True); J.select_set(True)
+    bpy.context.view_layer.objects.active = J; bpy.ops.object.join()
     assign(mats('emit')); bake(J, imgs['emit'], 'EMIT', samples=1)
     assign(mats('orm')); bake(J, imgs['orm'], 'EMIT', samples=1)
     finish_images(imgs, ao_in_colour=0.5); save_images(imgs, WORK)
@@ -631,41 +819,79 @@ def main():
     for p in J.data.polygons: p.material_index = 0
     log('baked', round(time.time() - t0, 1), 's')
 
-    # split back into the parts, at their own origins; smooth shading with sharp edges by angle
+    # split back into the parts, at their own origins; smooth shading with sharp edges by angle. A section gives three meshes: the body with its
+    # saloon (LOD0), its glass (LOD0 only, the see-through material), and the LOD1 source: the body with the glass as opaque atlas faces, no saloon.
     NAMES = {'b18f': 'bus18_front', 'b18r': 'bus18_rear', 'bellows': 'bus18_bellows', 'b12': 'bus12', 'wheel': 'bus_wheel', 'wheel2': 'bus_wheel2'}
+    glass_mat = bpy.data.materials.new('bus_glass'); glass_mat.use_nodes = True; gb = glass_mat.node_tree.nodes['Principled BSDF']
+    gb.inputs['Base Color'].default_value = srgb(0x1a2630); gb.inputs['Roughness'].default_value = 0.05; gb.inputs['Alpha'].default_value = 0.5
+    glass_mat.use_backface_culling = True
+    for k, v in (('surface_render_method', 'BLENDED'), ('blend_method', 'BLEND')):
+        try: setattr(glass_mat, k, v)
+        except Exception: pass
+    def mesh_of(bm0, keep, name, mat, twin=False):
+        bm = bm0.copy(); lay = bm.faces.layers.int.get('cls')
+        bmesh.ops.delete(bm, geom=[f for f in bm.faces if not keep(CLASSES[f[lay]])], context='FACES')
+        if not bm.faces: bm.free(); return None
+        if twin:                                         # the glass seen from inside too (the far side of the bus through the near windows), one draw call:
+            dup = bmesh.ops.duplicate(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:])          # equal tint layers blend the same in any order
+            bmesh.ops.reverse_faces(bm, faces=[g for g in dup['geom'] if isinstance(g, bmesh.types.BMFace)])
+        me = bpy.data.meshes.new(name); bm.to_mesh(me); bm.free()
+        for an in ('cls', 'part', 'slot'):
+            if an in me.attributes: me.attributes.remove(me.attributes[an])
+        me.materials.append(mat)
+        ob = bpy.data.objects.new(name, me); sc.collection.objects.link(ob)
+        for p in me.polygons: p.use_smooth = True
+        me.set_sharp_from_angle(angle=math.radians(48))
+        return ob
     outs = []
     for i, key in enumerate(parts):
         bm = bmesh.new(); bm.from_mesh(J.data); lay = bm.faces.layers.int.get('part')
         bmesh.ops.delete(bm, geom=[f for f in bm.faces if f[lay] != i], context='FACES')
         ox, oy, oz = OFF[key]; bmesh.ops.translate(bm, vec=(-ox, oz, -oy), verts=bm.verts)
-        me = bpy.data.meshes.new(NAMES[key] + '_LOD0'); bm.to_mesh(me); bm.free()
-        for an in ('cls', 'part', 'slot'):
-            if an in me.attributes: me.attributes.remove(me.attributes[an])
-        me.materials.append(atlas)
-        ob = bpy.data.objects.new(NAMES[key] + '_LOD0', me); sc.collection.objects.link(ob)
-        for p in me.polygons: p.use_smooth = True
-        me.set_sharp_from_angle(angle=math.radians(48))
-        outs.append((key, ob))
+        nm = NAMES[key]
+        body = mesh_of(bm, lambda c: c != 'glass', nm + '_LOD0', atlas)
+        glass = mesh_of(bm, lambda c: c == 'glass', nm + '_glass_LOD0', glass_mat, twin=True)
+        lodsrc = mesh_of(bm, lambda c: c not in INTERIOR, nm + '_lodsrc', atlas) if glass else None
+        bm.free()
+        outs.append((key, body, glass, lodsrc))
     bpy.data.objects.remove(J)
     wheels = lambda ax: [[-X_WHEEL[k], Y_AXLE, z, k] for z, k in ax]
     extras = {'b18f': wheels([a for a in B18['axles'] if a[0] > 0]), 'b18r': wheels([a for a in B18['axles'] if a[0] < 0]), 'b12': wheels(B12['axles'])}
     objs = []
     LODS = {'b18f': (8.0, 0.45), 'b18r': (8.0, 0.45), 'b12': (8.0, 0.45), 'bellows': (5.0, 0.35), 'wheel': (10.0, 0.35), 'wheel2': (10.0, 0.35)}
-    for key, ob in outs:
+    for key, ob, glass, lodsrc in outs:
         if key in extras: ob['wheels'] = json.dumps(extras[key])
-        pl, col = LODS[key]; lod = make_lod(ob, ob.name.replace('_LOD0', '_LOD1'), pl, col)
+        if key in SEATS: ob['seats'] = json.dumps(SEATS[key])
+        pl, col = LODS[key]; lod = make_lod(lodsrc or ob, ob.name.replace('_LOD0', '_LOD1'), pl, col)
+        if lodsrc: bpy.data.objects.remove(lodsrc)
+        lod.data.name = lod.name
+        for k in ('wheels', 'seats'):
+            if k in ob: lod[k] = ob[k]
         for p in lod.data.polygons: p.use_smooth = True
         lod.data.set_sharp_from_angle(angle=math.radians(48))
-        objs += [ob, lod]
+        objs += [ob, lod] + ([glass] if glass else [])
     for o in objs:
         bm = bmesh.new(); bm.from_mesh(o.data)
         bmesh.ops.dissolve_degenerate(bm, dist=1e-5, edges=bm.edges)
         bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.calc_area() < 1e-9], context='FACES')
         bm.to_mesh(o.data); bm.free()
         fixed = o.data.validate(verbose=True, clean_customdata=False); log('validate', o.name, 'changed' if fixed else 'clean', tri_count(o), 'tris')
-    tot18 = sum(tri_count(o) for o in objs if o.name in ('bus18_front_LOD0', 'bus18_rear_LOD0', 'bus18_bellows_LOD0')) + 2 * tri_count(bpy.data.objects['bus_wheel_LOD0']) + 4 * tri_count(bpy.data.objects['bus_wheel2_LOD0'])
-    tot12 = tri_count(bpy.data.objects['bus12_LOD0']) + 2 * tri_count(bpy.data.objects['bus_wheel_LOD0']) + 2 * tri_count(bpy.data.objects['bus_wheel2_LOD0'])
+    # the seats for the passenger figures (js/passengers.ts): a JSON next to the model, the same as the `seats` extras of the section nodes
+    seats_json = os.path.splitext(OUT)[0] + '-seats.json'
+    with open(seats_json, 'w') as fh:
+        doc = {'about': 'Seats and standing places of the DPMK buses (scripts/blender/bus.py). Metres, in the frame of each node of buses.glb: '
+                        'x across (doors on the right, -x), y up, z forward; bus12 origin on the rear axle, bus18 sections on the joint pivot. '
+                        'seats: [x, y, z, rot] = the middle of the cushion, its surface height, facing (radians about y, 0 = forward +z); '
+                        'stand: [x, y, z] = standing places on the floor by the doors.'}
+        doc.update({NAMES[k]: v for k, v in SEATS.items()})
+        fh.write('{\n' + ',\n'.join(f' {json.dumps(k)}: {json.dumps(v)}' for k, v in doc.items()) + '\n}\n')
+    log('seats', seats_json, {NAMES[k]: len(v['seats']) for k, v in SEATS.items()})
+    tot18 = sum(tri_count(o) for o in objs if o.name in ('bus18_front_LOD0', 'bus18_rear_LOD0', 'bus18_bellows_LOD0', 'bus18_front_glass_LOD0', 'bus18_rear_glass_LOD0')) + 2 * tri_count(bpy.data.objects['bus_wheel_LOD0']) + 4 * tri_count(bpy.data.objects['bus_wheel2_LOD0'])
+    tot12 = tri_count(bpy.data.objects['bus12_LOD0']) + tri_count(bpy.data.objects['bus12_glass_LOD0']) + 2 * tri_count(bpy.data.objects['bus_wheel_LOD0']) + 2 * tri_count(bpy.data.objects['bus_wheel2_LOD0'])
     log('LOD0 triangles with wheels: bus18', tot18, 'bus12', tot12)
+    l1 = lambda n: tri_count(bpy.data.objects[n])
+    log('LOD1 triangles with wheels: bus18', l1('bus18_front_LOD1') + l1('bus18_rear_LOD1') + l1('bus18_bellows_LOD1') + 2 * l1('bus_wheel_LOD1') + 4 * l1('bus_wheel2_LOD1'),
+        'bus12', l1('bus12_LOD1') + 2 * l1('bus_wheel_LOD1') + 2 * l1('bus_wheel2_LOD1'))
     export(objs, OUT)
     if PREVIEWS: previews(objs)
 
@@ -699,8 +925,26 @@ def previews(objs):
     for o in objs: o.hide_render = True
     O = bpy.data.objects
     shown = []
+    # stand-in passengers (preview only; the game draws its own figures from the seats): a torso and a head on every other seat
+    fig = bpy.data.meshes.new('fig'); bm = bmesh.new()
+    bmesh.ops.create_cube(bm, size=1.0, matrix=Matrix.Translation((0, 0.06, 0.30)) @ Matrix.Diagonal((0.40, 0.24, 0.58, 1)))
+    bmesh.ops.create_uvsphere(bm, u_segments=10, v_segments=6, radius=0.11, matrix=Matrix.Translation((0, 0.04, 0.74)))
+    bm.to_mesh(fig); bm.free()
+    for hexc in (0xb8412e, 0x3b5f3a, 0xd9c7a1, 0x2d3440, 0x7a4b8c):
+        fm = bpy.data.materials.new(f'fig{hexc}'); fm.use_nodes = True; fm.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = srgb(hexc)
+    figmats = [m for m in bpy.data.materials if m.name.startswith('fig')]
+    def riders(name, M):
+        if 'seats' not in O[name]: return
+        for k, (x, y, z, rot) in enumerate(json.loads(O[name]['seats'])['seats']):
+            if k % 2: continue
+            o = bpy.data.objects.new('rider', fig.copy()); o.data.materials.append(figmats[k // 2 % len(figmats)]); bpy.context.scene.collection.objects.link(o)
+            o.matrix_world = M @ Matrix.Translation((x, -z, y)); shown.append(o)
     def show(name, M):
-        o = place(O[name], name + '_v', M); shown.append(o); return o
+        o = place(O[name], name + '_v', M); shown.append(o)
+        g = name.replace('_LOD0', '_glass_LOD0')
+        if g in O: shown.append(place(O[g], g + '_v', M))
+        riders(name, M)
+        return o
     def bus18(x, z, h, bend):
         Mf = game_matrix(x, z, h); f = show('bus18_front_LOD0', Mf); wheels(O['bus18_front_LOD0'], Mf)
         Mb = game_matrix(x, z, h - bend / 2); show('bus18_bellows_LOD0', Mb)
@@ -725,11 +969,14 @@ def previews(objs):
         'bend': ((26.0, 18.0, 16.0), (8.0, 0.5, 2.0), 35),
         'front': ((0.0, 1.8, 26.0), (0.0, 1.6, 0.0), 50),
         'nose': ((-7.0, 8.0, 17.0), (0.0, 2.2, 7.5), 45),
+        'window': ((-6.0, 2.4, 5.0), (0.0, 1.4, 3.0), 35),             # close: the saloon through the door-side windows
+        'windscreen': ((-1.5, 2.3, 16.0), (0.0, 1.5, 7.0), 40),
     }
     for k, (eye, tgt, lens) in V.items(): render_view(os.path.join(PREVIEWS, f'bus-{k}.png'), eye, tgt, lens)
     # LOD1 at the game distance
     for o in shown:
-        if o.data.name.endswith('_LOD0') and o.data.name.replace('_LOD0', '_LOD1') in bpy.data.meshes: o.data = bpy.data.meshes[o.data.name.replace('_LOD0', '_LOD1')]
+        if '_glass_' in o.data.name or o.name.startswith('rider'): o.hide_render = True
+        elif o.data.name.endswith('_LOD0') and o.data.name.replace('_LOD0', '_LOD1') in O: o.data = O[o.data.name.replace('_LOD0', '_LOD1')].data
     render_view(os.path.join(PREVIEWS, 'bus-game-lod1.png'), *V['game'])
     if COMPARE: compare(os.path.join(PREVIEWS, 'bus-front34.png'), COMPARE, os.path.join(PREVIEWS, 'bus-compare.png'))
 

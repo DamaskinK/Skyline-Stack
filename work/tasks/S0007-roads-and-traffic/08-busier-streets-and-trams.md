@@ -53,3 +53,15 @@ Open:
   at terasa, jams on terasa/juzna/Business centre). Tried a tram-priority yield and shared run-on directions; reverted.
 - Shots of junctions with arrows: none (no arrows).
 
+
+Bus glazing (modeller, branch s/S0007-08-bus-glazing):
+- `scripts/blender/bus.py`: hollow bodies with real window, door-leaf, windscreen and rear-window openings, glass as its own node per section
+  (`<section>_glass_LOD0`, material `bus_glass`, alpha 0.5, drawn after the saloon), a saloon (floor, ceiling, wheel housings, rear platform,
+  dashboard, wall-hung double seats, seats on the housings, rear bench, driver's seat, yellow poles). LOD1 (Low): opaque glass, no saloon.
+- Seats for the passenger figures: `assets/levels/kosice/buses-seats.json` and `extras.seats` on the section nodes (bus frame, metres;
+  bus12 33 seats, bus18 24 + 23; seat surfaces 0.80 m, 1.24 m on the housings, 1.20 m on the rear bench; standing places by the doors).
+  `js/core/passengers.ts` busPlaces still uses its own grid: switch it to these seats.
+- `js/buses.ts` draws the glass nodes (one instanced mesh per section, LOD0 only).
+- References: https://commons.wikimedia.org/wiki/File:Interi%C3%A9r_SOR_NB_12_Praha.jpg (saloon: light walls and ceiling, wall-hung seats,
+  yellow poles), https://commons.wikimedia.org/wiki/File:SOR_NB_12,_vyv%C3%BD%C5%A1en%C3%A9_seda%C4%8Dky_v_zadn%C3%AD_%C4%8D%C3%A1sti.jpg
+  (raised seats on podiums at the rear), the developer's DPMK photo (windows, windscreen).

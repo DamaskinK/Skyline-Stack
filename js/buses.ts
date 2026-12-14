@@ -26,6 +26,7 @@ const BUS_DOORS = {
 export class BusFleet {
   readonly group = new THREE.Group();
   private body = {} as Record<Part, THREE.InstancedMesh>;
+  private glass: Partial<Record<Part, THREE.InstancedMesh>> = {};      // S0007 08: see-through glazing (LOD0 only; LOD1 has opaque glass in the body)
   private wheel: THREE.InstancedMesh[] = [];          // [single, twin]
   private doorGlow: THREE.InstancedMesh;
   private doorLeaf: THREE.InstancedMesh;
@@ -56,6 +57,9 @@ export class BusFleet {
       const ex = (mesh.userData.wheels ?? mesh.parent?.userData.wheels) as string | Wheel[] | undefined;
       this.wheels[p] = typeof ex === 'string' ? JSON.parse(ex) : ex ?? [];
       tris += (mesh.geometry.index?.count ?? 0) / 3;
+      let g: THREE.Mesh | null = null;
+      if (lod === 0) src.traverse((o) => { if (!g && o.name === `${p}_glass_LOD0` && (o as THREE.Mesh).isMesh) g = o as THREE.Mesh; });
+      if (g) { const im = make(g, slots); im.name = `${p}-glass`; im.castShadow = false; im.receiveShadow = false; this.glass[p] = im; tris += ((g as THREE.Mesh).geometry.index?.count ?? 0) / 3; }
     }
     ['bus_wheel', 'bus_wheel2'].forEach((n, k) => {
       const mesh = find(n); if (!mesh) throw new Error(`buses.glb has no ${n}`);
@@ -70,14 +74,14 @@ export class BusFleet {
   }
 
   /** Start of a frame: every slot hidden until `put` places it. */
-  begin(): void { for (const p of PARTS) for (let i = 0; i < this.slots; i++) this.body[p].setMatrixAt(i, hide); this.used = [0, 0]; this.usedDoors = [0, 0]; }
+  begin(): void { for (const p of PARTS) for (let i = 0; i < this.slots; i++) { this.body[p].setMatrixAt(i, hide); this.glass[p]?.setMatrixAt(i, hide); } this.used = [0, 0]; this.usedDoors = [0, 0]; }
 
   /** One bus in slot `i`. `front`: matrix of bus12 (origin on the rear axle) or of the bus18 front section (origin on the pivot);
    *  `rear`: bus18 rear section (origin on the pivot), null for the solo bus. `roll`: wheel turn in radians, `steer`: front wheel angle; `doorOpen`: 0..1 while stopped at a bus stop. */
   put(i: number, front: THREE.Matrix4, rear: THREE.Matrix4 | null, bellows: THREE.Matrix4 | null, roll: number, steer: number, doorOpen = 0): void {
     const sec: [Part, THREE.Matrix4][] = rear && bellows ? [['bus18_front', front], ['bus18_rear', rear], ['bus18_bellows', bellows]] : [['bus12', front]];
     for (const [p, M] of sec) {
-      this.body[p].setMatrixAt(i, M);
+      this.body[p].setMatrixAt(i, M); this.glass[p]?.setMatrixAt(i, M);
       for (const [x, y, z, kind] of this.wheels[p]) {
         const steered = kind === 1 ? steer : 0;
         for (const wx of [x, -x]) {
@@ -104,10 +108,10 @@ export class BusFleet {
   /** End of a frame: hide the wheels no bus took, upload the matrices. */
   end(): void {
     this.wheel.forEach((im, k) => { for (let j = this.used[k]; j < im.count; j++) im.setMatrixAt(j, hide); im.instanceMatrix.needsUpdate = true; });
-    for (const p of PARTS) this.body[p].instanceMatrix.needsUpdate = true;
+    for (const p of PARTS) { this.body[p].instanceMatrix.needsUpdate = true; const g = this.glass[p]; if (g) g.instanceMatrix.needsUpdate = true; }
     this.doorGlow.count = this.doorStep.count = this.usedDoors[0]; this.doorLeaf.count = this.usedDoors[1];
     this.doorGlow.instanceMatrix.needsUpdate = this.doorLeaf.instanceMatrix.needsUpdate = this.doorStep.instanceMatrix.needsUpdate = true;
   }
 
-  dispose(): void { this.group.removeFromParent(); for (const im of [...Object.values(this.body), ...this.wheel, this.doorGlow, this.doorLeaf, this.doorStep]) im.dispose(); }
+  dispose(): void { this.group.removeFromParent(); for (const im of [...Object.values(this.body), ...Object.values(this.glass), ...this.wheel, this.doorGlow, this.doorLeaf, this.doorStep]) im.dispose(); }
 }
