@@ -473,7 +473,7 @@ const roadSample = (i: number, alpha: number) => (ds: number, out: At): void => 
 const viewProj = new THREE.Matrix4(), viewFrustum = new THREE.Frustum(), sph = new THREE.Sphere();
 const FOG_FAR = 320;      // metres: the fog of every weather has swallowed everything beyond this distance from the camera (js/config.ts, the widest is 320)
 const hideCar = (i: number) => { for (const x of [busMesh, busLights]) x.setMatrixAt(i, hideM); };
-/** A bus standing at stop `stop` (index in the list given to setStops) with the doors open: where its door is (right side, 3 m behind the front axle), its heading and the dwell clock. */
+/** A bus standing at stop `stop` (index of the plot's bus stops, plan.busStops) with the doors open: where its door is (right side, 3 m behind the front axle), its heading and the dwell clock. */
 export interface BusAtStop { stop: number; x: number; z: number; hx: number; hz: number; t: number; dur: number; art: boolean }
 /** What the browser checks read of the traffic: vehicles that appeared in the camera view, vehicles driving now, vehicles standing now. */
 export interface TrafficStats { popInView: number; active: number; waiting: number }

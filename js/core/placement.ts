@@ -476,7 +476,7 @@ export interface Plan {
   detail: Detail;                                      // kerbs, crossings, markings, manholes, traffic lights (js/core/street-detail.ts)
   placed: Placed[];                                    // every object above as a footprint, for the audit
   crossings: Crossing[];                               // S0006 36: the zebras walkers cross on (js/core/crossings.ts)
-  routes: { car: Line[]; carInfo: { ow: number; w: number; ln: number; rank: number }[]; walk: Line[]; bike: Line[] };   // carInfo[i]: one-way direction (0 = two-way), carriageway width and lanes of car[i]
+  routes: { car: Line[]; carInfo: { w: number }[]; walk: Line[]; bike: Line[] };   // carInfo[i]: carriageway width of car[i]
   dropped: Record<string, number>;
   roads?: RoadPlan | null;                             // S0007 01: the road plan of a plot drawn from it (js/core/road-plan.ts): its zebras, stop lines, markings and bike strips are the ones drawn
 }
@@ -1334,7 +1334,7 @@ function planRoutes(osm: OsmExtract, plan: Plan): void {
   const have = new Set(cars.map((q) => q.r));
   for (const q of osm.roads.filter((r) => !have.has(r) && isBusRoad(r)).map((r) => ({ r, d: dOf(r.p) })).filter((q) => q.d < 300).sort((a, b) => a.d - b.d).slice(0, 16)) cars.push(q);
   plan.routes.car = cars.map((q) => q.r.p);
-  plan.routes.carInfo = cars.map(({ r }) => ({ ow: r.ow || 0, w: r.w, ln: r.ln || Math.max(1, Math.round(r.w / 3.4)), rank: r.k === 'main' || (r.k === 'street' && (r.w >= 10 || (r.ow && r.w >= 8))) ? 2 : r.k === 'street' ? 1 : 0 }));       // rank: who has the right of way at a junction without lights (S0006 34)
+  plan.routes.carInfo = cars.map(({ r }) => ({ w: r.w }));
   plan.routes.bike = plan.bikeRoutes.map((r) => r.p);
 }
 

@@ -50,9 +50,6 @@ export const DIFFICULTY: Record<DifficultyId, Difficulty> = {
 };
 
 // sky top / horizon, cloud cover in the sky shader, light strength, how lit the windows are (0 day … 1 night)
-/** Most moving cars at once on a plot (S0006 34): a plot whose street layout gridlocks with a full fleet gets fewer cars. The quality presets (js/fx.ts) still apply.
- *  S0007 06: none since the road simulation (the Kulturpark cap of 30 was for the old one; the core soak runs Kulturpark with the full High fleet). */
-export const TRAFFIC_CAP: Record<string, number> = {};
 export const PHASES: Weather[] = [
   { kind: 'clear', name: 'Clear', mu: 0.9, base: 1, gust: 1, top: 0x2f86e0, bot: 0xc4e6ff, cover: 0.35, cloud: 0xffffff, sun: 1.7, sunCol: 0xfff3dc, hemi: 1.0, night: 0, fog: [110, 320],
     sunDir: [0.35, 0.45, -0.82], text: 'Calm air. Learn the swing.' },
