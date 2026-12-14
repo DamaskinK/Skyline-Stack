@@ -597,7 +597,10 @@ export function planNearRing(osm00: OsmExtract, opts: { towers?: Circle[]; landm
       if (solidFree('tree', jx, jz)) plan.trees.push([jx, jz, 0.68 + hash(jx, jz) * 1.15, [0, 0, 1, 2, 2][Math.floor(hash(jz, jx) * 5)]]);
     }
   }
-  // hedge rows: lumps 1.3 m apart, half a metre inside the kerb, on about every second long edge of the bigger parks
+  // hedge rows: lumps 1.3 m apart, half a metre inside the kerb, on about every second long edge of the bigger parks; none on a drawn car park (its asphalt
+  // covers a park strip OSM draws through it, S0007 06: a row of bays stood in the hedge on Juzna P5)
+  const lotRings = (osm.parking ?? []).filter((g) => Math.abs(polyArea(g.p)) > 40).map((g) => ({ p: g.p, box: ringBox(g.p) }));
+  const onLot = (x: number, z: number): boolean => lotRings.some((q) => x > q.box[0] - 1 && x < q.box[2] + 1 && z > q.box[1] - 1 && z < q.box[3] + 1 && pointInRing(q.p, x, z));
   for (const g of osm.parks) {
     if (g.k === 'pitch' || Math.abs(polyArea(g.p)) < 200) continue;
     const sg = polyArea(g.p) >= 0 ? 1 : -1;
@@ -607,7 +610,7 @@ export function planNearRing(osm00: OsmExtract, opts: { towers?: Circle[]; landm
       const nx = -dz / l * sg, nz = dx / l * sg, gap = 1.25;
       for (let s = 0.8; s < l - 0.8; s += gap) {
         const x = x0 + dx / l * s + nx * 0.55, z = z0 + dz / l * s + nz * 0.55, rot = Math.atan2(dx, dz) + Math.PI / 2;
-        if (bbIn(x, z, 10) && !clearPlaza(x, z) && pointInRing(g.p, x, z) && place('hedge', x, z, rot)) plan.hedges.push([x, z, rot, 0.85 + hash(x, z) * 0.3]);
+        if (bbIn(x, z, 10) && !clearPlaza(x, z) && pointInRing(g.p, x, z) && !onLot(x, z) && place('hedge', x, z, rot)) plan.hedges.push([x, z, rot, 0.85 + hash(x, z) * 0.3]);
       }
     }
   }
@@ -628,6 +631,9 @@ export function planNearRing(osm00: OsmExtract, opts: { towers?: Circle[]; landm
   if (roads) {
     const pk = planParking(osm, roads, { free: (ring, x, z) => bbIn(x, z, 8) && !clearPlaza(x, z) && !hits(site, { kind: 'carStreet', x, z, ring }).length });
     roads.bays = pk.bays; roads.carParks = pk.carParks;
+    // a bay has its own asphalt: a hedge lump of a park edge it covers goes (stalls along an aisle beside a park, kerb bays on a verge)
+    const bayRings = pk.bays.map((b) => ({ x: b.x, z: b.z, r: boxRing(b.x, b.z, b.w / 2 + 0.3, b.l / 2 + 0.3, b.rot) }));
+    plan.hedges = plan.hedges.filter(([x, z]) => !bayRings.some((b) => Math.abs(b.x - x) < 4 && Math.abs(b.z - z) < 4 && pointInRing(b.r, x, z)));
     for (const b of pk.bays) if (!b.life && solidFree('carStreet', b.x, b.z, b.rot, undefined, boxRing(b.x, b.z, b.w / 2 - 0.3, b.l / 2 - 0.3, b.rot))) { plan.cars.push([b.x, 0.074, b.z, b.rot]); plan.carKinds.push('lot'); }
   }
   let carN = 0;

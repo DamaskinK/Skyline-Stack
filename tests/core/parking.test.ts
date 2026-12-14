@@ -43,6 +43,15 @@ describe('parking bays of the road plan', () => {
     });
   }
 
+  // S0007 06: a park strip drawn through a car park (Juzna P5: an OSM grass sliver across the lot) gave a hedge row through a row of bays
+  it('no hedge lump stands in a bay', () => {
+    for (const id of PLOTS) {
+      const { plan } = plans.get(id)!, rings = (plan.roads!.bays ?? []).map((b) => ({ b, r: boxRing(b.x, b.z, b.w / 2, b.l / 2, b.rot) }));
+      const inBay = plan.hedges.filter(([x, z]) => rings.some(({ b, r }) => Math.abs(b.x - x) < 4 && Math.abs(b.z - z) < 4 && pointInRing(r, x, z)));
+      expect(inBay.length, id).toBe(0);
+    }
+  });
+
   it('every parked car stands in a bay of the road plan', () => {
     for (const id of PLOTS) {
       const { plan } = plans.get(id)!, bays = plan.roads!.bays ?? [];
