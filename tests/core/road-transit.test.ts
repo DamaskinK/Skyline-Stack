@@ -10,6 +10,8 @@ import type { Plan } from '../../js/core/placement.js';
 import type { OsmExtract } from '../../js/types.js';
 import { rectsOverlap } from '../../js/core/boxes.js';
 import { lightState, PHASE } from '../../js/core/street-detail.js';
+import { pointInRing, pointLine, ringBox, roadLine } from '../../js/core/geometry2d.js';
+import { BED_PAVED_W } from '../../js/core/path-clip.js';
 
 const JAM_S = 120;      // s: four signal cycles; a vehicle that stands longer is in a queue that does not clear
 
@@ -85,6 +87,44 @@ describe('the bodies of a bus are its drawn pose', () => {
     expect(checked).toBeGreaterThan(1000);
     expect(bent).toBeGreaterThan(20);
     expect(worst).toBeLessThan(0.01);
+  });
+});
+
+// S0007 06: a bus keeps its body on the asphalt as drawn (the road ribbons, the junction fills, the paved track beds): no corner or side midpoint further off it
+// than OFF_KERB (its mirrors and the overhang of a turn may reach over the kerb by that much). The run-on outside the plot is not drawn.
+const OFF_KERB = 0.25;
+function offAsphalt(plan: Plan): (x: number, z: number) => number {
+  const car = plan.osm.roads.filter((r) => r.k === 'main' || r.k === 'street' || r.k === 'lane').map((r) => { const l = roadLine(r.p, r.w); return { l, h: r.w / 2, box: ringBox(l) }; });
+  const fills = [...plan.fills, ...plan.bedFills].map((f) => ({ f, c: [...f, f[0], f[1]], box: ringBox(f) }));
+  const beds = plan.tramBeds.filter((b) => b.paved).map((b) => ({ l: b.p, h: BED_PAVED_W / 2, box: ringBox(b.p) }));
+  return (x, z) => {
+    let d = Infinity;
+    for (const c of [...car, ...beds]) if (x > c.box[0] - c.h - 3 && x < c.box[2] + c.h + 3 && z > c.box[1] - c.h - 3 && z < c.box[3] + c.h + 3) { d = Math.min(d, pointLine(x, z, c.l) - c.h); if (d <= 0) return 0; }
+    for (const f of fills) if (x > f.box[0] - 3 && x < f.box[2] + 3 && z > f.box[1] - 3 && z < f.box[3] + 3) { if (pointInRing(f.f, x, z)) return 0; d = Math.min(d, pointLine(x, z, f.c)); }
+    return Math.max(0, d);
+  };
+}
+// Open (S0007 06): where a bus turns from a wide road into a narrow one that OSM starts at the wide road's centre line, its path makes an S and the tail
+// swings over the kerb: Juzna (-87, -22, Sturova into Juzna trieda) 0.66 m, Kulturpark (-130, 227) 0.74 m and (-75, -65) 0.34 m, Business centre
+// (114, -93) 0.5 m. These plots are held at what they do now, so it cannot get worse unseen. Terasa's lane drop (Toryska, -29, -35) is fixed: TAPER_RATE.
+const OFF_OPEN: Record<string, number> = { juzna: 0.7, kulturpark: 0.8, 'hlavna-south': 0.55 };
+describe('bus bodies stay on the asphalt', () => {
+  for (const id of ['terasa', 'juzna', 'kulturpark', 'hlavna-south']) it(`${id}: 10 game minutes, no body corner or side more than ${OFF_OPEN[id] ?? OFF_KERB} m off the drawn asphalt`, () => {
+    const plan = planOf(id), t = make(id, 90, 1), off = offAsphalt(plan), lim = plan.osm.half - 20, out: Body[] = [], bad = new Map<string, number>();
+    for (let k = 0; k < 600 / STEP; k++) {
+      t.step();
+      if (k % 10) continue;
+      for (const c of t.cars) {
+        if (!c.active || c.kind !== 'bus') continue;
+        out.length = 0; t.bodies(c.id, out, k % 20 ? 0.5 : 1);
+        for (const b of out) for (const [sa, sb] of [[1, 1], [1, -1], [-1, 1], [-1, -1], [0, 1], [0, -1]]) {
+          const x = b.x + b.ux * b.a * sa - b.uz * b.b * sb, z = b.z + b.uz * b.a * sa + b.ux * b.b * sb;
+          if (Math.max(Math.abs(x), Math.abs(z)) > lim) continue;
+          const d = off(x, z); if (d > (OFF_OPEN[id] ?? OFF_KERB)) { const key = `${x.toFixed(0)},${z.toFixed(0)} seg ${c.seg}`; bad.set(key, Math.max(bad.get(key) ?? 0, +d.toFixed(2))); }
+        }
+      }
+    }
+    expect([...bad].map(([k, d]) => `${k}: ${d} m`)).toEqual([]);
   });
 });
 

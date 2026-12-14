@@ -7,7 +7,8 @@ import { lineLength, pointLine, roadLine } from './geometry2d.js';
 import type { Line, Ring } from './geometry2d.js';
 import type { OsmRoad } from '../types.js';
 
-export const TAPER = 12;                // m: a width change is spread over this much of the narrower street
+export const TAPER = 12;                // m: a width change is spread over at least this much of the narrower street
+export const TAPER_RATE = 8;            // and over at least this many times the step of its edge (S0007 06: a lane drop into a wider road kept a bus's side over the kerb)
 export const FILLET_MAX_DEG = 150;      // a gap between two arms wider than this is a straight road (taper, no corner)
 const MIN_GAP_DEG = 20;                 // arms closer than this are the branches of a fork: pointed island, no fillet
 export interface Fill { ring: Ring; kerb: number[][]; purge: number[][]; x: number; z: number; kind: 'fillet' | 'taper'; arms: [number, number] }
@@ -73,7 +74,7 @@ export function junctionFills(roads: OsmRoad[], half = 1e9): Fill[] {
       if (deg > FILLET_MAX_DEG && deg < 182) {
         if (Math.abs(A.w - B.w) < 0.3) continue;
         const [, N, uW, uN] = A.w > B.w ? [A, B, [uAx, uAz], [uBx, uBz]] as const : [B, A, [uBx, uBz], [uAx, uAz]] as const;
-        const T = Math.min(TAPER, N.len * 0.5), cWx = nd.x + uW[0], cWz = nd.z + uW[1], cNx = nd.x + uN[0], cNz = nd.z + uN[1], qx = nd.x + N.dx * T + uN[0], qz = nd.z + N.dz * T + uN[1];
+        const cWx = nd.x + uW[0], cWz = nd.z + uW[1], cNx = nd.x + uN[0], cNz = nd.z + uN[1], T = Math.min(Math.max(TAPER, TAPER_RATE * Math.hypot(cWx - cNx, cWz - cNz)), N.len * 0.5), qx = nd.x + N.dx * T + uN[0], qz = nd.z + N.dz * T + uN[1];
         if (Math.hypot(cWx - cNx, cWz - cNz) < 0.15 || T < 3) continue;
         if (covered((cWx + cNx + qx) / 3, (cWz + cNz + qz) / 3, [A.ri, B.ri])) continue;
         out.push({ ring: [cWx, cWz, cNx, cNz, qx, qz], kerb: [[cWx, cWz, qx, qz]], purge: [[cNx, cNz, qx, qz]], x: nd.x, z: nd.z, kind: 'taper', arms: [A.ri, B.ri] });
