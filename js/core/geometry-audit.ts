@@ -13,7 +13,7 @@ import { asphaltTester } from './path-clip.js';
 import { junctionFills } from './junction-fill.js';
 import { onBikeLane } from './hlavna.js';
 import { continuations, footprint, padBox, platformRing, slabBox, slabRing, type Plan } from './placement.js';
-import { kerbEdge, kerbPieces } from './street-detail.js';
+import { kerbEdge, kerbPieces, lotAisle } from './street-detail.js';
 import type { OsmRoad } from '../types.js';
 import { fitSiteOutline, outlineRing, type SiteOutline } from './site-outline.js';
 
@@ -48,7 +48,7 @@ export function zigzagsOf(e: Line): { x: number; z: number; why: string; amount?
 }
 
 export function auditKerbs(plan: Plan): GeoFinding[] {
-  const out: GeoFinding[] = [], osm = plan.osm, have = new Set<string>(), key = (x: number, z: number): string => `${Math.round(x * 20)},${Math.round(z * 20)}`;
+  const out: GeoFinding[] = [], osm = plan.osm, have = new Set<string>(), key = (x: number, z: number): string => `${Math.round(x * 20)},${Math.round(z * 20)}`, aisle = lotAisle(osm);
   for (const k of plan.detail.kerbs) have.add(key((k[0] + k[2]) / 2, (k[1] + k[3]) / 2));
   const zebras = plan.detail.zebras;
   osm.roads.forEach((r, ri) => {
@@ -68,6 +68,7 @@ export function auditKerbs(plan: Plan): GeoFinding[] {
     for (const k of kerbPieces(r)) {
       if (have.has(key(k.mx, k.mz))) { flush(); continue; }
       if (Math.abs(k.mx) > osm.half - 4 || Math.abs(k.mz) > osm.half - 4) { flush(); continue; }        // the edge of the ring
+      if (aisle(r, k.mx, k.mz)) { flush(); continue; }        // an aisle inside a car park has no kerb (S0007 06)
       const ring = boxRing(k.mx, k.mz, 0.09, k.len / 2, k.rot), by = new Map<string, number>(), box = ringBox(ring);
       for (const s of plan.site.carriage) if (s.id !== ri && boxHit(box, s.box, 0) && ringLine(ring, s.p, box, s.w / 2) < s.w / 2) by.set(`road ${s.id}`, 3 * Math.max(s.w, 8));     // a street that meets this one at a shallow angle cuts w / sin(angle) metres
       for (const s of plan.site.bikes) if (boxHit(box, s.box, 0) && ringLine(ring, s.p, box, s.w / 2 + 0.1) < s.w / 2 + 0.1) by.set('bike lane', s.w);

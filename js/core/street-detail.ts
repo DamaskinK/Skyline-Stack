@@ -3,7 +3,7 @@
 // junctions (with the phases the cars obey). Every piece is a footprint that goes through the placement rules (js/core/placement.ts), so none
 // lies on a house, a bike lane, a tram bed, in water or on the player's pad, and the audit checks them with everything else.
 // Deterministic: position hashes only.
-import { boxRing, circleRing, lineLength, offsetLine, roadLine } from './geometry2d.js';
+import { boxRing, circleRing, lineLength, offsetLine, pointInRing, ringBox, roadLine } from './geometry2d.js';
 import type { Line, Ring } from './geometry2d.js';
 import type { OsmExtract, OsmRoad } from '../types.js';
 
@@ -189,15 +189,22 @@ export function kerbPieces(r: OsmRoad): KerbPiece[] {
   return out;
 }
 
+/** S0007 06: is (x, z) on carriageway r a car-park aisle inside a surface car park? There it is no street: no kerb (the bays touch it), no paint. */
+export function lotAisle(osm: OsmExtract): (r: OsmRoad, x: number, z: number) => boolean {
+  const lots = (osm.parking ?? []).filter((q) => q.pk === 'surface').map((q) => ({ p: q.p, box: ringBox(q.p) }));
+  return (r, x, z) => r.tg?.service === 'parking_aisle' && lots.some((q) => x > q.box[0] && x < q.box[2] && z > q.box[1] && z < q.box[3] && pointInRing(q.p, x, z));
+}
+
 // Phase 2 (after the bike lanes): kerbs, manholes and drains along every carriageway (the lines come from the road plan, S0007 06: the old marking planner is gone).
 export function planMarkings(osm: OsmExtract, ctx: Ctx, d: Detail): Detail {
   const roads = osm.roads, car = (r: OsmRoad): boolean => ctx.isCarriage(r);
+  const aisle = lotAisle(osm);
   roads.forEach((r, ri) => {
     if (!car(r)) return;
     const len = lineLength(r.p); if (len < 4) return;
     // kerbs on both edges, pieces of at most 3 m, only where the site lets a kerb stand
     for (const k of kerbPieces(r)) {
-      if (!ctx.bbIn(k.mx, k.mz, 4) || ctx.clearPlaza(k.mx, k.mz)) continue;
+      if (!ctx.bbIn(k.mx, k.mz, 4) || ctx.clearPlaza(k.mx, k.mz) || aisle(r, k.mx, k.mz)) continue;
       if (ctx.place('kerb', k.mx, k.mz, k.rot, ri, boxRing(k.mx, k.mz, 0.09, k.len / 2, k.rot), false)) d.kerbs.push([k.x0, k.z0, k.x1, k.z1]);
     }
     if (r.k === 'lane' && r.w < 4) return;
