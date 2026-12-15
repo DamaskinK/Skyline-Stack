@@ -7,7 +7,7 @@ and Terasa (the developer's recording: Terasa, the zebras at the tram junction b
 **Blocked by:** None (can start immediately)
 
 **Type:** fix
-**Status:** ready-for-agent
+**Status:** claimed
 **Model:** opus (traffic and signals, as in S0007)
 
 - [ ] The cause is named: where the lamp and the walkers use different rules (lamp state, `walkOpen`, the hold of the turning cars, the wide-walk rule of S0007 08)
