@@ -40,6 +40,11 @@ describe('plot camera yaw', () => {
     const [x, , z] = camOffset(2, 90);                         // camera 2 sits 10 m south of the tower (+z); 90 degrees clockwise from above puts it 10 m west
     expect(x).toBeCloseTo(-10, 9); expect(z).toBeCloseTo(0, 9);
   });
+  it('gives every plot the framing of the Terasa tutorial: scale 1, only the yaw differs (S0009 02)', () => {
+    for (const p of plots) expect(p.camScale ?? 1, p.id).toBe(1);
+    const d = (id: string) => { const q = plots.find((x) => x.id === id)!, o = camOffset(0, q.camYaw ?? 0, q.camScale ?? 1); return [Math.hypot(o[0], o[2]), o[1]]; };
+    for (const p of plots) { const [h, y] = d(p.id), [rh, ry] = d('terasa'); expect(h).toBeCloseTo(rh, 9); expect(y).toBeCloseTo(ry, 9); }
+  });
   it('is set per plot on the landmark in view; the cathedral plot keeps the standard cameras', () => {
     const yaw = (id: string) => plots.find((p) => p.id === id)?.camYaw;
     expect(terasa.camYaw).toBe(-95); expect(yaw('juzna')).toBe(-125); expect(yaw('kulturpark')).toBe(120); expect(yaw('hlavna-south')).toBe(195); expect(yaw('cathedral')).toBeUndefined();

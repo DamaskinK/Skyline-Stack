@@ -49,7 +49,7 @@ describe('buildCustomRunSpec', () => {
     expect(spec.buildingType).toBe('hotel');
     expect(spec.windScale).toBe(0.9);
     expect(spec.plot.camYaw).toBe(120);
-    expect(spec.plot.camScale).toBe(1.45);
+    expect(spec.plot.camScale ?? 1).toBe(1);   // S0009 02: one framing for every plot
     expect(spec.endless).toBe(false);
     expect(spec.target).toBe(12);
     expect(spec.level.target).toBe(12);

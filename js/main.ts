@@ -111,6 +111,7 @@ function render(rdt: number) {
     const it = game.intro; it.t += rdt;
     const q = it.flight.pose(it.t);
     camPos.set(...q.p); camLook.set(...q.l); tmpLook.copy(camLook); Corridor.update(camPos);
+    camY = CFG.FOUND_H + 4.5;   // S0009 02: the game camera rides this height at floor 0 (settlePose); without it camY kept the height of the last tower and the camera shot up, then sank, when the flight ended
     const si = shotAt(it.flight, it.t); if (si !== it.shot) { it.shot = si; it.onShot?.(it.flight.shots[si], si); }
     if (it.t >= it.dur) it.done();
   } else if (game.finale) {
