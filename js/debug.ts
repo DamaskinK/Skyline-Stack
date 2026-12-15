@@ -19,6 +19,10 @@ const STALL_S = 20;      // seconds standing for no reason that make a stall: no
 import { People } from './fx.js';
 import { SiteLife } from './site-life.js';
 import { lightState } from './core/street-detail.js';
+import type { Light } from './core/street-detail.js';
+import { litLamp } from './core/signal-heads.js';
+import type { Head } from './core/signal-heads.js';
+import type { Crossing } from './core/crossings.js';
 import { rectsOverlap } from './core/boxes.js';
 import type { Rect } from './core/boxes.js';
 
@@ -289,7 +293,7 @@ function stopInfo() {
     const lanesNear = (roadTraffic()?.net.segs ?? []).filter((q) => !q.move && !q.bay && !q.hub && q.only !== 2 && (q.from >= 0 || q.src) && (q.to >= 0 || q.sink) && q.p.some((v, k) => k % 2 === 0 && Math.hypot(v, q.p[k + 1]) < 150));
     const streetsNear = new Set(lanesNear.map((q) => q.cw)), liveNear = new Set(lanesNear.filter((q) => q.live).map((q) => q.cw)).size;
     const plan = near?.userData.plan as Plan | undefined, asph = plan ? asphaltTester(plan.osm.roads, plan.fills, plan.tramBeds) : null, zebras = plan?.crossings ?? [];
-    const out = { seconds, frames: 0, uturns: 0, redRuns: 0, overlaps: 0, jams: 0, stalls: 0, peak: 0, sum: 0, buses: 0, trams: 0, tramUturns: 0, tramRedRuns: 0, jumps: 0, walkerOff: 0, conflicts: 0, crossers: 0, crossed: 0, waited: 0, onZebraFrames: 0, samples: [] as { what: string; id: number; x: number; z: number; t: number; extra?: number }[] };
+    const out = { seconds, frames: 0, uturns: 0, redRuns: 0, overlaps: 0, jams: 0, stalls: 0, peak: 0, sum: 0, buses: 0, trams: 0, tramUturns: 0, tramRedRuns: 0, jumps: 0, walkerOff: 0, conflicts: 0, redStarts: 0, starts: 0, crossers: 0, crossed: 0, waited: 0, onZebraFrames: 0, samples: [] as { what: string; id: number; x: number; z: number; t: number; extra?: number }[] };
     const note = (what: string, id: number, x: number, z: number, t: number, extra?: number, more?: Record<string, unknown>) => { if (out.samples.filter((q) => q.what === what).length < 5) out.samples.push({ what, id, x: r1(x), z: r1(z), t: r1(t), extra, ...more }); };
     type Hist = { age: number; hx: number; hz: number; t: number; v: number }[];
     const hist = new Map<number, { age: number; h: Hist; fx: number; fz: number; still: number; flagged: boolean; jam: boolean; x: number; z: number; idle: number; stall: boolean }>();
@@ -311,6 +315,11 @@ function stopInfo() {
     const crossesZebra = (seg: number, c: (typeof zebras)[number]): boolean => { const S = roadTraffic()?.net.segs[seg]; if (!S) return true; const a = crossPoint(c, 0), b = crossPoint(c, c.lead0 + 2 * c.half + c.lead1); return segCross(S.p, a[0], a[1], b[0], b[1]); };
     let meet = new Set<string>(); const nearBox = (r: Rect, x: number, z: number): number => { const dx = x - r.x, dz = z - r.z, a = Math.abs(dx * r.ux + dz * r.uz) - r.a, b = Math.abs(-dx * r.uz + dz * r.ux) - r.b; return Math.hypot(Math.max(a, 0), Math.max(b, 0)); };
     out.crossers = People.walkers.filter((w) => w.cw).length;
+    // S0013 01: walkers that leave the kerb while a walk lamp of their crossing shows red: the lamps as drawn (the pedestrian heads of the plot whose zebra lies on the crossing, litLamp
+    // at the clock of the heads), checked in the road step the walker steps out, whatever rule the walker obeyed
+    const lamps = near?.userData.streetLights as { lights: Light[]; heads: Head[]; time(): number } | undefined, pedsAt = new Map<Crossing, { l: Light; a: Light['arms'][number] }[]>();
+    const pedsOf = (c: Crossing) => { let v = pedsAt.get(c); if (!v) { v = (lamps?.heads ?? []).filter((h) => { const a = lamps!.lights[h.light].arms[h.arm]; return h.kind === 'ped' && a.zx !== undefined && a.zz !== undefined && onZebra(c, a.zx, a.zz, 0.3); }).map((h) => ({ l: lamps!.lights[h.light], a: lamps!.lights[h.light].arms[h.arm] })); pedsAt.set(c, v); } return v; };
+    People.onKerbLeft = (w) => { out.starts++; const t = lamps?.time() ?? 0; if (pedsOf(w.c).some(({ l, a }) => litLamp('ped', l, a, t) !== 1)) { out.redStarts++; note('walker-start-at-red', 0, w.c.x, w.c.z, t); } };
     for (let f = 0, n = Math.round(seconds * 30); f < n; f++) {
       Trams.update(1 / 30); traffic.update(1 / 30); People.update(1 / 30, { x: 0, z: 0, speed: 0 }, false); out.frames++;
       const t = f / 30, cars = traffic.spots(), boxes = traffic.boxes(), seen = new Set<number>();
@@ -323,7 +332,7 @@ function stopInfo() {
           if (asph && f % 3 === 0 && !onZ && asph(x, z, 0.3)) { out.walkerOff++; note('walker-off-crossing', 0, x, z, t, undefined, { who: w.cw ? 'cross' : w.kind, rt: w.rt, road: plan ? plan.osm.roads.findIndex((q) => (q.k === 'main' || q.k === 'street' || q.k === 'lane') && pointLineD(x, z, q.p) < q.w / 2 - 0.3) : -1 }); }
           if (onZ && asph && asph(x, z, w.cw ? 0.1 : 0.6)) {
             out.onZebraFrames++;
-            for (const [id, bs] of boxes) for (const r of bs) if (nearBox(r, p.x, p.z) < 1.5 && (w.cw ? walkerOn(w.cw) && crossesZebra(cars.find((q) => q.id === id)?.r ?? -1, w.cw.c) : false)) { const k = `${w.rt}-${id}`; meetNow.add(k); if (!meet.has(k)) { out.conflicts++; { const cq = cars.find((q) => q.id === id); note('car-walker-conflict', id, x, z, t, w.rt, { d: r1(nearBox(r, p.x, p.z)), v: r1(cq?.v ?? 0), h: [r1(cq?.hx ?? 0), r1(cq?.hz ?? 0)], st: cq?.st, cw: w.cw ? { state: w.cw.state, s: r1(w.cw.s), d: w.cw.d, z: [r1(w.cw.c.x), r1(w.cw.c.z)], sig: !!w.cw.arm, t: [r1(w.cw.c.tx), r1(w.cw.c.tz)], rel: (() => { const cc = { fx: (cq?.x ?? 0) + (cq?.hx ?? 0) * (cq?.fwd ?? 0), fz: (cq?.z ?? 0) + (cq?.hz ?? 0) * (cq?.fwd ?? 0), mx: r.x, mz: r.z, hx: cq?.hx ?? 0, hz: cq?.hz ?? 0, v: cq?.v ?? 0 }; return { ...carVsZebraD(w.cw!.c, cc), f: [r1(cc.fx), r1(cc.fz)], m: [r1(cc.mx), r1(cc.mz)] }; })() } : null, dog: p !== w.p.position }); } } }
+            for (const [id, bs] of boxes) for (const r of bs) if (nearBox(r, p.x, p.z) < 1.5 && (w.cw ? walkerOn(w.cw) && crossesZebra(cars.find((q) => q.id === id)?.r ?? -1, w.cw.c) : false)) { const k = `${w.rt}-${id}`; meetNow.add(k); if (!meet.has(k)) { out.conflicts++; { const cq = cars.find((q) => q.id === id); note('car-walker-conflict', id, x, z, t, w.rt, { d: r1(nearBox(r, p.x, p.z)), v: r1(cq?.v ?? 0), h: [r1(cq?.hx ?? 0), r1(cq?.hz ?? 0)], st: cq?.st, cw: w.cw ? { state: w.cw.state, s: r1(w.cw.s), d: w.cw.d, z: [r1(w.cw.c.x), r1(w.cw.c.z)], sig: !!People.zebras.find((zq) => zq.c === w.cw!.c)?.sig, t: [r1(w.cw.c.tx), r1(w.cw.c.tz)], rel: (() => { const cc = { fx: (cq?.x ?? 0) + (cq?.hx ?? 0) * (cq?.fwd ?? 0), fz: (cq?.z ?? 0) + (cq?.hz ?? 0) * (cq?.fwd ?? 0), mx: r.x, mz: r.z, hx: cq?.hx ?? 0, hz: cq?.hz ?? 0, v: cq?.v ?? 0 }; return { ...carVsZebraD(w.cw!.c, cc), f: [r1(cc.fx), r1(cc.fz)], m: [r1(cc.mx), r1(cc.mz)] }; })() } : null, dog: p !== w.p.position }); } } }
           }
         }
         if (w.cw) { if (w.cw.state === 'wait') out.waited++; if ((w.cw as { crossedMark?: number }).crossedMark === undefined) (w.cw as { crossedMark?: number }).crossedMark = w.cw.d; else if ((w.cw as { crossedMark?: number }).crossedMark !== w.cw.d) { (w.cw as { crossedMark?: number }).crossedMark = w.cw.d; out.crossed++; } }
@@ -379,6 +388,7 @@ function stopInfo() {
         tprev[k] = { fx: nx, fz: nz };
       });
     }
+    People.onKerbLeft = null;
     camera.position.copy(saveP); camera.quaternion.copy(saveQ); camera.updateMatrixWorld();
     return { ...out, liveShare: streetsNear.size ? r1(liveNear / streetsNear.size) : 1, streetsNear: streetsNear.size, near150: near150.size, inView: inView.size, tramView, tramTrackInView, mean: r1(out.sum / out.frames), buses: buses.size };
   };

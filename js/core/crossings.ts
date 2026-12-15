@@ -79,6 +79,16 @@ export function planCrossWalks(zebras: { x: number; z: number; rot: number; w: n
   return out.sort((a, b) => a.d - b.d).slice(0, max);
 }
 
+/** S0013 01: every signal arm whose zebra lies on crossing `c` (one; two for the zebras of a divided road walked as one). Their walk lamps stand at the crossing, and a walker
+ *  steps out only while all of them are green (`crossOpen`), so the lamps and the walkers obey one rule. Empty for an unsignalled zebra. */
+export function crossArms(lights: Light[] | null | undefined, c: Crossing): Signal[] {
+  const out: Signal[] = [];
+  if (lights) for (const l of lights) for (const a of l.arms) if (a.zx !== undefined && a.zz !== undefined && onZebra(c, a.zx, a.zz, 0.3)) out.push({ l, a });
+  const own = armOf(lights, c); if (own && !out.some((s) => s.a === own.a)) out.push(own);
+  return out;
+}
+/** May a walker step onto a crossing ruled by `arms` at time t (the walk lamps of all of them green; always, when there are none)? */
+export const crossOpen = (arms: Signal[], t: number): boolean => arms.every(({ l, a }) => walkOpen(l, a, t));
 /** The signal arm that regulates the zebra of crossing `c` (its stop line and walk lamp), or null for an unsignalled zebra. */
 export function armOf(lights: Light[] | null | undefined, c: { x: number; z: number; ax?: number; az?: number }): { l: Light; a: LightArm } | null {
   const x = c.ax ?? c.x, z = c.az ?? c.z;
@@ -118,8 +128,10 @@ export function rayGap(c: Crossing, fx: number, fz: number, hx: number, hz: numb
 
 /** May a walker step onto the zebra now? `need`: seconds the walker needs to cross. Signalled (`arm`): the walk lamp must be lit and no car stands on the stripes or comes faster than it could stop;
  *  unsignalled: every car coming at the zebra within reach has stopped, or needs longer to arrive than the walker needs to cross (plus FAR_TIME). */
-export function mayCross(c: Crossing, arm: { l: Light; a: LightArm } | null, t: number, scan: CarScan, need: number): boolean {
-  if (arm && !walkOpen(arm.l, arm.a, t)) return false;
+export type Signal = { l: Light; a: LightArm };
+export function mayCross(c: Crossing, arm: Signal | Signal[] | null, t: number, scan: CarScan, need: number): boolean {
+  const arms = arm ? (Array.isArray(arm) ? arm : [arm]) : [];
+  if (!crossOpen(arms, t)) return false;
   let go = true;
   scan(c.x, c.z, 60, (car) => {
     if (!go) return;
@@ -129,14 +141,20 @@ export function mayCross(c: Crossing, arm: { l: Light; a: LightArm } | null, t: 
     if (k.gap === Infinity) { if (car.v > CAR_STOP_V && near < 9) go = false; return; }       // a car that turns near the zebra
     if (k.gap < -0.3) return;                                                                  // past the zebra
     if (car.v <= CAR_STOP_V) { if (k.gap < 0.3) go = false; return; }                         // stands before the zebra
-    if (arm) { if (k.gap < car.v * car.v / 6 + 3) go = false; return; }                        // at a signal the cars of the arm stand; one that still comes must be able to stop
+    if (arms.length) { if (k.gap < car.v * car.v / 6 + 3) go = false; return; }                        // at a signal the cars of the arm stand; one that still comes must be able to stop
     if (k.gap / car.v < need + FAR_TIME) go = false;                                           // unsignalled: it cannot be far enough, wait until it stands
   });
   return go;
 }
 
 /** What the cars need to know about a zebra: how many walkers are on it, how many wait at the kerb to cross, and whether a signal rules it. */
-export interface ZebraState { c: Crossing; on: number; want: number; sig: boolean }
+export interface ZebraState { c: Crossing; on: number; want: number; sig: boolean; arms?: Signal[]; lights?: Light[] | null }       // arms, lights: the signals the zebra is bound to (bindZebras)
+/** The states of the crossings of a plot, not yet bound to its signals (`stepZebraWalkers` binds them to the lights it is given). */
+export const zebraStates = (cs: Crossing[]): ZebraState[] => cs.map((c) => ({ c, on: 0, want: 0, sig: false, arms: [], lights: undefined }));
+/** Binds every zebra to the arms of `lights` that rule it (once per set of lights): `arms` and `sig` are what the walkers and the cars of that zebra obey. */
+export function bindZebras(zs: ZebraState[], lights: Light[] | null | undefined): void {
+  for (const z of zs) if (z.lights !== (lights ?? null)) { z.lights = lights ?? null; z.arms = crossArms(lights, z.c); z.sig = z.arms.length > 0; }
+}
 /** The yield rule of the cars (S0006 36), the `YieldQuery` of js/core/road-traffic.ts: metres from the front bumper at (bx, bz) heading (hx, hz) to the point where it must stand, `reach` m ahead at most, Infinity when it may go on.
  *  A zebra with a walker on it stops the cars that come at it; an unsignalled zebra also stops them for a walker who waits at the kerb (at a signal the lamps rule the walkers' turn, not the cars' politeness). */
 export function zebraYield(zs: ZebraState[], bx: number, bz: number, hx: number, hz: number, reach: number, probe?: (ahead: number, out: number[]) => void, strict = false): number {       // strict (a vehicle that appears): a signalled zebra with walkers waiting counts too, they may step out before the car has found its place
@@ -162,8 +180,7 @@ export const crossNeed = (c: Crossing, speed = CROSS_SPEED): number => Math.max(
 
 // ── the walker ──
 export interface CrossWalker {
-  c: Crossing; s: number; d: 1 | -1; speed: number; lat: number; rest: number; state: 'walk' | 'wait' | 'rest'; stood: boolean;
-  arm: { l: Light; a: LightArm } | null; rng: () => number;
+  c: Crossing; s: number; d: 1 | -1; speed: number; lat: number; rest: number; state: 'walk' | 'wait' | 'rest'; stood: boolean; rng: () => number;
 }
 export function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
@@ -173,7 +190,7 @@ export function mulberry32(seed: number): () => number {
 export function newCrossWalker(c: Crossing, slot: number, seed: number): CrossWalker {
   const rng = mulberry32(seed), d: 1 | -1 = rng() < 0.5 ? 1 : -1, back = d > 0 ? c.lead0 - WAIT_BEYOND : c.lead1 - WAIT_BEYOND;
   const s = d > 0 ? rng() * Math.max(0, back) : pathLength(c) - rng() * Math.max(0, back);
-  return { c, s, d, speed: CROSS_SPEED * (0.97 + rng() * 0.13), lat: c.lats[slot % c.lats.length], rest: rng() * 3, state: 'rest', stood: false, arm: null, rng };
+  return { c, s, d, speed: CROSS_SPEED * (0.97 + rng() * 0.13), lat: c.lats[slot % c.lats.length], rest: rng() * 3, state: 'rest', stood: false, rng };
 }
 /** Distance of the wait line from the start of the walk in the walker's own direction, and the start and end of the carriageway part. */
 const lineOf = (w: CrossWalker): { wait: number; zin: number; zout: number; len: number } => {
@@ -190,14 +207,28 @@ export function walkerWants(w: CrossWalker): boolean {
   return w.state === 'wait' || (w.state === 'walk' && p >= l.wait && p <= l.zin);
 }
 
-/** One step: walk toward the zebra, wait at the wait line while the crossing is not free, cross, rest at the far pavement, turn back. */
-export function stepCrossWalker(w: CrossWalker, dt: number, t: number, scan: CarScan): void {
-  if (w.rest > 0) { w.rest -= dt; w.state = 'rest'; return; }
+/** One step: walk toward the zebra, wait at the wait line while the crossing is not free, cross, rest at the far pavement, turn back. `arms`: the signals of the crossing
+ *  (`crossArms`; none at an unsignalled zebra). Returns true in the step the walker leaves the kerb (passes the wait line toward the stripes). */
+export function stepCrossWalker(w: CrossWalker, dt: number, t: number, scan: CarScan, arms: Signal[] = []): boolean {
+  if (w.rest > 0) { w.rest -= dt; w.state = 'rest'; return false; }
   const l = lineOf(w), need = crossNeed(w.c, w.speed), p0 = w.d > 0 ? w.s : l.len - w.s;
   let p = p0 + w.speed * dt; w.state = 'walk';
-  if (p0 < l.wait && p >= l.wait) { if (!mayCross(w.c, w.arm, t, scan, need)) { p = l.wait; w.state = 'wait'; } }
-  else if (p0 >= l.wait && p0 <= l.wait + 1e-9 && w.stood) { if (!mayCross(w.c, w.arm, t, scan, need)) { p = l.wait; w.state = 'wait'; } }
+  if (p0 < l.wait && p >= l.wait) { if (!mayCross(w.c, arms, t, scan, need)) { p = l.wait; w.state = 'wait'; } }
+  else if (p0 >= l.wait && p0 <= l.wait + 1e-9 && w.stood) { if (!mayCross(w.c, arms, t, scan, need)) { p = l.wait; w.state = 'wait'; } }
   w.stood = w.state === 'wait';
-  if (p >= l.len) { w.s = w.d > 0 ? l.len : 0; w.d = (-w.d) as 1 | -1; w.rest = (w.c.half > 4.5 ? w.c.half + 1 : 3) + w.rng() * 6; w.state = 'rest'; w.stood = false; return; }
+  const left = p0 <= l.wait + 1e-9 && p > l.wait + 1e-9;
+  if (p >= l.len) { w.s = w.d > 0 ? l.len : 0; w.d = (-w.d) as 1 | -1; w.rest = (w.c.half > 4.5 ? w.c.half + 1 : 3) + w.rng() * 6; w.state = 'rest'; w.stood = false; return left; }
   w.s = w.d > 0 ? p : l.len - p;
+  return left;
+}
+/** S0013 01: one step of all the walkers of the zebras at signal time t: the zebras are bound to `lights` (their arms rule the walkers and the lamps alike), every walker steps
+ *  with the signals of its own zebra (a walker whose zebra is not in `zs` stands), and `on` / `want` of each zebra are counted for the cars. `left(w)`: a walker leaves the kerb. */
+export function stepZebraWalkers(zs: ZebraState[], walkers: CrossWalker[], lights: Light[] | null | undefined, t: number, dt: number, scan: CarScan, left?: (w: CrossWalker) => void): void {
+  bindZebras(zs, lights);
+  for (const z of zs) { z.on = 0; z.want = 0; }
+  for (const w of walkers) {
+    const z = zs.find((q) => q.c === w.c); if (!z) continue;
+    if (stepCrossWalker(w, dt, t, scan, z.arms ?? [])) left?.(w);
+    if (walkerOn(w)) z.on++; else if (walkerWants(w)) z.want++;
+  }
 }
