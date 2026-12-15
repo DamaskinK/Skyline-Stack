@@ -30,7 +30,8 @@ export class Fireworks {
     this.update(0);
   }
   /** Sets every spark for time `t` seconds into the finale. */
-  update(t: number): void {
+  update(t: number, dur = Infinity): void {
+    this.mat.opacity = Math.min(1, t / 1.5, Math.max(0, (dur - t) / 2));   // the show fades in over 1.5 s and out over the last 2 s of the flight (S0010 03)
     const k = burstSize();
     this.bursts.forEach((b, i) => { if (burstLive(b, t)) fillBurst(b, t, this.pos, this.col, i * k); else { this.pos.fill(0, i * k * 3, (i + 1) * k * 3); this.col.fill(0, i * k * 3, (i + 1) * k * 3); } });
     this.geo.attributes.position.needsUpdate = true; this.geo.attributes.color.needsUpdate = true;

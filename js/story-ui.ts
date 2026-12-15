@@ -341,7 +341,7 @@ export function createStory(game: Game) {
   let fireworks: Fireworks | null = null;      // S0006 14: the New Year fireworks of the Christmas finale
   function updateFinale(rdt: number, t: number): void {
     if (!finActive) return;
-    fireworks?.update(t);
+    fireworks?.update(t, game.finale?.dur);
     crewMixer?.update(rdt);
     for (const w of crewWorkers) {
       w.phase += rdt * 5.2;

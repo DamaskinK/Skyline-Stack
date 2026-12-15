@@ -608,6 +608,8 @@ export const blockMats = new Map<string, THREE.MeshStandardMaterial[]>();
 export const glowMats = sceneryMats;
 /** S0010 02: how far the crane's fog distance is stretched (1 = like the scene, more = it fades sooner) and the far materials that ignore fog (fade by opacity). */
 export const craneFog = { value: 1 };
+/** S0010 03: how far the night has lit the far windows (0..1.4); baked-facades.ts turns the windows on one after the other as it rises. */
+export const facGlow = { value: 0 };
 export const farHazeMats: THREE.Material[] = [];
 
 // Image-based light from the level's sky HDRI (set by level-scene.js). Three r160 has no scene-wide env intensity,
@@ -707,7 +709,7 @@ export function updateWorld(dt: number, ph: Weather, wind: { x: number; z: numbe
   atm.sunDir.lerp(sunLight, k * 0.5).normalize(); atm.skySun.lerp(sunTrue, k * 0.5).normalize();
   atm.night += (tgt.night - atm.night) * k; atm.sunI += (tgt.sunI - atm.sunI) * k; atm.hemiI += (tgt.hemiI - atm.hemiI) * k; atm.cover += (ph.cover - atm.cover) * k;
   atm.dusk += (tgt.dusk - atm.dusk) * k; atm.grade = day.grade;
-  const duskFog = 1 - 0.3 * base.dusk;   // low sun, hazier air
+  const duskFog = 1 - 0.3 * atm.dusk;   // low sun, hazier air
   atm.fogNear += (ph.fog[0] * duskFog - atm.fogNear) * k; atm.fogFar += (ph.fog[1] * duskFog - atm.fogFar) * k;
   renderer.toneMappingExposure = 1.05 - 0.1 * atm.night + 0.05 * atm.dusk;
   const u = skyMat.uniforms;
@@ -732,7 +734,7 @@ export function updateWorld(dt: number, ph: Weather, wind: { x: number; z: numbe
   for (const m of farHazeMats) { m.opacity = farVis; m.visible = farVis > 0.02; }
   craneFog.value = 1 + 4 * Math.min(1, Math.max(0, (260 - atm.fogFar) / 140));   // the crane fades into fog, rain and snow sooner than the tower does
   hillMat.emissive.copy(atm.bot).multiplyScalar(0.3 + 0.65 * atm.night);   // self-lit toward the fog colour so they stay visible but soft in the dark
-  const glow = Math.min(1.4, atm.night * 1.4);
+  const glow = Math.min(1.4, atm.night * 1.4); facGlow.value = glow;
   for (const arr of blockMats.values()) arr[0].emissiveIntensity = arr[0].userData.gold ? 0.25 + glow : glow;
   for (const m of sceneryMats) m.emissiveIntensity = ((m.userData.dayGlow as number | undefined) ?? 0) + glow;
   for (const m of winterLights) m.emissiveIntensity = glow * 1.6;

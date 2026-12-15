@@ -9,6 +9,7 @@ import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
+import { fadeStep } from './core/fade.js';
 import { renderer, scene, camera, atm, maxPixelRatio } from './world.js';
 import { settings, gfx } from './settings.js';
 import type { AaId } from './core/gfx.js';
@@ -83,12 +84,22 @@ function build(q: QualityId, aaMode: AaId): void {
   grade = new ShaderPass(GradeShader);
   composer.addPass(grade);
   addAa(aaMode);
-  setGrade(currentGrade);
+  applyGrade();
 }
 
-let currentGrade: FullGrade = DEFAULT_GRADE;
-export function setGrade(g: Grade): void {
-  currentGrade = { ...DEFAULT_GRADE, ...g };
+let currentGrade: FullGrade = DEFAULT_GRADE, targetGrade: FullGrade = DEFAULT_GRADE, gradeInstant = true, gradeT = 0;
+/** The level's grade; the picture moves to it over GRADE_FADE seconds (S0010 03), the first one and a rebuild show it at once. */
+const GRADE_FADE = 2;
+export function setGrade(g: Grade): void { targetGrade = { ...DEFAULT_GRADE, ...g }; if (!grade || gradeInstant) { currentGrade = targetGrade; gradeInstant = false; applyGrade(); } }
+function stepGrade(dt: number): void {
+  const a = currentGrade, b = targetGrade; if (a === b) return;
+  const f = (x: number, y: number) => fadeStep(x, y, GRADE_FADE, dt, 1);
+  const v = (x: number[], y: number[]) => x.map((q, i) => f(q, y[i]));
+  const next = { lift: v(a.lift, b.lift), gain: v(a.gain, b.gain), contrast: f(a.contrast, b.contrast), saturation: f(a.saturation, b.saturation), vignette: f(a.vignette, b.vignette) };
+  const same = next.contrast === b.contrast && next.saturation === b.saturation && next.vignette === b.vignette && next.lift.every((q, i) => q === b.lift[i]) && next.gain.every((q, i) => q === b.gain[i]);
+  currentGrade = same ? b : next; applyGrade();
+}
+function applyGrade(): void {
   if (!grade) return;
   const u = grade.uniforms;
   u.lift.value.set(...currentGrade.lift); u.gain.value.set(...currentGrade.gain);
@@ -104,6 +115,7 @@ renderer.info.autoReset = false;
 // Each frame: the level's grade, warmed by the sunset glow, and bloom that takes the lit windows up as night comes.
 let gradeSrc: Grade | null = null;
 function tuneFrame() {
+  const now = performance.now(); gradeT = gradeT ? Math.min(0.1, (now - gradeT) / 1000) : 0; const gdt = gradeT; gradeT = now; stepGrade(gdt);
   if (atm.grade !== gradeSrc) { gradeSrc = atm.grade; setGrade(gradeSrc || DEFAULT_GRADE); }
   if (!grade) return;
   const g = currentGrade, d = atm.dusk, u = grade.uniforms;
