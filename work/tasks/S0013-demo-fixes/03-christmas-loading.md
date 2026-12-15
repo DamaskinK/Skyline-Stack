@@ -8,7 +8,7 @@ screen; changing it in the menu applies to the next level. Nothing of the theme 
 **Blocked by:** None (can start immediately)
 
 **Type:** fix
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] The causes are named (late GLB loads in the running level, the theme read at different moments, plot changes keeping the old state)
 - [ ] A browser test runs every path: on at start; off at start; switched in the menu both ways; switched during a run both ways (warning, restart of the same level); then two plot changes. Each plot shows the expected theme from its first frame
