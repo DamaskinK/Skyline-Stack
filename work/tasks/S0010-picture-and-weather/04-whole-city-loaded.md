@@ -6,7 +6,7 @@ finale flight shows the whole city. Loading never makes a frame stutter.
 **Blocked by:** None (can start immediately)
 
 **Type:** improve
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Finale flight recorded as a frame series: no empty or popping areas (looked at)
 - [ ] Frame-time record of a full run: no frame over 50 ms from loading
