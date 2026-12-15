@@ -558,8 +558,10 @@ export function createUI(game: Game): GameUi {
       const T = game.tower, n = T ? T.n : 0, ph = shownWeather(game.weather), w = game.wind;
       setText('hTarget', game.levelDef ? S.hudTarget(n, game.levelDef.target) : '');
       const pd = game.mode === 'plot' ? game.plotDef : null, rr = game.run as Run;   // a plot run always has its run
-      setText('hReq', !pd ? '' : [pd.require.maxLivesLost != null ? S.hudLivesMax(pd.require.maxLivesLost, rr.diff.lives - rr.lives) : '',
-        pd.require.minPerfectShare != null ? S.hudPerfect(Math.round(pd.require.minPerfectShare * 100), rr.landings ? Math.round(100 * rr.perfects / rr.landings) : 0) : ''].filter(Boolean).join(' · ') || S.hudNoReq);
+      const narrow = matchMedia('(max-width: 680px)').matches;   // S0009 05: on a phone the lines are short, one rule per line
+      const perfNow = rr.landings ? Math.round(100 * rr.perfects / rr.landings) : 0;
+      setText('hReq', !pd ? '' : [pd.require.maxLivesLost != null ? (narrow ? S.hudLivesShort : S.hudLivesMax)(pd.require.maxLivesLost, rr.diff.lives - rr.lives) : '',
+        pd.require.minPerfectShare != null ? (narrow ? S.hudPerfectShort : S.hudPerfect)(Math.round(pd.require.minPerfectShare * 100), perfNow) : ''].filter(Boolean).join(narrow ? '\n' : ' · ') || S.hudNoReq);
       $('#hReq').classList.toggle('bad', !!pd && ((pd.require.maxLivesLost != null && rr.diff.lives - rr.lives > pd.require.maxLivesLost) || (pd.require.minPerfectShare != null && rr.landings >= 4 && rr.perfects / rr.landings < pd.require.minPerfectShare)));
       setText('hScore', String(game.score));
       setText('hPop', String(game.pop));

@@ -318,6 +318,9 @@ export const S = {
   hudLivesMax: (max: number, lost: number): string => `Lose at most ${max}: lost ${lost}`,
   hudPerfect: (need: number, now: number): string => `${need} % perfect: ${now} %`,
   hudNoReq: 'No extra requirement',
+  // phone HUD (S0009 05): short, one rule per line, so the lines stay under the hearts and clear of the floor counter
+  hudLivesShort: (max: number, lost: number): string => `Lost ${lost}/${max}`,
+  hudPerfectShort: (need: number, now: number): string => `Perfect ${now}/${need} %`,
   meters: (n: number): string => `${n} m`,
   combo: (x: number): string => `Combo ×${x}`, goldenNext: 'Golden next',
   trendUp: 'Gusting ▲', trendDown: 'Easing ▼', trendSteady: 'Steady',
