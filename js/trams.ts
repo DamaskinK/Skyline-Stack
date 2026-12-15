@@ -10,6 +10,7 @@ import { BED_W } from './core/placement.js';
 import { pointAt, pointAtExt, snapStops, makeSchedule, makeSignalSchedule } from './core/tram-route.js';
 import { stopAhead, TRAM_CLEAR } from './core/signals.js';
 import { PHASE } from './core/street-detail.js';
+import { ROAD_TRAMS } from './config.js';
 import type { Light } from './core/street-detail.js';
 import type { Route, Schedule } from './core/tram-route.js';
 import type { OsmExtract } from './types.js';
@@ -217,13 +218,13 @@ export function buildTramLine(osm: OsmExtract, { group, plan, model }: TramHost)
   const endsFar = (r: Route): boolean => { const n = r.p.length; return Math.min(Math.hypot(r.p[0], r.p[1]), Math.hypot(r.p[n - 2], r.p[n - 1])) >= END_FAR; };
   const runs = kit ? lines.filter((r) => r.len > span + 40 && endsFar(r)).sort((a, b) => (Math.floor(dOf(a) / 8) - Math.floor(dOf(b) / 8)) || b.len - a.len).slice(0, 4)
     .map((r) => ({ r, sch: makeSchedule(r.len, stopsOf(r), { span, speed: 8.5, dwell: 10, pause: GAP, ...runBounds(r) }) })) : [];
-  const trams: TramRun[] = [], MAX = 3;
+  const trams: TramRun[] = [], MAX = ROAD_TRAMS, TIMED = 3;       // slots (the road simulation runs ROAD_TRAMS, S0007 08); the timetables without it run three
   const mk = (p: { geo: THREE.BufferGeometry; mat: THREE.Material }): THREE.InstancedMesh => {
     const im = new THREE.InstancedMesh(p.geo, p.mat, MAX); im.castShadow = !(p.mat as THREE.Material).transparent; im.receiveShadow = true; im.frustumCulled = false; im.count = 0; im.name = 'tram'; group.add(im); return im;
   };
   const secIms = kit ? kit.sections.map((list) => list.map(mk)) : [], panIms = kit ? kit.pan.map(mk) : [];
   if (runs.length) for (let i = 0; i < MAX; i++) {
-    const run = runs[i % runs.length], slot = runs.length === 1 ? i / MAX : i === 0 ? 0 : i === 1 ? 0.95 : 0.5;
+    const run = runs[i % runs.length], slot = runs.length === 1 ? i / TIMED : i === 0 ? 0 : i === 1 ? 0.95 : 0.5;
     trams.push({ sections: PIVOTS.map(() => new THREE.Object3D()), run, sch: run.sch, phase: slot * run.sch.period, visible: false, still: 0, dwellId: 0, runId: i });
   }
   let clock = 0, want = 1;
@@ -334,7 +335,7 @@ export function buildTramLine(osm: OsmExtract, { group, plan, model }: TramHost)
       });
       flush();
     },
-    setCount(n) { want = n; if (feed) return; trams.forEach((t, i) => { t.visible = i < n; if (t.visible) place(t); }); flush(); },
+    setCount(n) { want = n; if (feed) return; trams.forEach((t, i) => { t.visible = i < Math.min(n, TIMED); if (t.visible) place(t); }); flush(); },
     stopped() {
       const out: { x: number; z: number; hx: number; hz: number; t: number; dur: number; atStop: boolean; token: number; doors: [number, number][]; key: string }[] = [];
       trams.forEach((t, ti) => {

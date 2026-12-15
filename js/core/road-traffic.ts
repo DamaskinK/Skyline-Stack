@@ -953,7 +953,7 @@ export class RoadTraffic {
     for (const mk of M.marks) if (lightState(mk.light, mk.group, t) !== 0) {
       let queued = 0; for (const o of this.holders[m]) if (o !== v && (o.seg !== m || o.s < mk.s)) queued += o.len + FOLLOW.s0;
       if (queued + v.len + FOLLOW.s0 > this.pocket(m, mk.s)) return deny('red');
-    }
+    } else if (v.wait <= FAIR_SIG && this.standsAcross(v, M, mk, t + reach(v, dE + mk.s))) return deny('red');
     for (const c of M.conflicts) for (const o of this.holders[c.m]) {
       if (o.seg === c.m && o.s - o.back > (c.merge ? c.b0 : c.b1) + (M.only === 2 ? 1.5 : 0.5)) continue;       // past the shared stretch; or, where the two merge into one lane, wholly in it (it goes first, this car follows it)
       if (this.heldBack(o, c, v, M, dE, t)) continue;       // waiting before an inner stop line that stays red until this car is through
@@ -991,10 +991,10 @@ export class RoadTraffic {
       const mine = this.prio(M, !!L.sig);
       for (const c of M.conflicts) {
         const Q = segs[c.m], o = this.head[Q.from];
-        if (!o || o.next !== c.m || o.res >= 0 || o.seg !== Q.from) continue;
+        if (!o || o.next !== c.m || o.res === c.m || o.seg !== Q.from) continue;
         const Lo = segs[Q.from]; if (this.moveState(c.m, t) !== 0) continue;
         const dO = Lo.len - (o.s + o.fwd), theirs = this.prio(Q, !!Lo.sig);
-        const longWait = o.v < 0.1 && o.wait > (Lo.sig ? FAIR_SIG : FAIR) && o.wait > v.wait && !(o.deny === 'zebra' && o.held > ZEBRA_HOLD) && !(o.deny === 'room' && !c.merge);       // (S0007 07: not one held by walkers: it goes when they have crossed, the others meanwhile; S0007 08: from ZEBRA_HOLD s on: in the first step of a green the last walkers are still on the zebra, and the others went first every cycle; S0007 08: nor one with no room behind the junction, unless both want that room)
+        const longWait = o.v < 0.1 && o.wait > (Lo.sig && o.kind !== 'tram' ? FAIR_SIG : FAIR) && o.wait > v.wait && !(o.deny === 'zebra' && o.held > ZEBRA_HOLD) && !(o.deny === 'room' && !c.merge);       // (S0007 07: not one held by walkers: it goes when they have crossed, the others meanwhile; S0007 08: from ZEBRA_HOLD s on: in the first step of a green the last walkers are still on the zebra, and the others went first every cycle; S0007 08: nor one with no room behind the junction, unless both want that room)
         const coming = v.wait <= (L.sig ? FAIR_SIG : FAIR) && o.v > 1 && dO / o.v < ETA && (theirs > mine || (theirs === mine && o.id < v.id));
         if (longWait || coming) return deny('yield', o.id);
       }
@@ -1010,6 +1010,15 @@ export class RoadTraffic {
       if (mk.s < at - 0.05 || mk.s > c.b0) continue;
       let red = 0; while (red < PHASE.period && lightState(mk.light, mk.group, t + red) !== 0) red += 0.25;
       if (red > need && (o.v < 0.5 || mk.s - at > o.v * o.v / (2 * B_COMF))) return true;        // (and o can still stop before it)
+    }
+    return false;
+  }
+  /** S0007 08: car v, at the inner stop line mk of move M at time at, finds it red and would stand there across a move that has green meanwhile (a car started late in its green
+   *  held up a left turn at Terasa through the whole green of that one, cycle after cycle). One that has waited a whole cycle goes all the same: a bus gets to that line only from the first seconds of its green. */
+  private standsAcross(v: Veh, M: Seg, mk: Seg['marks'][number], at: number): boolean {
+    for (let u = 0; u < PHASE.period && lightState(mk.light, mk.group, at + u) !== 0; u += 1) for (const c of M.conflicts) {
+      if (c.merge || c.a0 > mk.s || c.a1 + 0.5 < mk.s - STOP_GAP - v.len) continue;
+      const Lo = this.net.segs[this.net.segs[c.m].from]; if (Lo.sig && this.sigState(Lo, at + u) === 0) return true;
     }
     return false;
   }
@@ -1061,7 +1070,7 @@ export class RoadTraffic {
     const dec = (v0 - v.v) / dt;
     if (dec > 0.5 || (v.v < 0.05 && v.vt < 0.05)) v.braking = true; else if (dec < 0.1) v.braking = false;
     if (v.v < 0.1) v.stood += dt; else v.stood = 0;
-    if (v.v < 0.1 && v.dwell < 0 && !S.move && this.head[v.seg] === v && v.res < 0 && v.next >= 0) v.wait += dt; else if (v.v > 0.5) v.wait = 0;
+    if (v.v < 0.1 && v.dwell < 0 && !S.move && this.head[v.seg] === v && v.res !== v.next && v.next >= 0) v.wait += dt; else if (v.v > 0.5) v.wait = 0;       // (S0007 08: res may be the move its tail is still on: a bus in a lane shorter than itself never counted as waiting, and stood through six greens)
     this.poseOf(v);
   }
   private poseOf(v: Veh): void {

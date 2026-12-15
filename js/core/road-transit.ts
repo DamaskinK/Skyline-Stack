@@ -77,7 +77,7 @@ function edgesOf(segs: Seg[], l: Omit<Line, 'id' | 'headway'>, half: number): { 
 
 function timetable(lines: Line[]): Transit {
   const due: number[] = [], left = new Map<number, number>();
-  // one vehicle of a line in the plot at a time: the next is released once the one ahead has left the plot, and late enough that (at cruise) the two pass
+  // one bus of a line in the plot at a time: the next is released once the one ahead has left the plot, and late enough that (at cruise) the two pass
   // both plot edges at least TRANSIT.space headways apart. A vehicle delayed in the town never brings the next one on as a column; the next waits unreleased,
   // so nothing stands at the plot edge.
   const lastOf: number[] = [], entered = new Map<number, number>(), exited = new Map<number, number>();
@@ -97,7 +97,8 @@ function timetable(lines: Line[]): Transit {
           const k = lastOf[l.id], p = k === undefined ? null : s.cars[k], on = !!p && p.active && p.line === l;
           if (on && l.gate !== undefined && l.exit !== undefined) {
             const q = p as Car, en = entered.get(q.id), ex = exited.get(q.id), runIn = l.gate / CRUISE[l.kind];
-            if (ex === undefined || t + runIn < ex + gap(l) - (l.exit - l.gate) / CRUISE[l.kind] || (en !== undefined && t + runIn < en + gap(l))) continue;
+            if (l.kind === 'tram') { if (en === undefined || t + runIn < en + gap(l)) continue; }       // (S0007 08: several trams of a line may be in the plot, the next once the one ahead is in, spaced at the plot edge)
+            else if (ex === undefined || t + runIn < ex + gap(l) - (l.exit - l.gate) / CRUISE[l.kind] || (en !== undefined && t + runIn < en + gap(l))) continue;
           }
           const slot = s.freeSlot(kind); if (slot < 0) break;
           if (s.launch(slot, l)) { due[l.id] = t + l.headway; lastOf[l.id] = slot; entered.delete(slot); exited.delete(slot); }

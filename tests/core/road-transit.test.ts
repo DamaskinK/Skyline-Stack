@@ -13,7 +13,7 @@ import { lightState, PHASE } from '../../js/core/street-detail.js';
 import { ARROW_MIN } from '../../js/core/road-traffic.js';
 import { arrowHeads, planHeads } from '../../js/core/signal-heads.js';
 import { walkNeed, walkOpen } from '../../js/core/signals.js';
-import { PLOT_CARS } from '../../js/config.js';
+import { PLOT_CARS, ROAD_TRAMS, WARM_S } from '../../js/config.js';
 import { pointInRing, pointLine, ringBox, roadLine } from '../../js/core/geometry2d.js';
 import { BED_PAVED_W } from '../../js/core/path-clip.js';
 
@@ -23,12 +23,12 @@ const nodeFs = 'node:fs';
 const fs = (await import(/* @vite-ignore */ nodeFs)) as { readFileSync(p: string, e: string): string };
 const plans = new Map<string, Plan>();
 export const planOf = (id: string): Plan => { let p = plans.get(id); if (!p) { const osm = JSON.parse(fs.readFileSync(`assets/levels/kosice/plots/${id}.json`, 'utf8')) as OsmExtract; p = planNearRing(osm); plans.set(id, p); } return p; };
-// the slots of the game (js/world.ts): every 9th of 96 is a bus (every 18th articulated), then three trams
+// the slots of the game (js/world.ts): every 9th of 96 is a bus (every 18th articulated), then the trams (ROAD_TRAMS)
 const specs = (n: number): CarSpec[] => [
   ...Array.from({ length: n }, (_, i): CarSpec => (i % 9 === 0 ? { len: i % 18 === 0 ? 18.75 : 12.1, wid: 2.55, kind: 'bus' } : { len: [4.2, 4.6, 3.7, 4.0, 4.5, 4.7, 4.9][i % 7], wid: [1.8, 1.8, 1.7, 1.75, 1.85, 1.8, 1.9][i % 7] })),
-  ...Array.from({ length: 3 }, (): CarSpec => ({ len: 26.6, wid: 2.65, kind: 'tram' })),
+  ...Array.from({ length: ROAD_TRAMS }, (): CarSpec => ({ len: 26.6, wid: 2.65, kind: 'tram' })),
 ];
-export const make = (id: string, n: number, seed: number, trams = 3): RoadTraffic => {
+export const make = (id: string, n: number, seed: number, trams = ROAD_TRAMS): RoadTraffic => {
   const plan = planOf(id), roads = plan.roads!, lights = plan.detail.lights;
   const t = new RoadTraffic(roads, specs(n), { half: plan.osm.half, lights, seed, transit: transitOf(roads, { stops: plan.busStops, tracks: tramTracks(plan) }), rails: plan.tramLines.map((r) => r.p) });
   t.setTarget(n); t.setTramTarget(trams);
@@ -248,9 +248,43 @@ describe('trams on the tracks of a plot (S0007 08)', () => {
   });
 });
 
+describe('trams follow each other (S0007 08)', () => {
+  // five trams, no cars, a tram every 30 s on every track: no two ever overlap, in the plot or out in the fog
+  for (const id of ['terasa', 'hlavna-south', 'kulturpark', 'juzna']) it(`${id}: no two trams overlap at a 30 s headway`, () => {
+    const plan = planOf(id), roads = plan.roads!, sp: CarSpec[] = Array.from({ length: 5 }, (): CarSpec => ({ len: 26.6, wid: 2.65, kind: 'tram' }));
+    const t = new RoadTraffic(roads, sp, { half: plan.osm.half, lights: plan.detail.lights, seed: 1, transit: transitOf(roads, { stops: plan.busStops, tracks: tramTracks(plan), tramHeadway: 30 }), rails: plan.tramLines.map((r) => r.p) });
+    t.setTarget(0); t.setTramTarget(5);
+    let ran = 0; const met: string[] = [];
+    for (let k = 0; k < 600 / STEP; k++) {
+      t.step(); if (k % 15) continue;
+      const vs = t.cars.filter((c) => c.active), bodies = vs.map((c) => { const out: Body[] = []; t.bodies(c.id, out, 1); return out; }); ran = Math.max(ran, vs.length);
+      for (let i = 0; i < vs.length; i++) for (let j = i + 1; j < vs.length; j++) if (bodies[i].some((a) => bodies[j].some((b) => rectsOverlap(a, b, 0.05)))) met.push(`${t.time.toFixed(1)} ${vs[i].id}@${vs[i].x.toFixed(0)},${vs[i].z.toFixed(0)} ${vs[j].id}@${vs[j].x.toFixed(0)},${vs[j].z.toFixed(0)}`);
+    }
+    expect(ran).toBeGreaterThan(3);
+    expect(met).toEqual([]);
+  });
+  // every track (one direction of a line) sees a tram enter the plot this often, from the warm-up at plot load over 10 minutes. Terasa: 120 s is met most of the time, but a tram may
+  // miss a green at the junction just before the plot, behind a queue that creeps over the rails
+  const WITHIN: Record<string, number> = { terasa: 180 };
+  for (const id of ['terasa', 'hlavna-south', 'kulturpark', 'juzna']) for (const [q, n] of [['High', PLOT_CARS[id]], ['Low', Math.round(24 * PLOT_CARS[id] / 90)]] as [string, number][]) it(`${id}, the ${q} fleet: a tram in each direction every ${WITHIN[id] ?? 120} s at most`, () => {
+    const t = make(id, n, 1), half = planOf(id).osm.half, tracks = t.lines.filter((l) => l.kind === 'tram'), last = new Map(tracks.map((l) => [l.id, WARM_S])), worst = new Map(tracks.map((l) => [l.id, 0])), inside = new Set<number>();
+    const end = WARM_S + 600, seen = (id: number, at: number): void => { worst.set(id, Math.max(worst.get(id) as number, at - (last.get(id) as number))); last.set(id, at); };
+    expect(tracks.length).toBeGreaterThanOrEqual(2);
+    while (t.time < end) {
+      t.step();
+      for (const c of t.cars) if (c.kind === 'tram') {
+        const inn = c.active && Math.max(Math.abs(c.x), Math.abs(c.z)) < half;
+        if (inn && !inside.has(c.id) && t.time > WARM_S) seen((c.line as Line).id, t.time);
+        if (inn) inside.add(c.id); else inside.delete(c.id);
+      }
+    }
+    for (const l of tracks) { seen(l.id, end); expect(worst.get(l.id), `track ${l.track}`).toBeLessThanOrEqual(WITHIN[id] ?? 120); }
+  });
+});
+
 describe('the traffic soak: 10 game minutes on every plot', () => {
-  // S0007 06: cars, buses, trams and the car parks with life of all five plots on the road simulation. The fleets of js/fx.ts MAX_LIFE: High 90 cars and buses, 3 trams; Low 24 and 1; S0007 08: per plot (config.ts PLOT_CARS), Low by the same ratio
-  for (const id of ['terasa', 'hlavna-south', 'kulturpark', 'juzna', 'cathedral']) for (const [q, n, trams] of [['High', PLOT_CARS[id] ?? 90, 3], ['Low', Math.round(24 * (PLOT_CARS[id] ?? 90) / 90), 1]] as [string, number, number][]) for (const seed of [1, 2, 3]) {
+  // S0007 06: cars, buses, trams and the car parks with life of all five plots on the road simulation. The fleets of js/fx.ts MAX_LIFE: High 90 cars and buses, Low 24; S0007 08: per plot (config.ts PLOT_CARS), Low by the same ratio, and ROAD_TRAMS trams on both
+  for (const id of ['terasa', 'hlavna-south', 'kulturpark', 'juzna', 'cathedral']) for (const [q, n, trams] of [['High', PLOT_CARS[id] ?? 90, ROAD_TRAMS], ['Low', Math.round(24 * (PLOT_CARS[id] ?? 90) / 90), ROAD_TRAMS]] as [string, number, number][]) for (const seed of [1, 2, 3]) {
     it(`${id} seed ${seed}, the ${q} fleet: buses and trams in every direction, spaced, at every stop; no overlap, red run, deadlock, face-off, stall or jam`, () => {
       const r = soak(id, n, trams, seed);
       if (process.env.DBG) console.log(id, q, seed, JSON.stringify(r));

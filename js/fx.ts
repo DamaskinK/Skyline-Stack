@@ -1,6 +1,6 @@
 // Particle effects, weather particles, lightning, and the residents who move into each new floor.
 import * as THREE from 'three';
-import { CFG } from './config.js';
+import { CFG, ROAD_TRAMS } from './config.js';
 import { scene, mergeColored, traffic, roadTraffic, camera } from './world.js';
 import type { ParkedCars } from './cars.js';
 import { Trams } from './trams.js';
@@ -331,9 +331,9 @@ function along(r: Route, s: number): [number, number, number, number] {         
 // Life density (S0002 06): the quality preset sets the most that can be out, the finished plots of the district (0-5) set how much of it is.
 type LifeKind = 'walkers' | 'sit' | 'stand' | 'bikes' | 'dogs' | 'cars' | 'parked' | 'trams';
 const MAX_LIFE: Record<string, Record<LifeKind, number>> = {     // walkers, seated, standing spots, cyclists, dog walkers, cars (moving), parked cars and trams at 5 finished plots
-  low: { walkers: 14, sit: 3, stand: 3, bikes: 3, dogs: 1, cars: 24, parked: 24, trams: 1 },
-  medium: { walkers: 26, sit: 6, stand: 5, bikes: 5, dogs: 2, cars: 56, parked: 260, trams: 2 },
-  high: { walkers: 36, sit: 8, stand: 7, bikes: 7, dogs: 3, cars: 90, parked: 560, trams: 3 },
+  low: { walkers: 14, sit: 3, stand: 3, bikes: 3, dogs: 1, cars: 24, parked: 24, trams: ROAD_TRAMS },
+  medium: { walkers: 26, sit: 6, stand: 5, bikes: 5, dogs: 2, cars: 56, parked: 260, trams: ROAD_TRAMS },
+  high: { walkers: 36, sit: 8, stand: 7, bikes: 7, dogs: 3, cars: 90, parked: 560, trams: ROAD_TRAMS },
 };
 const LIFE_SHARE = [0.3, 0.45, 0.62, 0.78, 0.9, 1];     // share of the maximum at 0..5 finished plots
 // S0006 45: the centre plots (js/core/shopfronts.ts CENTRE_PLOTS) have about twice the people on foot on High; the other presets stay inside their own budget
@@ -342,7 +342,8 @@ export function lifeCount(kind: LifeKind, plots: number, quality: string = setti
   const q = (MAX_LIFE[quality] || MAX_LIFE.high)[kind], max = crowd && (kind === 'walkers' || kind === 'sit' || kind === 'stand') ? Math.round(q * (CROWD[quality] ?? 2)) : q, share = LIFE_SHARE[Math.max(0, Math.min(5, Math.round(plots)))];
   // S0007 06: the car parks and kerb bays are full from the start, and so are the streets (at a third of the cars the city looked dead): parked and
   // moving cars do not grow with the district. The moving count is the most the road network carries without queues over two minutes (core soak).
-  if (kind === 'parked' || kind === 'cars') return max;
+  // S0007 08: nor do the trams: a line runs at its headway (the timetable of js/core/road-transit.ts) from the first minute, on every preset
+  if (kind === 'parked' || kind === 'cars' || kind === 'trams') return max;
   return Math.max(kind === 'dogs' ? (plots >= 2 ? 1 : 0) : 1, Math.round(max * share));
 }
 

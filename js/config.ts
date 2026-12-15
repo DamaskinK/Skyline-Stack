@@ -264,7 +264,7 @@ export const LOT_DWELL = [20, 70];         // s: a car stands in its bay this lo
 export const LOT_FILL = 0.6;               // share of the bays with a car at the start
 export const TRANSIT = {
   busHeadway: 90,        // s between two buses of a line (a balance number: the timetable keeps it, the soak checks half of it)
-  tramHeadway: 120,      // s between two trams of a line
+  tramHeadway: 90,       // s between two trams of a line (S0007 08: was 120; at 75, with five trams, they bunched behind the signals and buses overlapped at Kulturpark)
   busDwell: 12,          // s a bus stands at a stop
   tramDwell: 10,         // s a tram stands at a platform
   hold: 0.6,             // a vehicle leaves a halt no sooner than this share of the headway after the one before it
@@ -275,4 +275,4 @@ export const TRANSIT = {
  *  js/fx.ts MAX_LIFE `cars` is the count of a plot without an entry here (90), and Medium and Low scale by the same ratio. Business centre: its corridor
  *  L5-L3-J17-L1-J1 jams past 90; Juzna trieda passed the core soak at 100 but jammed in the browser soak (walkers on its zebras). */
 export const PLOT_CARS: Record<string, number> = { terasa: 120, kulturpark: 120, cathedral: 120, juzna: 90, 'hlavna-south': 90 };
-export const ROAD_TRAMS = 3;          // trams on the road simulation of a plot (slots after the cars, js/world.ts)
+export const ROAD_TRAMS = 4;          // trams on the road simulation of a plot (slots after the cars, js/world.ts); S0007 08: four, what two tracks need at that headway

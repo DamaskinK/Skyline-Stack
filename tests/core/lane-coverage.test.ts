@@ -1,6 +1,6 @@
 // S0007 07: every lane a car can reach from the plot edge by the street plan carries traffic. (How long the multi-lane streets stay empty is printed with DBG=1:
 // the ask of the ticket, main lanes never empty over about 20 s, is not met at 90 cars and is open for the developer, see the ticket comments.)
-// The fleet of High (js/config.ts PLOT_CARS, 3 trams) on the real plot data, after the warm-up the game runs at plot load, for 5 game minutes on each of three seeds (S0007 08: a side
+// The fleet of High (js/config.ts PLOT_CARS, ROAD_TRAMS) on the real plot data, after the warm-up the game runs at plot load, for 5 game minutes on each of three seeds (S0007 08: a side
 // street sees one to four cars in 5 minutes, on some seeds none by chance, so the three runs count together).
 import { describe, expect, it } from 'vitest';
 import { RoadTraffic, STEP, WARM_S } from '../../js/core/road-traffic.js';
@@ -8,14 +8,14 @@ import type { CarSpec, Net, Seg } from '../../js/core/road-traffic.js';
 import { transitOf, tramTracks } from '../../js/core/road-transit.js';
 import { planNearRing } from '../../js/core/placement.js';
 import type { OsmExtract } from '../../js/types.js';
-import { PLOT_CARS } from '../../js/config.js';
+import { PLOT_CARS, ROAD_TRAMS } from '../../js/config.js';
 
 const MIN_CARS = 1;          // cars every lane sees in 5 minutes
 const nodeFs = 'node:fs';
 const fs = (await import(/* @vite-ignore */ nodeFs)) as { readFileSync(p: string, e: string): string };
 const specs = (n: number): CarSpec[] => [
   ...Array.from({ length: n }, (_, i): CarSpec => (i % 9 === 0 ? { len: i % 18 === 0 ? 18.75 : 12.1, wid: 2.55, kind: 'bus' } : { len: [4.2, 4.6, 3.7, 4.0, 4.5, 4.7, 4.9][i % 7], wid: [1.8, 1.8, 1.7, 1.75, 1.85, 1.8, 1.9][i % 7] })),
-  ...Array.from({ length: 3 }, (): CarSpec => ({ len: 26.6, wid: 2.65, kind: 'tram' })),
+  ...Array.from({ length: ROAD_TRAMS }, (): CarSpec => ({ len: 26.6, wid: 2.65, kind: 'tram' })),
 ];
 /** The lanes a car can reach from a plot edge by the street plan: from a driven lane into any lane that starts at the junction (complex) it ends at, other than back along its
  *  own street (a lane whose only ways on the signals never let through, S0007 06, is not driven). */
@@ -32,7 +32,7 @@ function reachable(net: Net): Set<number> {
 describe('every lane is fed', () => {
   for (const id of ['terasa', 'juzna', 'kulturpark', 'hlavna-south', 'cathedral']) it(`${id}: in 5 game minutes of seeds 1 to 3 every street lane a car can reach sees a car`, () => {
     const plan = planNearRing(JSON.parse(fs.readFileSync(`assets/levels/kosice/plots/${id}.json`, 'utf8')) as OsmExtract), roads = plan.roads!, half = plan.osm.half;
-    const make = (seed: number): RoadTraffic => { const t = new RoadTraffic(roads, specs(PLOT_CARS[id]), { half, lights: plan.detail.lights, seed, transit: transitOf(roads, { stops: plan.busStops, tracks: tramTracks(plan) }), rails: plan.tramLines.map((r) => r.p) }); t.setTarget(PLOT_CARS[id]); t.setTramTarget(3); return t; }, t = make(1);       // S0007 08: the cars of the plot in the game
+    const make = (seed: number): RoadTraffic => { const t = new RoadTraffic(roads, specs(PLOT_CARS[id]), { half, lights: plan.detail.lights, seed, transit: transitOf(roads, { stops: plan.busStops, tracks: tramTracks(plan) }), rails: plan.tramLines.map((r) => r.p) }); t.setTarget(PLOT_CARS[id]); t.setTramTarget(ROAD_TRAMS); return t; }, t = make(1);       // S0007 08: the cars of the plot in the game
     const segs = t.net.segs, cws = roads.carriageways, reach = reachable(t.net);
     const inPlot = (s: Seg): boolean => { for (let i = 0; i < s.p.length; i += 2) if (Math.max(Math.abs(s.p[i]), Math.abs(s.p[i + 1])) < half) return true; return false; };
     // the lanes: of a street, in the plot, reachable from its edge and leading out of the plot again (a dead end is not driven: S0007 06); not a lane whose every way in
