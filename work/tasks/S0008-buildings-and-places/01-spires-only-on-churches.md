@@ -8,7 +8,7 @@ corridor and the far city.
 **Blocked by:** None (can start immediately)
 
 **Type:** improve
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] A list of every building that had a spire, with its OSM name and tags, and whether it keeps it (in the comments)
 - [ ] A test fixes which buildings may carry a spire
