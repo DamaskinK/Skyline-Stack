@@ -20,6 +20,8 @@ import { loadPlotExtract } from './assets.js';
 import { showDistrictTowers, clearDistrictTowers } from './district-towers.js';
 import { Stills } from './plot-stills.js';
 import { loadDistrictProgress } from './settings.js';
+import { xmasOn, xmasWouldBe } from './christmas.js';
+import type { XmasMode } from './core/christmas.js';
 import { cityProgress, nextPlotOf } from './core/district-progress.js';
 import type { PlotRef } from './core/district-progress.js';
 import { requirementText } from './district-map.js';
@@ -54,6 +56,8 @@ export function createUI(game: Game): GameUi {
   for (const el of $$('[data-icon]')) el.innerHTML = el.dataset.icon === 'mute' ? muteIcon() : el.dataset.icon === 'compass' ? compassIcon() : pixelIcon(el.dataset.icon as string);
   // ── screen stack ──
   let stack: string[] = [];
+  let xmasPending: XmasMode | null = null;       // S0013 03: the Christmas setting waiting for the restart warning
+  function xmasClose(): void { xmasPending = null; $('#xmasWarn').hidden = true; }
   const screens = $$('.screen');
   // The menu screens sit over one fixed pre-rendered picture (#menuBg); the 3D city loads only when a plot starts. Other screens keep what shows.
   const MENU_SCREENS = new Set(['sTitle', 'sNew', 'sMap', 'sScores', 'sSettings', 'sHelp']);
@@ -68,7 +72,7 @@ export function createUI(game: Game): GameUi {
     if (id === 'sScores') renderScores($('#hsTable'), 'kosice');
     if (id === 'sTitle') renderTitleBest();
     if (id === 'sNew') renderModes();
-    if (id === 'sSettings') syncSettings();
+    if (id === 'sSettings') { syncSettings(); xmasClose(); }
     setTimeout(() => ((s.querySelector('[aria-pressed="true"].card-opt, .mi, .btn, button') as HTMLElement | null) || s).focus({ preventScroll: true }), 30);
   }
   function hideScreens() { for (const s of screens) s.hidden = true; menuBg(false); }
@@ -312,10 +316,16 @@ export function createUI(game: Game): GameUi {
   }
 
   // ── settings ──
+  $('#xmasCancel').onclick = () => { xmasClose(); Sfx.uiBack(); ($('[data-set="xmas"] [aria-pressed="true"]') as HTMLElement | null)?.focus(); };
+  $('#xmasRestart').onclick = () => { const v = xmasPending; if (!v) return; xmasClose(); setSetting('xmas', v); syncSettings(); game.paused = false; Sfx.uiOk(); void restart(); };   // the same level, through the loading screen
   for (const seg of $$('.seg')) {
     const key = seg.dataset.set as keyof Settings;
+    if (!key) continue;   // a segment without a setting has its own buttons
     for (const b of seg.querySelectorAll('button')) b.onclick = () => {
       let v: string | number | boolean = b.dataset.v as string; if (v === 'true') v = true; else if (v === 'false') v = false; else if (/^\d+$/.test(v)) v = +v;
+      // S0013 03: the Christmas theme belongs to the level that is running; switching it during a run asks first and restarts the level (in the menu it applies to the next level)
+      if (key === 'xmas' && game.state === 'play' && xmasWouldBe(v as XmasMode) !== xmasOn()) { xmasPending = v as XmasMode; $('#xmasWarn').hidden = false; ($('#xmasRestart') as HTMLElement).focus(); Sfx.ui(); return; }
+      if (key === 'xmas') xmasClose();
       setSetting(key, v as never); Sfx.ui();   // the buttons of a segment carry valid values for its own setting
       syncSettings();
       if (key === 'difficulty') { pickDiff = v as DifficultyId; syncNew(); }
