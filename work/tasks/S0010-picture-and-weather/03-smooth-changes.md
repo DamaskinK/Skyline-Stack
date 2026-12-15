@@ -6,7 +6,7 @@ come on and go off softly, and the end-of-run effects (fireworks, glow, finale l
 **Blocked by:** 02
 
 **Type:** improve
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Frame series of a weather change and of the end of a run show no step in brightness over a set amount between frames
 - [ ] Unit test of the fade rule
