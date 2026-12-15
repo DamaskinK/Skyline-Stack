@@ -8,7 +8,8 @@ import type { CarSpec, Net, Seg } from '../../js/core/road-traffic.js';
 import { transitOf, tramTracks } from '../../js/core/road-transit.js';
 import { planNearRing } from '../../js/core/placement.js';
 import type { OsmExtract } from '../../js/types.js';
-import { PLOT_CARS, ROAD_TRAMS } from '../../js/config.js';
+import { PLOT_CARS, plotView, ROAD_TRAMS } from '../../js/config.js';
+import { LEVELS } from '../../js/levels.js';
 
 const MIN_CARS = 1;          // cars every lane sees in 5 minutes
 const nodeFs = 'node:fs';
@@ -32,7 +33,7 @@ function reachable(net: Net): Set<number> {
 describe('every lane is fed', () => {
   for (const id of ['terasa', 'juzna', 'kulturpark', 'hlavna-south', 'cathedral']) it(`${id}: in 5 game minutes of seeds 1 to 3 every street lane a car can reach sees a car`, () => {
     const plan = planNearRing(JSON.parse(fs.readFileSync(`assets/levels/kosice/plots/${id}.json`, 'utf8')) as OsmExtract), roads = plan.roads!, half = plan.osm.half;
-    const make = (seed: number): RoadTraffic => { const t = new RoadTraffic(roads, specs(PLOT_CARS[id]), { half, lights: plan.detail.lights, seed, transit: transitOf(roads, { stops: plan.busStops, tracks: tramTracks(plan) }), rails: plan.tramLines.map((r) => r.p) }); t.setTarget(PLOT_CARS[id]); t.setTramTarget(ROAD_TRAMS); return t; }, t = make(1);       // S0007 08: the cars of the plot in the game
+    const make = (seed: number): RoadTraffic => { const t = new RoadTraffic(roads, specs(PLOT_CARS[id]), { half, lights: plan.detail.lights, seed, transit: transitOf(roads, { stops: plan.busStops, tracks: tramTracks(plan) }), rails: plan.tramLines.map((r) => r.p), view: plotView(LEVELS[0].district!.plots.find((p) => p.id === id)) }); t.setTarget(PLOT_CARS[id]); t.setTramTarget(ROAD_TRAMS); return t; }, t = make(1);       // S0007 08: the cars of the plot in the game
     const segs = t.net.segs, cws = roads.carriageways, reach = reachable(t.net);
     const inPlot = (s: Seg): boolean => { for (let i = 0; i < s.p.length; i += 2) if (Math.max(Math.abs(s.p[i]), Math.abs(s.p[i + 1])) < half) return true; return false; };
     // the lanes: of a street, in the plot, reachable from its edge and leading out of the plot again (a dead end is not driven: S0007 06); not a lane whose every way in

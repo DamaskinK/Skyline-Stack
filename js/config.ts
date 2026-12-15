@@ -9,6 +9,16 @@ export const camOffset = (mode: number, yawDeg = 0, scale = 1): [number, number,
   return [(x * c - z * s) * scale, y * scale, (x * s + z * c) * scale];
 };
 
+/** Does the game camera of floor 0 (mode 0, 16:9) of a plot with this `camYaw` and `camScale` frame the street at (x, z)? As js/main.ts places it: the streets the player sees most, whatever the live camera does (S0007 08). */
+export const gameFrame = (yawDeg = 0, scale = 1): ((x: number, z: number) => boolean) => {
+  const [ox, oy, oz] = camOffset(0, yawDeg, scale), y = CFG.FOUND_H + 4.5 + oy, look = CFG.FOUND_H + 9, l = Math.hypot(ox, y - look, oz), h = Math.hypot(ox, oz), tan = Math.tan(27 * Math.PI / 180);
+  const f = [-ox / l, (look - y) / l, -oz / l], r = [oz / h, -ox / h], u = [-r[1] * f[1], r[1] * f[0] - r[0] * f[2], r[0] * f[1]];       // forward, right (x, z), up (its sign does not matter)
+  return (x, z) => {
+    const dx = x - ox, dy = 1 - y, dz = z - oz, w = dx * f[0] + dy * f[1] + dz * f[2];
+    return w > 0.1 && Math.hypot(dx, dy, dz) < 320 && Math.abs(dx * r[0] + dz * r[1]) < w * tan * 16 / 9 && Math.abs(dx * u[0] + dy * u[1] + dz * u[2]) < w * tan;
+  };
+};
+
 export const CFG = {
   W: 4, D: 4, H: 2.8, FOUND_H: 2.4, G: 30, DT: 1 / 120,
   METERS_PER_FLOOR: 3.2,
@@ -272,7 +282,12 @@ export const TRANSIT = {
   space: 0.6,            // a bus enters the plot after the bus of its line ahead has left it, the two at least this share of the headway apart at both plot edges
 };
 /** S0007 08: cars and buses on the road simulation of each plot on High, the most its streets carry cleanly (core soak, seeds 1-3, every stand under 120 s);
- *  js/fx.ts MAX_LIFE `cars` is the count of a plot without an entry here (90), and Medium and Low scale by the same ratio. Business centre: past 110
- *  the queue on the street east of the tower (lanes L7-L5-L3 into L1, 17 m long, between the lights at (154, 18) and (140, -24)) stands over two minutes on some seeds. */
-export const PLOT_CARS: Record<string, number> = { terasa: 120, kulturpark: 120, cathedral: 120, juzna: 120, 'hlavna-south': 110 };
+ *  js/fx.ts MAX_LIFE `cars` is the count of a plot without an entry here (90), and Medium and Low scale by the same ratio. */
+export const PLOT_CARS: Record<string, number> = { terasa: 120, kulturpark: 120, cathedral: 120, juzna: 120, 'hlavna-south': 120 };
+/** S0007 08: on these plots the cars prefer the streets the plot's game camera looks at (js/core/road-traffic.ts pullOf): a way to the best of them is taken up to 1 + this many times as often.
+ *  Not Juzna trieda: at 4 and at 6 the lanes L58 and L62 fill up, and on 1 or 2 of 12 browser soaks a car waits with its tail at a zebra in use. */
+export const PLOT_PULL: Record<string, number> = { 'hlavna-south': 10 };
+/** The streets the traffic of a plot prefers; undefined: none. From the plot's own camera (camYaw, camScale), so the traffic does not depend on where the player looks. */
+export const plotView = (p: { id: string; camYaw?: number; camScale?: number } | null | undefined): { pull: number; frames: (x: number, z: number) => boolean } | undefined =>
+  (p && PLOT_PULL[p.id] ? { pull: PLOT_PULL[p.id], frames: gameFrame(p.camYaw, p.camScale) } : undefined);
 export const ROAD_TRAMS = 4;          // trams on the road simulation of a plot (slots after the cars, js/world.ts); S0007 08: four, what two tracks need at that headway

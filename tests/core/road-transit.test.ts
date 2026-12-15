@@ -13,7 +13,8 @@ import { lightState, PHASE } from '../../js/core/street-detail.js';
 import { ARROW_MIN } from '../../js/core/road-traffic.js';
 import { arrowHeads, planHeads } from '../../js/core/signal-heads.js';
 import { walkNeed, walkOpen } from '../../js/core/signals.js';
-import { PLOT_CARS, ROAD_TRAMS, WARM_S } from '../../js/config.js';
+import { gameFrame, PLOT_CARS, plotView, ROAD_TRAMS, WARM_S } from '../../js/config.js';
+import { LEVELS } from '../../js/levels.js';
 import { pointInRing, pointLine, ringBox, roadLine } from '../../js/core/geometry2d.js';
 import { BED_PAVED_W } from '../../js/core/path-clip.js';
 
@@ -28,9 +29,10 @@ const specs = (n: number): CarSpec[] => [
   ...Array.from({ length: n }, (_, i): CarSpec => (i % 9 === 0 ? { len: i % 18 === 0 ? 18.75 : 12.1, wid: 2.55, kind: 'bus' } : { len: [4.2, 4.6, 3.7, 4.0, 4.5, 4.7, 4.9][i % 7], wid: [1.8, 1.8, 1.7, 1.75, 1.85, 1.8, 1.9][i % 7] })),
   ...Array.from({ length: ROAD_TRAMS }, (): CarSpec => ({ len: 26.6, wid: 2.65, kind: 'tram' })),
 ];
-const make = (id: string, n: number, seed: number, trams = ROAD_TRAMS): RoadTraffic => {
+const viewOf = (id: string) => plotView(LEVELS[0].district!.plots.find((p) => p.id === id));       // the streets the cars of the plot prefer, as in the game
+const make = (id: string, n: number, seed: number, trams = ROAD_TRAMS, view = viewOf(id)): RoadTraffic => {
   const plan = planOf(id), roads = plan.roads!, lights = plan.detail.lights;
-  const t = new RoadTraffic(roads, specs(n), { half: plan.osm.half, lights, seed, transit: transitOf(roads, { stops: plan.busStops, tracks: tramTracks(plan) }), rails: plan.tramLines.map((r) => r.p) });
+  const t = new RoadTraffic(roads, specs(n), { half: plan.osm.half, lights, seed, transit: transitOf(roads, { stops: plan.busStops, tracks: tramTracks(plan) }), rails: plan.tramLines.map((r) => r.p), view });
   t.setTarget(n); t.setTramTarget(trams);
   return t;
 };
@@ -248,6 +250,21 @@ describe('trams on the tracks of a plot (S0007 08)', () => {
   });
 });
 
+describe('the streets the game camera sees carry more of the traffic (S0007 08)', () => {
+  it('the frame of the standard camera holds the streets behind the tower, not the ones behind the camera', () => {
+    const f = gameFrame();       // at (-22, -19), looking along (22, 19)
+    expect([f(60, 52), f(150, 130), f(-60, -52), f(-60, 52), f(400, 345)]).toEqual([true, true, false, false, false]);
+    const back = gameFrame(180); expect([back(-60, -52), back(60, 52)]).toEqual([true, false]);
+  });
+  for (const id of ['hlavna-south']) it(`${id}: at least 1.5 times the vehicles in the frame, on average over 5 game minutes of two seeds`, () => {
+    const plot = LEVELS[0].district!.plots.find((p) => p.id === id)!, frames = gameFrame(plot.camYaw, plot.camScale);
+    const seen = (view: ReturnType<typeof viewOf>): number => {
+      let n = 0; for (const seed of [1, 2]) { const t = make(id, PLOT_CARS[id], seed, ROAD_TRAMS, view); for (let k = 0; k < (WARM_S + 300) / STEP; k++) { t.step(); if (k * STEP >= WARM_S && k % 30 === 0) for (const c of t.cars) if (c.active && c.kind !== 'tram' && frames(c.x, c.z)) n++; } }
+      return n / 600;
+    };
+    const plain = seen({ pull: 0, frames }), now = seen(viewOf(id)); expect(now, `${plain.toFixed(1)} without the preference, ${now.toFixed(1)} with it`).toBeGreaterThan(1.5 * plain);
+  });
+});
 describe('a tram and the cars on the lanes it runs over (S0007 08)', () => {
   // the stretch of a lane the tram waits for is the one where the two bodies touch: none where the track runs beside the lane, the whole swing where it crosses at a slant
   for (const id of ['terasa', 'juzna', 'kulturpark', 'hlavna-south']) it(`${id}: a car just off the stretch keeps clear of every tram on that crossing, one in the middle of it is in its way (within 0.1 m)`, () => {

@@ -15,7 +15,7 @@ import { NEWTOWN_GRID, newtownFurniture, newtownSite, newtownPlaced, hits, footp
 import { boxRing, ringRing } from './core/geometry2d.js';
 import type { Rect } from './core/boxes.js';
 import { RoadTraffic, STEP as ROAD_STEP, WARM_S } from './core/road-traffic.js';
-import type { Body as RoadBody, CarSpec, Obstacle, Pt as RoadPt } from './core/road-traffic.js';
+import type { Body as RoadBody, CarSpec, Obstacle, Pt as RoadPt, View } from './core/road-traffic.js';
 import { busPose } from './core/bus-pose.js';
 import type { BusPose } from './core/bus-pose.js';
 import { transitOf } from './core/road-transit.js';
@@ -477,16 +477,16 @@ const hideCar = (i: number) => { for (const x of [busMesh, busLights]) x.setMatr
 export interface BusAtStop { stop: number; x: number; z: number; hx: number; hz: number; t: number; dur: number; art: boolean; key: string }       // (key: the bus's passengers, js/passengers.ts)
 /** What the browser checks read of the traffic: vehicles that appeared in the camera view, vehicles driving now, vehicles standing now. */
 export interface TrafficStats { popInView: number; active: number; waiting: number }
-export const traffic: { cap: number; scale: number; count: number; want: number; mode: 'grid' | 'osm'; stats: TrafficStats; setLights(h: { lights: Light[]; update(dt: number): void; time(): number } | null): void; setCount(n: number): void; resetSim(seed?: number): void; setRoadPlan(roads: RoadPlan | null, half: number, transit?: TransitInput, rails?: number[][]): void; setTramCount(n: number): void; roadTrams(): ({ track: number; s: number; v: number } | null)[]; onRoadStep: ((dt: number) => void) | null; onRoadTick: ((dt: number) => void) | null; obstacles: (() => Obstacle[]) | null; dwelling(): BusAtStop[]; spots(): { x: number; z: number; hx: number; hz: number; v: number; bus: boolean; stuck: number; id: number; by: number; r: number; s: number; len: number; age: number; fwd: number; dwell: boolean; parked: boolean; st: string; hb: number }[]; boxes(): Map<number, Rect[]>; warmUp(): void; updateRoutes(dt: number): void; update(dt: number): void } = {
+export const traffic: { cap: number; scale: number; count: number; want: number; mode: 'grid' | 'osm'; stats: TrafficStats; setLights(h: { lights: Light[]; update(dt: number): void; time(): number } | null): void; setCount(n: number): void; resetSim(seed?: number): void; setRoadPlan(roads: RoadPlan | null, half: number, transit?: TransitInput, rails?: number[][], view?: View): void; setTramCount(n: number): void; roadTrams(): ({ track: number; s: number; v: number } | null)[]; onRoadStep: ((dt: number) => void) | null; onRoadTick: ((dt: number) => void) | null; obstacles: (() => Obstacle[]) | null; dwelling(): BusAtStop[]; spots(): { x: number; z: number; hx: number; hz: number; v: number; bus: boolean; stuck: number; id: number; by: number; r: number; s: number; len: number; age: number; fwd: number; dwell: boolean; parked: boolean; st: string; hb: number }[]; boxes(): Map<number, Rect[]>; warmUp(): void; updateRoutes(dt: number): void; update(dt: number): void } = {
   cap: 999, scale: 1, count: 34, want: 34, mode: 'grid', stats: { popInView: 0, active: 0, waiting: 0 },
   setLights(h) { lightsNow = h; },
   /** S0006 46: traffic, lights and trams back to their state at plot load (seeded, clocks at 0), for the soaks. */
   resetSim(seed) { road?.reset(seed); lightsNow?.reset?.(); roadWarm = true; this.stats.popInView = 0; },
   /** S0007 03 / 04: the road plan of the plot (null: none): its cars, and the bus and tram lines of `transit`, run on the road-plan simulation; `rails`: the tram tracks
-   *  the trams run on (waiting cars keep clear of them). Call after setLights (they obey those lights). */
-  setRoadPlan(roads, half, transit, rails = []) {
+   *  the trams run on (waiting cars keep clear of them); `view`: the streets the cars prefer (config.ts plotView). Call after setLights (they obey those lights). */
+  setRoadPlan(roads, half, transit, rails = [], view) {
     roadDebug?.dispose(); roadDebug = null;
-    road = roads ? new RoadTraffic(roads, roadSpecs, { half, lights: lightsNow?.lights ?? [], seed: TRAFFIC_SEED, transit: transit ? transitOf(roads, transit) : undefined, rails }) : null; roadHalf = half; roadWarm = !!road;
+    road = roads ? new RoadTraffic(roads, roadSpecs, { half, lights: lightsNow?.lights ?? [], seed: TRAFFIC_SEED, transit: transit ? transitOf(roads, transit) : undefined, rails, view }) : null; roadHalf = half; roadWarm = !!road;
     this.stats.popInView = 0; this.setCount(this.want); lightsNow?.setArrows?.(road?.arrows() ?? []);       // (S0007 08: the signal heads show the arrows the cars obey)
     if (road) { road.setTarget(this.count); road.setTramTarget(roadTrams); if (trafficDebugOn()) { roadDebug = makeTrafficDebug(road); carRoot.add(roadDebug.group); } }
   },
