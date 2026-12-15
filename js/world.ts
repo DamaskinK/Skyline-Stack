@@ -6,6 +6,7 @@ import { settings, gfx } from './settings.js';
 import { NEWTOWN } from './levels.js';
 import { addTrees, addHedges, addFlowerBeds, winterLights } from './vegetation.js';
 import { xmasLights } from './christmas.js';
+import { newDrift, stepDrift, puffVelocity, edgeFade, wrapCoord } from './core/cloud-drift.js';
 import { surface } from './surfaces.js';
 import { updateBirds } from './birds.js';
 import { BusFleet, BUS } from './buses.js';
@@ -76,12 +77,12 @@ const skyMat = new THREE.ShaderMaterial({
     top: { value: new THREE.Color(PHASES[0].top) }, bot: { value: new THREE.Color(PHASES[0].bot) },
     cloudCol: { value: new THREE.Color(0xffffff) }, sunCol: { value: new THREE.Color(0xfff3dc) },
     sunDir: { value: new THREE.Vector3(...PHASES[0].sunDir).normalize() },
-    time: { value: 0 }, cover: { value: 0.35 }, wind: { value: new THREE.Vector2() }, night: { value: 0 },
+    cover: { value: 0.35 }, drift: { value: new THREE.Vector2() }, night: { value: 0 },
   },
   vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
   fragmentShader: `
     uniform vec3 top; uniform vec3 bot; uniform vec3 cloudCol; uniform vec3 sunCol; uniform vec3 sunDir;
-    uniform float time; uniform float cover; uniform vec2 wind; uniform float night;
+    uniform float cover; uniform vec2 drift; uniform float night;   // drift: the sky offset, summed over time (js/core/cloud-drift.ts)
     varying vec3 vP;
     float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
     float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -95,7 +96,7 @@ const skyMat = new THREE.ShaderMaterial({
       col += sunCol * (pow(sd, 600.0) * 4.0 + pow(sd, 14.0) * 0.3) * (1.0 - night * 0.8);
       if (night > 0.5) { float st = step(0.997, hash(floor(d.xz / (d.y + 0.2) * 300.0))); col += vec3(st) * (night - 0.5) * 1.6 * step(0.1, d.y); }
       if (d.y > 0.0) {
-        vec2 uv = d.xz / (d.y + 0.12) * 0.9 + wind * time * 0.004 + vec2(time * 0.012, time * 0.004);
+        vec2 uv = d.xz / (d.y + 0.12) * 0.9 + drift;
         float n = fbm(uv * 1.6);
         float c = smoothstep(1.0 - cover, 1.0 - cover + 0.3, n) * smoothstep(0.0, 0.2, d.y);
         vec3 cc = mix(cloudCol, cloudCol * 0.7, smoothstep(0.55, 1.0, n)) + sunCol * pow(sd, 8.0) * 0.35;
@@ -650,6 +651,8 @@ export function aimSun(focus: THREE.Vector3): void {
 // of day comes from the level's arc (core/dayarc.js); sunrise 6:00, sunset 19:30 everywhere.
 const SUNRISE = 6, SUNSET = 19.5;
 type Key = { m: number; top: number; bot: number; cloud: number; sunCol: number; sun: number; hemi: number; night: number; dusk: number };
+const drift = newDrift();   // eased wind and sky offset of the clouds (S0013 04)
+if (typeof window !== 'undefined') (window as unknown as { __cloudDrift: unknown }).__cloudDrift = drift;   // for the cloud check (tests/browser/s13-04-clouds.mjs)
 const KEYS: Key[] = [   // m, sky top, sky horizon, cloud, sun colour, sun, hemi, night (windows), dusk (warm glow)
   { m: 4.5, top: 0x2f86e0, bot: 0xc4e6ff, cloud: 0xffffff, sunCol: 0xfff3dc, sun: 1.7, hemi: 1.0, night: 0, dusk: 0 },
   { m: 2.2, top: 0x3f7fcc, bot: 0xf6dcb4, cloud: 0xfff0dc, sunCol: 0xffd9a0, sun: 1.55, hemi: 0.92, night: 0, dusk: 0.3 },
@@ -709,7 +712,7 @@ export function updateWorld(dt: number, ph: Weather, wind: { x: number; z: numbe
   renderer.toneMappingExposure = 1.05 - 0.1 * atm.night + 0.05 * atm.dusk;
   const u = skyMat.uniforms;
   u.top.value.copy(atm.top); u.bot.value.copy(atm.bot); u.cloudCol.value.copy(atm.cloud); u.sunCol.value.copy(atm.sunCol); u.sunDir.value.copy(atm.skySun);
-  u.time.value = clock; u.cover.value = atm.cover; u.wind.value.set(wind.x, wind.z); u.night.value = atm.night;
+  stepDrift(drift, wind, dt); u.drift.value.set(drift.ox, drift.oz); u.cover.value = atm.cover; u.night.value = atm.night;
   sky.position.copy(camera.position);
   const fog = scene.fog as THREE.Fog;   // set at the top of this file
   fog.color.copy(atm.bot);
@@ -734,13 +737,11 @@ export function updateWorld(dt: number, ph: Weather, wind: { x: number; z: numbe
   for (const m of xmasLights.tree) m.emissiveIntensity = glow * CHRISTMAS.glow.tree;
   lampHeadMat.emissiveIntensity = atm.night * 2.5; poolMat.opacity = atm.night * 0.55;
 
-  for (const c of clouds) {
-    c.p.x += (c.sp + wind.x * 0.25) * dt; c.p.z += wind.z * 0.25 * dt;
-    if (c.p.x > 230) c.p.x -= 460; if (c.p.x < -230) c.p.x += 460;
-    if (c.p.z > 230) c.p.z -= 460; if (c.p.z < -230) c.p.z += 460;
+  for (const c of clouds) {    // S0013 04: the eased wind moves them, and they are shrunk to nothing before the wrap (edgeFade), so none pops to the other side
+    const v = puffVelocity(drift, c.sp); c.p.x = wrapCoord(c.p.x + v.x * dt); c.p.z = wrapCoord(c.p.z + v.z * dt);
   }
   clouds.forEach((c, i) => c.puffs.forEach((p, j) => {
-    o3.position.set(c.p.x + p.x, c.p.y + p.y, c.p.z + p.z); o3.rotation.set(0, 0, 0); const cv = Math.min(1, Math.max(0, (atm.cover - 0.1) * 1.3 * clouds.length - i)); o3.scale.set(p.s * cv, p.s * 0.72 * cv, p.s * cv);   // more cover, more clouds (S0006 13) o3.updateMatrix();
+    o3.position.set(c.p.x + p.x, c.p.y + p.y, c.p.z + p.z); o3.rotation.set(0, 0, 0); const cv = Math.min(1, Math.max(0, (atm.cover - 0.1) * 1.3 * clouds.length - i)) * edgeFade(c.p.x, c.p.z); o3.scale.set(p.s * cv, p.s * 0.72 * cv, p.s * cv); o3.updateMatrix();   // more cover, more clouds (S0006 13); (the call was inside this comment from S0006 13 on, so the puffs sat at a stale matrix: S0013 04)
     cloudMesh.setMatrixAt(i * PUFFS + j, o3.matrix);
   }));
   cloudMesh.instanceMatrix.needsUpdate = true;
