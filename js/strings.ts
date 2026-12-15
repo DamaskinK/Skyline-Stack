@@ -61,6 +61,7 @@ export const S = {
     name: 'Foreman Fero', skip: 'Skip tutorial', next: 'Next', cont: 'Continue', go: "Let's build", stuck: 'No luck yet? No problem, carry on whenever you like.',
     portraitAlt: 'Foreman Fero, smiling in a white hard hat',
     steps: {
+      welcomeAfterStory: "Now the controls. I'll show you how to stack a tower. It won't take long.",   // after the prologue and the Terasa briefing: Fero has already introduced himself
       welcome: "Hello, I'm Fero, your foreman. Welcome to Terasa! I'll show you how to stack a tower. It won't take long.",
       drop: 'The crane brings a block. Tap the screen or press Space to let it go.',
       timing: 'The crane swings, so be patient. Let go when the block hangs right above the tower. The ring shows where it lands.',
@@ -84,15 +85,14 @@ export const S = {
   xmas: {
     tutorialWelcome: "Ho ho ho, I'm Fero, your foreman, and yes, that is a Santa hat. Welcome to Terasa! I'll show you how to stack a tower. It won't take long.",
     start: {
-      terasa: 'Merry Christmas from Terasa! Even the panel blocks wear lights tonight. Let us build something warm.',
-      juzna: 'Juzna trieda is all lit up. Fresh snow, wide street, tall plans. Keep the crane steady, builder.',
-      kulturpark: 'Kulturpark under the snow. The old barracks never looked so cosy. Up we go, floor by floor.',
-      'hlavna-south': 'Glass towers with Christmas lights, and not one crooked floor. Our tower must sparkle just as bright.',
-      cathedral: 'Cathedral square, the last plot, and the Christmas market is open. St Elisabeth is watching. Make this one a tower to remember.',
-    } as Record<string, string>,
+      terasa: ['Merry Christmas from Terasa! Even the panel blocks wear lights tonight. Let us build something warm.'],
+      juzna: ['Juzna trieda is all lit up. Fresh snow, wide street, tall plans. Keep the crane steady, builder.'],
+      kulturpark: ['Kulturpark under the snow. The old barracks never looked so cosy. Up we go, floor by floor.'],
+      'hlavna-south': ['Glass towers with Christmas lights, and not one crooked floor. Our tower must sparkle just as bright.'],
+      cathedral: ['Cathedral square, the last plot, and the Christmas market is open. St Elisabeth is watching. Make this one a tower to remember.'],
+    } as Record<string, string[]>,
     endWon: ' Happy holidays from the whole crew!',
     finale: [
-      'We did it! Look: five towers, and one road from the panel blocks to the old town.',
       'My granddad laid panels in Terasa. He would have loved this view, with Kosice all lit up for Christmas.',
       'Thank you, builder. The crane is yours whenever you want it. Merry Christmas and a Happy New Year!',
       'Hush now, and look up. The fireworks are for you.',
@@ -102,14 +102,44 @@ export const S = {
   // the story with the foreman (S0006 08): Fero's crew builds across Kosice, from the panel blocks of Terasa to the old town. Original lines, short and friendly.
   // The rules (which line when, seen once) are in js/core/story.ts; the numbers in STORY (js/config.ts).
   story: {
-    name: 'Foreman Fero', next: 'Next', go: 'To work', skip: 'Skip story', close: 'Close', skipFinale: 'Skip', creditsLabel: 'Credits',
+    name: 'Foreman Fero', next: 'Next', go: 'To work', skip: 'Skip story', skipEpilogue: 'Skip', close: 'Close', skipFinale: 'Skip', creditsLabel: 'Credits',
+    next2: 'Continue',
+    // the prologue: once, before the first plot (S0009 03); the briefings: 2-5 lines each when a plot opens; the epilogue: before the finale. Fero's draft lines, approved by the developer before they ship.
+    prologue: [
+      "Morning! I'm Fero, foreman of the Kosice crew. You must be the new crane operator.",
+      'Five plots across the city are waiting for new towers. We start small and finish under the cathedral.',
+      'Drop each floor straight onto the last. Clean drops make tall, steady towers. Ready?',
+    ],
     start: {
-      terasa: 'Back on Terasa, where I laid my first panel. Every road to the old town starts at these blocks.',
-      juzna: 'Juzna trieda. Wide street, tall plans. The crew is ready, so keep the crane steady.',
-      kulturpark: 'Kulturpark, the old barracks. Soldiers marched here once. We only march up: floor after floor.',
-      'hlavna-south': 'The business centre. Glass and steel, and not one crooked floor. Our tower must keep up with them.',
-      cathedral: 'Cathedral square, the last plot. St Elisabeth is watching us from here. Make this one a tower to remember.',
-    } as Record<string, string>,
+      terasa: [
+        'First job: Terasa, one of the big panel estates built in the west of Kosice in the 1960s.',
+        'People here need flats. Give them a solid block of 12 floors.',
+      ],
+      'hlavna-south': [
+        'The Terasa block passed inspection. The office in town noticed.',
+        'So the next contract is yours: an office tower in the business centre, south of the old town.',
+        'Glass neighbours everywhere. 14 floors, and keep it straight.',
+      ],
+      kulturpark: [
+        'Two jobs, two happy clients. Not bad for a new operator!',
+        'Kulturpark was an army barracks. For 2013, when Kosice was European Capital of Culture, it became a park for art and concerts.',
+        'They want a hotel next to it, 16 floors. Careful: no more than two lives lost.',
+      ],
+      juzna: [
+        'The hotel is open, and the guests love the view.',
+        "Now Juzna trieda, by the Liberators' Square monument and Aupark. Busy roads, buses on both sides, and the wind gets stronger.",
+        '20 floors of panel flats. Take your time with each drop.',
+      ],
+      cathedral: [
+        'This is the big one. The city wants a tower near St Elisabeth, the largest church in Slovakia.',
+        'She has stood here since the 14th century, so our tower must be worthy of her.',
+        '22 floors, and at least 30 percent of the drops perfect. The whole crew is watching.',
+      ],
+    } as Record<string, string[]>,
+    epilogue: [
+      'Five towers, from the panel blocks of Terasa to the heart of the old town.',
+      'When I started, I laid panels myself. Today you built a skyline.',
+    ],
     end: {
       terasa: {
         lost: "That one fell over, but panels always do on the first try. The crew is laughing with you, not at you. Try again.",
@@ -153,7 +183,6 @@ export const S = {
     } as Record<string, string[]>,
     // the finale on the roof: one line after another
     finale: [
-      'We did it! Look: five towers, and one road from the panel blocks to the old town.',
       'My granddad laid panels in Terasa. He would have loved this view.',
       'Thank you, builder. The crane is yours whenever you want it.',
     ],

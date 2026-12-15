@@ -32,6 +32,7 @@ export function tutorialAllowed(): boolean {
 export function createTutorial(game: Game) {
   let st: TutState | null = null;          // null: no tutorial is running
   let run: Game['run'] = null;                 // the run it belongs to: a new run (restart, menu) ends it without marking it seen
+  let afterStory = false;                    // the story just introduced Fero: the welcome step skips the introduction
   let shown = '', shownStep = '', heldByMe = false, session = 0;
   const tut = $('tut'), ring = $('tutRing'), line = $('tutLine'), box = $('tutBox'), tapEl = $('tutTap'), nextBtn = $<HTMLButtonElement>('tutNext'), skipBtn = $('tutSkip');
   $('tutName').textContent = S.tutorial.name; skipBtn.textContent = S.tutorial.skip;
@@ -87,7 +88,7 @@ export function createTutorial(game: Game) {
     const s = st, d = s && stepOf(s);
     if (!s || !d) return;
     const total = STEPS.length, last = s.step === total - 1;
-    let text = d.id === 'done' ? S.tutorial.done(game.plotDef?.target ?? 12) : (d.id === 'welcome' && xmasOn() ? S.xmas.tutorialWelcome : S.tutorial.steps[d.id]);
+    let text = d.id === 'done' ? S.tutorial.done(game.plotDef?.target ?? 12) : (d.id === 'welcome' && afterStory ? S.tutorial.steps.welcomeAfterStory : d.id === 'welcome' && xmasOn() ? S.xmas.tutorialWelcome : S.tutorial.steps[d.id]);
     if (d.id === 'nextblock') text += ' ' + S.tutorial.kinds(Object.values(BTYPES).map((t) => t.label));
     const stuck = !holds(s) && canContinue(s);
     if (stuck) text += ' ' + S.tutorial.stuck;
@@ -152,7 +153,8 @@ export function createTutorial(game: Game) {
 
   return {
     /** Called when a run starts (the HUD shows): begins the tutorial on a first Terasa run. */
-    maybeStart(): void {
+    maybeStart(afterStoryPlayed = false): void {
+      afterStory = afterStoryPlayed;
       if (st) end(true, true);
       if (!tutorialAllowed() || !shouldRun(loadTutorialSeen(), { mode: game.mode, cityId: game.cityId, plotId: game.plotId })) return;
       st = begin(); run = game.run; tut.hidden = false;

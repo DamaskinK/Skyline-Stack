@@ -476,7 +476,7 @@ export function createUI(game: Game): GameUi {
   };
   const ui: GameUi = {
     show, toMenu,
-    showHud() { hideScreens(); $('#hud').hidden = false; const d = DIFFICULTY[game.diffKey]; $('#hDiff').textContent = d.label; $('#hDiff').className = 'tag ' + game.diffKey; tutorial.maybeStart(); story.maybeStart(tutorial.active()); },
+    showHud() { hideScreens(); $('#hud').hidden = false; const d = DIFFICULTY[game.diffKey]; $('#hDiff').textContent = d.label; $('#hDiff').className = 'tag ' + game.diffKey; if (!story.maybeStart((played) => tutorial.maybeStart(played))) tutorial.maybeStart(); /* S0009 03: the story goes first, the tutorial follows it */ },
     popup(text, color, small) {
       const el = document.createElement('div'); el.className = 'pop' + (small ? ' small' : ''); el.textContent = text; el.style.color = color;
       el.style.marginTop = `${$('#popups').childElementCount * 36}px`;
@@ -522,8 +522,8 @@ export function createUI(game: Game): GameUi {
         stack = []; show('sPlot');
         setTimeout(() => (nextRef ? $('#btnPlotNext') : $('#btnPlotMap')).focus({ preventScroll: true }), 40);
       };
-      if (story.shouldRunFinale(city.id, plot.id, r.counts)) story.runFinale(city.id, plot.id, present);
-      else present();
+      const finale = (): void => { if (story.shouldRunFinale(city.id, plot.id, r.counts)) story.runFinale(city.id, plot.id, present); else present(); };
+      if (!story.maybeEpilogue(city.id, plot.id, r.counts, finale)) finale();   // S0009 03: the epilogue first, then the finale and the credits
     },
     gameOver(r, record) {
       $('#hud').hidden = true;

@@ -25,6 +25,8 @@ export const startKey = (plotId: string): string => `start:${plotId}`;
 export const endKey = (plotId: string, v: EndVariant): string => `end:${v === 'lost' ? 'lost' : 'won'}:${plotId}`;
 export const flightKey = (plotId: string): string => `fly:${plotId}`;
 export const FINALE_KEY = 'finale';
+export const PROLOGUE_KEY = 'prologue';
+export const EPILOGUE_KEY = 'epilogue';
 
 /** The result of a run as the story sees it: lost (the plot does not count) or won with 1, 2 or 3 stars. */
 export function variantOf(r: { counts: boolean; stars: number }): EndVariant {
@@ -33,12 +35,18 @@ export function variantOf(r: { counts: boolean; stars: number }): EndVariant {
 }
 export const perfectNoteDue = (perfects: number): boolean => perfects >= STORY.perfectNote;
 
-/** The start line of a plot, or null when it was seen or the tutorial speaks on this run instead (Terasa, first run). */
-export function startLine(st: StoryStored, cityId: string | null, plotId: string | null, tutorialRuns: boolean): { key: string; plot: StoryPlot } | null {
-  if (!isStoryPlot(cityId, plotId) || tutorialRuns) return null;
+/** The briefing of a plot (S0009 03), or null when it was seen. The tutorial no longer takes its place: on a first Terasa run the story goes first and the tutorial follows. */
+export function startLine(st: StoryStored, cityId: string | null, plotId: string | null): { key: string; plot: StoryPlot } | null {
+  if (!isStoryPlot(cityId, plotId)) return null;
   const key = startKey(plotId);
   return isSeen(st, key) ? null : { key, plot: plotId };
 }
+/** The prologue plays once, before the first plot (Terasa). */
+export const prologueDue = (st: StoryStored, cityId: string | null, plotId: string | null): boolean =>
+  isStoryPlot(cityId, plotId) && plotId === PLOT_ORDER[0] && !isSeen(st, PROLOGUE_KEY);
+/** The epilogue plays once after a won run of the last plot, just before the finale. */
+export const epilogueDue = (st: StoryStored, cityId: string | null, plotId: string | null, counts: boolean): boolean =>
+  counts && cityId === STORY.cityId && plotId === PLOT_ORDER[PLOT_ORDER.length - 1] && !isSeen(st, EPILOGUE_KEY);
 /** The end line of a run: which variant, whether the perfect note follows, and the key to store. Null when this line was seen. */
 export function endLine(st: StoryStored, cityId: string | null, plotId: string | null, r: { counts: boolean; stars: number; perfects: number }): { key: string; plot: StoryPlot; variant: EndVariant; note: boolean } | null {
   if (!isStoryPlot(cityId, plotId)) return null;
