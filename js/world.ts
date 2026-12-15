@@ -24,6 +24,7 @@ import type { RoadPlan } from './core/road-plan.js';
 import { makeTrafficDebug, trafficDebugOn } from './traffic-debug.js';
 import type { TrafficDebug } from './traffic-debug.js';
 import { BUS_DOOR } from './core/stops.js';
+import type { ArrowSignal } from './core/signal-heads.js';
 import type { Light } from './core/street-detail.js';
 import type { Placed, Kind } from './core/placement.js';
 import { flightShadowDist, type Gfx } from './core/gfx.js';
@@ -454,7 +455,7 @@ for (let i = 0; i < MAX_CARS; i++) {
   if (bus) busSlot[i] = busSlots++;
 }
 // the traffic lights of the street in view (js/street-detail.ts): cars stop at the stop line of an arm that shows red or amber
-let lightsNow: { lights: Light[]; update(dt: number): void; time(): number; reset?(): void } | null = null;
+let lightsNow: { lights: Light[]; update(dt: number): void; time(): number; reset?(): void; setArrows?(list: ArrowSignal[]): void } | null = null;
 // S0007 03 / 04 / 06: on a plot of a real city the cars, buses and trams drive on the road-plan simulation (js/core/road-traffic.ts), stepped on its fixed step;
 // this side places the models. Buses and trams run their lines on a timetable (js/core/road-transit.ts); the trams are drawn by js/trams.ts from the
 // simulation (slots MAX_CARS and on). The signal heads run on the road simulation's clock.
@@ -486,7 +487,7 @@ export const traffic: { cap: number; scale: number; count: number; want: number;
   setRoadPlan(roads, half, transit, rails = []) {
     roadDebug?.dispose(); roadDebug = null;
     road = roads ? new RoadTraffic(roads, roadSpecs, { half, lights: lightsNow?.lights ?? [], seed: TRAFFIC_SEED, transit: transit ? transitOf(roads, transit) : undefined, rails }) : null; roadHalf = half; roadWarm = !!road;
-    this.stats.popInView = 0; this.setCount(this.want);
+    this.stats.popInView = 0; this.setCount(this.want); lightsNow?.setArrows?.(road?.arrows() ?? []);       // (S0007 08: the signal heads show the arrows the cars obey)
     if (road) { road.setTarget(this.count); road.setTramTarget(roadTrams); if (trafficDebugOn()) { roadDebug = makeTrafficDebug(road); carRoot.add(roadDebug.group); } }
   },
   /** S0007 04: how many trams run (js/trams.ts draws them from the road simulation). */

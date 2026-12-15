@@ -5,7 +5,7 @@
 // from scratch (all objects against all obstacles and each other) and returns findings per category: Vitest runs it on every plot
 // extract, the browser check runs it on the objects of the built scene.
 // Frame: metres, x east, z south, origin = the plot's site = the tower. Deterministic: no random numbers, only position hashes.
-import { cutPolyline, joinWays, makeRoute, pointAt, snapStops } from './tram-route.js';
+import { cutPolyline, joinWays, makeRoute, spreadTracks, pointAt, snapStops } from './tram-route.js';
 import type { Route } from './tram-route.js';
 import {
   boxHit, boxRing, circleRing, lineLength, lineOutside, offsetLine, overlapArea, roadLine, pointInRing, pointLine, pointSeg, ringArea, ringBox,
@@ -968,7 +968,7 @@ function planOldTracks(osm: OsmExtract, plan: Plan): void {
 
 function planTram(osm: OsmExtract, plan: Plan, bbIn: (x: number, z: number, m?: number) => boolean, free: (kind: Kind, x: number, z: number, rot?: number, own?: number, ring?: Ring) => boolean): (asphalt: (x: number, z: number) => boolean) => void {
   const { site } = plan;
-  const lines = joinWays((osm.rails || []).map((r) => r.p)).map(makeRoute).filter((r) => r.len > 12);
+  const lines = spreadTracks(joinWays((osm.rails || []).map((r) => r.p))).map(makeRoute).filter((r) => r.len > 12);
   plan.tramLines = lines;
   lines.forEach((r, li) => site.tram.push(strip(r.p, BED_W, -1 - li)));       // the id of a bed is -1 - its line: a platform ignores the bed it stands beside, never another one
   const roads = osm.roads.filter((r) => r.k === 'main' || r.k === 'street' || r.k === 'lane');

@@ -1,15 +1,18 @@
 // S0007 04: buses and trams on the road-plan simulation (js/core/road-traffic.ts, js/core/road-transit.ts), stepped with a fixed step and no view, on the real plot data.
 import { describe, expect, it } from 'vitest';
-import { RoadTraffic, STEP } from '../../js/core/road-traffic.js';
+import { RoadTraffic, STEP, targetZebras } from '../../js/core/road-traffic.js';
 import type { Body, CarSpec, Line } from '../../js/core/road-traffic.js';
 import { BUS_AXLES, busBodies, busPose } from '../../js/core/bus-pose.js';
 import type { BusPose } from '../../js/core/bus-pose.js';
-import { spaceHalts, transitOf, tramTracks } from '../../js/core/road-transit.js';
+import { spaceHalts, TRAM_LEN, transitOf, tramMeets, tramTracks } from '../../js/core/road-transit.js';
 import { planNearRing } from '../../js/core/placement.js';
 import type { Plan } from '../../js/core/placement.js';
 import type { OsmExtract } from '../../js/types.js';
 import { rectsOverlap } from '../../js/core/boxes.js';
 import { lightState, PHASE } from '../../js/core/street-detail.js';
+import { ARROW_MIN } from '../../js/core/road-traffic.js';
+import { arrowHeads, planHeads } from '../../js/core/signal-heads.js';
+import { walkNeed, walkOpen } from '../../js/core/signals.js';
 import { PLOT_CARS } from '../../js/config.js';
 import { pointInRing, pointLine, ringBox, roadLine } from '../../js/core/geometry2d.js';
 import { BED_PAVED_W } from '../../js/core/path-clip.js';
@@ -19,13 +22,13 @@ const JAM_S = 120;      // s: four signal cycles; a vehicle that stands longer i
 const nodeFs = 'node:fs';
 const fs = (await import(/* @vite-ignore */ nodeFs)) as { readFileSync(p: string, e: string): string };
 const plans = new Map<string, Plan>();
-const planOf = (id: string): Plan => { let p = plans.get(id); if (!p) { const osm = JSON.parse(fs.readFileSync(`assets/levels/kosice/plots/${id}.json`, 'utf8')) as OsmExtract; p = planNearRing(osm); plans.set(id, p); } return p; };
+export const planOf = (id: string): Plan => { let p = plans.get(id); if (!p) { const osm = JSON.parse(fs.readFileSync(`assets/levels/kosice/plots/${id}.json`, 'utf8')) as OsmExtract; p = planNearRing(osm); plans.set(id, p); } return p; };
 // the slots of the game (js/world.ts): every 9th of 96 is a bus (every 18th articulated), then three trams
 const specs = (n: number): CarSpec[] => [
   ...Array.from({ length: n }, (_, i): CarSpec => (i % 9 === 0 ? { len: i % 18 === 0 ? 18.75 : 12.1, wid: 2.55, kind: 'bus' } : { len: [4.2, 4.6, 3.7, 4.0, 4.5, 4.7, 4.9][i % 7], wid: [1.8, 1.8, 1.7, 1.75, 1.85, 1.8, 1.9][i % 7] })),
   ...Array.from({ length: 3 }, (): CarSpec => ({ len: 26.6, wid: 2.65, kind: 'tram' })),
 ];
-const make = (id: string, n: number, seed: number, trams = 3): RoadTraffic => {
+export const make = (id: string, n: number, seed: number, trams = 3): RoadTraffic => {
   const plan = planOf(id), roads = plan.roads!, lights = plan.detail.lights;
   const t = new RoadTraffic(roads, specs(n), { half: plan.osm.half, lights, seed, transit: transitOf(roads, { stops: plan.busStops, tracks: tramTracks(plan) }), rails: plan.tramLines.map((r) => r.p) });
   t.setTarget(n); t.setTramTarget(trams);
@@ -144,8 +147,8 @@ describe('bus bodies stay on the asphalt', () => {
 //  overlaps of two bodies, red runs (a front bumper over a stop line at red), deadlocks (a ring of standing vehicles each held by the next), face-offs (such a ring with a bus or tram in it),
 //  stalls: the longest stand that is not at a red light, a zebra, a halt or behind / giving way to one that moves or waits at one of those;
 //  red: the longest stand at a red light (more than one signal cycle: a light that never lets it go); jam: the longest stand of all (not parked, not at a halt): a queue that never clears.
-interface Soak { spacing: number; unserved: string[]; stopsMissed: number[]; overlaps: number; redRuns: number; cycles: number; faceOffs: number; stall: number; red: number; jam: number; buses: number; trams: number; through: number; dwells: number }
-function soak(id: string, n: number, trams: number, seed: number, secs = 600): Soak {
+interface Soak { spacing: number; arrowed: number; unserved: string[]; stopsMissed: number[]; overlaps: number; redRuns: number; cycles: number; faceOffs: number; stall: number; red: number; jam: number; buses: number; trams: number; through: number; dwells: number }
+export function soak(id: string, n: number, trams: number, seed: number, secs = 600): Soak {
   const plan = planOf(id), t = make(id, n, seed, trams), half = plan.osm.half, stop = t.stopLines(), segs = t.net.segs;
   const at = { x: 0, z: 0, tx: 0, tz: 0 }, inPlot = (x: number, z: number): boolean => Math.max(Math.abs(x), Math.abs(z)) < half;
   // the check points of each line: where it enters and leaves the plot, its halts
@@ -160,7 +163,7 @@ function soak(id: string, n: number, trams: number, seed: number, secs = 600): S
   const kerbRight = (x: number, z: number, p: number[]): boolean => { for (let i = 0; i + 3 < p.length; i += 2) { const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], l = Math.hypot(dx, dz) || 1, u = ((x - p[i]) * dx + (z - p[i + 1]) * dz) / l, side = (-(x - p[i]) * dz + (z - p[i + 1]) * dx) / l; if (u >= 0 && u <= l && side > 0 && side < 12) return true; } return false; };
   const stopsNear = plan.busStops.map((p, k) => ({ p, k })).filter(({ p }) => busPaths.some((path) => path.some((si) => kerbRight(p.x, p.z, segs[si].p)))).map(({ k }) => k);
   const stopped = new Set<number>(), front = new Map<number, [number, number]>(), still = new Map<number, number>(), atRed = new Map<number, number>(), stood = new Map<number, number>();
-  let spacing = Infinity, overlaps = 0, redRuns = 0, cycles = 0, faceOffs = 0, stall = 0, red = 0, jam = 0, dwells = 0;
+  let spacing = Infinity, arrowed = 0, overlaps = 0, redRuns = 0, cycles = 0, faceOffs = 0, stall = 0, red = 0, jam = 0, dwells = 0;
   const kinds = new Set<string>(), busIds = new Set<number>(), tramIds = new Set<number>();
   for (let k = 0; k < secs / STEP; k++) {
     t.step();
@@ -175,7 +178,8 @@ function soak(id: string, n: number, trams: number, seed: number, secs = 600): S
       if (pf) for (const l of stop) {
         if (c.hx * l.tx + c.hz * l.tz < 0.7) continue;
         const a0 = (pf[0] - l.x) * l.tx + (pf[1] - l.z) * l.tz, a1 = (fx - l.x) * l.tx + (fz - l.z) * l.tz, side = Math.abs(-(fx - l.x) * l.tz + (fz - l.z) * l.tx);
-        if (a0 < 0 && a1 >= 0 && side < 2 && lightState(l.light, l.group, t.time) === 2) { redRuns++; if (process.env.DBG) console.log('redrun', t.time.toFixed(1), `${c.kind}${c.id} seg${c.seg} s${c.s.toFixed(1)} v${c.v.toFixed(1)} ${c.why} @${fx.toFixed(1)},${fz.toFixed(1)}`); }
+        if (a0 < 0 && a1 >= 0 && side < 2 && lightState(l.light, l.group, t.time) === 2 && c.res >= 0 && t.arrowOn(c.res, t.time)) arrowed++;       // (on its green arrow, S0007 08)
+        else if (a0 < 0 && a1 >= 0 && side < 2 && lightState(l.light, l.group, t.time) === 2) { redRuns++; if (process.env.DBG) console.log('redrun', t.time.toFixed(1), `${c.kind}${c.id} seg${c.seg} s${c.s.toFixed(1)} v${c.v.toFixed(1)} ${c.why} @${fx.toFixed(1)},${fz.toFixed(1)}`); }
       }
       front.set(c.id, [fx, fz]);
       // stalls
@@ -210,8 +214,39 @@ function soak(id: string, n: number, trams: number, seed: number, secs = 600): S
   }
   const unserved = t.lines.filter((l) => !through.has(l.id)).map((l) => `${l.kind} ${l.refs.join('/') || 'track ' + l.track}`);
   void kinds;
-  return { spacing, unserved, stopsMissed: stopsNear.filter((k) => !stopped.has(k)), overlaps, redRuns, cycles, faceOffs, stall, red, jam, buses: busIds.size, trams: tramIds.size, through: through.size, dwells };
+  return { spacing, arrowed, unserved, stopsMissed: stopsNear.filter((k) => !stopped.has(k)), overlaps, redRuns, cycles, faceOffs, stall, red, jam, buses: busIds.size, trams: tramIds.size, through: through.size, dwells };
 }
+
+describe('green turn arrows (S0007 08)', () => {
+  // the plots whose OSM has a lane for right turns only at a light
+  const WITH: Record<string, number> = { terasa: 4, 'hlavna-south': 1, juzna: 3 };
+  for (const id of ['terasa', 'hlavna-south', 'kulturpark', 'juzna', 'cathedral']) it(`${id}: every signalled right-turn lane has its arrow, shown on a head; lit only while its own light is red, the cross street has green and nobody may walk on the zebra it turns over`, () => {
+    const plan = planOf(id), lights = plan.detail.lights, t = make(id, 0, 1), segs = t.net.segs, arrows = t.arrows();
+    const turns = segs.filter((m) => m.arrow), lanes = segs.filter((s) => !s.move && s.live && s.car && s.sig && s.allow && s.allow.split(';').every((x) => /right/.test(x)));
+    expect(turns.length).toBe(WITH[id] ?? 0);
+    expect(lanes.filter((l) => !l.next.some((m) => segs[m].arrow)).map((l) => l.id)).toEqual([]);
+    expect(arrows.flatMap((a) => a.moves).sort((a, b) => a - b)).toEqual(turns.map((m) => m.id));
+    for (const a of arrows) for (const mast of [true, false]) expect(arrowHeads(lights, planHeads(lights, { mast }), [a]).length).toBeGreaterThan(0);
+    for (const m of turns) {
+      const sig = segs[m.from].sig!, zebras = targetZebras(m, lights); let lit = 0;
+      for (let u = 0; u < PHASE.period; u += 0.1) {
+        if (!t.arrowOn(m.id, u)) continue; lit++;
+        expect(m.cls).toBe(1); expect(lightState(sig.light, sig.group, u)).toBe(2); expect(lightState(sig.light, (1 - sig.group) as 0 | 1, u)).toBe(0);
+        for (const z of zebras) for (let w = 0; w <= walkNeed(z.a.zw); w += 0.1) expect(walkOpen(z.l, z.a, u - w)).toBe(false);       // none may start, and one who started at the last moment is over
+      }
+      expect(lit * 0.1).toBeGreaterThan(ARROW_MIN - 0.2);
+    }
+  });
+});
+
+describe('trams on the tracks of a plot (S0007 08)', () => {
+  for (const id of ['terasa', 'hlavna-south', 'kulturpark', 'juzna']) it(`${id}: wherever a tram on one track would touch a tram on another, the two crossings they hold exclude each other`, () => {
+    const t = make(id, 0, 1), segs = t.net.segs, trams = t.lines.filter((l) => l.kind === 'tram'), open: string[] = [];
+    const held = (l: Line, s: number): number[] => l.path.filter((si, k) => segs[si].move && s >= l.start[k] && s <= l.start[k] + segs[si].len + TRAM_LEN);
+    for (let i = 0; i < trams.length; i++) for (let j = i + 1; j < trams.length; j++) for (const [a, b] of tramMeets(segs, trams[i], trams[j])) if (!held(trams[i], a).some((m) => held(trams[j], b).some((n) => segs[m].conflicts.some((c) => c.m === n)))) open.push(`${i}/${j} at ${a.toFixed(0)}/${b.toFixed(0)}`);
+    expect(open).toEqual([]);
+  });
+});
 
 describe('the traffic soak: 10 game minutes on every plot', () => {
   // S0007 06: cars, buses, trams and the car parks with life of all five plots on the road simulation. The fleets of js/fx.ts MAX_LIFE: High 90 cars and buses, 3 trams; Low 24 and 1; S0007 08: per plot (config.ts PLOT_CARS), Low by the same ratio
@@ -224,6 +259,7 @@ describe('the traffic soak: 10 game minutes on every plot', () => {
       expect(r.spacing).toBeGreaterThan(0.5);
       expect(r.overlaps).toBe(0);
       expect(r.redRuns).toBe(0);
+      if (q === 'High' && make(id, 0, 1).arrows().length) expect(r.arrowed).toBeGreaterThan(0);       // the turn arrows are driven (S0007 08)
       expect(r.cycles).toBe(0);
       expect(r.faceOffs).toBe(0);
       expect(r.stall).toBeLessThan(20);

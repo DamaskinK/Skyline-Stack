@@ -61,7 +61,7 @@ describe('cars on Terasa', () => {
           if (pf) for (const l of stop) {
             if (c.hx * l.tx + c.hz * l.tz < 0.7) continue;
             const a0 = (pf[0] - l.x) * l.tx + (pf[1] - l.z) * l.tz, a1 = (fx - l.x) * l.tx + (fz - l.z) * l.tz, side = Math.abs(-(fx - l.x) * l.tz + (fz - l.z) * l.tx);
-            if (a0 < 0 && a1 >= 0 && side < 2) { passed++; if (lightState(l.light, l.group, t.time) === 2) redRuns++; }
+            if (a0 < 0 && a1 >= 0 && side < 2) { passed++; if (lightState(l.light, l.group, t.time) === 2 && !(c.res >= 0 && t.arrowOn(c.res, t.time))) redRuns++;       /* (S0007 08: not one on its green arrow) */ }
           }
           front.set(c.id, [fx, fz]);
         }

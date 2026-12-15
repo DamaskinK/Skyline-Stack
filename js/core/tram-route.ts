@@ -60,6 +60,31 @@ export function makeRoute(p: Polyline): Route {
   const cum = [0]; for (let i = 2; i < p.length; i += 2) cum.push(cum[cum.length - 1] + Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]));
   return { p, cum, len: cum[cum.length - 1] };
 }
+/** S0007 08: room for two trams to pass in a bend. OSM draws the two tracks of a line as close in a bend as on the straight (3.2 to 3.6 m), where a 26.6 m tram, a rigid
+ *  section on a 12.8 m chord with 3 m overhangs, swings 20/R m in at its middle and 24/R m out at its front: two of them touched. Where two lines run side by side closer
+ *  than TRAM_W + SWING / R + TRAM_AIR, both move apart by half of what is missing, as real tracks are laid wider in a bend. */
+export const TRAM_W = 2.65, SWING = 44, TRAM_AIR = 0.15;
+export function spreadTracks(lines: Polyline[]): Polyline[] {
+  const R = lines.map(makeRoute), SIDE = 6;
+  const turn = (r: Route, s: number): number => { const a = pointAtExt(r, s - 9), b = pointAtExt(r, s + 9); return Math.acos(Math.max(-1, Math.min(1, a[2] * b[2] + a[3] * b[3]))) / 18; };
+  const bend = (r: Route, s: number): number => Math.max(turn(r, s - 6), turn(r, s), turn(r, s + 6));       // 1/R, the tightest the tram lies in there
+  return lines.map((p, i) => {
+    const out = p.slice();
+    for (let k = 0; k < p.length; k += 2) {
+      const s = R[i].cum[k / 2], [x, z, dx, dz] = pointAt(R[i], s); let push = 0;
+      for (let j = 0; j < lines.length; j++) {
+        if (j === i) continue;
+        const q = project(R[j], x, z); if (q.d > SIDE || q.s <= 0 || q.s >= R[j].len) continue;
+        if ([-15, 0, 15].some((u) => { const e = pointAtExt(R[i], s + u); return project(R[j], e[0], e[1]).d < TRAM_W; })) continue;       // (a switch or a crossing, not two tracks side by side)
+        const o = pointAt(R[j], q.s); if (Math.abs(o[2] * dx + o[3] * dz) < 0.95) continue;
+        const miss = TRAM_W + SWING * Math.max(bend(R[i], s), bend(R[j], q.s)) + TRAM_AIR - q.d, side = (o[0] - x) * -dz + (o[1] - z) * dx > 0 ? -1 : 1;
+        if (miss > Math.abs(push) * 2) push = side * miss / 2;
+      }
+      out[k] = x - dz * push; out[k + 1] = z + dx * push;
+    }
+    return out;
+  });
+}
 // Point and unit direction at distance s along a route (clamped to its ends): [x, z, dx, dz].
 export function pointAt(r: Route, s: number): [number, number, number, number] {
   s = Math.max(0, Math.min(r.len, s));

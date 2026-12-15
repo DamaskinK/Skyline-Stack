@@ -351,7 +351,8 @@ function stopInfo() {
         } else h.h.length = 0;
         if (c.v < 0.1 && !c.dwell && !c.parked) { h.still += 1 / 30; if (h.still > JAM_S && !h.jam) { h.jam = true; out.jams++; note('jam', c.id, c.x, c.z, t, h.still, { seg: c.r, s: r1(c.s), len: r1(c.len), bus: c.bus, st: c.st, by: c.hb }); } } else { h.still = 0; h.jam = false; }
         if (c.v < 0.1 && !excused(c.id)) { h.idle += 1 / 30; if (h.idle > STALL_S && !h.stall) { h.stall = true; out.stalls++; note('stall', c.id, c.x, c.z, t, h.idle, { seg: c.r, s: r1(c.s), len: r1(c.len), bus: c.bus, st: c.st, by: c.hb }); } } else { h.idle = 0; h.stall = false; }
-        if (sig && c.v > 0.3 && crossed(h.fx, h.fz, fx, fz, c.hx, c.hz, t)) { out.redRuns++; note('red', c.id, c.x, c.z, t, c.v); }
+        const onArrow = (): boolean => { const R = roadTraffic(), q = R?.cars.find((o) => o.id === c.id); return !!R && !!q && q.res >= 0 && R.arrowOn(q.res, sig!.time()); };       // (S0007 08: on its green turn arrow)
+        if (sig && c.v > 0.3 && crossed(h.fx, h.fz, fx, fz, c.hx, c.hz, t) && !onArrow()) { out.redRuns++; note('red', c.id, c.x, c.z, t, c.v); }
         h.fx = fx; h.fz = fz;
       }
       for (const id of [...hist.keys()]) if (!seen.has(id)) hist.delete(id);

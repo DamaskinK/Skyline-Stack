@@ -33,7 +33,7 @@ export const BIKE_W = 1.5, BIKE_OFF = 0.15 + BIKE_W / 2;      // an on-street bi
 const STEP = 0.5;                    // m: sampling step of the cuts along a line
 
 export type Dir = 1 | -1 | 0;        // along the carriageway line, against it, both ways (a single shared lane)
-export interface PlanLane { dir: Dir; kind: 'general' | 'bus'; off: number; w: number }
+export interface PlanLane { dir: Dir; kind: 'general' | 'bus'; off: number; w: number; turn?: string }       // turn: the turns OSM allows from the lane (turn:lanes, e.g. 'left;through'), S0007 08
 export interface CarriagewayPart { road: number; s0: number; s1: number; lanes: PlanLane[] }
 export interface Carriageway { id: number; k: OsmRoad['k']; roads: number[]; p: Line; w: number; oneway: boolean; closed: boolean; parts: CarriagewayPart[]; ends: [EndKind, EndKind]; name?: string }
 /** What a carriageway's start and end lead to (S0007 02): a junction, out of the extract, into a car park (a parking polygon or a service road at its end: traffic enters and
@@ -201,6 +201,12 @@ function markBusLanes(t: Record<string, string>, lanes: PlanLane[], oneway: bool
   if (t.busway === 'lane' || t['busway:both'] === 'lane') { side('right'); if (!oneway) side('left'); }
   if (t['busway:right'] === 'lane') side('right');
   if (t['busway:left'] === 'lane') side('left');
+  // S0007 08: turn:lanes (one value per lane, left to right along the travel direction), as bus:lanes
+  for (const [suffix, fwd] of [['', true], [':forward', true], [':backward', false]] as const) {
+    if (suffix === '' && !oneway) continue;
+    const v = t[`turn:lanes${suffix}`], list = byDir(travel(fwd)); if (!v) continue;
+    v.split('|').forEach((x, i) => { if (list[i] && x.trim()) list[i].turn = x.trim(); });
+  }
 }
 
 // ── carriageways: ways joined end to end ──

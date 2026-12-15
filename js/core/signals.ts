@@ -29,6 +29,8 @@ export function walkOpen(l: Light, a: LightArm, t: number): boolean {
   const u = (((t + l.offset + a.group * PHASE.period / 2) % PHASE.period) + PHASE.period) % PHASE.period;
   return lightState(l, a.group, t) === 2 && PHASE.period - u >= walkNeed(a.zw);
 }
+/** Is a green arrow that lights `at` s into the cycle for `len` s lit at time t? (S0007 08: the cars and the drawn lamp ask the same question.) */
+export const arrowLit = (at: number, len: number, t: number): boolean => (((t - at) % PHASE.period) + PHASE.period) % PHASE.period < len;
 export const CROSS_SPEED = 1.4;       // m/s: a walker on a zebra (S0006 36)
 /** Seconds of red a walker needs left to start across a zebra of half length `zw`: the 0.9 m to the stripes, the stripes, a margin (never less than WALK_TIME). */
 export const walkNeed = (zw = 0): number => Math.max(WALK_TIME, (2 * zw + 1.4) / CROSS_SPEED + 0.8);

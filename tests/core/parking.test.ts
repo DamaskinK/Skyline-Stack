@@ -6,6 +6,7 @@ import { pointInRing, pointLine, boxRing } from '../../js/core/geometry2d.js';
 import { rectsOverlap } from '../../js/core/boxes.js';
 import { ZEBRA_DEPTH } from '../../js/core/road-plan.js';
 import type { OsmExtract } from '../../js/types.js';
+import { PLOT_CARS } from '../../js/config.js';
 import { LOT_DWELL, RoadTraffic, STEP } from '../../js/core/road-traffic.js';
 import type { CarSpec } from '../../js/core/road-traffic.js';
 import { transitOf, tramTracks } from '../../js/core/road-transit.js';
@@ -98,7 +99,7 @@ describe('car parks with life', () => {
       const { osm, plan } = plans.get(id)!, roads = plan.roads!, half = osm.half;
       const life = (roads.carParks ?? []).reduce((n, c) => n + c.life.length, 0);
       expect(life).toBeGreaterThan(0);
-      const t = new RoadTraffic(roads, specs(60), { half, lights: plan.detail.lights, seed: 3, rails: plan.tramLines.map((r) => r.p) }); t.setTarget(60);
+      const t = new RoadTraffic(roads, specs(PLOT_CARS[id]), { half, lights: plan.detail.lights, seed: 3, rails: plan.tramLines.map((r) => r.p) }); t.setTarget(PLOT_CARS[id]);
       const rect = (c: { x: number; z: number; hx: number; hz: number; len: number; wid: number }) => ({ x: c.x, z: c.z, ux: c.hx, uz: c.hz, a: c.len / 2, b: c.wid / 2 });
       const statics = plan.cars.map(([x, , z, r]) => ({ x, z, ux: Math.sin(r), uz: Math.cos(r), a: 2.35, b: 0.95 }));
       const wasParked = new Map<number, boolean>(), still = new Map<number, number>();

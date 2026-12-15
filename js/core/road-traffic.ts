@@ -21,6 +21,7 @@
 // Frame: metres, x east, z south; a lateral offset is positive to the right of a line's direction (road-plan.ts).
 import { lightState, PHASE } from './street-detail.js';
 import type { Light } from './street-detail.js';
+import { arrowLit, walkNeed, walkOpen } from './signals.js';
 import type { RoadPlan } from './road-plan.js';
 import { BUS_AXLES, busBodies, busPose } from './bus-pose.js';
 import { CRUISE, LOT_DWELL, LOT_FILL, LOT_W, WARM_S } from '../config.js';
@@ -40,6 +41,9 @@ export const ZEBRA_GAP = 1.6;          // m: before a zebra with walkers
 export const ROOM_GAP = 3;             // m: free behind a car that has just left a junction
 export const LOOK = 60;                // m ahead a car looks for the one in front
 export const FAIR = 8;                 // s: a car that waited this long at a give-way goes before the ones with priority that are still coming
+export const FAIR_SIG = 34;            // s: the same at a traffic light: more than a whole cycle (S0007 08: after 8 s of red every turning car went before the straight ones, and the main street stood)
+export const ZEBRA_HOLD = 2;         // s: a car held by walkers for less keeps its turn at a give-way (S0007 08)
+export const ZEBRA_FAR = 40;           // m: walkers further along its move do not keep a car from starting (S0007 08)
 export const ETA = 3.5;                // s: a car with priority closer than this to its entry is waited for
 export const W_CONFLICT = 2.6;         // m: two moves whose lines come closer than this share a stretch (one car at a time)
 export const W_CONFLICT_BUS = 3.2;     // m: the same when one of them is a bus move (a bus is 0.75 m wider, an articulated one swings in on a curve; S0007 06)
@@ -68,6 +72,7 @@ export interface Seg {
   junction: number; turn: number; cls: 0 | 1 | 2;                     // a move: junction, heading change (positive right), straight / right / left
   conflicts: { m: number; a0: number; a1: number; b0: number; b1: number; merge: boolean }[];      // moves that share a stretch: where it starts and ends on this move (a0, a1), starts and ends on the other (b0, b1); merge: both end in the same lane
   marks: { s: number; light: Light; group: 0 | 1 }[];                  // signal stop lines this segment crosses (inside a junction too), other than a lane's own at its end
+  gap: number;                                                         // m: how far before its end a vehicle waits (STOP_GAP, more beside a lane whose turning buses swing their tail over it: S0007 08)
   keep: [number, number][];                                            // stretches over tram tracks: nobody stops there
   sameIn: { m: number; sep: number }[];                                // moves out of the same lane: a car on m whose rear is before `sep` (on m) is still in front of a car on this one
   cw: number; d: number; k: number; n: number;                         // a lane: carriageway, direction along it, index from the right, lanes of its group
@@ -76,6 +81,8 @@ export interface Seg {
   only: 0 | 1 | 2; car: boolean;                                       // 1: buses only (bus lanes and the moves into and out of them), 2: trams only (tracks); car: a car may take it and still find a way out
   tracks: { m: number; a0: number; a1: number }[];                     // a lane: stretches [a0, a1] a tram crossing (m) runs over away from a junction
   lanes: { seg: number; b0: number; b1: number }[];                    // a tram crossing: the lanes it runs over (their stretch [b0, b1])
+  allow?: string;                                                      // a lane: the turns OSM allows from it at its end (turn:lanes), S0007 08
+  arrow?: [number, number];                                            // a turn: its green arrow, from `at` s of the cycle (t mod PHASE.period) for `len` s (S0007 08)
 }
 /** A bus or tram line: its path through the net (a lane, a move, a lane, ...), the arc where each of them starts along the path, and its halts. */
 export interface Line { id: number; kind: 'bus' | 'tram'; refs: string[]; path: number[]; start: number[]; halts: Halt[]; headway: number; track?: number; ext0?: number; gate?: number; exit?: number }       // gate, exit: arcs where the path enters and leaves the plot
@@ -89,19 +96,32 @@ export interface Car {
   readonly id: number; readonly len: number; readonly wid: number; readonly active: boolean;
   readonly x: number; readonly z: number; readonly hx: number; readonly hz: number; readonly v: number; readonly braking: boolean;
   readonly why: Why; readonly blocker: number; readonly age: number; readonly seg: number; readonly s: number; readonly stood: number;      // stood: seconds standing in a row
+  readonly res: number;                // the move it holds (-1: none), S0007 08
   readonly kind: Kind; readonly line: Line | null; readonly halt: number; readonly dwell: number; readonly pa: number;      // a bus or tram: its line, the next halt, seconds at it (-1: not at one), arc of its centre along the path
 }
 class Veh implements Car {
-  active = false; seg = -1; s = 0; v = 0; next = -1; prev = -1; res = -1; cruise = 9; wait = 0; age = 0; stood = 0;
+  active = false; seg = -1; s = 0; v = 0; next = -1; prev = -1; res = -1; pres = -1; held = 0; cruise = 9; wait = 0; age = 0; stood = 0;
   why: Why = 'free'; blocker = -1; braking = false; vt = 0; adv = 0; deny: Why = 'free'; denyBy = -1;
   x = 0; z = 0; hx = 0; hz = 1; px = 0; pz = 0; phx = 0; phz = 1;
   bay = -1; park = 0;                 // S0007 05: the bay segment it has taken, seconds it still stands there
   line: Line | null = null; pi = 0; halt = 0; dwell = -1; pa = 0; ppa = 0;
   readonly len: number; readonly wid: number; readonly fwd: number; readonly back: number; readonly kind: Kind;
   constructor(readonly id: number, readonly spec: CarSpec | null) { this.len = spec?.len ?? 4.4; this.wid = spec?.wid ?? 1.8; this.fwd = this.back = this.len / 2; this.kind = spec?.kind ?? 'car'; }
-  clear(): void { this.active = false; this.seg = -1; this.s = 0; this.v = 0; this.next = -1; this.prev = -1; this.res = -1; this.wait = 0; this.age = 0; this.stood = 0; this.why = 'free'; this.blocker = -1; this.braking = false; this.line = null; this.pi = 0; this.halt = 0; this.dwell = -1; this.pa = this.ppa = 0; }
+  clear(): void { this.active = false; this.seg = -1; this.s = 0; this.v = 0; this.next = -1; this.prev = -1; this.res = -1; this.pres = -1; this.wait = 0; this.age = 0; this.stood = 0; this.why = 'free'; this.blocker = -1; this.braking = false; this.line = null; this.pi = 0; this.halt = 0; this.dwell = -1; this.pa = this.ppa = 0; }
 }
 
+/** The lanes beside lane li at its end (to the same junction, the same street and way): side 1 on its right, -1 on its left, its end a lane width (1.5 to 4.5 m) off. */
+export function besideLanes(segs: Seg[], li: number, side: 1 | -1): number[] {
+  const L = segs[li], e = L.p.length, ex = L.p[e - 2], ez = L.p[e - 1], tx = ex - L.p[e - 4], tz = ez - L.p[e - 3], tl = Math.hypot(tx, tz) || 1, out: number[] = [];
+  for (const N of segs) {
+    if (N.move || N === L || N.cw !== L.cw || N.d !== L.d || N.to !== L.to) continue;
+    const n = N.p.length, dx = N.p[n - 2] - ex, dz = N.p[n - 1] - ez, lat = (-dx * tz + dz * tx) / tl;      // positive: right of L's way (x east, z south)
+    if (lat * side > 1.5 && lat * side < 4.5) out.push(N.id);
+  }
+  return out;
+}
+/** Seconds car v needs for the next d metres: at its speed, or speeding up from (nearly) rest. */
+const reach = (v: Car, d: number): number => (v.v > 4 ? d / v.v : Math.sqrt(2 * Math.max(0, d) / ACCEL));
 export const safeSpeed = (d: number, vl = 0, f = FOLLOW): number => { const k = f.b * f.tau; return -k + Math.sqrt(k * k + vl * vl + 2 * f.b * Math.max(0, d)); };
 
 // ── polylines ──
@@ -131,7 +151,7 @@ export function capsOf(p: number[], cum: number[]): Float32Array {
 
 // ── the lane network from the plan ──
 interface Group { lanes: number[]; from: number; to: number; internal: boolean; link: number; d: number; bus?: boolean }      // the lanes of one direction of one stretch, from the right (bus: the bus lane of that stretch)
-interface LaneG { p: number[]; cw: number; d: number; k: number; n: number; from: number; to: number; group: number; internal: boolean; src: boolean; sink: boolean; dead: boolean; extTo: number; extFrom: number; sig: Seg['sig']; rank: number; bus?: boolean }
+interface LaneG { p: number[]; cw: number; d: number; k: number; n: number; from: number; to: number; group: number; internal: boolean; src: boolean; sink: boolean; dead: boolean; extTo: number; extFrom: number; sig: Seg['sig']; rank: number; bus?: boolean; allow?: string }
 /** Where a carriageway leaves the plot: its centre line there and the direction out (the run-ons of its lanes bend from here, js/core/road-transit.ts lays a tram track beside them). */
 export interface RunEnd { x: number; z: number; ox: number; oz: number }
 export interface Net { segs: Seg[]; sources: number[]; junctions: number; ends: RunEnd[]; comp: number[] }       // comp: the junction (complex) every plan junction node belongs to
@@ -154,6 +174,12 @@ export function buildNet(plan: RoadPlan, half: number, lights: Light[], rails: n
   const lanesAt = (ci: number, s: number, d: number, kind: 'general' | 'bus' = 'general'): number[] => {
     const c = cws[ci], ss = wrap(ci, s), part = c.parts.find((q) => ss >= q.s0 - 1e-6 && ss <= q.s1 + 1e-6) ?? c.parts[c.parts.length - 1];
     return part.lanes.filter((l) => l.dir === d && l.kind === kind).map((l) => l.off).sort((a, b) => (d > 0 ? b - a : a - b));
+  };
+  // S0007 08: the turns OSM allows from the k-th general lane from the right of direction d at arc s (turn:lanes)
+  const allowAt = (ci: number, s: number, d: number, k: number): string | undefined => {
+    const c = cws[ci], ss = wrap(ci, s), part = c.parts.find((q) => ss >= q.s0 - 1e-6 && ss <= q.s1 + 1e-6) ?? c.parts[c.parts.length - 1];
+    const l = part.lanes.filter((q) => q.dir === d && q.kind === 'general').sort((a, b) => (d > 0 ? b.off - a.off : a.off - b.off));
+    return l[Math.min(k, l.length - 1)]?.turn;
   };
   const armOf = (ji: number, ci: number, s: number, sign: number): number => J[ji].arms.findIndex((a) => a.cw === ci && a.sign === sign && (Math.abs(a.s - s) < 0.6 || (cws[ci].closed && Math.abs(Math.abs(a.s - s) - cwLen[ci]) < 0.6)));
   const mouthOf = (ji: number, ai: number): number => { const a = J[ji].arms[ai]; return Math.min(20, Math.max(a.mouth, a.clear) + 0.5); };
@@ -269,6 +295,7 @@ export function buildNet(plan: RoadPlan, half: number, lights: Light[], rails: n
           const light = a && a.stop !== undefined ? lights.find((l) => Math.abs(l.x - j.x) < 0.5 && Math.abs(l.z - j.z) < 0.5) : undefined;
           if (a && light) ln.sig = { light, group: a.group };
         }
+        if (!bus) { const al = allowAt(q.cw, d > 0 ? s1 : s0, d, kk); if (al) ln.allow = al; }
         G.lanes.push(lanes.length); lanes.push(ln);
       }
     }
@@ -299,7 +326,7 @@ export function buildNet(plan: RoadPlan, half: number, lights: Light[], rails: n
   const blank = (p: number[], move: boolean): Seg => newSeg(segs.length, p, move);
   lanes.forEach((ln, i) => {
     if (ln.internal) return;
-    const s = blank(ln.p, false); Object.assign(s, { from: ln.from, to: ln.to, src: ln.src, sink: ln.sink, extTo: ln.extTo, extFrom: ln.extFrom || s.len, sig: ln.sig, rank: ln.rank, cw: ln.cw, d: ln.d, k: ln.k, n: ln.n, live: ln.sink, only: ln.bus ? 1 : 0 });
+    const s = blank(ln.p, false); Object.assign(s, { from: ln.from, to: ln.to, src: ln.src, sink: ln.sink, extTo: ln.extTo, extFrom: ln.extFrom || s.len, sig: ln.sig, rank: ln.rank, cw: ln.cw, d: ln.d, k: ln.k, n: ln.n, live: ln.sink, only: ln.bus ? 1 : 0, ...(ln.allow ? { allow: ln.allow } : {}) });
     if (ln.dead) { s.live = false; dead.add(s.id); }
     segOf.set(i, segs.length); segs.push(s);
   });
@@ -388,13 +415,16 @@ export function buildNet(plan: RoadPlan, half: number, lights: Light[], rails: n
           segs[sIn].next.push(M.id); segs[so].into.push(M.id); segs.push(M);
         };
         // S0007 07: a way through the inner stretches whose own light and an inner stop line are never green together: one curve across the complex instead, if one keeps off those lines
+        const innerMarks = (line: number[]): Seg['marks'] => { const own = segs[sIn].sig; return stopMarks(blank(line, true), lights).filter((q) => !(own && own.light === q.light && own.group === q.group && q.s < 2)); };
         const trapped = (line: number[]): boolean => {
-          const own = segs[sIn].sig, mk = stopMarks(blank(line, true), lights).filter((q) => !(own && own.light === q.light && own.group === q.group && q.s < 2)); if (!mk.length) return false;
+          const own = segs[sIn].sig, mk = innerMarks(line); if (!mk.length) return false;
           for (let u = 0; u < PHASE.period; u += 0.25) if ((!own || lightState(own.light, own.group, u) === 0) && mk.every((q) => lightState(q.light, q.group, u) === 0)) return false;
           return true;
         };
         let base = k === outK && chain ? make(0) : null;
         if (base && chain && chain.length && !only && trapped(base)) { const d = make(1); if (d && !trapped(d)) { add(d, true); continue; } }
+        // S0007 08: a left turn that the inner stretches bend much tighter than one curve across the complex would be takes that curve, if it crosses no inner stop line
+        if (base && cls === 2 && chain && chain.length && !only) { const d = make(1); if (d && drivable(d, 9) > drivable(base, 9) * 1.5 && !innerMarks(d).length) base = d; }
         // S0007 07: a bend too tight between the ends of its lanes: the curve starts earlier and ends later (the lanes of a bend lead only into each other)
         if (!base && bent) for (const T of BEND_TRIM) { const a = trim(sIn, li, true, T), b = trim(so, G.lanes[k], false, T); base = make(0); if (base) break; a(); b(); }
         if (base) { add(base, false); continue; }
@@ -460,8 +490,48 @@ export function buildNet(plan: RoadPlan, half: number, lights: Light[], rails: n
     if (room < POCKET_MIN) out.add(S.id);
   }
   if (out.size) settle(segs, out, dead);
+  planArrows(segs, lights);        // S0007 08
   const sources = segs.filter((s) => !s.move && s.src && s.car).map((s) => s.id);
   return { segs, sources, junctions: new Set(comp).size, ends: runEnds, comp };
+}
+// ── turn arrows (S0007 08) ──
+export const ARROW_MIN = 4, ARROW_LATE = 1;       // s: the shortest arrow worth a lamp (two cars); a car starting from rest before its line needs ARROW_LATE s to cross it
+const ARROW_STEP = 0.25;
+/** A right turn gets a green arrow only from a right-turn lane (OSM turn:lanes of the lane all 'right'), while its own light is red and the cross street (the other group
+ *  of the same light) has green. The walkers on the zebra of the arm it turns into set the rest:
+ *   - it lights once the last of them is over. walkNeed is that time, margin included (they start only while that much red is left), so nothing is added to it;
+ *   - it goes out so early that the last car over the line has its rear off that zebra before they may start again (arrowRun, from rest at the line).
+ *  With a 12 s green of the cross street, whose zebra is let go 2 s after it ends, that leaves 7 to 9 s; a target arm without a signalled zebra leaves the whole green. The car gives way to the cross street and to the walkers of its own
+ *  arm as at any green. No left arrows, no permissive lefts. */
+function planArrows(segs: Seg[], lights: Light[]): void {
+  const n = Math.round(PHASE.period / ARROW_STEP);
+  for (const M of segs) {
+    if (!M.move || !M.live || !M.car || M.cls !== 1 || M.only || M.fan || M.marks.length) continue;
+    const L = segs[M.from], sig = L.sig; if (!sig || !L.allow || !L.allow.split(';').every((x) => /right/.test(x))) continue;
+    const zs = targetZebras(M, lights), at = (k: number): number => ((k % n) + n) % n * ARROW_STEP, run = Math.max(0, ...zs.map((z) => arrowRun(M, z.end)));
+    const free = (t: number): boolean => zs.every(({ l, a }) => { for (let w = -run; w <= walkNeed(a.zw) + ARROW_STEP; w += ARROW_STEP) if (walkOpen(l, a, t - w)) return false; return true; });
+    const on = Array.from({ length: n }, (_, k) => lightState(sig.light, sig.group, at(k)) === 2 && lightState(sig.light, (1 - sig.group) as 0 | 1, at(k)) === 0 && free(at(k)));
+    let best = 0, start = 0;
+    for (let k = 0; k < n; k++) if (on[k] && !on[(k + n - 1) % n]) { let len = 0; while (len < n && on[(k + len) % n]) len++; if (len > best) { best = len; start = k; } }
+    if (best * ARROW_STEP >= ARROW_MIN) M.arrow = [start * ARROW_STEP, best * ARROW_STEP];
+  }
+}
+/** The signalled zebras on the second half of move M (those of the arm it turns into) and the arc where it leaves them. */
+export function targetZebras(M: Seg, lights: Light[]): { l: Light; a: Light['arms'][number]; end: number }[] {
+  const pt: Pt = { x: 0, z: 0, tx: 0, tz: 0 }, out: { l: Light; a: Light['arms'][number]; end: number }[] = [];
+  for (const l of lights) for (const a of l.arms) {
+    if (a.zx === undefined || a.zz === undefined || a.zw === undefined) continue;
+    let end = -1;
+    for (let u = M.len / 2; u <= M.len; u += 0.5) { lineAt(M.p, M.cum, u, pt); const dx = pt.x - a.zx, dz = pt.z - a.zz; if (Math.abs(dx * a.tx + dz * a.tz) < 2.4 && Math.abs(-dx * a.tz + dz * a.tx) < a.zw + 0.3) end = u; }
+    if (end >= 0) out.push({ l, a, end });
+  }
+  return out;
+}
+/** Seconds a car (5 m) needs from rest at the stop line until its rear is past arc `end` of move M. */
+function arrowRun(M: Seg, end: number): number {
+  let t = 0, u = 0, v = 0;
+  while (u < end + 5 && t < 20) { v = Math.min(v + ACCEL * 0.1, u < M.len ? M.cap[Math.min(M.cap.length - 1, Math.round(u))] : 99, 8); u += v * 0.1; t += 0.1; }
+  return t;
 }
 export const POCKET_MIN = 7;           // m: room before an inner stop line for a car to wait in (a move whose lights are never green together needs it, S0007 06)
 /** Which segments are driven: `live`, a way out of the plot can be reached from it (a lane keeps only its live moves), and `car`, a car may take it (no bus or tram segment) and still find a way out without one. */
@@ -496,7 +566,7 @@ export function trackStretches(S: Seg, rails: number[][], half = 2.6): [number, 
 /** A segment along line p (a lane, or a move when `move`), not linked to anything yet. */
 export function newSeg(id: number, p: number[], move: boolean): Seg {
   const cum = cumOf(p);
-  return { id, move, p, cum, len: cum[cum.length - 1], cap: capsOf(p, cum), next: [], from: -1, to: -1, into: [], src: false, sink: false, extTo: 0, extFrom: 0, sig: null, rank: 1, live: false, junction: -1, turn: 0, cls: 0, conflicts: [], sameIn: [], marks: [], keep: [], cw: -1, d: 0, k: 0, n: 0, only: 0, car: false, tracks: [], lanes: [] };
+  return { id, move, p, cum, len: cum[cum.length - 1], cap: capsOf(p, cum), next: [], from: -1, to: -1, into: [], gap: STOP_GAP, src: false, sink: false, extTo: 0, extFrom: 0, sig: null, rank: 1, live: false, junction: -1, turn: 0, cls: 0, conflicts: [], sameIn: [], marks: [], keep: [], cw: -1, d: 0, k: 0, n: 0, only: 0, car: false, tracks: [], lanes: [] };
 }
 /** The signal stop lines segment S crosses driving along it: an arm it comes in along (heading against the arm) whose stop line it passes within `side` m of the arm's line
  *  (4.5 m: a lane of the arm; a tram track in the median between the two halves of a divided road lies further out). */
@@ -593,6 +663,20 @@ export interface RoadTrafficOptions { half: number; lights?: Light[]; seed?: num
 /** Rectangle of a body: centre, unit axis along it, half length and half width (js/core/boxes.ts Rect). */
 export interface Body { x: number; z: number; ux: number; uz: number; a: number; b: number }
 const SECTIONS = { tram: [[3.0, 15.8, 9.4], [15.8, 24.4, 6.5]] };     // from the front bumper: two points of a section on the path (its chord) and its half length (a tram as js/trams.ts places it; a bus: js/core/bus-pose.ts)
+/** The sections of a tram, each on the chord between its two points on the path; `at` gives the path `back` m behind the front bumper. */
+export function tramBodies(at: (back: number, out: Pt) => void, wid = 2.65): Body[] {
+  const a: Pt = { x: 0, z: 0, tx: 0, tz: 0 }, b: Pt = { x: 0, z: 0, tx: 0, tz: 0 };
+  return SECTIONS.tram.map(([d0, d1, h]) => {
+    at(d0, a); at(d1, b); const ux = a.x - b.x, uz = a.z - b.z, l = Math.hypot(ux, uz) || 1;
+    return { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, ux: ux / l, uz: uz / l, a: h, b: wid / 2 };
+  });
+}
+/** The point at arc u along line l (its path; past the ends the end segments run on straight). */
+export function pathPoint(segs: Seg[], l: Line, u: number, out: Pt): void {
+  const st = l.start; let k = 0, hi = st.length - 1;
+  while (k < hi) { const m = (k + hi + 1) >> 1; if (st[m] <= u) k = m; else hi = m - 1; }
+  const S = segs[l.path[k]]; lineAt(S.p, S.cum, u - st[k], out);
+}
 export class RoadTraffic {
   readonly net: Net; readonly cars: Car[];
   private veh: Veh[]; private seed: number; private readonly seed0: number;
@@ -605,6 +689,8 @@ export class RoadTraffic {
     this.half = opts.half; this.net = buildNet(plan, opts.half, opts.lights ?? [], opts.rails ?? []);
     if (opts.rails) this.setRails(opts.rails);
     this.transit = opts.transit ? opts.transit(this.net, opts.lights ?? [], opts.half) : null;
+    // S0007 08: a car waits clear of the tram's crossing, which starts a little before the rails (one that stood in it and the tram waited for each other)
+    for (const S of this.net.segs) for (const k of S.keep) for (const c of S.tracks) if (c.a0 < k[0] && c.a1 > k[0]) k[0] = c.a0;
     this.veh = specs.map((s, i) => new Veh(i, s)); this.cars = this.veh;
     this.seed = this.seed0 = (opts.seed ?? 20260524) || 1;       // (the Lehmer generator stays at 0 from 0: S0007 07 review)
     this.onSeg = this.net.segs.map(() => []); this.holders = this.net.segs.map(() => []); this.head = this.net.segs.map(() => null);
@@ -668,6 +754,23 @@ export class RoadTraffic {
   stopLines(): { seg: number; x: number; z: number; tx: number; tz: number; light: Light; group: 0 | 1 }[] {
     return this.net.segs.filter((s) => !s.move && s.sig && s.live).map((s) => { lineAt(s.p, s.cum, s.len, this.p1); return { seg: s.id, x: this.p1.x, z: this.p1.z, tx: this.p1.tx, tz: this.p1.tz, light: (s.sig as { light: Light }).light, group: (s.sig as { group: 0 | 1 }).group }; });
   }
+  /** S0007 08: is the green arrow of move m lit at time t? */
+  arrowOn(m: number, t: number): boolean {
+    const a = this.net.segs[m].arrow; return !!a && arrowLit(a[0], a[1], t);
+  }
+  /** S0007 08: the green arrows for the signal heads: the light and arm of the turning lanes, right (1) or left (2), when it lights (`at` s of the cycle, for `len` s) and its moves. */
+  arrows(): { light: Light; arm: number; cls: 1 | 2; at: number; len: number; moves: number[] }[] {
+    const out: { light: Light; arm: number; cls: 1 | 2; at: number; len: number; moves: number[] }[] = [], segs = this.net.segs;
+    for (const M of segs) {
+      if (!M.arrow) continue;
+      const L = segs[M.from], sig = L.sig as NonNullable<Seg['sig']>, ex = L.p[L.p.length - 2], ez = L.p[L.p.length - 1];
+      let arm = -1, best = Infinity; sig.light.arms.forEach((a, i) => { if (a.group !== sig.group || a.tram) return; const d = Math.hypot(a.x - ex, a.z - ez); if (d < best) { best = d; arm = i; } });
+      if (arm < 0) continue;
+      const had = out.find((o) => o.light === sig.light && o.arm === arm && o.cls === M.cls && o.at === M.arrow![0] && o.len === M.arrow![1]);
+      if (had) had.moves.push(M.id); else out.push({ light: sig.light, arm, cls: M.cls as 1 | 2, at: M.arrow[0], len: M.arrow[1], moves: [M.id] });
+    }
+    return out;
+  }
   /** Every driving car within r of (x, z) as the walkers at a zebra see it: front bumper, centre, heading, speed. */
   scan(x: number, z: number, r: number, visit: (c: { fx: number; fz: number; mx: number; mz: number; hx: number; hz: number; v: number }) => void): void {
     const o = { fx: 0, fz: 0, mx: 0, mz: 0, hx: 0, hz: 0, v: 0 };
@@ -721,6 +824,8 @@ export class RoadTraffic {
     }
   }
   private sigState(S: Seg, t: number): number { return S.sig ? lightState(S.sig.light, S.sig.group, t) : 0; }
+  /** The signal of move m at time t: its lane's light, or green while its arrow is lit (S0007 08). */
+  private moveState(m: number, t: number): number { return this.arrowOn(m, t) ? 0 : this.sigState(this.net.segs[this.net.segs[m].from], t); }
 
   private plan(v: Veh, t: number): void {
     const segs = this.net.segs, S = segs[v.seg], front = v.s + v.fwd;
@@ -738,14 +843,18 @@ export class RoadTraffic {
     // the junction ahead: wait before the stop line until the move is granted
     if (!S.move && v.next >= 0) {
       const dE = S.len - front;
-      let ask = v.v * v.v / (2 * B_COMF) + v.v + 4, dW = dE;       // dW: to where it would wait
-      for (const [z0, z1] of S.keep) if (z1 + v.len + 1 > S.len - STOP_GAP) { if (front < z0 + 0.1) ask = Math.max(ask, S.len - z0 + 3); dW = Math.min(dW, z0 - front); }       // a track too close to the line to wait between: it asks before the track
-      const clear = dW < dE && dW > -0.1 ? (dE + 2) / Math.max(3, v.v) + 2 : 0;       // (before such a track: it goes only if the light stays green until it is over the line, S0007 07)
+      let ask = v.v * v.v / (2 * B_COMF) + v.v + 3 + S.gap, dW = dE, over = Infinity;       // dW: to where it would wait
+      for (const [z0, z1] of S.keep) if (z1 + v.len + 1 > S.len - STOP_GAP) { const c = front < z0 + 0.1 ? undefined : S.tracks.find((q) => q.a0 > z0 && q.a0 < z1 && front < q.a0); if (c || front < z0 + 0.1) ask = Math.max(ask, S.len - z0 + 3); if (c) over = c.a0 - front; dW = Math.min(dW, c ? over : z0 - front); }       // a track too close to the line to wait between: it asks before the track
+      // (S0007 08: past z0, where that track still runs along the lane, it waits before the rails cross the lane: one that a tram held there kept its grant and crossed the line on red)
+      const clear = dW < dE && dW > -0.1 ? reach(v, dE + 2) + 2 : 0;       // (before such a track: it goes only if the light stays green until it is over the line, S0007 07)
       // amber or red before it got there and it can still stop (before such a track: S0007 07, never on it); before such a track also when the green ends before it would be over
       // the line (S0007 08: one held before the track by a tram started late in the green and crossed the line on red)
-      if (v.res >= 0 && dW > v.v * v.v / (2 * B_MAX) + 0.3 && (this.sigState(S, t) !== 0 || (clear > 0 && !this.greenFor(S, t, clear)))) this.release(v);
-      if (v.res < 0 && this.head[v.seg] === v && dE < ask) { if (!clear || this.greenFor(S, t, clear)) this.grant(v, v.next, dE, t); else { v.deny = 'red'; v.denyBy = -1; } }
-      if (v.res < 0) { const q = safeSpeed(dE - STOP_GAP); if (q < vt) { vt = q; why = v.deny; by = v.denyBy; } adv = Math.min(adv, dE - STOP_GAP); }
+      if (v.res >= 0 && v.res === v.next && dW > v.v * v.v / (2 * B_MAX) + 0.3 && (this.moveState(v.next, t) !== 0 || (clear > 0 && !this.greenFor(v.next, t, clear)))) this.release(v);
+      if (v.res < 0 && this.head[v.seg] === v && dE < ask) { if (!clear || this.greenFor(v.next, t, clear)) this.grant(v, v.next, dE, t); else { v.deny = 'red'; v.denyBy = -1; } }
+      else if (v.res !== v.next && v.res >= 0 && v.pres < 0 && this.head[v.seg] === v && dE < ask) {       // S0007 08: it keeps the move behind until its rear is off it (it was let go at the next red light, with the tail of a tram still on it)
+        const prev = v.res; v.res = -1; if (!clear || this.greenFor(v.next, t, clear)) this.grant(v, v.next, dE, t); else { v.deny = 'red'; v.denyBy = -1; } if (v.res >= 0) v.pres = prev; else v.res = prev;
+      }
+      if (v.res !== v.next) { const d = Math.min(dE - S.gap, over - 0.8), q = safeSpeed(d); if (q < vt) { vt = q; why = v.deny; by = v.denyBy; } adv = Math.min(adv, Math.max(0, d)); }
     }
     // signal stop lines on the way (inside a junction too): red stops the car, amber when it still can
     for (const [si, base] of this.route(v)) {
@@ -760,7 +869,7 @@ export class RoadTraffic {
     {
       let stopAt = Infinity, sWhy: Why = 'follow', sBy = -1;
       if (this.leaderGap < LOOK && this.leaderV < 3) { stopAt = front + this.leaderGap - FOLLOW.s0; sBy = this.leaderId; }
-      if (!S.move && v.next >= 0 && v.res < 0 && S.len - STOP_GAP < stopAt) { stopAt = S.len - STOP_GAP; sWhy = v.deny; sBy = v.denyBy; }
+      if (!S.move && v.next >= 0 && v.res !== v.next && S.len - S.gap < stopAt) { stopAt = S.len - S.gap; sWhy = v.deny; sBy = v.denyBy; }
       // (S0007 08: and before a tram crossing where a tram comes: one stopped for it on the stretch where the same track runs along its lane)
       for (const [si, base] of this.route(v)) {
         if (base - front > 50) break;
@@ -836,17 +945,18 @@ export class RoadTraffic {
   /** May car v (front dE m before its stop line) take move m now? Sets v.res, or v.deny and v.denyBy. */
   private grant(v: Veh, m: number, dE: number, t: number): void {
     const segs = this.net.segs, M = segs[m], L = segs[M.from];
-    const deny = (why: Why, by = -1): void => { v.deny = why; v.denyBy = by; };
-    const st = this.sigState(L, t);
+    const deny = (why: Why, by = -1): void => { v.deny = why; v.denyBy = by; v.held = why === 'zebra' ? v.held + STEP : 0; };
+    const st = this.moveState(m, t);
     if (st === 2 || (st === 1 && dE > v.v * v.v / (2 * B_MAX))) return deny('red');
+    if (st === 0 && M.arrow && this.sigState(L, t) !== 0) for (let u = 0; u <= dE / Math.max(3, v.v) + ARROW_LATE; u += 0.25) if (!this.arrowOn(m, t + u)) return deny('red');       // (S0007 08: on an arrow only one that is over the line while it is lit)
     // a stop line inside the junction that shows red: the car may only go on if it can wait before that line, behind the cars already waiting there (S0007 06)
     for (const mk of M.marks) if (lightState(mk.light, mk.group, t) !== 0) {
       let queued = 0; for (const o of this.holders[m]) if (o !== v && (o.seg !== m || o.s < mk.s)) queued += o.len + FOLLOW.s0;
       if (queued + v.len + FOLLOW.s0 > this.pocket(m, mk.s)) return deny('red');
     }
     for (const c of M.conflicts) for (const o of this.holders[c.m]) {
-      if (o.seg === c.m && o.s - o.back > (c.merge ? c.b0 : c.b1) + 0.5) continue;       // past the shared stretch; or, where the two merge into one lane, wholly in it (it goes first, this car follows it)
-      if (this.heldBack(o, c, v, dE, t)) continue;       // waiting before an inner stop line that stays red until this car is through
+      if (o.seg === c.m && o.s - o.back > (c.merge ? c.b0 : c.b1) + (M.only === 2 ? 1.5 : 0.5)) continue;       // past the shared stretch; or, where the two merge into one lane, wholly in it (it goes first, this car follows it)
+      if (this.heldBack(o, c, v, M, dE, t)) continue;       // waiting before an inner stop line that stays red until this car is through
       return deny('yield', o.id);
     }
     // S0007 07: a bus turning swings its rear over the lane beside it (the right one in a left turn): it waits while a car on that lane goes into the junction (it has
@@ -854,7 +964,7 @@ export class RoadTraffic {
     // two over), and the cars standing there wait for the bus instead (swingBy): a bus waited for a queue that waited for it.
     if (v.kind === 'bus' && M.cls !== 0) for (const N of this.besideOf(L.id, M.cls === 2 ? 1 : -1)) {
       const NL = segs[N].len;
-      for (const o of this.onSeg[N]) if ((o.res >= 0 && o.s - o.back < NL + 1) || (o.v > 1 && o.s + o.fwd + o.v * o.v / (2 * B_COMF) + 1 > NL - STOP_GAP && o.s + o.fwd < NL)) return deny('yield', o.id);
+      for (const o of this.onSeg[N]) if ((o.res >= 0 && o.s - o.back < NL + 1) || (o.v > 1 && o.s + o.fwd + o.v * o.v / (2 * B_COMF) + 1 > NL - segs[N].gap && o.s + o.fwd < NL)) return deny('yield', o.id);
     }
     { const b = this.swingBy(L.id, t); if (b >= 0) return deny('yield', b); }
     // room beyond the junction
@@ -863,13 +973,14 @@ export class RoadTraffic {
     let pending = 0; for (const q of out.into) for (const o of this.holders[q]) if (o !== v && o.seg !== M.to) { pending += o.len + ROOM_GAP; if (last < 0) last = o.id; }
     if (!out.bay && rear - pending < Math.min(v.len + ROOM_GAP, out.len - 1)) return deny('room', last);       // (a stretch shorter than a bus: it waits until the stretch is empty)
     // a tram over lanes away from a junction: nobody on that stretch or too close to stop before it
-    for (const c of M.lanes) for (const o of this.onSeg[c.seg]) {
-      const f = o.s + o.fwd; if (o.s - o.back > c.b1 + 1) continue;
+    // (S0007 08: nor one still on the move into that lane: a bus came off its move too fast to stop, stood on the rails for walkers ahead and the tram ran into it)
+    for (const c of M.lanes) for (const from of [c.seg, ...segs[c.seg].into]) for (const o of this.onSeg[from]) {
+      const s = from === c.seg ? o.s : o.s - segs[from].len, f = s + o.fwd; if (s - o.back > c.b1 + 1) continue;
       if (f > c.b0 - 0.5 || (o.v > 0.5 && f + o.v * o.v / (2 * B_COMF) + 1 > c.b0)) return deny('yield', o.id);
     }
     // walkers, trams
     lineAt(M.p, M.cum, 0, this.p1);
-    if (this.yieldQuery) { const d = this.yieldQuery(this.p1.x, this.p1.z, this.p1.tx, this.p1.tz, M.len + 8, (Lx, out2) => { this.alongMove(M, Lx, this.p2); out2[0] = this.p2.x; out2[1] = this.p2.z; }); if (d < M.len + 8) return deny('zebra'); }
+    if (this.yieldQuery) { const far = Math.min(M.len + 8, ZEBRA_FAR), d = this.yieldQuery(this.p1.x, this.p1.z, this.p1.tx, this.p1.tz, far, (Lx, out2) => { this.alongMove(M, Lx, this.p2); out2[0] = this.p2.x; out2[1] = this.p2.z; }); if (d < far) return deny('zebra'); }       // (S0007 08: not those on a zebra 5 s and more ahead: a left turn across a complex, 86 m long, waited for walkers on its far side until its green was gone)
     if (this.obstacles.length) for (const o of this.obstacles) {
       if (Math.abs(o.x - this.p1.x) > M.len + 20 || Math.abs(o.z - this.p1.z) > M.len + 20) continue;
       for (let u = 0; u <= M.len + 6; u += 1) { this.alongMove(M, u, this.p2); if (Math.hypot(this.p2.x - o.x, this.p2.z - o.z) < o.r + v.wid / 2 + 0.5) return deny('obstacle'); }
@@ -881,19 +992,20 @@ export class RoadTraffic {
       for (const c of M.conflicts) {
         const Q = segs[c.m], o = this.head[Q.from];
         if (!o || o.next !== c.m || o.res >= 0 || o.seg !== Q.from) continue;
-        const Lo = segs[Q.from]; if (this.sigState(Lo, t) !== 0) continue;
+        const Lo = segs[Q.from]; if (this.moveState(c.m, t) !== 0) continue;
         const dO = Lo.len - (o.s + o.fwd), theirs = this.prio(Q, !!Lo.sig);
-        const longWait = o.v < 0.1 && o.wait > FAIR && o.wait > v.wait && o.deny !== 'zebra';       // (S0007 07: not one held by walkers: it goes when they have crossed, the others meanwhile)
-        const coming = v.wait <= FAIR && o.v > 1 && dO / o.v < ETA && (theirs > mine || (theirs === mine && o.id < v.id));
+        const longWait = o.v < 0.1 && o.wait > (Lo.sig ? FAIR_SIG : FAIR) && o.wait > v.wait && !(o.deny === 'zebra' && o.held > ZEBRA_HOLD) && !(o.deny === 'room' && !c.merge);       // (S0007 07: not one held by walkers: it goes when they have crossed, the others meanwhile; S0007 08: from ZEBRA_HOLD s on: in the first step of a green the last walkers are still on the zebra, and the others went first every cycle; S0007 08: nor one with no room behind the junction, unless both want that room)
+        const coming = v.wait <= (L.sig ? FAIR_SIG : FAIR) && o.v > 1 && dO / o.v < ETA && (theirs > mine || (theirs === mine && o.id < v.id));
         if (longWait || coming) return deny('yield', o.id);
       }
     }
     v.res = m; this.holders[m].push(v); v.deny = 'free'; v.denyBy = -1;
   }
   /** Car o holds move c.m but has an inner stop line before the stretch it shares with car v's move ahead of it, red for longer than v needs to get through that stretch (S0007 06). */
-  private heldBack(o: Veh, c: { m: number; a1: number; b0: number }, v: Veh, dE: number, t: number): boolean {
+  private heldBack(o: Veh, c: { m: number; a1: number; b0: number }, v: Veh, M: Seg, dE: number, t: number): boolean {
     const Q = this.net.segs[c.m], at = o.seg === c.m ? o.s + o.fwd : -(this.net.segs[o.seg].len - o.s - o.fwd);       // o's front bumper along move Q (negative: still before it)
-    const d = dE + c.a1 + v.len, need = (v.v > 1 ? d / v.v : Math.sqrt(2 * d / ACCEL)) + 2;       // seconds v needs to be wholly past the shared stretch
+    // seconds v needs to be wholly past the shared stretch (S0007 08: at its cruise and through the curves of its move; a tram was let go as if it sped up all the way and met the car halfway)
+    let need = 2 + (v.cruise - v.v) / (2 * ACCEL) + (dE + v.len) / v.cruise; for (let u = 0; u < c.a1; u += 1) need += 1 / Math.max(1, Math.min(v.cruise, M.cap[Math.min(M.cap.length - 1, Math.floor(u))]));
     for (const mk of Q.marks) {
       if (mk.s < at - 0.05 || mk.s > c.b0) continue;
       let red = 0; while (red < PHASE.period && lightState(mk.light, mk.group, t + red) !== 0) red += 0.25;
@@ -918,18 +1030,11 @@ export class RoadTraffic {
     }
     return -1;
   }
-  /** The lanes beside lane li at its end (to the same junction, the same street and way): side 1 on its right, -1 on its left, its end a lane width (1.5 to 4.5 m) off. */
-  private besideOf(li: number, side: 1 | -1): number[] {
-    const segs = this.net.segs, L = segs[li], e = L.p.length, ex = L.p[e - 2], ez = L.p[e - 1], tx = ex - L.p[e - 4], tz = ez - L.p[e - 3], tl = Math.hypot(tx, tz) || 1, out: number[] = [];
-    for (const N of segs) {
-      if (N.move || N === L || N.cw !== L.cw || N.d !== L.d || N.to !== L.to) continue;
-      const n = N.p.length, dx = N.p[n - 2] - ex, dz = N.p[n - 1] - ez, lat = (-dx * tz + dz * tx) / tl;      // positive: right of L's way (x east, z south)
-      if (lat * side > 1.5 && lat * side < 4.5) out.push(N.id);
-    }
-    return out;
-  }
+  private besideOf(li: number, side: 1 | -1): number[] { return besideLanes(this.net.segs, li, side); }
   private alongMove(M: Seg, u: number, out: Pt): void { if (u <= M.len) lineAt(M.p, M.cum, u, out); else { const L = this.net.segs[M.to]; lineAt(L.p, L.cum, u - M.len, out); } }
   private release(v: Veh): void { if (v.res < 0) return; const h = this.holders[v.res], i = h.indexOf(v); if (i >= 0) h.splice(i, 1); v.res = -1; }
+
+  private letGo(v: Veh): void { if (v.pres < 0) return; const h = this.holders[v.pres], i = h.indexOf(v); if (i >= 0) h.splice(i, 1); v.pres = -1; }
 
   private move(v: Veh): void {
     const segs = this.net.segs, dt = STEP, v0 = v.v;
@@ -949,8 +1054,9 @@ export class RoadTraffic {
     v.ppa = v.pa; if (v.line) v.pa = v.line.start[v.pi] + v.s;
     if (v.dwell >= 0) v.dwell += dt;
     if (v.res >= 0 && v.seg === segs[v.res].to && v.s - v.back > 0) this.release(v);
+    if (v.pres >= 0) { const P = segs[v.pres], out = v.seg === P.to ? v.s - v.back : v.seg !== v.pres ? v.s - v.back + segs[P.to].len : -1; if (out > 0) this.letGo(v); }
     const S = segs[v.seg];
-    if (S.sink && v.s - v.back > S.len) { this.release(v); v.active = false; return; }
+    if (S.sink && v.s - v.back > S.len) { this.release(v); this.letGo(v); v.active = false; return; }
     // braking: slowing down, or standing where it has to stand
     const dec = (v0 - v.v) / dt;
     if (dec > 0.5 || (v.v < 0.05 && v.vt < 0.05)) v.braking = true; else if (dec < 0.1) v.braking = false;
@@ -983,12 +1089,7 @@ export class RoadTraffic {
     this.reserve(v, next[k]);
     return next[k];
   }
-  /** The point at arc u along line l (its path; past the ends the end segments run on straight). */
-  private pathAt(l: Line, u: number, out: Pt): void {
-    const st = l.start; let k = 0, hi = st.length - 1;
-    while (k < hi) { const m = (k + hi + 1) >> 1; if (st[m] <= u) k = m; else hi = m - 1; }
-    const S = this.net.segs[l.path[k]]; lineAt(S.p, S.cum, u - st[k], out);
-  }
+  private pathAt(l: Line, u: number, out: Pt): void { pathPoint(this.net.segs, l, u, out); }
   /** A bus or tram drawn between its last two steps: the arc of its front bumper along its path. */
   noseAt(i: number, alpha: number): number { const v = this.veh[i]; return v.ppa + (v.pa - v.ppa) * alpha + v.fwd; }
   /** A bus or tram drawn between its last two steps: the point `back` m behind its front bumper on its path, and the direction there. False for a car. */
@@ -998,17 +1099,9 @@ export class RoadTraffic {
   }
   /** The body of vehicle i as rectangles: a car or solo bus one, an articulated bus or a tram one per section (each on the chord between its pivots). */
   bodies(i: number, out: Body[], alpha = 1): void {
-    const v = this.veh[i], a = this.p1, b = this.p2;
+    const v = this.veh[i];
     if (v.kind === 'bus') { busBodies(busPose((ds, o) => { this.along(i, BUS_AXLES.front + ds, alpha, o); }, v.len > 15, this.busAt), v.wid, out); return; }      // as js/world.ts draws it
-    const secs = v.kind === 'tram' ? SECTIONS.tram : null;
-    if (v.line && secs) {
-      for (const [d0, d1, h] of secs) {
-        this.along(i, d0, alpha, a); this.along(i, d1, alpha, b);
-        const ux = a.x - b.x, uz = a.z - b.z, l = Math.hypot(ux, uz) || 1;
-        out.push({ x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, ux: ux / l, uz: uz / l, a: h, b: v.wid / 2 });
-      }
-      return;
-    }
+    if (v.line && v.kind === 'tram') { out.push(...tramBodies((back, o) => { this.along(i, back, alpha, o); }, v.wid)); return; }
     const o = { x: 0, z: 0, hx: 0, hz: 1 }; this.pose(i, alpha, o);
     out.push({ x: o.x, z: o.z, ux: o.hx, uz: o.hz, a: v.len / 2, b: v.wid / 2 });
   }
@@ -1070,7 +1163,7 @@ export class RoadTraffic {
   /** How likely move m is taken: a move into a car park only while it has a free bay. */
   private readonly lift: number[];
   /** The lane's own light stays green (or it has none) for the next `secs` s. */
-  private greenFor(S: Seg, t: number, secs: number): boolean { for (let u = 0; u <= secs; u += 0.25) if (this.sigState(S, t + u) !== 0) return false; return true; }
+  private greenFor(m: number, t: number, secs: number): boolean { for (let u = 0; u <= secs; u += 0.25) if (this.moveState(m, t + u) !== 0) return false; return true; }
   private lotOpen(m: number): number { const segs = this.net.segs, L = segs[segs[m].to]; return !L.hub ? 1 : L.next.some((pm) => !this.taken.has(segs[pm].to)) ? LOT_W : 0; }
   /** Car v takes move m: into a car park it takes a free bay there. */
   private reserve(v: Veh, m: number): void {
@@ -1139,7 +1232,7 @@ function lotEnd(plan: RoadPlan, cw: number, x: number, z: number): boolean {
  *  a move into it from the lane into the car park and one out of it backwards to the cusp, then forward to the lane out (moves of one junction per car park). */
 function addCarParks(plan: RoadPlan, segs: Seg[], j0: number): void {
   const make = (p: number[], move: boolean): Seg => {
-    const q = dedupe(p), cum = cumOf(q), s: Seg = { id: segs.length, move, p: q, cum, len: cum[cum.length - 1], cap: capsOf(q, cum), next: [], from: -1, to: -1, into: [], src: false, sink: false, extTo: 0, extFrom: 0, sig: null, rank: 0, live: false, junction: -1, turn: 0, cls: 0, conflicts: [], sameIn: [], marks: [], keep: [], cw: -1, d: 0, k: 0, n: 0, only: 0, car: false, tracks: [], lanes: [] };
+    const q = dedupe(p), cum = cumOf(q), s: Seg = { id: segs.length, move, p: q, cum, len: cum[cum.length - 1], cap: capsOf(q, cum), next: [], from: -1, to: -1, into: [], gap: STOP_GAP, src: false, sink: false, extTo: 0, extFrom: 0, sig: null, rank: 0, live: false, junction: -1, turn: 0, cls: 0, conflicts: [], sameIn: [], marks: [], keep: [], cw: -1, d: 0, k: 0, n: 0, only: 0, car: false, tracks: [], lanes: [] };
     segs.push(s); return s;
   };
   const laneAt = (cw: number, x: number, z: number, atEnd: boolean): Seg | undefined => segs.find((s) => !s.move && !s.only && s.cw === cw && (atEnd ? s.to : s.from) < 0 && !s.src && !s.sink && Math.hypot((atEnd ? s.p[s.p.length - 2] : s.p[0]) - x, (atEnd ? s.p[s.p.length - 1] : s.p[1]) - z) < 2);

@@ -27,6 +27,12 @@ export function planHeads(lights: Light[], opt: { mast: boolean } = { mast: true
   return out;
 }
 
+/** A green turn arrow of the traffic (RoadTraffic.arrows): the light and arm it belongs to, lit for `len` s from `at` s into the cycle. */
+export interface ArrowSignal { light: Light; arm: number; at: number; len: number }
+/** The heads that carry an arrow lamp: every car and mast head of the arm (S0007 08). */
+export const arrowHeads = (lights: Light[], heads: Head[], arrows: ArrowSignal[]): { head: Head; arrow: ArrowSignal }[] =>
+  arrows.flatMap((arrow) => heads.filter((h) => (h.kind === 'car' || h.kind === 'mast') && lights[h.light] === arrow.light && h.arm === arrow.arm).map((head) => ({ head, arrow })));
+
 /** The lit lamp of a head at time t. car and mast: 0 red, 1 amber, 2 green; ped: 0 stand (red), 1 walk (green); tram: 0 stop (bar across), 1 go (bar along). */
 export function litLamp(kind: HeadKind, l: Light, a: LightArm, t: number): number {
   if (kind === 'ped') return walkOpen(l, a, t) ? 1 : 0;

@@ -11,8 +11,11 @@
 //    the first lane full) starts as soon as it can, and the next one a whole headway later, so two vehicles of a line never start closer than the headway.
 //    At a halt a vehicle stands its dwell, and longer while the one before it left that halt less than HOLD x headway ago (at most HOLD_MAX s more): buses
 //    and trams of a line do not close up into a column.
-import { CRUISE, cumOf, lineAt, newSeg, R_OUT, stopMarks, STOP_GAP } from './road-traffic.js';
-import type { Car, Line, Net, Pt, RoadTraffic, Seg, Transit } from './road-traffic.js';
+import { CRUISE, cumOf, lineAt, newSeg, pathPoint, besideLanes, R_OUT, stopMarks, STOP_GAP, tramBodies } from './road-traffic.js';
+import { rectsOverlap } from './boxes.js';
+import { BUS_AXLES, busBodies, busPose } from './bus-pose.js';
+import type { BusPose } from './bus-pose.js';
+import type { Body, Car, Line, Net, Pt, RoadTraffic, Seg, Transit } from './road-traffic.js';
 import type { RoadPlan } from './road-plan.js';
 import type { Light } from './street-detail.js';
 import { pointAt, snapStops } from './tram-route.js';
@@ -52,13 +55,14 @@ export function transitOf(plan: RoadPlan, input: TransitInput): (net: Net, light
   return (net, lights, half) => {
     const lines: Line[] = [];
     for (const l of busLines(net, plan, input.stops, half)) lines.push({ ...l, id: lines.length, headway: input.busHeadway ?? TRANSIT.busHeadway, ...edgesOf(net.segs, l, half) });
-    const tracks = (input.tracks ?? []).map((tr) => ({ ...tr, ext: [...tr.ext] as [number, number] })), full = tracks.map(trackRunOn), crossings: number[][] = [];
+    const tracks = (input.tracks ?? []).map((tr) => ({ ...tr, ext: [...tr.ext] as [number, number] })), dirs = runOnDirs(tracks), full = tracks.map((tr, i) => trackRunOn(tr, dirs[i]));
     tracks.forEach((tr, ti) => {
-      const l = addTrack(net, tr, ti, full, lights, half); if (!l) { crossings.push([]); return; }
-      crossings.push(l.path.filter((si) => net.segs[si].move));
+      const l = addTrack(net, tr, ti, full, lights, half); if (!l) return;
       lines.push({ ...l, id: lines.length, headway: input.tramHeadway ?? TRANSIT.tramHeadway, ...edgesOf(net.segs, l, half) });
     });
-    for (let i = 0; i < crossings.length; i++) for (let j = i + 1; j < crossings.length; j++) for (const a of crossings[i]) for (const b of crossings[j]) trackConflict(net.segs[a], net.segs[b]);
+    busPairs(net.segs, lines); swingGaps(net.segs, lines);
+    const trams = lines.filter((l) => l.kind === 'tram');
+    for (let i = 0; i < trams.length; i++) for (let j = i + 1; j < trams.length; j++) trackConflicts(net.segs, trams[i], trams[j]);
     return timetable(lines);
   };
 }
@@ -227,6 +231,32 @@ export function spaceHalts(halts: Line['halts']): Line['halts'] {
   return out;
 }
 
+/** S0007 08: two moves of a junction that buses of the lines drive, from different lanes into different lanes, share the stretch where two buses would touch: the
+ *  conflicts of the net are measured for cars (W_CONFLICT_BUS only for bus-only moves), and two buses met at Kulturpark, one swinging in. */
+function busPairs(segs: Seg[], lines: Line[]): void {
+  const bus = lines.filter((l) => l.kind === 'bus');
+  for (const A of bus) for (const B of bus) A.path.forEach((ai, i) => B.path.forEach((bi, j) => {
+    const a = segs[ai], b = segs[bi];
+    if (ai >= bi || !a.move || !b.move || a.junction !== b.junction || a.from === b.from || a.to === b.to || a.conflicts.some((c) => c.m === bi)) return;
+    const hits = meets(poses(segs, A, A.start[i], A.start[i] + a.len + BUS_LEN), poses(segs, B, B.start[j], B.start[j] + b.len + BUS_LEN));
+    if (hits.length) shareStretch(a, A.start[i], b, B.start[j], hits, BUS_LEN);
+  }));
+}
+
+/** S0007 08: a bus turning away from the lane beside swings its tail over that lane's end: what waits there stops so much further back that the tail passes it. */
+function swingGaps(segs: Seg[], lines: Line[]): void {
+  const done = new Set<string>(), p: Pt = { x: 0, z: 0, tx: 0, tz: 0 };
+  for (const l of lines) if (l.kind === 'bus') l.path.forEach((m, i) => {
+    const M = segs[m]; if (!M.move || M.cls === 0) return;
+    for (const n of besideLanes(segs, M.from, M.cls === 2 ? 1 : -1)) {
+      const N = segs[n], at = { path: [n], start: [0] } as unknown as Line; if (N.move || done.has(`${m}/${n}`)) continue; done.add(`${m}/${n}`);
+      const tail = poses(segs, l, l.start[i], l.start[i] + M.len + BUS_LEN);
+      const touches = (gap: number): boolean => { pathPoint(segs, at, N.len - gap - 6, p); const w: Body = { x: p.x, z: p.z, ux: p.tx, uz: p.tz, a: 6, b: 2.55 / 2 }; return tail.some((q) => q.r.some((r) => rectsOverlap(r, w))); };
+      while (N.gap < SWING_MAX && touches(N.gap - 0.5)) N.gap += 0.25;
+    }
+  });
+}
+
 // ── tram tracks ──
 const subLine = (p: number[], cum: number[], a: number, b: number): number[] => {
   const pt: Pt = { x: 0, z: 0, tx: 0, tz: 0 }, out: number[] = []; lineAt(p, cum, a, pt); out.push(pt.x, pt.z);
@@ -236,20 +266,72 @@ const subLine = (p: number[], cum: number[], a: number, b: number): number[] => 
 /** The line of a track with its straight run-on at both ends, at least ext[0] before and ext[1] after it, and out past every car run-on (R_OUT + TRAM_OUT from the
  *  plot centre; a tram starts and ends out there): where the run-on of a street crosses it, that is a crossing like any other. `ext` comes back with the lengths taken. */
 export const TRAM_OUT = 40;
-function trackRunOn(tr: TramTrack): number[] {
+function trackRunOn(tr: TramTrack, dir: [number, number][] = []): number[] {
   const q = tr.p, n = q.length; if (n < 4) return q.slice();
   const out = (x: number, z: number, ox: number, oz: number, min: number, far: number): number => { let L = min; while (Math.hypot(x + ox * L, z + oz * L) < far && L < 2000) L += 5; return L; };
-  const t0x = q[2] - q[0], t0z = q[3] - q[1], l0 = Math.hypot(t0x, t0z) || 1, t1x = q[n - 2] - q[n - 4], t1z = q[n - 1] - q[n - 3], l1 = Math.hypot(t1x, t1z) || 1;
+  let t0x = q[2] - q[0], t0z = q[3] - q[1], l0 = Math.hypot(t0x, t0z) || 1, t1x = q[n - 2] - q[n - 4], t1z = q[n - 1] - q[n - 3], l1 = Math.hypot(t1x, t1z) || 1;
+  if (dir[0]) { t0x = -dir[0][0]; t0z = -dir[0][1]; l0 = 1; }
+  if (dir[1]) { t1x = dir[1][0]; t1z = dir[1][1]; l1 = 1; }
   tr.ext[0] = out(q[0], q[1], -t0x / l0, -t0z / l0, tr.ext[0], R_OUT + TRAM_OUT); tr.ext[1] = out(q[n - 2], q[n - 1], t1x / l1, t1z / l1, tr.ext[1], R_OUT + TRAM_OUT + TRAM_LEN);
   return [q[0] - t0x / l0 * tr.ext[0], q[1] - t0z / l0 * tr.ext[0], ...q, q[n - 2] + t1x / l1 * tr.ext[1], q[n - 1] + t1z / l1 * tr.ext[1]];
 }
-/** Two crossings of different tracks that come closer than W_TRAM (not side by side) share that stretch. */
-function trackConflict(A: Seg, B: Seg): void {
-  const pt: Pt = { x: 0, z: 0, tx: 0, tz: 0 }, sm = (S: Seg): number[][] => { const o: number[][] = []; for (let s = 0; s <= S.len; s += 0.5) { lineAt(S.p, S.cum, s, pt); o.push([pt.x, pt.z, pt.tx, pt.tz, s]); } return o; };
-  const a = sm(A), b = sm(B); let a0 = 1e9, a1 = -1, b0 = 1e9, b1 = -1;
-  for (const p of a) for (const q of b) if (Math.hypot(p[0] - q[0], p[1] - q[1]) < W_TRAM && Math.abs(p[2] * q[2] + p[3] * q[3]) < 0.95) { a0 = Math.min(a0, p[4]); a1 = Math.max(a1, p[4]); b0 = Math.min(b0, q[4]); b1 = Math.max(b1, q[4]); }
-  if (a1 < 0) return;
-  A.conflicts.push({ m: B.id, a0, a1, b0, b1, merge: false }); B.conflicts.push({ m: A.id, a0: b0, a1: b1, b0: a0, b1: a1, merge: false });
+/** S0007 08: where one track ends and another starts beside it (the two directions of a double track), both run out of the plot in one direction, the mean of the two: each
+ *  along its own last piece, the run-ons of Terasa crossed in the fog and two trams met there head on. Per track: the way out at its start and at its end, if shared. */
+export const PAIR_END = 8;             // m: a track end and a track start this close belong to one double track
+function runOnDirs(tracks: TramTrack[]): [number, number][][] {
+  const out: [number, number][][] = tracks.map(() => []);
+  const endOf = (q: number[], end: boolean): { x: number; z: number; ox: number; oz: number } => {
+    const n = q.length, [x, z, px, pz] = end ? [q[n - 2], q[n - 1], q[n - 4], q[n - 3]] : [q[0], q[1], q[2], q[3]], l = Math.hypot(x - px, z - pz) || 1;
+    return { x, z, ox: (x - px) / l, oz: (z - pz) / l };       // (outwards)
+  };
+  tracks.forEach((a, i) => tracks.forEach((b, j) => {
+    if (i === j || a.p.length < 4 || b.p.length < 4) return;
+    const A = endOf(a.p, true), B = endOf(b.p, false);
+    if (Math.hypot(A.x - B.x, A.z - B.z) > PAIR_END || A.ox * B.ox + A.oz * B.oz < 0.7) return;
+    const mx = A.ox + B.ox, mz = A.oz + B.oz, l = Math.hypot(mx, mz) || 1;
+    out[i][1] = [mx / l, mz / l]; out[j][0] = [mx / l, mz / l];
+  }));
+  return out;
+}
+// ── where two long vehicles touch (S0007 08) ──
+const BUS_LEN = 18.75, MEET_STEP = 1, SWING_MAX = 6;
+interface Pose { s: number; r: Body[] }
+/** The bodies of a tram, or of a bus (articulated and solo: their overhangs swing differently) on line l, its nose from arc s0 to s1, every MEET_STEP m (as they are driven: RoadTraffic.bodies). */
+function poses(segs: Seg[], l: Line, s0: number, s1: number): Pose[] {
+  const out: Pose[] = [];
+  for (let s = s0; s <= s1; s += MEET_STEP) {
+    const at = (back: number, o: Pt): void => pathPoint(segs, l, s - back, o), r: Body[] = [];
+    if (l.kind === 'tram') r.push(...tramBodies(at));
+    else for (const art of [true, false]) busBodies(busPose((ds, o) => at(BUS_AXLES.front + ds, o as Pt), art, {} as BusPose), 2.55, r);
+    out.push({ s, r });
+  }
+  return out;
+}
+const meets = (a: Pose[], b: Pose[]): [number, number][] => {
+  const out: [number, number][] = [];
+  for (const p of a) for (const q of b) if (Math.hypot(p.r[0].x - q.r[0].x, p.r[0].z - q.r[0].z) < TRAM_LEN && p.r.some((u) => q.r.some((w) => rectsOverlap(u, w)))) out.push([p.s, q.s]);
+  return out;
+};
+/** Where two trams would touch, one on line A and one on line B: pairs of nose arcs along their paths. */
+export function tramMeets(segs: Seg[], A: Line, B: Line): [number, number][] {
+  const all = (l: Line): Pose[] => poses(segs, l, TRAM_LEN, l.start[l.start.length - 1] + segs[l.path[l.path.length - 1]].len);
+  return meets(all(A), all(B));
+}
+/** Moves a and b (starting at arcs sa and sb of their lines) share the stretch between the first and the last of the `hits` (nose arcs) of two vehicles `len` m long. */
+function shareStretch(a: Seg, sa: number, b: Seg, sb: number, hits: [number, number][], len: number): void {
+  const span = (k: 0 | 1, s0: number): [number, number] => { const lo = Math.max(0, Math.min(...hits.map((h) => h[k])) - s0), hi = Math.max(...hits.map((h) => h[k])) - s0 - len; return [lo, Math.max(lo, hi)]; };
+  const [a0, a1] = span(0, sa), [b0, b1] = span(1, sb);
+  a.conflicts.push({ m: b.id, a0, a1, b0, b1, merge: false }); b.conflicts.push({ m: a.id, a0: b0, a1: b1, b0: a0, b1: a1, merge: false });
+}
+/** Two crossings of two tracks share the stretch where a tram on one would touch a tram on the other, at any angle (S0007 08: before, only where the lines crossed at more than
+ *  18 degrees, so at Juzna trieda, where a track swings into the other at a flat angle, two trams ran into each other). */
+function trackConflicts(segs: Seg[], A: Line, B: Line): void {
+  const hits = tramMeets(segs, A, B); if (!hits.length) return;
+  A.path.forEach((ai, i) => B.path.forEach((bi, j) => {
+    const a = segs[ai], b = segs[bi]; if (!a.move || !b.move) return;
+    const sa = A.start[i], sb = B.start[j], on = hits.filter(([p, q]) => p >= sa && p <= sa + a.len + TRAM_LEN && q >= sb && q <= sb + b.len + TRAM_LEN);       // (a tram holds a crossing until its rear is off it)
+    if (on.length) shareStretch(a, sa, b, sb, on, TRAM_LEN);
+  }));
 }
 /** Adds the lanes and crossings of a tram track to the net (see the head of the file) and returns its line, or null when it gives no path. `full`: every track with its run-on. */
 function addTrack(net: Net, tr: TramTrack, ti: number, full: number[][], lights: Light[], half: number): BusLine | null {

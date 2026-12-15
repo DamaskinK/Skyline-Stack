@@ -78,6 +78,15 @@ describe('road plan: lanes as OSM tags them', () => {
     expect(of(two, 'lane').every((m) => !m.dash)).toBe(true);        // the bus-lane divider is a solid line (developer default, S0007 02)
     expect(of(two, 'centre').every((m) => m.dash)).toBe(true);
   });
+  it('turn lanes (S0007 08): turn:lanes gives each lane the turns OSM allows from it, left to right along the travel direction', () => {
+    const one = buildRoadPlan(extract([{ k: 'street', w: 10.2, p: [0, 0, 100, 0], ow: 1, ln: 3, tg: { lanes: '3', oneway: 'yes', 'turn:lanes': 'left|through|through;right' } }]));
+    expect(one.carriageways[0].parts[0].lanes.map((l) => l.turn)).toEqual(['left', 'through', 'through;right']);
+    const two = buildRoadPlan(extract([{ k: 'street', w: 13.6, p: [0, 0, 100, 0], ln: 4, tg: { lanes: '4', 'lanes:forward': '2', 'lanes:backward': '2', 'turn:lanes:forward': 'left|right', 'turn:lanes:backward': 'through|right' } }]));
+    // across the road from its left: the backward lanes seen against their travel (right one first), then the forward lanes
+    expect(two.carriageways[0].parts[0].lanes.map((l) => `${l.dir}${l.turn}`)).toEqual(['-1right', '-1through', '1left', '1right']);
+    const none = buildRoadPlan(extract([{ k: 'street', w: 7, p: [0, 0, 100, 0], ln: 2, tg: { lanes: '2' } }]));
+    expect(none.carriageways[0].parts[0].lanes.every((l) => l.turn === undefined)).toBe(true);
+  });
 });
 
 describe('road plan: a T junction with a signal and a crossing near it', () => {
