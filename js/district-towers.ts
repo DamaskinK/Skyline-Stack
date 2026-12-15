@@ -12,14 +12,14 @@ import { terrainY } from './far-ring.js';
 import { cityById } from './levels.js';
 import { plotOf } from './core/district.js';
 import { People } from './fx.js';
-import { glowMats } from './world.js';
+import { glowMats, farHazeMats } from './world.js';
 import type { BuildingTypeId, Plot, PlotStates } from './types.js';
 
 export const REAL_M = 800;                 // the loaded rings: towers closer than this are built floor by floor
 const NEAR_FLAT_M = 300;                   // the near ring is flat; beyond it the ground follows the far-ring terrain
 const FAR_COLOR: Record<string, number> = { panel: 0xd9d4c4, hotel: 0xc9a27a, office: 0x8fb4c8, glass: 0x7fa6c0, deco: 0xd8c9a0 };
-const farGlow = new THREE.MeshStandardMaterial({ color: 0xffe7b0, emissive: 0xffc468, emissiveIntensity: 0.5, roughness: 0.6, fog: false });   // no fog: the haze would swallow a tower at 1-2 km
-glowMats.push(farGlow);                    // lit top: world.js brightens it as night falls (it stays a little warm by day)
+const farGlow = new THREE.MeshStandardMaterial({ color: 0xffe7b0, emissive: 0xffc468, emissiveIntensity: 0.5, roughness: 0.6, fog: false, transparent: true });   // no fog: the haze would swallow a tower at 1-2 km
+glowMats.push(farGlow); farHazeMats.push(farGlow);                    // lit top: world.js brightens it as night falls (it stays a little warm by day)
 const HAZE = new THREE.Color(0x9fb4c4);
 const group = new THREE.Group(); group.name = 'district-towers'; scene.add(group);
 
@@ -81,7 +81,8 @@ function realTower(plot: Plot, floors: number, x: number, y: number, z: number, 
 interface FarTower { x: number; y: number; z: number; floors: number; type: BuildingTypeId }
 function addFarTowers(far: FarTower[]): void {
   const m4 = new THREE.Matrix4(), col = new THREE.Color(), q = new THREE.Quaternion(), V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
-  const body = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x58606a, fog: false }), far.length);
+  const farMat = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x58606a, fog: false, transparent: true }); farHazeMats.push(farMat);
+  const body = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), farMat, far.length);
   const crown = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), farGlow, far.length);
   const mast = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), farGlow, far.length);
   far.forEach((f, i) => {

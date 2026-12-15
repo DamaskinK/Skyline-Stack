@@ -606,6 +606,9 @@ const tc = new THREE.Color(), tv = new THREE.Vector3();
 let clock = 0;
 export const blockMats = new Map<string, THREE.MeshStandardMaterial[]>();
 export const glowMats = sceneryMats;
+/** S0010 02: how far the crane's fog distance is stretched (1 = like the scene, more = it fades sooner) and the far materials that ignore fog (fade by opacity). */
+export const craneFog = { value: 1 };
+export const farHazeMats: THREE.Material[] = [];
 
 // Image-based light from the level's sky HDRI (set by level-scene.js). Three r160 has no scene-wide env intensity,
 // so the standard materials are collected now and then and dimmed together as night falls.
@@ -714,7 +717,7 @@ export function updateWorld(dt: number, ph: Weather, wind: { x: number; z: numbe
   const fog = scene.fog as THREE.Fog;   // set at the top of this file
   fog.color.copy(atm.bot);
   // with the real middle and far ring the clear-weather fog is pushed out to ~1.8 km; thick fog and rain keep their short range
-  const fogK = realRings ? Math.min(1, Math.max(0, (atm.fogFar - 48) / 272)) : 0;
+  const fogK = realRings ? Math.min(1, Math.max(0, (atm.fogFar - 200) / 100)) : 0;   // (S0010 02: only clear-ish weather pushes the fog out; rain, snow, storm and fog keep it short so the far city fades)
   fog.near = atm.fogNear * (1 + 1.4 * fogK); fog.far = atm.fogFar * (1 + 4.5 * fogK);
   // warmer, more contrasted sun and a bluer fill: shadows pick up the sky colour instead of just going grey
   sun.color.copy(atm.sunCol).multiply(WARM_SUN); sun.intensity = atm.sunI * 1.15; hemi.intensity = (atm.hemiI + flash * 2.5) * (scene.environment ? 0.5 : 0.9);
@@ -724,7 +727,10 @@ export function updateWorld(dt: number, ph: Weather, wind: { x: number; z: numbe
   cloudMat.color.copy(atm.cloud).lerp(WHITE, 0.8 * (1 - atm.night)); cloudMat.emissive.copy(atm.cloud).lerp(WHITE, 0.5 * (1 - atm.night)).multiplyScalar(0.5 - 0.28 * atm.night);   // self-lit so dusk and rain do not turn the puffs into black blobs
   // hills ignore fog, so fade them into the horizon colour at night and in fog instead of letting them turn into black cut-outs
   hillMat.color.setHex(0x5f8f6e).lerp(atm.bot, Math.min(0.94, 0.5 + 0.42 * atm.night + 0.45 * Math.max(0, 1 - atm.fogFar / 220)));
-  hillMat.opacity = Math.min(1, Math.max(0, (atm.fogFar - 60) / 90)); hillMat.visible = hillMat.opacity > 0.02;   // thick fog swallows the horizon
+  const farVis = Math.min(1, Math.max(0, (atm.fogFar - 150) / 100));   // S0010 02: rain, snow, storm and fog swallow the horizon and the far towers
+  hillMat.opacity = farVis; hillMat.visible = farVis > 0.02;
+  for (const m of farHazeMats) { m.opacity = farVis; m.visible = farVis > 0.02; }
+  craneFog.value = 1 + 4 * Math.min(1, Math.max(0, (260 - atm.fogFar) / 140));   // the crane fades into fog, rain and snow sooner than the tower does
   hillMat.emissive.copy(atm.bot).multiplyScalar(0.3 + 0.65 * atm.night);   // self-lit toward the fog colour so they stay visible but soft in the dark
   const glow = Math.min(1.4, atm.night * 1.4);
   for (const arr of blockMats.values()) arr[0].emissiveIntensity = arr[0].userData.gold ? 0.25 + glow : glow;

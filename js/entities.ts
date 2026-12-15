@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CFG } from './config.js';
-import { scene, blockMats, glowMats } from './world.js';
+import { scene, blockMats, glowMats, craneFog } from './world.js';
 import { BUILDING_TYPES } from './building-types.js';
 import type { BuildingType, Vec3 } from './types.js';
 import { setCraneHint } from './birds.js';
@@ -290,7 +290,16 @@ export function makeRoof(pos: THREE.Vector3, typeId: string = 'panel', plotId: s
 }
 
 // ── tower crane: lattice mast, jib, counter-jib, cab, trolley, cable, hook and slings ──
-const latMat = (t: THREE.Texture) => new THREE.MeshStandardMaterial({ map: t, transparent: true, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.6 });
+const latMat = (t: THREE.Texture) => stretchFog(new THREE.MeshStandardMaterial({ map: t, transparent: true, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.6 }));
+// the crane stretches its fog distance (craneFog, world.ts) so it fades in fog and snow while the block and the tower top stay clear
+const stretchFog = <M extends THREE.Material>(m: M): M => {
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uCraneFog = craneFog;
+    sh.vertexShader = sh.vertexShader.replace('void main() {', 'uniform float uCraneFog;\nvoid main() {').replace('#include <fog_vertex>', '#include <fog_vertex>\n#ifdef USE_FOG\n vFogDepth *= uCraneFog;\n#endif');
+  };
+  m.customProgramCacheKey = () => 'crane-fog';
+  return m;
+};
 const crane = new THREE.Group(); scene.add(crane);
 const mastTex = latticeTex(), jibTex = latticeTex();
 const mast = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1, 1.4).translate(0, 0.5, 0), latMat(mastTex)); crane.add(mast);
@@ -298,11 +307,11 @@ const JIB_L = 30;
 const jib = new THREE.Mesh(new THREE.BoxGeometry(JIB_L, 1.2, 1.2), latMat(jibTex)); jibTex.repeat.set(JIB_L / 1.2, 1); crane.add(jib);
 const cjibTex = latticeTex(); cjibTex.repeat.set(10, 1);
 const cjib = new THREE.Mesh(new THREE.BoxGeometry(10, 1, 1), latMat(cjibTex)); crane.add(cjib);
-const weight = new THREE.Mesh(new THREE.BoxGeometry(2.4, 2.2, 1.8), new THREE.MeshStandardMaterial({ color: 0x9a9a9a, roughness: 1 })); crane.add(weight);
-const cab = new THREE.Mesh(new THREE.BoxGeometry(2, 1.8, 1.8), new THREE.MeshStandardMaterial({ color: 0xffc21a, roughness: 0.5 })); crane.add(cab);
+const weight = new THREE.Mesh(new THREE.BoxGeometry(2.4, 2.2, 1.8), stretchFog(new THREE.MeshStandardMaterial({ color: 0x9a9a9a, roughness: 1 }))); crane.add(weight);
+const cab = new THREE.Mesh(new THREE.BoxGeometry(2, 1.8, 1.8), stretchFog(new THREE.MeshStandardMaterial({ color: 0xffc21a, roughness: 0.5 }))); crane.add(cab);
 const apex = new THREE.Mesh(new THREE.ConeGeometry(0.9, 5, 4), latMat(latticeTex())); crane.add(apex);
 const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.25, 8, 6), new THREE.MeshBasicMaterial({ color: 0xff3030 })); crane.add(beacon);
-const trolley = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.6, 1.6), new THREE.MeshStandardMaterial({ color: 0x333333 })); crane.add(trolley);
+const trolley = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.6, 1.6), stretchFog(new THREE.MeshStandardMaterial({ color: 0x333333 }))); crane.add(trolley);
 const hookBlock = new THREE.Group();
 const hb = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.9, 0.5), new THREE.MeshStandardMaterial({ color: 0xffc21a, roughness: 0.4 }));
 const hk = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.09, 6, 12, Math.PI * 1.4), new THREE.MeshStandardMaterial({ color: 0x555555, metalness: 0.7, roughness: 0.3 }));
