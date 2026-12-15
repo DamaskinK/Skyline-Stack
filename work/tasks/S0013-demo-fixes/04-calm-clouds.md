@@ -7,7 +7,7 @@ fade before they wrap round, so none pops to the other side. Speed as seen from 
 **Blocked by:** None (can start immediately)
 
 **Type:** fix
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Test: with any wind change, the sky offset moves by at most a set small amount per second, never backward against the eased wind
 - [ ] No 3D cloud is seen to appear or vanish at full size (fade at the wrap)
