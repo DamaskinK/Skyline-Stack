@@ -8,7 +8,7 @@ const args = process.argv.slice(2), opt = (k, d) => { const i = args.indexOf(`--
 const app = opt('app', 'http://localhost:8026'), out = opt('out', 'work/tasks/S0006-living-kosice-and-story/shots/31'), quality = opt('quality', 'high'), tag = opt('tag', 'run');
 const ts = opt('ts', '').split(',').filter(Boolean).map(Number);   // optional: screenshots at these seconds of the flight instead of ten even ones
 const hops = opt('hops', 'terasa:juzna,hlavna-south:cathedral').split(',').map((h) => h.split(':')), shots = opt('shots', '1') === '1'; mkdirSync(out, { recursive: true });
-const story = ['terasa', 'juzna', 'kulturpark', 'hlavna-south', 'cathedral'];
+const story = ['terasa', 'hlavna-south', 'kulturpark', 'juzna', 'cathedral'];
 const chrome = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const browser = await chromium.launch({ headless: true, executablePath: existsSync(chrome) ? chrome : undefined, args: ['--ignore-gpu-blocklist', '--enable-gpu-rasterization', ...(opt('uncapped', '0') === '1' ? ['--disable-frame-rate-limit', '--disable-gpu-vsync'] : [])] });   // --uncapped 1: no vsync cap, so the frame times are what the frames really cost
 const result = [];

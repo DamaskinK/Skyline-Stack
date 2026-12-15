@@ -6,14 +6,14 @@ const args = process.argv.slice(2);
 const app = args.includes('--app') ? args[args.indexOf('--app') + 1] : 'http://localhost:8000';
 const chrome = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const fails = [], check = (ok, msg) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${msg}`); if (!ok) fails.push(msg); };
-const plots = ['terasa', 'juzna', 'kulturpark', 'hlavna-south', 'cathedral'];
+const plots = ['terasa', 'hlavna-south', 'kulturpark', 'juzna', 'cathedral'];
 const browser = await chromium.launch({ headless: true, executablePath: process.env.PW_PATH || (existsSync(chrome) ? chrome : undefined), args: ['--autoplay-policy=no-user-gesture-required', '--ignore-gpu-blocklist'] });
 const page = await browser.newPage({ viewport: { width: 1000, height: 600 } });
 const musicReq = [];
 page.on('request', (r) => { if (/audio\/music\//.test(r.url())) musicReq.push(r.url().split('/').pop()); });
 await page.addInitScript(() => { try { localStorage.setItem('skyline_settings_v2', JSON.stringify({ quality: 'low', hints: false, music: 0.35, sfx: 0.7, muted: false }));
   const mk = (ids) => Object.fromEntries(ids.map((id) => [id, { stars: 1, bestHeight: 12, residents: 0, counted: true }]));   // every plot open
-  localStorage.setItem('skyline_district_v1', JSON.stringify({ v: 2, cities: { kosice: { opened: true, goalReached: false, plots: mk(['terasa', 'juzna', 'kulturpark', 'hlavna-south', 'cathedral']) } } })); } catch { /* ignore */ } });
+  localStorage.setItem('skyline_district_v1', JSON.stringify({ v: 2, cities: { kosice: { opened: true, goalReached: false, plots: mk(['terasa', 'hlavna-south', 'kulturpark', 'juzna', 'cathedral']) } } })); } catch { /* ignore */ } });
 await page.goto(app, { waitUntil: 'load' });
 await page.waitForFunction(() => window.__game && window.__music, null, { timeout: 15000 });
 await page.mouse.click(500, 300);

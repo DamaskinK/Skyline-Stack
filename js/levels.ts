@@ -1,5 +1,5 @@
 // Level definitions: one data entry per city, ordered by city size. Pure data, no Three.js or DOM.
-// Only Kosice is built so far. The others carry id, name, country, order and target and are marked built: false.
+// Only Kosice is built (ADR 0005: Prague and Tokyo are out of the level list).
 // Fields marked "placeholder" hold a stand-in until the ticket that owns them lands.
 
 import type { Level } from './types.js';
@@ -20,25 +20,22 @@ export const LEVELS: Level[] = [
     // District mode (S0002): five plots from the outskirts panel estate to the cathedral. Sites are OpenStreetMap
     // open spaces (parking lots, a park), picked 2026-11-22 from Overpass queries. goal = residents that open the next city.
     district: {
+      // S0009 01: play order Terasa, Business centre, Kulturpark, Juzna trieda, Cathedral square; targets 12, 14, 16, 20, 22; rules rise to the last plots
       goal: 740,   // S0006 27: Juzna now has two landmarks in view (view bonus), so three plots reach 730; 740 keeps "no three plots, four can"
       plots: [
         { id: 'terasa', name: 'Terasa', site: { lat: 48.71309, lon: 21.23482 }, buildingType: 'panel', target: 12, require: {},
           windScale: 0.6, weather: [{ fromFloor: 0, kind: 'clear' }], landmarksInView: ['magistrat', 'trade-center', 'police', 'galeria'], camYaw: -95 },     // S0006 25: the lawn at the north end of the long panel block, at the junction of Trieda SNP and Toryska, across Toryska from the Magistrat (the Magistrat lies 157 m north-west); camera 0 looks north-north-east at the police, Trade Center (SIEMENS) and Galeria (camYaw turns the cameras: -95 puts camera 0 on bearing 35 degrees); old picks 48.71489 / 21.23433 (S0006 18), 48.7191 / 21.23475
-        { id: 'juzna', name: 'Juzna trieda', site: { lat: 48.71619, lon: 21.26157 }, buildingType: 'panel', target: 14, require: {},
-          windScale: 0.7, weather: [{ fromFloor: 0, kind: 'clear' }, { fromFloor: 8, kind: 'rain' }], landmarksInView: ['osloboditelov', 'aupark'], camYaw: -125, camScale: 1.25 },   // S0006 27: moved to the free lot at the start of Juzna trieda by Namestie osloboditelov (900 m2); camYaw -125 and camScale 1.25 look north past the tower with the monument on the left and Aupark + tower on the right
+        { id: 'hlavna-south', name: 'Business centre', site: { lat: 48.71611, lon: 21.25159 }, buildingType: 'office', target: 14, require: { maxLivesLost: 3 },
+          windScale: 0.95, weather: [{ fromFloor: 0, kind: 'clear' }, { fromFloor: 12, kind: 'rain' }], landmarksInView: ['business-centre-kosice', 'business-centre-kosice-3', 'krajsky-sud', 'steel-arena'], camYaw: 195 },   // S0006 42: camYaw 195 puts camera 0 on bearing 326 degrees, Business Centre Kosice (172 m north-north-west) behind the tower; S0005 13: public surface car park (OSM way 37083604, zone T3) on Zizkova street, 55 m south of the Krajsky sud tram stop; Business Centre Kosice 85 m north, BCK III next door, the court 140 m north-west, Steel Arena 190 m south-west (id hlavna-south kept: saved progress and tests use it)
         { id: 'kulturpark', name: 'Kulturpark', site: { lat: 48.714199, lon: 21.257264 }, buildingType: 'hotel', target: 16, require: { maxLivesLost: 2 },
           windScale: 0.9, weather: [{ fromFloor: 0, kind: 'clear' }, { fromFloor: 9, kind: 'rain' }], landmarksInView: ['st-elisabeth'], camYaw: 120, camScale: 1.45 },   // S0006 48: moved 5 m west and 33 m north to the free lawn east of the hall/square (64 m from canopy, 900 m2, clean audit); camYaw 120 and camScale 1.45 put camera 0 ESE looking WNW so the canopy sits clear right of the crane at floor 0..20. S0006 44: moved to the lawn east of the barracks block; S0006 33: 650 m2; cathedral 600 m north
-        { id: 'hlavna-south', name: 'Business centre', site: { lat: 48.71611, lon: 21.25159 }, buildingType: 'office', target: 20, require: { maxLivesLost: 2 },
-          windScale: 0.95, weather: [{ fromFloor: 0, kind: 'clear' }, { fromFloor: 12, kind: 'rain' }], landmarksInView: ['business-centre-kosice', 'business-centre-kosice-3', 'krajsky-sud', 'steel-arena'], camYaw: 195 },   // S0006 42: camYaw 195 puts camera 0 on bearing 326 degrees, Business Centre Kosice (172 m north-north-west) behind the tower; S0005 13: public surface car park (OSM way 37083604, zone T3) on Zizkova street, 55 m south of the Krajsky sud tram stop; Business Centre Kosice 85 m north, BCK III next door, the court 140 m north-west, Steel Arena 190 m south-west (id hlavna-south kept: saved progress and tests use it)
+        { id: 'juzna', name: 'Juzna trieda', site: { lat: 48.71619, lon: 21.26157 }, buildingType: 'panel', target: 20, require: { maxLivesLost: 2, minPerfectShare: 0.2 },
+          windScale: 0.7, weather: [{ fromFloor: 0, kind: 'clear' }, { fromFloor: 8, kind: 'rain' }], landmarksInView: ['osloboditelov', 'aupark'], camYaw: -125, camScale: 1.25 },   // S0006 27: moved to the free lot at the start of Juzna trieda by Namestie osloboditelov (900 m2); camYaw -125 and camScale 1.25 look north past the tower with the monument on the left and Aupark + tower on the right
         { id: 'cathedral', name: 'Cathedral square', site: { lat: 48.720964, lon: 21.257632 }, buildingType: 'deco', target: 22, require: { minPerfectShare: 0.3 },
           windScale: 1.0, weather: [{ fromFloor: 0, kind: 'clear' }, { fromFloor: 12, kind: 'rain' }], landmarksInView: ['st-elisabeth', 'state-theatre', 'hlavna'] },   // S0006 33: moved 6 m east and 4 m south of the city origin 48.72100 / 21.25755 so the site is 700 m2 (it was 242)
       ],
     },
   },
-  { id: 'prague', city: 'Prague', country: 'Czechia', order: 2, target: 30, built: false, dayArc: { start: 14.5, end: 20 },
-    grade: { gain: [1.03, 1.0, 0.96], contrast: 1.07, saturation: 1.06 } },
-  { id: 'tokyo', city: 'Tokyo', country: 'Japan', order: 3, target: 75, built: false, dayArc: { start: 17.5, end: 22 },
-    grade: { gain: [1.0, 0.98, 1.05], lift: [0.01, 0, 0.025], contrast: 1.1, saturation: 1.12, vignette: 0.28 } },
 ];
 
 export const levelById = (id: string): Level | null => LEVELS.find((l) => l.id === id) || null;

@@ -23,7 +23,7 @@ for (const n of steps) {
   await page.goto(app, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__game && window.__debug, null, { timeout: 15000 });
   await page.waitForTimeout(600);
-  await page.evaluate(() => window.__debug.loadPlot(3));
+  await page.evaluate(() => window.__debug.loadPlot(1));
   await page.waitForTimeout(1500);
   const st = await page.evaluate(async () => {
     const { People } = await import('/js/fx.js'), { traffic } = await import('/js/world.js');
@@ -57,7 +57,7 @@ for (const n of steps) {
   const farOne = poses.far.map((v, i) => ({ v, i })).filter((o) => dist(o.v) > 800).sort((a, b) => dist(a.v) - dist(b.v))[0];
   await snapPng('street', [34, 9, 38], [0, 1.5, 0]);
   await snapPng('street-night', [34, 9, 38], [0, 1.5, 0], true);
-  const done = poses.far.map((v, i) => ({ v, i })).filter((o) => o.i !== 3 && ORDER.slice(0, n).includes(['terasa', 'juzna', 'kulturpark', 'hlavna-south', 'cathedral'][o.i]) && dist(o.v) < 900).sort((a, b) => dist(a.v) - dist(b.v))[0];
+  const done = poses.far.map((v, i) => ({ v, i })).filter((o) => o.i !== 1 && ORDER.slice(0, n).includes(['terasa', 'hlavna-south', 'kulturpark', 'juzna', 'cathedral'][o.i]) && dist(o.v) < 900).sort((a, b) => dist(a.v) - dist(b.v))[0];
   if (done) await snapPng('tower-site', [done.v[0] + 70, 85, done.v[1] + 70], [done.v[0], 10, done.v[1]]);   // finished tower seen from above: no building under it
   if (poses.terrace) await snapPng('terrace', poses.terrace.pos, poses.terrace.look);
   if (poses.busker) await snapPng('busker', poses.busker.pos, poses.busker.look);

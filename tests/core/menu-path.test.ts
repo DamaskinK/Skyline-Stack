@@ -18,7 +18,7 @@ const boxesOf = (id: string) => {
 
 describe('menu shots', () => {
   it('plots take turns in the agreed order, three shots each', () => {
-    expect(MENU_ORDER).toEqual(['cathedral', 'kulturpark', 'hlavna-south', 'juzna', 'terasa']);
+    expect(MENU_ORDER).toEqual(['cathedral', 'juzna', 'kulturpark', 'hlavna-south', 'terasa']);
     for (const id of MENU_ORDER) expect(menuShots(id).length).toBe(3);
   });
   for (const id of MENU_ORDER) {

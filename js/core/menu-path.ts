@@ -10,7 +10,7 @@ export type Shot =
   | { k: 'arc'; name: string; c: [number, number]; a0: number; sweep: number; r: [number, number]; h: [number, number]; look: V3 }
   | { k: 'dolly'; name: string; p: [V3, V3]; l: [V3, V3] };
 // The order the plots take turns behind the menu, and how long each one plays before the fade to the next.
-export const MENU_ORDER = ['cathedral', 'kulturpark', 'hlavna-south', 'juzna', 'terasa'];
+export const MENU_ORDER = ['cathedral', 'juzna', 'kulturpark', 'hlavna-south', 'terasa'];
 export const MENU_PATH_SECONDS = 24;
 
 const smooth = (u: number): number => u * u * (3 - 2 * u);

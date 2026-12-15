@@ -6,7 +6,7 @@
 // Prints the averages. Usage: node tests/browser/s7-08-visible.mjs [--app http://localhost:8000] [--plots 1,3] [--counts 90,120] [--secs 300] [--every 10] [--seeds 1,2,3] [--floor 0]
 import { chromium } from 'playwright';
 const args = process.argv.slice(2), opt = (k, d) => { const i = args.indexOf(`--${k}`); return i >= 0 ? args[i + 1] : d; };
-const list = (k, d) => opt(k, d).split(',').map(Number), NAMES = ['terasa', 'juzna', 'kulturpark', 'hlavna-south', 'cathedral'];
+const list = (k, d) => opt(k, d).split(',').map(Number), NAMES = ['terasa', 'hlavna-south', 'kulturpark', 'juzna', 'cathedral'];
 const browser = await chromium.launch({ headless: true, executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', args: ['--ignore-gpu-blocklist', '--enable-gpu-rasterization'] });
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 await page.addInitScript(() => { try { const k = 'skyline_settings_v2'; localStorage.setItem(k, JSON.stringify({ ...JSON.parse(localStorage.getItem(k) || '{}'), quality: 'high', hints: false })); } catch { /* ignore */ } });

@@ -21,8 +21,8 @@ const shot = async (tag, pos, look) => {
   }, { pos, look, w: W, h: H });
   writeFileSync(join(out, `${tag}.png`), Buffer.from(url.split(',')[1], 'base64'));
 };
-const views = JSON.parse(opt('views', '{}'));   // { "3": [["tag",[px,py,pz],[lx,ly,lz]], ...] }
-for (const n of opt('plots', '3,4').split(',').map(Number)) {
+const views = JSON.parse(opt('views', '{}'));   // { "1": [["tag",[px,py,pz],[lx,ly,lz]], ...] }
+for (const n of opt('plots', '1,4').split(',').map(Number)) {
   await page.evaluate((k) => window.__debug.loadPlot(k, 'kosice'), n); await page.waitForTimeout(3500);
   for (const [tag, pos, look] of views[n] || [[`top`, [0, 220, 0.01], [0, 0, 0]]]) await shot(`p${n}-${tag}`, pos, look);
 }

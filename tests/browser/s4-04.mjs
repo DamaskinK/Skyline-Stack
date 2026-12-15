@@ -6,7 +6,7 @@ import { join } from 'node:path';
 const args = process.argv.slice(2), opt = (k, d) => { const i = args.indexOf(`--${k}`); return i >= 0 ? args[i + 1] : d; };
 const quality = opt('quality', 'high'), out = opt('out', 'tests/browser/out-s4-04'), app = opt('app', 'http://localhost:8000');
 const [W, H] = opt('vp', '1280x720').split('x').map(Number), plots = opt('plots', '0,1,2,3,4').split(',').map(Number);
-const IDS = ['terasa', 'juzna', 'kulturpark', 'hlavna-south', 'cathedral'];
+const IDS = ['terasa', 'hlavna-south', 'kulturpark', 'juzna', 'cathedral'];
 mkdirSync(out, { recursive: true });
 const chrome = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const browser = await chromium.launch({ headless: true, executablePath: existsSync(chrome) ? chrome : undefined, args: ['--ignore-gpu-blocklist', '--enable-gpu-rasterization'] });

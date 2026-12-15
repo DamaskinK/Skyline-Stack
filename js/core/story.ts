@@ -2,7 +2,7 @@
 // No DOM, no clock, no storage access. The UI (js/story-ui.ts) asks here, draws the line and stores the seen list (skyline_story_v1).
 import { STORY } from '../config.js';
 
-export const PLOT_ORDER = ['terasa', 'juzna', 'kulturpark', 'hlavna-south', 'cathedral'] as const;
+export const PLOT_ORDER = ['terasa', 'hlavna-south', 'kulturpark', 'juzna', 'cathedral'] as const;
 export type StoryPlot = (typeof PLOT_ORDER)[number];
 export type EndVariant = 'lost' | 'one' | 'two' | 'three';
 export const isStoryPlot = (cityId: string | null, plotId: string | null): plotId is StoryPlot =>

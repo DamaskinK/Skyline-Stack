@@ -63,14 +63,15 @@ describe('level run', () => {
 
 describe('progress', () => {
   it('opens the next level on one star, not on zero', () => {
+    const L = [{ id: 'kosice', order: 1 }, { id: 'second', order: 2 }, { id: 'third', order: 3 }] as unknown as typeof LEVELS;   // Prague and Tokyo left the data (ADR 0005); the rule is generic
     let p = emptyProgress();
-    expect(isOpen(p, LEVELS, 'kosice')).toBe(true);
-    expect(isOpen(p, LEVELS, 'prague')).toBe(false);
-    p = recordLevel(p, LEVELS, 'kosice', { stars: 0, height: 12 });
-    expect(isOpen(p, LEVELS, 'prague')).toBe(false);
-    p = recordLevel(p, LEVELS, 'kosice', { stars: 1, height: 20 });
-    expect(isOpen(p, LEVELS, 'prague')).toBe(true);
-    expect(isOpen(p, LEVELS, 'tokyo')).toBe(false);
+    expect(isOpen(p, L, 'kosice')).toBe(true);
+    expect(isOpen(p, L, 'second')).toBe(false);
+    p = recordLevel(p, L, 'kosice', { stars: 0, height: 12 });
+    expect(isOpen(p, L, 'second')).toBe(false);
+    p = recordLevel(p, L, 'kosice', { stars: 1, height: 20 });
+    expect(isOpen(p, L, 'second')).toBe(true);
+    expect(isOpen(p, L, 'third')).toBe(false);
   });
   it('keeps the best stars and best height', () => {
     let p = recordLevel(emptyProgress(), LEVELS, 'kosice', { stars: 3, height: 20 });

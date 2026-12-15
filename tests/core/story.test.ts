@@ -11,7 +11,7 @@ describe('story rules', () => {
     expect(sanitize({ v: 2, seen: ['a'] }).seen).toEqual([]);
     expect(sanitize({ v: 1, seen: ['a', 3, 'b'] }).seen).toEqual(['a', 'b']);
   });
-  it('the five plots tell the arc in the order of the flights', () => { expect([...PLOT_ORDER]).toEqual(['terasa', 'juzna', 'kulturpark', 'hlavna-south', 'cathedral']); });
+  it('the five plots tell the arc in the order of the flights', () => { expect([...PLOT_ORDER]).toEqual(['terasa', 'hlavna-south', 'kulturpark', 'juzna', 'cathedral']); });
   it('a start line shows once per plot, not under the tutorial, only in Kosice', () => {
     expect(startLine(fresh, 'kosice', 'juzna', false)?.key).toBe('start:juzna');
     expect(startLine(markSeen(fresh, 'start:juzna'), 'kosice', 'juzna', false)).toBeNull();
