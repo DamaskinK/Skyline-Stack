@@ -41,11 +41,12 @@ const GradeShader = {
 let aa: ShaderPass | SMAAPass | null = null, composer: EffectComposer | null = null, gtao: GTAOPass | null = null, bloom: UnrealBloomPass | null = null, grade: ShaderPass | null = null, mode = '';
 const size = new THREE.Vector2();
 
-// The anti-aliasing mode closes the chain: FXAA and SMAA are a last full-screen pass, MSAA x4 is a multisampled render target (WebGL2).
+// The anti-aliasing mode closes the chain: FXAA and SMAA are a last full-screen pass, MSAA x4 is a multisampled render target (WebGL2) and is followed by SMAA
+// (S0010 01): the multisampling cleans the geometry edges, SMAA the thin lines and the edges the post passes (AO, bloom, grade) leave.
 function addAa(mode: AaId): void {
   if (!composer) return;
   if (mode === 'fxaa') { const fxaa = new ShaderPass(FXAAShader); aa = fxaa; composer.addPass(fxaa); fxaaSize(); }
-  else if (mode === 'smaa') { aa = new SMAAPass(size.x * renderer.getPixelRatio(), size.y * renderer.getPixelRatio()); composer.addPass(aa); }
+  else if (mode === 'smaa' || mode === 'msaa4') { aa = new SMAAPass(size.x * renderer.getPixelRatio(), size.y * renderer.getPixelRatio()); composer.addPass(aa); }
 }
 function build(q: QualityId, aaMode: AaId): void {
   composer?.passes.forEach((p) => p.dispose?.()); composer?.dispose(); gtao?.dispose?.();

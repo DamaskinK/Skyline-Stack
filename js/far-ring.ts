@@ -14,6 +14,7 @@ import { buildFarCity, replaceFarBuildings, urbanAt, farCity } from './far-city.
 import type { FarCityOpts, FarCityResult } from './far-city.js';
 import { paintLand, buildFarTrees } from './far-land.js';
 import { settings } from './settings.js';
+import { aniso } from './aniso.js';
 import { landmarkFootprints } from './landmarks/sturova.js';
 import { landmarkFootprints as civicFootprints } from './landmarks/galeria.js';
 import { landmarkFootprints as parkFootprints } from './landmarks/kulturpark.js';
@@ -138,7 +139,7 @@ function groundTexture(outer: boolean, detail = false): THREE.CanvasTexture {
   g.putImageData(img, 0, 0);
   const F = TEXN()[slot], [big, bg] = canvas2d(F, F);                                   // the computed colours, enlarged, then the real land cover of OpenStreetMap over them
   bg.imageSmoothingQuality = 'high'; bg.drawImage(c, 0, 0, F, F); paintLand(bg, F, span, { streetsMin: outer ? 1.6 : 1.1 });
-  const t = new THREE.CanvasTexture(big); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; return (groundCache[slot] = t);
+  const t = new THREE.CanvasTexture(big); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = aniso(); t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; return (groundCache[slot] = t);
 }
 
 // fog that never reaches 100 %: the hills stay a faint layered silhouette against the horizon instead of vanishing (not in thick fog and rain: fogFar < 500 m)

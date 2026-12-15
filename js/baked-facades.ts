@@ -4,6 +4,7 @@
 // Cells: _col sRGB colour; _nrm R,G tangent-space normal, B occlusion; _msk R plaster, G accent, B glass (plaster and accent are tinted per house, glass lights up at night).
 import * as THREE from 'three';
 import { glowMats, facGlow } from './world.js';
+import { aniso } from './aniso.js';
 import type { LevelAssets } from './types.js';
 
 export interface Cell { rect: [number, number, number, number]; bays: number; h: number }
@@ -29,7 +30,7 @@ export function initFacades(assets: LevelAssets): void {
   const m = assets.housefacade as Meta | undefined;
   if (!col || !nrm || !msk || !m?.cells) { meta = null; return; }
   for (const t of [nrm, msk]) { t.colorSpace = THREE.NoColorSpace; t.needsUpdate = true; }
-  for (const t of [col, nrm, msk]) { t.anisotropy = 8; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; }
+  for (const t of [col, nrm, msk]) { t.anisotropy = aniso(); t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; }
   meta = m;
   if (!material) material = makeMaterial(col, nrm, msk); else { const u = (material.userData.u as Record<string, { value: THREE.Texture }>); u.tCol.value = col; u.tNrm.value = nrm; u.tMsk.value = msk; }
   material.normalMap = nrm; material.aoMap = nrm;       // only so that the shader chunks are compiled in; the samples are replaced below
