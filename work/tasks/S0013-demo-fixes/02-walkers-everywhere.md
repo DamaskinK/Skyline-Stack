@@ -7,7 +7,7 @@ each other. At a zebra without lights they cross in a real gap in the traffic, l
 **Blocked by:** 01
 
 **Type:** improve
-**Status:** ready-for-agent
+**Status:** claimed
 **Model:** opus (traffic and signals, as in S0007)
 
 - [ ] Over 5 game minutes every zebra in a plot sees at least 3 different people cross (test, all plots)
