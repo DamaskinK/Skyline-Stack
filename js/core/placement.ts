@@ -22,7 +22,7 @@ import type { Detail, GivenCrossings } from './street-detail.js';
 import type { OsmBuilding, OsmExtract, OsmPoly, OsmRoad, Site as MapSite } from '../types.js';
 import { fitSiteOutline, PAD_MARGIN } from './site-outline.js';
 import { clipOldTracks, clipRoutes, HLAVNA, onBikeLane, planHlavna, runsWhere } from './hlavna.js';
-import { crossPoint, pathLength, planCrossWalks } from './crossings.js';
+import { crossPoint, onZebra, pathLength, planCrossWalks } from './crossings.js';
 import type { Crossing } from './crossings.js';
 import { carvePassages, planAlleys } from './passages.js';
 import type { Alley } from './passages.js';
@@ -1305,6 +1305,8 @@ function planCrossWalkways(plan: Plan): void {
     return { ...q, x: q.x + ux * shift, z: q.z + uz * shift, w: q.w + out[0] + out[1], ...(q.ax === undefined ? { ax: q.x, az: q.z } : {}) };
   };
   plan.crossings = planCrossWalks([...plan.detail.zebras, ...zebraPairs(plan.roads)].map(toKerb), (x, z) => ok(x, z) && !bed(x, z), bed, 160, 24, { over });
+  // S0007 08: the walk lamps of a pair are timed for the whole way across, not for the one zebra of their arm
+  for (const c of plan.crossings) for (const l of plan.detail.lights) for (const a of l.arms) if (a.zx !== undefined && a.zz !== undefined && a.zw !== undefined && c.half > a.zw + 1 && onZebra(c, a.zx, a.zz)) a.walk = c.half;
 }
 /** Two zebras of a road plan that cross the two halves of a divided road in line (parallel streets, the near ends within a few metres of each other, side by side by less
  *  than their depth plus a metre, so that a line between them along the street runs over the stripes of both) as one zebra from the outer end of one to the outer end of the other; `ax, az`: the first zebra (its signal rules the crossing). */

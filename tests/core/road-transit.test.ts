@@ -1,6 +1,6 @@
 // S0007 04: buses and trams on the road-plan simulation (js/core/road-traffic.ts, js/core/road-transit.ts), stepped with a fixed step and no view, on the real plot data.
 import { describe, expect, it } from 'vitest';
-import { RoadTraffic, STEP, targetZebras } from '../../js/core/road-traffic.js';
+import { lineAt, pathPoint, RoadTraffic, STEP, targetZebras, tramBodies } from '../../js/core/road-traffic.js';
 import type { Body, CarSpec, Line } from '../../js/core/road-traffic.js';
 import { BUS_AXLES, busBodies, busPose } from '../../js/core/bus-pose.js';
 import type { BusPose } from '../../js/core/bus-pose.js';
@@ -232,7 +232,7 @@ describe('green turn arrows (S0007 08)', () => {
       for (let u = 0; u < PHASE.period; u += 0.1) {
         if (!t.arrowOn(m.id, u)) continue; lit++;
         expect(m.cls).toBe(1); expect(lightState(sig.light, sig.group, u)).toBe(2); expect(lightState(sig.light, (1 - sig.group) as 0 | 1, u)).toBe(0);
-        for (const z of zebras) for (let w = 0; w <= walkNeed(z.a.zw); w += 0.1) expect(walkOpen(z.l, z.a, u - w)).toBe(false);       // none may start, and one who started at the last moment is over
+        for (const z of zebras) for (let w = 0; w <= walkNeed(z.a.walk ?? z.a.zw); w += 0.1) expect(walkOpen(z.l, z.a, u - w)).toBe(false);       // none may start, and one who started at the last moment is over
       }
       expect(lit * 0.1).toBeGreaterThan(ARROW_MIN - 0.2);
     }
@@ -245,6 +245,22 @@ describe('trams on the tracks of a plot (S0007 08)', () => {
     const held = (l: Line, s: number): number[] => l.path.filter((si, k) => segs[si].move && s >= l.start[k] && s <= l.start[k] + segs[si].len + TRAM_LEN);
     for (let i = 0; i < trams.length; i++) for (let j = i + 1; j < trams.length; j++) for (const [a, b] of tramMeets(segs, trams[i], trams[j])) if (!held(trams[i], a).some((m) => held(trams[j], b).some((n) => segs[m].conflicts.some((c) => c.m === n)))) open.push(`${i}/${j} at ${a.toFixed(0)}/${b.toFixed(0)}`);
     expect(open).toEqual([]);
+  });
+});
+
+describe('a tram and the cars on the lanes it runs over (S0007 08)', () => {
+  // the stretch of a lane the tram waits for is the one where the two bodies touch: none where the track runs beside the lane, the whole swing where it crosses at a slant
+  for (const id of ['terasa', 'juzna', 'kulturpark', 'hlavna-south']) it(`${id}: a car just off the stretch keeps clear of every tram on that crossing, one in the middle of it is in its way (within 0.1 m)`, () => {
+    const t = make(id, 0, 1), segs = t.net.segs, at = { x: 0, z: 0, tx: 0, tz: 0 }; let checked = 0;
+    for (const l of t.lines) if (l.kind === 'tram') l.path.forEach((mi, k) => { for (const c of segs[mi].lanes ?? []) {
+      const S = segs[c.seg], trams: Body[] = [];
+      for (let s = l.start[k]; s <= l.start[k] + segs[mi].len + TRAM_LEN; s += 0.5) trams.push(...tramBodies((back, o) => pathPoint(segs, l, s - back, o)));
+      const touches = (u: number, shrink = 0.05): boolean => { lineAt(S.p, S.cum, u, at); return trams.some((b) => rectsOverlap(b, { x: at.x, z: at.z, ux: at.tx, uz: at.tz, a: 0.25, b: 0.95 }, shrink)); };
+      const cars = c.cars ?? null; checked++;
+      for (let u = 0; u <= S.len; u += 1) if (!cars || u < cars[0] - 0.5 || u > cars[1] + 0.5) expect(touches(u), `crossing ${mi}, lane ${c.seg} at ${u}`).toBe(false);
+      if (cars) expect(touches((cars[0] + cars[1]) / 2, -0.1), `crossing ${mi}, lane ${c.seg}`).toBe(true);
+    } });
+    expect(checked).toBeGreaterThan(0);
   });
 });
 
@@ -263,10 +279,8 @@ describe('trams follow each other (S0007 08)', () => {
     expect(ran).toBeGreaterThan(3);
     expect(met).toEqual([]);
   });
-  // every track (one direction of a line) sees a tram enter the plot this often, from the warm-up at plot load over 10 minutes. Terasa: 120 s is met most of the time, but a tram may
-  // miss a green at the junction just before the plot, behind a queue that creeps over the rails
-  const WITHIN: Record<string, number> = { terasa: 180 };
-  for (const id of ['terasa', 'hlavna-south', 'kulturpark', 'juzna']) for (const [q, n] of [['High', PLOT_CARS[id]], ['Low', Math.round(24 * PLOT_CARS[id] / 90)]] as [string, number][]) it(`${id}, the ${q} fleet: a tram in each direction every ${WITHIN[id] ?? 120} s at most`, () => {
+  // every track (one direction of a line) sees a tram enter the plot this often, from the warm-up at plot load over 10 minutes
+  for (const id of ['terasa', 'hlavna-south', 'kulturpark', 'juzna']) for (const [q, n] of [['High', PLOT_CARS[id]], ['Low', Math.round(24 * PLOT_CARS[id] / 90)]] as [string, number][]) it(`${id}, the ${q} fleet: a tram in each direction every 120 s at most`, () => {
     const t = make(id, n, 1), half = planOf(id).osm.half, tracks = t.lines.filter((l) => l.kind === 'tram'), last = new Map(tracks.map((l) => [l.id, WARM_S])), worst = new Map(tracks.map((l) => [l.id, 0])), inside = new Set<number>();
     const end = WARM_S + 600, seen = (id: number, at: number): void => { worst.set(id, Math.max(worst.get(id) as number, at - (last.get(id) as number))); last.set(id, at); };
     expect(tracks.length).toBeGreaterThanOrEqual(2);
@@ -278,7 +292,7 @@ describe('trams follow each other (S0007 08)', () => {
         if (inn) inside.add(c.id); else inside.delete(c.id);
       }
     }
-    for (const l of tracks) { seen(l.id, end); expect(worst.get(l.id), `track ${l.track}`).toBeLessThanOrEqual(WITHIN[id] ?? 120); }
+    for (const l of tracks) { seen(l.id, end); expect(worst.get(l.id), `track ${l.track}`).toBeLessThanOrEqual(120); }
   });
 });
 

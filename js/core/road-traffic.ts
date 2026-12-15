@@ -80,7 +80,7 @@ export interface Seg {
                          // S0007 05 car parks: a bay (mouth to centre), the lane into a car park, the arc where a car backing out of a bay stops and drives forward
   only: 0 | 1 | 2; car: boolean;                                       // 1: buses only (bus lanes and the moves into and out of them), 2: trams only (tracks); car: a car may take it and still find a way out
   tracks: { m: number; a0: number; a1: number }[];                     // a lane: stretches [a0, a1] a tram crossing (m) runs over away from a junction
-  lanes: { seg: number; b0: number; b1: number }[];                    // a tram crossing: the lanes it runs over (their stretch [b0, b1])
+  lanes: { seg: number; b0: number; b1: number; cars?: [number, number] | null }[];      // a tram crossing: the lanes it runs over (their stretch [b0, b1]; cars: the part where it would touch a car, null: none)
   allow?: string;                                                      // a lane: the turns OSM allows from it at its end (turn:lanes), S0007 08
   arrow?: [number, number];                                            // a turn: its green arrow, from `at` s of the cycle (t mod PHASE.period) for `len` s (S0007 08)
 }
@@ -509,7 +509,7 @@ function planArrows(segs: Seg[], lights: Light[]): void {
     if (!M.move || !M.live || !M.car || M.cls !== 1 || M.only || M.fan || M.marks.length) continue;
     const L = segs[M.from], sig = L.sig; if (!sig || !L.allow || !L.allow.split(';').every((x) => /right/.test(x))) continue;
     const zs = targetZebras(M, lights), at = (k: number): number => ((k % n) + n) % n * ARROW_STEP, run = Math.max(0, ...zs.map((z) => arrowRun(M, z.end)));
-    const free = (t: number): boolean => zs.every(({ l, a }) => { for (let w = -run; w <= walkNeed(a.zw) + ARROW_STEP; w += ARROW_STEP) if (walkOpen(l, a, t - w)) return false; return true; });
+    const free = (t: number): boolean => zs.every(({ l, a }) => { for (let w = -run; w <= walkNeed(a.walk ?? a.zw) + ARROW_STEP; w += ARROW_STEP) if (walkOpen(l, a, t - w) || walkOpen(l, a, t - w + PHASE.period)) return false; return true; });
     const on = Array.from({ length: n }, (_, k) => lightState(sig.light, sig.group, at(k)) === 2 && lightState(sig.light, (1 - sig.group) as 0 | 1, at(k)) === 0 && free(at(k)));
     let best = 0, start = 0;
     for (let k = 0; k < n; k++) if (on[k] && !on[(k + n - 1) % n]) { let len = 0; while (len < n && on[(k + len) % n]) len++; if (len > best) { best = len; start = k; } }
@@ -975,8 +975,9 @@ export class RoadTraffic {
     // a tram over lanes away from a junction: nobody on that stretch or too close to stop before it
     // (S0007 08: nor one still on the move into that lane: a bus came off its move too fast to stop, stood on the rails for walkers ahead and the tram ran into it)
     for (const c of M.lanes) for (const from of [c.seg, ...segs[c.seg].into]) for (const o of this.onSeg[from]) {
-      const s = from === c.seg ? o.s : o.s - segs[from].len, f = s + o.fwd; if (s - o.back > c.b1 + 1) continue;
-      if (f > c.b0 - 0.5 || (o.v > 0.5 && f + o.v * o.v / (2 * B_COMF) + 1 > c.b0)) return deny('yield', o.id);
+      const [b0, b1] = o.kind === 'car' && c.cars !== undefined ? c.cars ?? [Infinity, -Infinity] : [c.b0, c.b1];
+      const s = from === c.seg ? o.s : o.s - segs[from].len, f = s + o.fwd; if (s - o.back > b1 + 1) continue;
+      if (f > b0 - 0.5 || (o.v > 0.5 && f + o.v * o.v / (2 * B_COMF) + 1 > b0)) return deny('yield', o.id);
     }
     // walkers, trams
     lineAt(M.p, M.cum, 0, this.p1);

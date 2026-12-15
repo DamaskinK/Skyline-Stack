@@ -334,6 +334,18 @@ function trackConflicts(segs: Seg[], A: Line, B: Line): void {
     if (on.length) shareStretch(a, sa, b, sb, on, TRAM_LEN);
   }));
 }
+const CAR_WID = 1.9, CAR_ROOM = 0.1;       // m: the widest car; the room it keeps to a passing tram
+/** The stretch of lane S where a car standing on it would touch a tram whose nose runs from arc n0 to n1 of the line P, null when the tram passes beside it (S0007 08: between the centre lines the stretch
+ *  came out 82 m long at Terasa where the track runs 2.4 m beside a lane, so a tram stood behind a queue it had room to pass, and too short where a track crosses at a slant, so it touched the last car of one). */
+function carStretch(S: Seg, P: number[], C: number[], n0: number, n1: number): [number, number] | null {
+  const pt: Pt = { x: 0, z: 0, tx: 0, tz: 0 }, tram: Body[] = []; let lo = Infinity, hi = -Infinity;
+  for (let s = n0; s <= n1; s += 0.5) tram.push(...tramBodies((back, o) => lineAt(P, C, s - back, o)));
+  for (let u = 0; u <= S.len; u += 0.5) {
+    lineAt(S.p, S.cum, u, pt); const car: Body = { x: pt.x, z: pt.z, ux: pt.tx, uz: pt.tz, a: 0.25, b: CAR_WID / 2 };
+    if (tram.some((b) => rectsOverlap(b, car, -CAR_ROOM))) { lo = Math.min(lo, u); hi = Math.max(hi, u); }
+  }
+  return hi < lo ? null : [lo, hi];
+}
 /** Adds the lanes and crossings of a tram track to the net (see the head of the file) and returns its line, or null when it gives no path. `full`: every track with its run-on. */
 function addTrack(net: Net, tr: TramTrack, ti: number, full: number[][], lights: Light[], half: number): BusLine | null {
   const segs = net.segs, pt: Pt = { x: 0, z: 0, tx: 0, tz: 0 };
@@ -400,6 +412,7 @@ function addTrack(net: Net, tr: TramTrack, ti: number, full: number[][], lights:
       c.b0 = Math.min(c.b0, h.b); c.b1 = Math.max(c.b1, h.b);
     }
   }
+  merged.forEach((z, zi) => { for (const c of segs[path[2 * zi + 1]].lanes) c.cars = carStretch(segs[c.seg], P, C, z.a0, Math.min(L, z.a1 + TRAM_LEN)); });
   for (let zi = 0; zi < merged.length; zi++) {
     const T = segs[path[2 * zi + 1]];
     for (const c of T.conflicts) segs[c.m].conflicts.push({ m: T.id, a0: c.b0, a1: c.b1, b0: c.a0, b1: c.a1, merge: false });

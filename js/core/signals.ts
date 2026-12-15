@@ -26,9 +26,15 @@ export function stopAhead(lights: Light[], t: number, x: number, z: number, hx: 
 }
 /** Walkers may start across the zebra of arm `a` (the "walk" lamp of its pedestrian signals): its cars stand at red and red lasts at least WALK_TIME more seconds. */
 export function walkOpen(l: Light, a: LightArm, t: number): boolean {
-  const u = (((t + l.offset + a.group * PHASE.period / 2) % PHASE.period) + PHASE.period) % PHASE.period;
-  return lightState(l, a.group, t) === 2 && PHASE.period - u >= walkNeed(a.zw);
+  const s = t + l.offset + a.group * PHASE.period / 2, u = ((s % PHASE.period) + PHASE.period) % PHASE.period, need = walkNeed(a.walk ?? a.zw);
+  if (lightState(l, a.group, t) !== 2) return false;
+  if (!walkWide(a)) return PHASE.period - u >= need;
+  return u < PHASE.green + PHASE.amber + WIDE_OPEN && Math.floor(s / PHASE.period) % 2 === 0;
 }
+/** S0007 08: two zebras of a divided road walked as one (`walk`, up to 21 m) take the walkers nearly the whole red, which is the whole green of the cars that turn into that road: on Terasa a right turn never
+ *  got away. There the walkers start only in the first WIDE_OPEN s of the red, and only in every second cycle: the other green belongs to the turning cars. */
+export const WIDE_OPEN = 1;
+export const walkWide = (a: LightArm): boolean => walkNeed(a.walk ?? a.zw) > PHASE.period - PHASE.green - PHASE.amber - WIDE_OPEN;
 /** Is a green arrow that lights `at` s into the cycle for `len` s lit at time t? (S0007 08: the cars and the drawn lamp ask the same question.) */
 export const arrowLit = (at: number, len: number, t: number): boolean => (((t - at) % PHASE.period) + PHASE.period) % PHASE.period < len;
 export const CROSS_SPEED = 1.4;       // m/s: a walker on a zebra (S0006 36)

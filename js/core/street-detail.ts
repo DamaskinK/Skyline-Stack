@@ -17,9 +17,9 @@ export interface Junction { x: number; z: number; arms: Arm[]; clear: number }  
 // bare: no pole (the plan found no room: the arm still obeys the cycle); tram: a tram line crossing the road (no pole, trams obey it)
 export interface PedPost { x: number; z: number; rot: number }       // a pedestrian signal pole at one end of a zebra; rot: facing across the zebra
 /** One approach of a signalled junction. x, z: the pole (or the stop line when `bare`); rot: facing the approaching traffic; tx, tz: unit direction away from the junction;
- *  stop: metres from the junction to the stop line; zx, zz, zw: the zebra of the arm; mx: the lane centre seen from the pole (metres toward the traffic's right, for the mast head);
+ *  stop: metres from the junction to the stop line; zx, zz, zw: the zebra of the arm; walk: half the width the walkers cross in one go, where it is more than that zebra (two of a divided road, S0007 08); mx: the lane centre seen from the pole (metres toward the traffic's right, for the mast head);
  *  peds: the pedestrian signal poles of the zebra; post: the pole of a tram priority signal beside the track (`tram` arms). */
-export interface LightArm { x: number; z: number; rot: number; tx: number; tz: number; group: 0 | 1; stop: number; zx?: number; zz?: number; zw?: number; bare?: boolean; tram?: boolean; mx?: number; peds?: PedPost[]; post?: PedPost }
+export interface LightArm { x: number; z: number; rot: number; tx: number; tz: number; group: 0 | 1; stop: number; zx?: number; zz?: number; zw?: number; walk?: number; bare?: boolean; tram?: boolean; mx?: number; peds?: PedPost[]; post?: PedPost }
 export interface Light { x: number; z: number; arms: LightArm[]; offset: number }
 export interface Detail {
   kerbs: number[][];                                   // x0, z0, x1, z1 (straight pieces of about 3 m)
