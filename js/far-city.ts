@@ -12,6 +12,7 @@ import { FacadeBuilder, addFacadeWall, facadesReady } from './baked-facades.js';
 import { PANEL_SCHEMES } from './house-kit.js';
 import { STOREY_H } from './textures.js';
 import { hash, OLD_PALETTE, ROOF_COLORS } from './near-ring.js';
+import { hasSpire } from './core/spire.js';
 import { boxHit, ringBox, ringRing } from './core/geometry2d.js';
 import type { Box4 } from './core/geometry2d.js';
 import type { Pt2 } from './types.js';
@@ -204,7 +205,7 @@ export function buildFarCity(group: THREE.Object3D, plain: THREE.Material, o: Fa
       if (k === 3 || k === 4) { for (let j = 1; j < k - 1; j++) buf.tri(pts[0].x, flatY, pts[0].y, pts[j].x, flatY, pts[j].y, pts[j + 1].x, flatY, pts[j + 1].y, roofCol, 0, 1, 0); tris += k - 2; }
       else { const t = THREE.ShapeUtils.triangulateShape(pts, []); for (const [a, b, c] of t) buf.tri(pts[a].x, flatY, pts[a].y, pts[b].x, flatY, pts[b].y, pts[c].x, flatY, pts[c].y, roofCol, 0, 1, 0); tris += t.length; }
     }
-    if (cls === 7 && C.area[i] > 220) tris += spire(buf, C, i, top, ty);
+    if (hasSpire(cls, C.area[i])) tris += spire(buf, C, i, top, ty);
   }
   const used = bakedMain && !bakedMain.empty ? bakedMain.mesh(group, false, 'city-facades') : null;
   if (used) used.frustumCulled = false;

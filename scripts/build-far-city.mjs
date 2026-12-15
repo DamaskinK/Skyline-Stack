@@ -6,7 +6,7 @@
 //   header: 'FAR1', u32 count, i32 radius, then `count` records:
 //   u32 OSM id (way, or relation when bit 4 of the class byte is set) | u8 class (low nibble) + flags (bit 4 = relation id) | u8 height in half metres (0 = class default)
 //   | u8 point count n (3..8) | u8 levels (0 = unknown) | n x (i16 x, i16 z) in half metres, origin = the city site, x east, z south, positive shoelace area in (x, z).
-// Classes: 0 family house, 1 old-town house, 2 panel block, 3 modern flats, 4 modern office, 5 shopping centre, 6 industry, 7 church, 8 garage / shed, 9 other mid-size.
+// Classes: 0 family house, 1 old-town house, 2 panel block, 3 modern flats, 4 modern office, 5 shopping centre, 6 industry, 7 church (building=church|cathedral), 8 garage / shed, 9 other mid-size.
 // Data (c) OpenStreetMap contributors, ODbL.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -127,7 +127,7 @@ const consider = (e, ring, relation) => {
   const aspect = Math.max(w, d) / Math.max(1, Math.min(w, d));
   const indLand = inds.some((r) => r.kind === 'industrial' && inPoly(r.p, cx, cz));
   let cls, h = hh;
-  if (t.amenity === 'place_of_worship' || /^(church|cathedral|chapel|monastery|synagogue)$/.test(b)) cls = 7;
+  if (/^(church|cathedral)$/.test(b)) cls = 7;                          // only a church building gets the steep roof and the spire (S0008 01); chapels, monasteries, synagogues and shrines fall through to their own tags
   else if (GARAGE.test(b)) cls = a0 > 400 && /^(barn|greenhouse|farm_auxiliary)$/.test(b) ? 6 : 8;
   else if (INDUS.test(b) || t.man_made === 'works') cls = 6;
   else if (t.shop === 'mall' || MALL.test(name) && a0 > 1200 || (/^(retail|commercial|supermarket)$/.test(b) && a0 >= 3500)) cls = 5;

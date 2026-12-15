@@ -12,6 +12,7 @@ import { corridorOf, chunkAt, chunkBox, chunkCount, splitByChunk, visibleChunks 
 import type { Corridor as Cor } from './core/corridor.js';
 import { rebuildFarCity, terrainY, plainMaterial } from './far-ring.js';
 import { farCity, urbanAt, Buf, spire } from './far-city.js';
+import { hasSpire } from './core/spire.js';
 import { landData, AREA } from './far-land.js';
 import { FacadeBuilder, addFacadeWall, facadesReady } from './baked-facades.js';
 import { PANEL_SCHEMES } from './house-kit.js';
@@ -170,7 +171,7 @@ function buildings(g: THREE.Group, list: { i: number; H: number }[], mats: Mats)
       const wy0 = Math.min(y0, Math.min(terrainY(x0, z0), terrainY(x1, z1)) - 0.4);
       addFacadeWall({ b: walls, ox: x1, oz: z1, tx: -dx / l, tz: -dz / l, nx: dz / l, nz: -dx / l, len: l, y0: wy0, h: top - wy0, storeys, style: style === 'resi' || style === 'office' ? 'mid' : style, pitched: pitchedKind, loggia: hash(cz, cx + j) > 0.5, end: l < 7, eh: hash(cx + j, cz) > 0.5 ? 1 : 0, q0: Math.floor(hash(cx, cz * 1.3) * 4), plaster, accent, seed: seed * 50 + j });
     }
-    if (cls === 7 && C.area[i] > 220) spire(spires, C, i, top, ty);                      // the slim tower of a church, as in the far city
+    if (hasSpire(cls, C.area[i])) spire(spires, C, i, top, ty);                      // the slim tower of a church, as in the far city
     // roofs: pitched tile roofs (one hip roof over a rectangular footprint, one per wing of an L or U) for houses, old-town blocks and churches, a flat membrane roof for the rest
     const area = Math.abs(C.area[i]), rc = ROOF_COLORS[Math.floor(seed * 7919) % ROOF_COLORS.length], ra = pitchedKind && area < 1500 ? rectAxis(p) : null;
     const wings = pitchedKind && !ra && area < 2200 ? roofWings(p) : null;
