@@ -161,6 +161,7 @@ export const S = {
     finaleSub: 'A tower for every part of Kosice',
     // the credits (from CREDITS.md): every author whose music, sound, texture or data the game uses
     credits: [
+      { h: 'Author', lines: ['Kostiantyn Damaskin'] },
       { h: 'The project', lines: ['A university project', 'Built with Three.js (MIT)'] },
       { h: 'Foreman Fero and the crew', lines: ['Original characters, models and story', 'Models of Kosice, the cathedral, trams, buses, cars and the tower: own work'] },
       {

@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { NEWTOWN } from '../../js/levels.js';
 import type { Progress } from '../../js/types.js';
 import { levelOf, need } from './helpers.js';
+import { sanitize } from '../../js/core/stars.js';
 import { sanitizeDistrict, emptyDistrictProgress, recordCityPlot, migrateFromLevels, cityProgress, nextPlotOf } from '../../js/core/district-progress.js';
 
 const D = need(levelOf('kosice').district);
@@ -32,6 +33,13 @@ describe('district progress store', () => {
     expect(cityProgress(p, 'prague').opened).toBe(true);            // 12 floors x 14 residents = 168 >= 100
     p = recordCityPlot(emptyDistrictProgress(), 'kosice', { ...D, goal: 99999 }, 'terasa', good(12), 'prague');
     expect(cityProgress(p, 'prague').opened).toBe(false);
+  });
+  it('still loads saves that mention Prague or Tokyo (S0009 04, ADR 0005)', () => {
+    const raw = { v: 2, cities: { kosice: { plots: { terasa: { stars: 2, bestHeight: 12, residents: 168, counted: true } }, opened: true }, prague: { plots: {}, opened: true, goalReached: false }, tokyo: { plots: {}, opened: false } } };
+    const p = sanitizeDistrict(raw);
+    expect(cityProgress(p, 'kosice').plots.terasa.counted).toBe(true);
+    expect(cityProgress(p, 'prague').opened).toBe(true);                 // kept as plain data, nothing reads it
+    expect(sanitize({ v: 1, levels: { kosice: { stars: 1, bestHeight: 20 }, prague: { stars: 2, bestHeight: 31 } }, opened: ['prague'], endless: { tokyo: [] } }).levels.prague.stars).toBe(2);
   });
   it('survives a JSON round trip', () => {
     const p = recordCityPlot(emptyDistrictProgress(), 'kosice', D, 'terasa', good(14));

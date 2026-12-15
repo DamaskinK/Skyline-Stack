@@ -21,9 +21,9 @@ Every external file used by the game, with its source and licence. Add a row whe
 | Music "Space City" | MintoDog | https://opengameart.org/content/space-city | CC0 | Business centre track (`assets/audio/music/hlavna-south.mp3`) |
 | Music "Medieval: Minstrel Dance" | RandomMind | https://opengameart.org/content/medieval-minstrel-dance | CC0 | Cathedral square and old town track (`assets/audio/music/cathedral.mp3`) |
 | Music "the town where i got the magic bottle" | Ragnar Random | https://opengameart.org/content/orchestral-and-world-music-pack | CC0 | finale / credits and the won cathedral run track (`assets/audio/music/finale.mp3`) |
-| Music "Dvorak Polka" | Kevin MacLeod | https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100249 | CC-BY 4.0 | Prague track (`prague.mp3`, not wired yet) |
+| Music "Dvorak Polka" | Kevin MacLeod | https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100249 | CC-BY 4.0 | reserved track (`prague.mp3`, not wired yet) |
 | Music "Empacotatron" | Fupi | https://opengameart.org/node/180427 | CC0 | Newtown track (`assets/audio/music/newtown.mp3`, the OGG original mixed down to MP3 for Safari) |
-| Music "Neon Laser Horizon" | Kevin MacLeod | https://incompetech.com/music/royalty-free/index.html?isrc=USUAN2000023 | CC-BY 4.0 | Tokyo track (`tokyo.mp3`, not wired yet) |
+| Music "Neon Laser Horizon" | Kevin MacLeod | https://incompetech.com/music/royalty-free/index.html?isrc=USUAN2000023 | CC-BY 4.0 | reserved track (`tokyo.mp3`, not wired yet) |
 | Sound "Little Whoosh 2" | ch_ase | https://freesound.org/people/ch_ase/sounds/423799/ | CC0 | block drop (`assets/audio/sfx/drop.mp3`) |
 | Sound "Low Thud" | Qvantor | https://freesound.org/people/Qvantor/sounds/879272/ | CC0 | landing and the collapse layers (`land.mp3`) |
 | Sound "peal of thunder - distant" | bastipictures | https://freesound.org/people/bastipictures/sounds/243782/ | CC0 | thunder (`thunder.mp3`) |
