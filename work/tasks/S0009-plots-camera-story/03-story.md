@@ -7,7 +7,7 @@ subtitles and finale lines stay unless they now repeat the briefing.
 **Blocked by:** 01
 
 **Type:** new
-**Status:** ready-for-agent
+**Status:** claimed
 
 Draft lines (the developer approves or edits them; build with these):
 
