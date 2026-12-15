@@ -20,6 +20,7 @@ from mathutils import Vector
 import lib
 from lib import log, srgb, make_images, bake, finish_images, save_images, unwrap_roles, tri_count, export_glb, render_view, evaluated_copy, _select_only
 from pipeline import _atlas_material, _save
+import shellcheck
 
 PI = math.pi
 
@@ -436,10 +437,13 @@ def tile_material(name, paths, atlas_orm=None):
     return m
 
 # ------------------------------------------------------------------ assembly
-def _lod_copy(src, name, drop, planar_deg):
+def _lod_copy(src, name, drop, planar_deg, weld=False):
+    """weld: join the role parts again first. Unwelded, the dissolve straightens the border of a flat face (a coping, a soffit) across a slight bend of the
+    facade, and it parts from the wall below by a few centimetres."""
     d = src.copy(); d.data = src.data.copy(); d.name = name; d.data.name = name; bpy.context.scene.collection.objects.link(d)
     bm = bmesh.new(); bm.from_mesh(d.data); lay = bm.faces.layers.int.get('lod')
     bmesh.ops.delete(bm, geom=[f for f in bm.faces if f[lay] in drop], context='FACES')
+    if weld: bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.0005)
     bm.to_mesh(d.data); bm.free()
     m = d.modifiers.new('plan', 'DECIMATE'); m.decimate_type = 'DISSOLVE'; m.angle_limit = math.radians(planar_deg); m.delimit = {'UV', 'MATERIAL'}
     d.modifiers.new('tri', 'TRIANGULATE'); evaluated_copy(d)
@@ -479,10 +483,11 @@ def _split_pieces(objs, pieces):
             o = bpy.data.objects.new(f'{pname}_LOD{li}', me); me.name = o.name; bpy.context.scene.collection.objects.link(o); out.append(o)
     return out
 
-def assemble(name, fb, out_glb, argv, size=1024, tiles=None, views=None, lods=((1,), (1, 2)), planar=(1.0, 4.0), merge=0.001, pieces=None, double=(), drop0=()):
+def assemble(name, fb, out_glb, argv, size=1024, tiles=None, views=None, lods=((1,), (1, 2)), planar=(1.0, 4.0), merge=0.001, pieces=None, double=(), drop0=(), shell=None):
     """tiles: {role: dict(paths=..., ao=bool)}. lods: per extra LOD the detail levels dropped; drop0: detail levels dropped from LOD0 (cheap stand-ins
     that only the far LODs carry). pieces: [(node name, (x, y, z) origin)] indexed by the `piece` face attribute (FB.part): the GLB then holds
     `<node>_LOD<n>` per piece, each moved to its own origin, all on one atlas. double: tiling roles whose material is double-sided (thin cloth).
+    shell: dict of arguments for shellcheck.check ({} for the defaults): stop with exit code 1 and write nothing when a LOD has a hole (None = no check).
     Writes the GLB, renders previews; returns the LOD objects."""
     def opt(k, d): return argv[argv.index(k) + 1] if k in argv else d
     SIZE = int(opt('--size', size)); PREVIEWS = opt('--previews', None); STAGE = opt('--stage', 'full'); tiles = tiles or {}
@@ -543,7 +548,7 @@ def assemble(name, fb, out_glb, argv, size=1024, tiles=None, views=None, lods=((
         bm.to_mesh(me); bm.free(); me.uv_layers.remove(me.uv_layers['pat'])
         for p in me.polygons: p.use_smooth = False
     objs = [joined]
-    for i, drop in enumerate(lods): objs.append(_lod_copy(joined, f'{name}_LOD{i + 1}', set(drop), planar[min(i, len(planar) - 1)]))
+    for i, drop in enumerate(lods): objs.append(_lod_copy(joined, f'{name}_LOD{i + 1}', set(drop), planar[min(i, len(planar) - 1)], weld=shell is not None))
     if drop0:
         bm = bmesh.new(); bm.from_mesh(joined.data); lay = bm.faces.layers.int.get('lod')
         bmesh.ops.delete(bm, geom=[f for f in bm.faces if f[lay] in set(drop0)], context='FACES'); bm.to_mesh(joined.data); bm.free()
@@ -554,12 +559,13 @@ def assemble(name, fb, out_glb, argv, size=1024, tiles=None, views=None, lods=((
         for k in [a.name for a in o.data.attributes if a.name in ('role', 'lod') or (a.name == 'piece' and not pieces)]: o.data.attributes.remove(o.data.attributes[k])
         o.data.validate(verbose=False, clean_customdata=False)
     log(name, 'triangles', [tri_count(o) for o in objs])
+    if shell is not None: shellcheck.require_closed(objs, log, **shell)
     if STAGE != 'geom':
         if pieces:
             split = _split_pieces(objs, pieces); export_glb(split, out_glb)
             log(name, 'pieces', {o.name: tri_count(o) for o in split})
             for o in split: bpy.data.objects.remove(o)
-        else: export_glb(objs, out_glb)
+        else: export_glb(objs, out_glb, pos_bits=14 if shell is None else 18)
     if PREVIEWS and views:
         os.makedirs(PREVIEWS, exist_ok=True); preview_world()
         for m in bpy.data.materials:

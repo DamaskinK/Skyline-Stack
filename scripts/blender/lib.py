@@ -392,13 +392,14 @@ def make_lod(src, name, planar_deg, collapse=1.0):
 def tri_count(o):
     me = o.data; me.calc_loop_triangles(); return len(me.loop_triangles)
 
-def export_glb(objs, path, webp_quality=82, colors=None):
-    """`colors`: name of the colour attribute to export as COLOR_0 (by default the exporter writes a white COLOR_0 and moves the real one to COLOR_1)."""
+def export_glb(objs, path, webp_quality=82, colors=None, pos_bits=14):
+    """`pos_bits`: Draco position bits; each material is rounded on its own grid, so on a large model (300 m: 17 mm at 14 bits) walls part at material borders.
+    `colors`: name of the colour attribute to export as COLOR_0 (by default the exporter writes a white COLOR_0 and moves the real one to COLOR_1)."""
     _select_only(objs)
     for ob in objs: ob.select_set(True)
     kw = dict(filepath=path, export_format='GLB', use_selection=True, export_apply=False, export_yup=True,
               export_draco_mesh_compression_enable=True, export_draco_mesh_compression_level=7,
-              export_draco_position_quantization=14, export_draco_normal_quantization=8, export_draco_texcoord_quantization=12,
+              export_draco_position_quantization=pos_bits, export_draco_normal_quantization=8, export_draco_texcoord_quantization=12,
               export_image_format='WEBP', export_image_webp_fallback=False, export_image_quality=webp_quality,
               export_materials='EXPORT', export_cameras=False, export_lights=False)
     if colors: kw.update(export_vertex_color='NAME', export_vertex_color_name=colors, export_all_vertex_colors=False)
