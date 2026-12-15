@@ -91,7 +91,7 @@ export function planCrossings(osm: OsmExtract, ctx: Ctx, given: GivenCrossings =
   return d;
 }
 
-export const WAVE_M = 35;       // m: signalled junctions of the road plan this close run on one offset (S0007 06)
+export const WAVE_M = 45;       // m: signalled junctions of the road plan this close run on one offset (S0007 06; S0007 08: was 35, at Juzna trieda and Business centre two lights 43 m apart fed a lane that stood full at red)
 const segCross = (ax: number, az: number, bx: number, bz: number, cx: number, cz: number, dx: number, dz: number): [number, number] | null => {
   const r = (bx - ax) * (dz - cz) - (bz - az) * (dx - cx); if (Math.abs(r) < 1e-9) return null;
   const t = ((cx - ax) * (dz - cz) - (cz - az) * (dx - cx)) / r, u = ((cx - ax) * (bz - az) - (cz - az) * (bx - ax)) / r;

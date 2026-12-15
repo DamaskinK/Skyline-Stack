@@ -22,13 +22,13 @@ const JAM_S = 120;      // s: four signal cycles; a vehicle that stands longer i
 const nodeFs = 'node:fs';
 const fs = (await import(/* @vite-ignore */ nodeFs)) as { readFileSync(p: string, e: string): string };
 const plans = new Map<string, Plan>();
-export const planOf = (id: string): Plan => { let p = plans.get(id); if (!p) { const osm = JSON.parse(fs.readFileSync(`assets/levels/kosice/plots/${id}.json`, 'utf8')) as OsmExtract; p = planNearRing(osm); plans.set(id, p); } return p; };
+const planOf = (id: string): Plan => { let p = plans.get(id); if (!p) { const osm = JSON.parse(fs.readFileSync(`assets/levels/kosice/plots/${id}.json`, 'utf8')) as OsmExtract; p = planNearRing(osm); plans.set(id, p); } return p; };
 // the slots of the game (js/world.ts): every 9th of 96 is a bus (every 18th articulated), then the trams (ROAD_TRAMS)
 const specs = (n: number): CarSpec[] => [
   ...Array.from({ length: n }, (_, i): CarSpec => (i % 9 === 0 ? { len: i % 18 === 0 ? 18.75 : 12.1, wid: 2.55, kind: 'bus' } : { len: [4.2, 4.6, 3.7, 4.0, 4.5, 4.7, 4.9][i % 7], wid: [1.8, 1.8, 1.7, 1.75, 1.85, 1.8, 1.9][i % 7] })),
   ...Array.from({ length: ROAD_TRAMS }, (): CarSpec => ({ len: 26.6, wid: 2.65, kind: 'tram' })),
 ];
-export const make = (id: string, n: number, seed: number, trams = ROAD_TRAMS): RoadTraffic => {
+const make = (id: string, n: number, seed: number, trams = ROAD_TRAMS): RoadTraffic => {
   const plan = planOf(id), roads = plan.roads!, lights = plan.detail.lights;
   const t = new RoadTraffic(roads, specs(n), { half: plan.osm.half, lights, seed, transit: transitOf(roads, { stops: plan.busStops, tracks: tramTracks(plan) }), rails: plan.tramLines.map((r) => r.p) });
   t.setTarget(n); t.setTramTarget(trams);
@@ -148,7 +148,7 @@ describe('bus bodies stay on the asphalt', () => {
 //  stalls: the longest stand that is not at a red light, a zebra, a halt or behind / giving way to one that moves or waits at one of those;
 //  red: the longest stand at a red light (more than one signal cycle: a light that never lets it go); jam: the longest stand of all (not parked, not at a halt): a queue that never clears.
 interface Soak { spacing: number; arrowed: number; unserved: string[]; stopsMissed: number[]; overlaps: number; redRuns: number; cycles: number; faceOffs: number; stall: number; red: number; jam: number; buses: number; trams: number; through: number; dwells: number }
-export function soak(id: string, n: number, trams: number, seed: number, secs = 600): Soak {
+function soak(id: string, n: number, trams: number, seed: number, secs = 600): Soak {
   const plan = planOf(id), t = make(id, n, seed, trams), half = plan.osm.half, stop = t.stopLines(), segs = t.net.segs;
   const at = { x: 0, z: 0, tx: 0, tz: 0 }, inPlot = (x: number, z: number): boolean => Math.max(Math.abs(x), Math.abs(z)) < half;
   // the check points of each line: where it enters and leaves the plot, its halts

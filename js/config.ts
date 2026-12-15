@@ -272,7 +272,7 @@ export const TRANSIT = {
   space: 0.6,            // a bus enters the plot after the bus of its line ahead has left it, the two at least this share of the headway apart at both plot edges
 };
 /** S0007 08: cars and buses on the road simulation of each plot on High, the most its streets carry cleanly (core soak, seeds 1-3, every stand under 120 s);
- *  js/fx.ts MAX_LIFE `cars` is the count of a plot without an entry here (90), and Medium and Low scale by the same ratio. Business centre: its corridor
- *  L5-L3-J17-L1-J1 jams past 90; Juzna trieda passed the core soak at 100 but jammed in the browser soak (walkers on its zebras). */
-export const PLOT_CARS: Record<string, number> = { terasa: 120, kulturpark: 120, cathedral: 120, juzna: 90, 'hlavna-south': 90 };
+ *  js/fx.ts MAX_LIFE `cars` is the count of a plot without an entry here (90), and Medium and Low scale by the same ratio. Business centre: past 110
+ *  the queue on the street east of the tower (lanes L7-L5-L3 into L1, 17 m long, between the lights at (154, 18) and (140, -24)) stands over two minutes on some seeds. */
+export const PLOT_CARS: Record<string, number> = { terasa: 120, kulturpark: 120, cathedral: 120, juzna: 120, 'hlavna-south': 110 };
 export const ROAD_TRAMS = 4;          // trams on the road simulation of a plot (slots after the cars, js/world.ts); S0007 08: four, what two tracks need at that headway

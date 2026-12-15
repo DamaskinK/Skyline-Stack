@@ -850,7 +850,7 @@ export class RoadTraffic {
       // amber or red before it got there and it can still stop (before such a track: S0007 07, never on it); before such a track also when the green ends before it would be over
       // the line (S0007 08: one held before the track by a tram started late in the green and crossed the line on red)
       if (v.res >= 0 && v.res === v.next && dW > v.v * v.v / (2 * B_MAX) + 0.3 && (this.moveState(v.next, t) !== 0 || (clear > 0 && !this.greenFor(v.next, t, clear)))) this.release(v);
-      if (v.res < 0 && this.head[v.seg] === v && dE < ask) { if (!clear || this.greenFor(v.next, t, clear)) this.grant(v, v.next, dE, t); else { v.deny = 'red'; v.denyBy = -1; } }
+      if (v.res < 0 && (this.head[v.seg] === v || (clear > 0 && this.nextUp(v))) && dE < ask) { if (!clear || this.greenFor(v.next, t, clear)) this.grant(v, v.next, dE, t); else { v.deny = 'red'; v.denyBy = -1; } }
       else if (v.res !== v.next && v.res >= 0 && v.pres < 0 && this.head[v.seg] === v && dE < ask) {       // S0007 08: it keeps the move behind until its rear is off it (it was let go at the next red light, with the tail of a tram still on it)
         const prev = v.res; v.res = -1; if (!clear || this.greenFor(v.next, t, clear)) this.grant(v, v.next, dE, t); else { v.deny = 'red'; v.denyBy = -1; } if (v.res >= 0) v.pres = prev; else v.res = prev;
       }
@@ -1013,6 +1013,9 @@ export class RoadTraffic {
     }
     return false;
   }
+  /** S0007 08: every vehicle ahead of v on its lane has its grant: v, waiting before a track, may ask as well (it asked only once the one ahead had driven from the track over the
+   *  line, and one car or two went per green). */
+  private nextUp(v: Veh): boolean { return this.onSeg[v.seg].every((o) => o === v || o.s < v.s || (o.res >= 0 && o.res === o.next)); }
   /** S0007 08: car v, at the inner stop line mk of move M at time at, finds it red and would stand there across a move that has green meanwhile (a car started late in its green
    *  held up a left turn at Terasa through the whole green of that one, cycle after cycle). One that has waited a whole cycle goes all the same: a bus gets to that line only from the first seconds of its green. */
   private standsAcross(v: Veh, M: Seg, mk: Seg['marks'][number], at: number): boolean {
