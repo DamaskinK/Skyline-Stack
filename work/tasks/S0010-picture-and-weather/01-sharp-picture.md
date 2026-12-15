@@ -7,7 +7,7 @@ cheap part of it; Low stays as it is.
 **Blocked by:** None (can start immediately)
 
 **Type:** improve
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Before/after shots at fixed poses (Business centre facades, a junction's paint, a flight view), looked at
 - [ ] Anisotropy at the maximum on ground and facade textures on High
