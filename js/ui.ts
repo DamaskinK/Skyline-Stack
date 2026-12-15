@@ -476,7 +476,7 @@ export function createUI(game: Game): GameUi {
   };
   const ui: GameUi = {
     show, toMenu,
-    showHud() { hideScreens(); $('#hud').hidden = false; const d = DIFFICULTY[game.diffKey]; $('#hDiff').textContent = d.label; $('#hDiff').className = 'tag ' + game.diffKey; tutorial.maybeStart(); story.maybeStart(tutorial.active()); },
+    showHud() { hideScreens(); $('#hud').hidden = false; const d = DIFFICULTY[game.diffKey]; $('#hDiff').textContent = d.label; $('#hDiff').className = 'tag ' + game.diffKey; if (!story.maybeStart((played) => tutorial.maybeStart(played))) tutorial.maybeStart(); /* S0009 03: the story goes first, the tutorial follows it */ },
     popup(text, color, small) {
       const el = document.createElement('div'); el.className = 'pop' + (small ? ' small' : ''); el.textContent = text; el.style.color = color;
       el.style.marginTop = `${$('#popups').childElementCount * 36}px`;
@@ -522,8 +522,8 @@ export function createUI(game: Game): GameUi {
         stack = []; show('sPlot');
         setTimeout(() => (nextRef ? $('#btnPlotNext') : $('#btnPlotMap')).focus({ preventScroll: true }), 40);
       };
-      if (story.shouldRunFinale(city.id, plot.id, r.counts)) story.runFinale(city.id, plot.id, present);
-      else present();
+      const finale = (): void => { if (story.shouldRunFinale(city.id, plot.id, r.counts)) story.runFinale(city.id, plot.id, present); else present(); };
+      if (!story.maybeEpilogue(city.id, plot.id, r.counts, finale)) finale();   // S0009 03: the epilogue first, then the finale and the credits
     },
     gameOver(r, record) {
       $('#hud').hidden = true;
@@ -558,8 +558,10 @@ export function createUI(game: Game): GameUi {
       const T = game.tower, n = T ? T.n : 0, ph = shownWeather(game.weather), w = game.wind;
       setText('hTarget', game.levelDef ? S.hudTarget(n, game.levelDef.target) : '');
       const pd = game.mode === 'plot' ? game.plotDef : null, rr = game.run as Run;   // a plot run always has its run
-      setText('hReq', !pd ? '' : [pd.require.maxLivesLost != null ? S.hudLivesMax(pd.require.maxLivesLost, rr.diff.lives - rr.lives) : '',
-        pd.require.minPerfectShare != null ? S.hudPerfect(Math.round(pd.require.minPerfectShare * 100), rr.landings ? Math.round(100 * rr.perfects / rr.landings) : 0) : ''].filter(Boolean).join(' · ') || S.hudNoReq);
+      const narrow = matchMedia('(max-width: 680px)').matches;   // S0009 05: on a phone the lines are short, one rule per line
+      const perfNow = rr.landings ? Math.round(100 * rr.perfects / rr.landings) : 0;
+      setText('hReq', !pd ? '' : [pd.require.maxLivesLost != null ? (narrow ? S.hudLivesShort : S.hudLivesMax)(pd.require.maxLivesLost, rr.diff.lives - rr.lives) : '',
+        pd.require.minPerfectShare != null ? (narrow ? S.hudPerfectShort : S.hudPerfect)(Math.round(pd.require.minPerfectShare * 100), perfNow) : ''].filter(Boolean).join(narrow ? '\n' : ' · ') || S.hudNoReq);
       $('#hReq').classList.toggle('bad', !!pd && ((pd.require.maxLivesLost != null && rr.diff.lives - rr.lives > pd.require.maxLivesLost) || (pd.require.minPerfectShare != null && rr.landings >= 4 && rr.perfects / rr.landings < pd.require.minPerfectShare)));
       setText('hScore', String(game.score));
       setText('hPop', String(game.pop));

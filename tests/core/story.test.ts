@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { PLOT_ORDER, sanitize, markSeen, replayed, startLine, endLine, flightLine, flightLineIndex, finaleDue, variantOf, endKey, FINALE_KEY, isSeen } from '../../js/core/story.js';
+import { PLOT_ORDER, prologueDue, epilogueDue, sanitize, markSeen, replayed, startLine, endLine, flightLine, flightLineIndex, finaleDue, variantOf, endKey, FINALE_KEY, isSeen } from '../../js/core/story.js';
 import { buildFinale, type Waypoint } from '../../js/core/finale-path.js';
 import { STORY } from '../../js/config.js';
 import { S } from '../../js/strings.js';
@@ -12,12 +12,21 @@ describe('story rules', () => {
     expect(sanitize({ v: 1, seen: ['a', 3, 'b'] }).seen).toEqual(['a', 'b']);
   });
   it('the five plots tell the arc in the order of the flights', () => { expect([...PLOT_ORDER]).toEqual(['terasa', 'hlavna-south', 'kulturpark', 'juzna', 'cathedral']); });
-  it('a start line shows once per plot, not under the tutorial, only in Kosice', () => {
-    expect(startLine(fresh, 'kosice', 'juzna', false)?.key).toBe('start:juzna');
-    expect(startLine(markSeen(fresh, 'start:juzna'), 'kosice', 'juzna', false)).toBeNull();
-    expect(startLine(fresh, 'kosice', 'terasa', true)).toBeNull();
-    expect(startLine(fresh, 'prague', 'juzna', false)).toBeNull();
-    expect(startLine(fresh, 'kosice', 'nowhere', false)).toBeNull();
+  it('a briefing shows once per plot, only in Kosice', () => {
+    expect(startLine(fresh, 'kosice', 'juzna')?.key).toBe('start:juzna');
+    expect(startLine(markSeen(fresh, 'start:juzna'), 'kosice', 'juzna')).toBeNull();
+    expect(startLine(fresh, 'kosice', 'terasa')?.key).toBe('start:terasa');
+    expect(startLine(fresh, 'prague', 'juzna')).toBeNull();
+    expect(startLine(fresh, 'kosice', 'nowhere')).toBeNull();
+  });
+  it('the prologue plays once, before Terasa only; the epilogue once after a won cathedral run', () => {
+    expect(prologueDue(fresh, 'kosice', 'terasa')).toBe(true);
+    expect(prologueDue(fresh, 'kosice', 'juzna')).toBe(false);
+    expect(prologueDue(markSeen(fresh, 'prologue'), 'kosice', 'terasa')).toBe(false);
+    expect(epilogueDue(fresh, 'kosice', 'cathedral', true)).toBe(true);
+    expect(epilogueDue(fresh, 'kosice', 'cathedral', false)).toBe(false);
+    expect(epilogueDue(fresh, 'kosice', 'terasa', true)).toBe(false);
+    expect(epilogueDue(markSeen(fresh, 'epilogue'), 'kosice', 'cathedral', true)).toBe(false);
   });
   it('the end line reacts to the result', () => {
     expect(variantOf({ counts: false, stars: 0 })).toBe('lost');
@@ -51,12 +60,14 @@ describe('story rules', () => {
   it('replay makes every line new again', () => { expect(isSeen(replayed(), 'start:juzna')).toBe(false); expect(replayed().seen).toEqual([]); });
   it('every plot has start, two flight subtitles and all four end lines, plus all three CC-BY credits', () => {
     for (const p of PLOT_ORDER) {
-      expect(S.story.start[p]?.length).toBeGreaterThan(10);
+      expect(S.story.start[p]?.length).toBeGreaterThanOrEqual(2); expect(S.story.start[p]?.length).toBeLessThanOrEqual(5);
+      for (const l of S.story.start[p]) expect(l.length).toBeGreaterThan(10);
       expect(S.story.fly[p]?.length).toBe(2);
       for (const l of S.story.fly[p]) expect(l.length).toBeGreaterThan(5);
       for (const v of ['lost', 'one', 'two', 'three'] as const) expect(S.story.end[p]?.[v]?.length).toBeGreaterThan(10);
     }
-    expect(S.story.finale.length).toBeGreaterThanOrEqual(3);
+    expect(S.story.finale.length).toBeGreaterThanOrEqual(2);
+    expect(S.story.prologue.length).toBe(3); expect(S.story.epilogue.length).toBe(2);
     const allCredits = S.story.credits.flatMap((c) => c.lines).join('\n');
     expect(allCredits).toContain('"Dvorak Polka" Kevin MacLeod (incompetech.com)');
     expect(allCredits).toContain('"Neon Laser Horizon" Kevin MacLeod (incompetech.com)');

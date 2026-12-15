@@ -31,6 +31,18 @@ const ok = (name, cond, info = '') => { console.log(`${cond ? 'PASS' : 'FAIL'} $
 const shot = async (name, waitMs = 300) => { if (waitMs > 0) await page.waitForTimeout(waitMs); await page.screenshot({ path: join(out, `${tag}-${name}.png`) }); };
 const poke = async () => { if (phone) await page.touchscreen.tap(187, 500); else await page.keyboard.press('Space'); };
 const tap = async (sel) => { if (phone) await page.tap(sel); else await page.click(sel); };
+// S0009 03: a dialogue of 2-5 lines: tap Next (the first tap of a line only finishes the typing) until the story box is gone; returns how many lines it showed
+const walkStory = async () => {
+  let n = 0;
+  for (let k = 0; k < 10; k++) {
+    await page.waitForFunction(() => document.getElementById('story').hidden || (!document.getElementById('storyNext').hidden && !document.getElementById('storyBox').classList.contains('dlg-hide')), null, { timeout: 15000 });
+    if (await page.evaluate(() => document.getElementById('storyBox').classList.contains('dlg-hide'))) break;
+    if (await page.evaluate(() => document.getElementById('story').hidden)) break;
+    n++; await tap('#storyNext');
+    await page.waitForTimeout(120);
+  }
+  return n;
+};
 
 await page.addInitScript((q) => {
   if (!sessionStorage.getItem('s608')) {
@@ -45,7 +57,7 @@ await page.addInitScript((q) => {
         kosice: {
           opened: true,
           goalReached: false,
-          plots: { terasa: done(12) },
+          plots: { terasa: done(12), 'hlavna-south': done(14), kulturpark: done(16) },   // S0009 03: the order is Terasa, Business centre, Kulturpark, Juzna trieda, Cathedral
         },
       },
     }));
@@ -82,6 +94,25 @@ await page.waitForFunction(() => window.__game.state === 'play' && !window.__gam
 await page.waitForTimeout(600);
 const autoStart = await page.evaluate(() => !document.getElementById('story').hidden || window.__game.paused);
 ok('start dialogue off by default under webdriver without ?story=1', !autoStart);
+
+// 1b. S0009 03: first Terasa run with the tutorial on: prologue (3 lines) and the Terasa briefing (2 lines) first, the tutorial after them
+await boot(`${app}/?story=1&tutorial=1`);
+await openMapAndPlay('terasa');
+await page.waitForFunction(() => window.__game.intro, null, { timeout: 90000 });
+await page.keyboard.press('Enter');
+await page.waitForFunction(() => window.__game.state === 'play' && !window.__game.intro, null, { timeout: 30000 });
+await page.waitForFunction(() => { const p = document.getElementById('storyFig').__dialogue?.poseInfo?.(); return p && p.stage === 'ready' && !document.getElementById('storyBox').classList.contains('dlg-hide'); }, null, { timeout: 8000 });
+await page.waitForFunction(() => document.getElementById('storyLine').textContent.length > 20, null, { timeout: 5000 });
+const pro1 = await page.evaluate(() => ({ line: document.getElementById('storyLine').textContent, tutHidden: document.getElementById('tut').hidden, skip: document.getElementById('storySkip').textContent }));
+ok('first Terasa run opens with the prologue, the tutorial waits', /Morning! I'm Fero/.test(pro1.line) && pro1.tutHidden && pro1.skip === 'Skip story', pro1.line.slice(0, 50));
+await shot('1b-prologue', 400);
+const proLines = await walkStory();
+ok('prologue (3 lines) and Terasa briefing (2 lines) run in one dialogue', proLines === 5, `lines=${proLines}`);
+await page.waitForFunction(() => !document.getElementById('tut').hidden, null, { timeout: 5000 });
+await page.waitForFunction(() => document.getElementById('tutLine').textContent.length > 70, null, { timeout: 8000 });
+const tut1 = await page.evaluate(() => ({ line: document.getElementById('tutLine').textContent, seen: JSON.parse(localStorage.getItem('skyline_story_v1') || '{}').seen || [] }));
+ok('tutorial follows the story with the short welcome; prologue and Terasa briefing are stored', /^Now the controls/.test(tut1.line) && tut1.seen.includes('prologue') && tut1.seen.includes('start:terasa'), tut1.line.slice(0, 40));
+await shot('1c-tutorial-after-story', 200);
 
 // 2. With ?story=1: flight subtitles (#introSub) switch from shot 0 to shot 1 at the first reveal
 await boot(`${app}/?story=1`);
@@ -161,10 +192,16 @@ const stFull = await page.evaluate(() => ({
   btn: document.getElementById('storyNext').textContent,
   fig: document.getElementById('storyFig').__dialogue.poseInfo().figRect,
 }));
-ok('first tap completes typing and reveals To work button', stFull.shown && stFull.line.length > 20 && stFull.btn === 'To work', stFull.line.slice(0, 50));
+ok('first tap completes typing and reveals the Next button (3 lines, the last one says To work)', stFull.shown && stFull.line.length > 20 && stFull.btn === 'Next', stFull.line.slice(0, 50));
 await shot('1-start', 120);
 
 // Second tap / click dismisses, resumes game, walks Fero out, stores seen key
+await tap('#storyNext');   // line 2
+await page.waitForFunction(() => document.getElementById('storyLine').textContent.startsWith('Now Juzna') && !document.getElementById('storyNext').hidden, null, { timeout: 8000 });
+await shot('1-start-line2', 100);
+await tap('#storyNext');   // line 3
+await page.waitForFunction(() => document.getElementById('storyLine').textContent.startsWith('20 floors') && !document.getElementById('storyNext').hidden && document.getElementById('storyNext').textContent === 'To work', null, { timeout: 8000 });
+await shot('1-start-line3', 100);
 await tap('#storyNext');
 await page.waitForTimeout(100);
 const stExit = await page.evaluate(() => ({
@@ -208,19 +245,17 @@ ok('won plot result shows #plotStory with end line and perfect note', endWin.sho
 ok('won plot result action buttons fit in viewport', endWin.buttonsInView);
 await shot('2-end-win', 200);
 
-// 5. Test a lost run on kulturpark (shows lost end line) and Settings Replay (#btnStory)
+// 5. Test a lost run on the cathedral (shows lost end line) and Settings Replay (#btnStory)
 await tap('#btnPlotNext');
 await page.waitForFunction(() => window.__game.intro, null, { timeout: 90000 });
 await page.keyboard.press('Enter');
 await page.waitForFunction(() => window.__game.state === 'play' && !window.__game.intro, null, { timeout: 30000 });
-// Dismiss kulturpark start line
+// Dismiss the cathedral briefing (3 lines)
 await page.waitForFunction(() => {
   const p = document.getElementById('storyFig').__dialogue?.poseInfo?.();
   return p && p.stage === 'ready' && !document.getElementById('storyBox').classList.contains('dlg-hide');
 }, null, { timeout: 6000 });
-await poke();
-await page.waitForTimeout(80);
-await tap('#storyNext');
+ok('cathedral briefing has 3 lines', (await walkStory()) === 3);
 await page.waitForFunction(() => document.getElementById('story').hidden && !window.__game.paused, null, { timeout: 4000 });
 // Drop blocks off-side so the run fails cleanly
 await page.evaluate(() => {
@@ -240,7 +275,7 @@ const endLost = await page.evaluate(() => ({
   line: document.getElementById('plotStoryLine').textContent,
   seen: JSON.parse(localStorage.getItem('skyline_story_v1') || '{}').seen || [],
 }));
-ok('lost plot result shows #plotStory with lost variant and records end:lost key', endLost.shown && /barracks/i.test(endLost.line) && endLost.seen.includes('end:lost:kulturpark'), endLost.line.slice(0, 70));
+ok('lost plot result shows #plotStory with lost variant and records end:lost key', endLost.shown && /Breathe/i.test(endLost.line) && endLost.seen.includes('end:lost:cathedral'), endLost.line.slice(0, 70));
 
 // Settings Replay (#btnStory): resets skyline_story_v1
 await tap('#btnPlotMap');
@@ -268,7 +303,7 @@ await page.evaluate(() => {
       kosice: {
         opened: true,
         goalReached: false,
-        plots: { terasa: done(12), juzna: done(14), kulturpark: done(16), 'hlavna-south': done(20) },
+        plots: { terasa: done(12), 'hlavna-south': done(14), kulturpark: done(16), juzna: done(20) },
       },
     },
   }));
@@ -279,14 +314,13 @@ await openMapAndPlay('cathedral');
 await page.waitForFunction(() => window.__game.intro, null, { timeout: 90000 });
 await page.keyboard.press('Enter');
 await page.waitForFunction(() => window.__game.state === 'play' && !window.__game.intro, null, { timeout: 30000 });
-// Dismiss cathedral start line
+// Dismiss the cathedral briefing
 await page.waitForFunction(() => {
   const p = document.getElementById('storyFig').__dialogue?.poseInfo?.();
   return p && p.stage === 'ready' && !document.getElementById('storyBox').classList.contains('dlg-hide');
 }, null, { timeout: 6000 });
-await poke();
-await page.waitForTimeout(80);
-await tap('#storyNext');
+await shot('3-cathedral-briefing', 600);
+await walkStory();
 await page.waitForFunction(() => document.getElementById('story').hidden && !window.__game.paused, null, { timeout: 4000 });
 
 // Shorten cathedral run to 6 floors with high perfect ratio (>= 30%) so it wins cleanly
@@ -305,9 +339,15 @@ await page.evaluate(async () => {
   }, 5);
 });
 
+// S0009 03: the epilogue (2 lines) comes first, on the result screen, before the finale
+await page.waitForFunction(() => !document.getElementById('story').hidden && /^Five towers/.test(document.getElementById('storyLine').textContent), null, { timeout: 60000 });
+await page.evaluate(() => clearInterval(window.__bot));
+const epi = await page.evaluate(() => ({ skip: document.getElementById('storySkip').textContent, sPlotHidden: document.getElementById('sPlot').hidden, finaleHidden: document.getElementById('finale').hidden }));
+ok('epilogue plays before the finale, with a Skip that keeps the finale', epi.skip === 'Skip' && epi.sPlotHidden && epi.finaleHidden);
+await shot('3-epilogue', 600);
+ok('epilogue is 2 lines', (await walkStory()) === 2);
 // Wait for Finale to start (and #sPlot stays hidden!)
 await page.waitForFunction(() => window.__game.finale && !document.getElementById('finale').hidden, null, { timeout: 60000 });
-await page.evaluate(() => clearInterval(window.__bot));
 await page.waitForFunction(() => {
   const crew = window.__scene.getObjectByName('finale-crew');
   return crew && crew.children.some((c) => c.name === 'foreman' || c.getObjectByName?.('foreman_LOD0'));
