@@ -2,7 +2,7 @@
 // cycles (no cars: only the lamps hold them): nobody leaves the kerb while a pedestrian lamp of the zebras of the crossing shows red, and the lamps show green exactly when the
 // walkers may go, so in every cycle in which they may go the lamps are green.
 import { describe, expect, it } from 'vitest';
-import { crossNeed, mayCross, newCrossWalker, onZebra, stepZebraWalkers, zebraStates } from '../../js/core/crossings.js';
+import { crossNeed, mayCross, newWalkerPool, onZebra, stepWalkerPool, zebraStates } from '../../js/core/crossings.js';
 import type { CarScan, CrossWalker, Crossing } from '../../js/core/crossings.js';
 import { litLamp, planHeads } from '../../js/core/signal-heads.js';
 import { PHASE } from '../../js/core/street-detail.js';
@@ -26,10 +26,10 @@ const pedsOf = (lights: Light[], c: Crossing) => planHeads(lights).filter((h) =>
 describe('walk lamps and walkers agree (S0013 01)', () => {
   for (const q of plots) it(`${q.id}: nobody leaves the kerb at red, and the lamps are green exactly when the walkers may go`, () => {
     const plan = planNearRing(extract(q.id)), lights = plan.detail.lights, zs = zebraStates(plan.crossings);
-    const walkers: CrossWalker[] = plan.crossings.flatMap((c, i) => [0, 1, 2].map((k) => newCrossWalker(c, k, 1000 * i + k)));
+    const pool = newWalkerPool(zs, 3 * zs.length, 1000);
     const starts = new Map<Crossing, number[]>(); let red = 0;
     for (let t = STEP, n = Math.round(CYCLES * PHASE.period / STEP); n > 0; n--, t += STEP) {
-      stepZebraWalkers(zs, walkers, lights, t, STEP, noCars, (w) => {
+      stepWalkerPool(pool, lights, t, STEP, noCars, (w: CrossWalker) => {
         (starts.get(w.c) ?? starts.set(w.c, []).get(w.c) as number[]).push(t);
         if (pedsOf(lights, w.c).some(({ l, a }) => litLamp('ped', l, a, t) !== 1)) red++;
       });
