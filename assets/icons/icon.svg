@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#141c3f"/>
+  <rect x="0" y="380" width="512" height="132" fill="#1b2552"/>
+  <g shape-rendering="crispEdges">
+    <!-- crane: mast, jib, cable, hook block -->
+    <rect x="96" y="86" width="22" height="294" fill="#ffc531"/>
+    <rect x="70" y="72" width="360" height="18" fill="#ffc531"/>
+    <rect x="70" y="90" width="48" height="26" fill="#8a94b8"/>
+    <rect x="300" y="90" width="4" height="56" fill="#dfe6ff"/>
+    <!-- tower of five blocks in the logo colours -->
+    <rect x="236" y="146" width="132" height="44" fill="#ff5fa2"/>
+    <rect x="226" y="198" width="132" height="44" fill="#ffc531"/>
+    <rect x="232" y="250" width="132" height="44" fill="#3fd07a"/>
+    <rect x="222" y="302" width="132" height="44" fill="#e86f4f"/>
+    <rect x="228" y="354" width="132" height="44" fill="#4f7cff"/>
+    <!-- windows -->
+    <g fill="#141c3f" opacity="0.55">
+      <rect x="256" y="160" width="16" height="16"/><rect x="294" y="160" width="16" height="16"/><rect x="332" y="160" width="16" height="16"/>
+      <rect x="246" y="212" width="16" height="16"/><rect x="284" y="212" width="16" height="16"/><rect x="322" y="212" width="16" height="16"/>
+      <rect x="252" y="264" width="16" height="16"/><rect x="290" y="264" width="16" height="16"/><rect x="328" y="264" width="16" height="16"/>
+      <rect x="242" y="316" width="16" height="16"/><rect x="280" y="316" width="16" height="16"/><rect x="318" y="316" width="16" height="16"/>
+      <rect x="248" y="368" width="16" height="16"/><rect x="286" y="368" width="16" height="16"/><rect x="324" y="368" width="16" height="16"/>
+    </g>
+  </g>
+</svg>
