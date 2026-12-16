@@ -219,6 +219,7 @@ function redress(p: THREE.Group) {
 
 
 // ── city life: people sitting and standing, dog walkers, cyclists (spots come from js/street-life.js through setRoutes) ──
+const FADE_S = 0.5;       // s: a walker of the zebras fades in and out (S0013 06)
 export const SEAT = 0.5, SIT_DROP = SEAT - 0.475 * 1.25;            // seat height of the benches, and how far a sitting figure sinks so its thighs rest on it
 const rnd = <T>(a: T[]): T => a[Math.floor(Math.random() * a.length)];
 type V3 = [number, number, number];
@@ -490,7 +491,7 @@ export const People = {
     for (let i = 0; i < n; i++) {
       const p = makePerson(false);
       if (crossers && ck < crossers && i % 5 % 2 === 1) {
-        p.visible = false;
+        p.visible = false; (p.userData.body.material as THREE.MeshStandardMaterial).alphaHash = true;       // (S0013 06: fades in and out, dithered: no sorting)
         this.walkers.push({ p, dog: null, kind: 'cross', a: 0, r: 0, sp: 0, ph: Math.random() * 6, rt: i, road: 0, pos: 0, off: 0, v: 1, cw: (this.pool as WalkerPool).walkers[ck], who: 0 }); ck++; continue;
       }
       const kind = i % 3 === 0 || (this.site && this.routes.length) ? 'street' : 'plaza';       // with a site the walkers of the square stay on the streets and footways: the square is the builders' ground
@@ -556,6 +557,9 @@ export const People = {
         const q = walkerAt(cw, _q), yaw = Math.atan2(q[2], q[3]);
         if (w.who !== cw.id) { if (w.who) redress(w.p); w.who = cw.id; w.p.rotation.y = yaw; }       // a new person comes on: new clothes, facing its way
         w.p.position.set(q[0], footY(this.heights, q[0], q[1], 0.06) + (cw.state === 'walk' && !cw.held ? Math.abs(Math.sin(w.ph)) * 0.06 : 0), q[1]);
+        // S0013 06: a person comes on and goes off on the pavement a few metres from the kerb: it fades in over its first FADE_S s of walking and out over its last
+        const fade = Math.max(0, Math.min(1, cw.s / (cw.speed * FADE_S), (cw.cum[cw.cum.length - 1] - cw.s) / (cw.speed * FADE_S)));
+        (w.p.userData.body.material as THREE.MeshStandardMaterial).opacity = fade; w.p.userData.body.castShadow = fade > 0.5; w.p.userData.umbrella.scale.setScalar(fade);
         if (cw.state === 'walk') { const dy = Math.atan2(Math.sin(yaw - w.p.rotation.y), Math.cos(yaw - w.p.rotation.y)); w.p.rotation.y += dy * Math.min(1, dt * 10); }       // turns at a corner of its way in a few frames
         if (cw.state === 'wait') this.waiting++;
       } else if (w.kind === 'plaza') {
