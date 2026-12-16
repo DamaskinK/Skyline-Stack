@@ -19,6 +19,10 @@ import { showDistrictTowers, clearDistrictTowers } from './district-towers.js';
 import { loadLevelAssets, loadPlotExtract } from './assets.js';
 import type { AssetError } from './assets.js';
 import { applyLevelAssets, level } from './level-scene.js';
+import { Christmas } from './christmas.js';
+import { preloadWinter } from './vegetation.js';
+// S0013 03: what the look of a level needs besides its own files (the Christmas theme and the winter trees) loads before the scene is built, never during play.
+const prepareLook = (): Promise<unknown> => Promise.all([Christmas.prepare(), preloadWinter().catch(() => undefined)]);
 import type { Block, District, DifficultyId, Difficulty, Hook, Level, Plot, PlotResult, RunEvent, RunResult, Vec3, Wind, Weather, WeatherCycle, DistrictTotals, LevelAssets, OsmExtract } from './types.js';
 import type { Tower } from './physics.js';
 import type { Flight, ShotInfo } from './core/flight-path.js';
@@ -97,7 +101,7 @@ export class Game {
   get loadedPlotId(): string | null { return level.plotId; }
   // Fetch a level's assets and put them in the scene. Resolves to the list of files that failed (may be empty).
   async loadLevel(id: string, onProgress?: (fraction: number) => void): Promise<AssetError[]> {
-    const { assets, errors } = await loadLevelAssets(id, onProgress, (aid, v) => { if (aid === 'music') Music.provide(id, v); });
+    const [{ assets, errors }] = await Promise.all([loadLevelAssets(id, onProgress, (aid, v) => { if (aid === 'music') Music.provide(id, v); }), prepareLook()]);
     applyLevelAssets(id, assets as LevelAssets);
     return errors;
   }
@@ -109,7 +113,7 @@ export class Game {
     if (!plot) throw new Error(`No plot "${plotId}" in ${cityId}`);
     // a real city has one OpenStreetMap extract per plot; fictional Newtown is the procedural city and has none
     const [{ assets, errors }, osm] = await Promise.all([
-      loadLevelAssets(cityId, onProgress, (aid, v) => { if (aid === 'music') Music.provide(cityId, v); }), 'x' in plot.site ? null : loadPlotExtract(cityId, plotId)]);
+      loadLevelAssets(cityId, onProgress, (aid, v) => { if (aid === 'music') Music.provide(cityId, v); }), 'x' in plot.site ? null : loadPlotExtract(cityId, plotId), prepareLook()]);
     if (beforeApply) await beforeApply();   // the menu fades to black here, so the old scene is not seen being replaced
     // the loaded files are typed by manifest id in LevelAssets; the extract is the plot's OSM json
     applyLevelAssets(cityId, assets as LevelAssets, plot, osm as OsmExtract | null);

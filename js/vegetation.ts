@@ -80,7 +80,10 @@ export function addTrees(group: THREE.Object3D, trees: TreeSpec[], baseY: number
     });
     im.castShadow = true; im.receiveShadow = true; im.onBeforeRender = tick; im.userData.tree = true; im.userData.placed = 'tree'; group.add(im); entry.greens.push(im);
   }
-  if (entry.greens.length) { sets.push(entry); entry.group = group; }
+  if (entry.greens.length) {
+    sets.push(entry); entry.group = group;
+    if (parts) { buildWinter(entry, group); for (const g of entry.greens) g.visible = !winterOn; }   // the winter meshes are ready before the first snow: nothing is built when the snow comes
+  }
 }
 // Hedge lumps [x, z, rotation, scale]: dark-green rounded blobs in rows.
 export function addHedges(group: THREE.Object3D, list: [number, number, number, number][], baseY: number): void {
@@ -124,9 +127,12 @@ interface WinterPart { geo: THREE.BufferGeometry; lights: boolean }
 let parts: Map<string, WinterPart[]> | null = null, loading = false;
 let barkMat: THREE.MeshStandardMaterial | null = null, lightMat: THREE.MeshStandardMaterial | null = null;
 
+let winterP: Promise<void> | null = null;
+/** S0013 03: the winter trees are loaded while a level loads (js/game.ts), never in the middle of play; a failed load can be tried again. */
+export function preloadWinter(): Promise<void> { loadWinter(); return winterP as Promise<void>; }
 function loadWinter(): void {
   if (loading) return; loading = true;
-  loadGltf('assets/models/winter-trees.glb').then((g) => {
+  winterP = loadGltf('assets/models/winter-trees.glb').then((g) => {
     const m = new Map<string, WinterPart[]>();
     g.scene.traverse((o) => {
       const mesh = o as THREE.Mesh; if (!mesh.isMesh) return;
@@ -137,7 +143,7 @@ function loadWinter(): void {
     });
     barkMat = swayMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true }));
     parts = m;
-  }, () => { loading = false; });   // a failed load: try again at the next snow
+  }, () => { loading = false; winterP = null; });   // a failed load: try again at the next level
 }
 function buildWinter(set: TreeSet, group: THREE.Object3D): void {
   if (!parts || !barkMat) return;
@@ -155,7 +161,6 @@ function buildWinter(set: TreeSet, group: THREE.Object3D): void {
 }
 /** Per frame: show the winter trees while the snow cover is up (`snow` = weather-look's blended cover), the green ones otherwise. */
 export function updateWinterTrees(snow: number): void {
-  if (snow > 0.02) loadWinter();
   const on = winterShown(snow, winterOn);
   if (!on && !winterOn) return;
   if (pruneAt-- <= 0) { pruneAt = 120; for (let i = sets.length - 1; i >= 0; i--) { let o: THREE.Object3D | null = sets[i].greens[0]; while (o?.parent) o = o.parent; if (!(o as THREE.Scene | null)?.isScene) sets.splice(i, 1); } }
