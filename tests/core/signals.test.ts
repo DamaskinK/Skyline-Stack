@@ -64,11 +64,11 @@ describe('stopping at the line', () => {
 
 describe('walkers', () => {
   it('wait at the zebra while the cars of the arm may go, cross on red with time left, and never stop on the crossing', () => {
-    const l = crossing(0);        // group 0 green 0-12, amber 12-14, red 14-30
+    const l = crossing(0);        // group 0 green 0-14, amber 14-16, red 16-34
     const lights = [l];
     expect(walkerHold(lights, 5, 109, 6, 109, 2.4 + 0.2 - 3)).not.toBeNull();     // enters the zebra of arm 0 at green
-    expect(walkerHold(lights, 18, 109, 6, 109, 0)).toBeNull();                    // red with 12 s left: go (zebra at x = 109, width 3 along z)
-    expect(walkerHold(lights, 27, 109, 6, 109, 0)).not.toBeNull();                // red, but only 3 s left: wait for the next red
+    expect(walkerHold(lights, 20, 109, 6, 109, 0)).toBeNull();                    // red with 14 s left: go (zebra at x = 109, width 3 along z)
+    expect(walkerHold(lights, 31, 109, 6, 109, 0)).not.toBeNull();                // red, but only 3 s left: wait for the next red
     expect(walkerHold(lights, 5, 109, 0.5, 109, -0.5)).toBeNull();                // already on the crossing: keep going
     expect(walkerHold(lights, 5, 130, 6, 130, 5)).toBeNull();                     // far from any zebra
   });

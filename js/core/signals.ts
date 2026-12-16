@@ -31,14 +31,17 @@ export function walkOpen(l: Light, a: LightArm, t: number): boolean {
   if (!walkWide(a)) return PHASE.period - u >= need;
   return u < PHASE.green + PHASE.amber + WIDE_OPEN;
 }
-/** The walk lamp flashes (S0013 05): for WALK_FLASH s after its green, while the cars of the arm still stand, nobody starts across; it lights on and off every half second. */
-export function walkFlash(l: Light, a: LightArm, t: number): boolean {
+/** S0013 07: the walk lamp is steady green from the start of the red of its cars until WALK_FLASH s before their green, so it stays green while the walkers who started
+ *  last are crossing (they started with walkNeed left, so they are nearly over when it ends; on every plot that is at least the length / CROSS_SPEED less 1 s of the zebra). */
+export function walkGreen(l: Light, a: LightArm, t: number): boolean {
   const s = t + l.offset + a.group * PHASE.period / 2, u = ((s % PHASE.period) + PHASE.period) % PHASE.period;
-  if (lightState(l, a.group, t) !== 2 || walkOpen(l, a, t)) return false;
-  const end = walkWide(a) ? PHASE.green + PHASE.amber + WIDE_OPEN : PHASE.period - walkNeed(a.walk ?? a.zw);
-  return u >= end && u < end + WALK_FLASH;
+  return lightState(l, a.group, t) === 2 && u < PHASE.period - WALK_FLASH;
 }
-export const WALK_FLASH = 3;
+/** The walk lamp flashes (S0013 05, 07): for the last WALK_FLASH s of the red of its cars its green lights on and off every half second (its red stays dark); nobody starts across. */
+export function walkFlash(l: Light, a: LightArm, t: number): boolean {
+  return lightState(l, a.group, t) === 2 && !walkGreen(l, a, t);
+}
+export const WALK_FLASH = 2;
 /** S0007 08: two zebras of a divided road walked as one (`walk`, up to 21 m) take the walkers nearly the whole red, which is the whole green of the cars that turn into that road: on Terasa a right turn never
  *  got away. There the walkers start only in the first WIDE_OPEN s of the red (S0013 05: in every cycle, 6 s of green and WALK_FLASH s flashing, so the lamp is seen; the last
  *  walkers finish in the first seconds of the cars' green, and the cars give way to them on the zebra). */

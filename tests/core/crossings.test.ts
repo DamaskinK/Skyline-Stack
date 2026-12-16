@@ -4,7 +4,7 @@ import { carVsZebra, LOOK_S, mayAsk, mayCross, newCrossWalker, onZebra, pathLeng
 import type { CarNear, CarScan, Crossing, ZebraState } from '../../js/core/crossings.js';
 import { lightState, PHASE } from '../../js/core/street-detail.js';
 import type { Light } from '../../js/core/street-detail.js';
-import { walkFlash, walkOpen, WALK_FLASH, WIDE_OPEN } from '../../js/core/signals.js';
+import { CROSS_SPEED, walkFlash, walkGreen, walkNeed, walkOpen, walkWide, WALK_FLASH } from '../../js/core/signals.js';
 
 // a street along z (north-south), a zebra at the origin 7 m wide across it (x from -3.5 to 3.5): rot 0 means the street runs along +z, the walkers cross along +x
 const zebra = { x: 0, z: 0, rot: 0, w: 7 };
@@ -82,15 +82,19 @@ describe('a signalled zebra', () => {
 describe('two zebras of a divided road walked as one (S0007 08)', () => {
   const l: Light = { x: 0, z: 10, offset: 7, arms: [{ x: 0, z: -5, rot: 0, tx: 0, tz: 1, group: 1, stop: 6, zx: 0, zz: 0, zw: 4.6, walk: 10.5 }] }, a = l.arms[0];
   const open = (t: number): boolean => walkOpen(l, a, t);
-  it('the walk lamp lights for WIDE_OPEN s at the start of every red, then flashes WALK_FLASH s, and never else (S0013 05)', () => {
+  it('S0013 07: a 21 m walk fits the red: the walkers start at its start, the lamp stays green until WALK_FLASH s before its end while they cross, flashes, then shows red', () => {
     const starts: number[] = []; let lit = 0, flash = 0;
-    for (let i = 0; i < 80 * PHASE.period; i++) {
+    expect(walkWide(a)).toBe(false);
+    for (let i = 0; i < 8 * PHASE.period * 10; i++) {
       const t = (i + 0.5) / 10;
       if (walkFlash(l, a, t)) { flash += 0.1; expect(open(t)).toBe(false); expect(lightState(l, a.group, t)).toBe(2); }
-      if (open(t)) { lit += 0.1; expect(lightState(l, a.group, t)).toBe(2); if (!open(t - 0.1)) { starts.push(t); expect(lightState(l, a.group, t - 0.15)).toBe(1); } }
+      if (walkGreen(l, a, t)) { lit += 0.1; expect(lightState(l, a.group, t)).toBe(2); }
+      if (open(t)) { expect(walkGreen(l, a, t)).toBe(true); expect(walkGreen(l, a, t + walkNeed(a.walk) - 2)).toBe(true); if (!open(t - 0.1)) { starts.push(t); expect(lightState(l, a.group, t - 0.15)).toBe(1); } }
     }
     expect(starts).toHaveLength(8); for (let i = 1; i < starts.length; i++) expect(starts[i] - starts[i - 1]).toBeCloseTo(PHASE.period, 5);
-    expect(WIDE_OPEN).toBeGreaterThanOrEqual(6); expect(lit).toBeCloseTo(8 * WIDE_OPEN, 0); expect(flash).toBeCloseTo(8 * WALK_FLASH, 0);
+    const red = PHASE.period - PHASE.green - PHASE.amber;
+    expect(lit).toBeCloseTo(8 * (red - WALK_FLASH), 0); expect(flash).toBeCloseTo(8 * WALK_FLASH, 0);
+    expect(red - WALK_FLASH).toBeGreaterThanOrEqual(21 / CROSS_SPEED - 1);       // the steady green outlasts the walk across, less 1 s
   });
   it('a single zebra keeps its lamp in every cycle', () => {
     const b = { ...a, walk: undefined }; let cycles = 0;
