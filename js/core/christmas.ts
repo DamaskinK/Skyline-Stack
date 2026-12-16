@@ -8,8 +8,9 @@ import type { Plan } from './placement.js';
 
 // ---- the season and the setting ----
 export type XmasMode = 'auto' | 'on' | 'off';
-export const XMAS_MODES: readonly XmasMode[] = ['auto', 'on', 'off'];
-export const sanitizeMode = (v: unknown): XmasMode => (typeof v === 'string' && (XMAS_MODES as readonly string[]).includes(v) ? v as XmasMode : 'auto');
+/** The setting in the menu: On or Off only (the URL flag may still say `auto`, for the test scripts). An old stored "auto" counts as Off. */
+export type XmasSetting = 'on' | 'off';
+export const sanitizeMode = (v: unknown): XmasSetting => (v === 'on' ? 'on' : 'off');
 
 /** Is `d` (local date) inside the Christmas season: 1 December to 6 January, both days included? */
 export function inSeason(d: Date): boolean {

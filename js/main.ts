@@ -210,5 +210,6 @@ requestAnimationFrame(frame);
     clearInterval(timer);
     $boot.classList.add('done');
     setTimeout(() => { $boot.hidden = true; }, 700);
+    game.ui.resumeAfterReload();   // a reload for the Christmas setting during a run: the same plot starts again
   });
 }

@@ -31,7 +31,7 @@ const snap = (name, pos, look, hour) => page.evaluate(async ([pos, look, hour]) 
 
 // 1. The rule and the setting: Auto stays off under automation, ?xmas=1 forces on, ?xmas=0 off, the setting On/Off works
 await boot(`${app}/`);
-ok('Auto is off under browser automation', await page.evaluate(() => window.__debug.christmasOn() === false));
+ok('the theme is off by default (no Auto any more)', await page.evaluate(() => window.__debug.christmasOn() === false));
 await boot(`${app}/?xmas=1`);
 ok('?xmas=1 turns the theme on', await page.evaluate(() => window.__debug.christmasOn() === true));
 await boot(`${app}/?xmas=0`);
@@ -44,10 +44,8 @@ ok('setting On turns the theme on', await page.evaluate(() => window.__debug.chr
 await page.evaluate(() => { document.querySelector('[data-go="sSettings"]')?.click(); });
 await page.waitForTimeout(300);
 const seg = await page.evaluate(() => { const s = document.querySelector('[data-set="xmas"]'); return s ? [...s.querySelectorAll('button')].map((b) => `${b.textContent}:${b.getAttribute('aria-pressed')}`) : null; });
-ok('Settings has the Auto / On / Off row with On pressed', !!seg && seg.join() === 'Auto:false,On:true,Off:false', JSON.stringify(seg));
-await page.evaluate(() => document.querySelector('[data-set="xmas"] [data-v="off"]').click());
-ok('pressing Off turns the theme off at once', await page.evaluate(() => window.__debug.christmasOn() === false && JSON.parse(localStorage.getItem('skyline_settings_v2')).xmas === 'off'));
-await page.evaluate(() => document.querySelector('[data-set="xmas"] [data-v="auto"]').click());
+ok('Settings has the On / Off row with On pressed', !!seg && seg.join() === 'On:true,Off:false', JSON.stringify(seg));
+// (pressing Off saves and reloads the page: covered by s13-03-christmas.mjs)
 
 // 2. The cathedral plot: market, tree, rink, garlands; night and snow shots
 await boot(`${app}/?xmas=1`);
@@ -79,15 +77,7 @@ await page.evaluate(() => { const k = 'skyline_settings_v2'; const s = JSON.pars
 await boot(`${app}/`);          // no URL flag: the setting decides
 await page.evaluate(() => window.__debug.loadPlot(4, 'kosice')); await page.waitForTimeout(3500);
 ok('the theme builds from the setting On', await page.evaluate(() => window.__debug.christmas().built));
-await page.evaluate(() => document.querySelector('[data-set="xmas"] [data-v="off"]').click());
-await page.waitForTimeout(200);
-const off = await page.evaluate(() => { const g = window.__debug.scene.getObjectByName('christmas'); return { visible: g?.visible, on: window.__debug.christmasOn() }; });
-ok('the setting Off hides the built theme at once, without a reload', off.visible === false && off.on === false, JSON.stringify(off));
-await page.evaluate(() => document.querySelector('[data-set="xmas"] [data-v="on"]').click());
-await page.waitForTimeout(200);
-ok('the setting On shows it again', await page.evaluate(() => window.__debug.scene.getObjectByName('christmas')?.visible === true));
-await page.evaluate(() => document.querySelector('[data-set="xmas"] [data-v="auto"]').click());
-await page.evaluate(() => { const k = 'skyline_settings_v2'; const s = JSON.parse(localStorage.getItem(k) || '{}'); localStorage.setItem(k, JSON.stringify({ ...s, xmas: 'auto' })); });
+// (switching the setting reloads the page now: covered by s13-03-christmas.mjs)
 
 // 3. Story on the cathedral plot: the Santa hat on Fero in the start dialogue, fireworks and the hat on the roof in the finale
 const seedStory = () => {

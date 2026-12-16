@@ -36,7 +36,7 @@ describe('the season and the setting', () => {
     expect(xmasActive('off', d(2026, 7, 1), 'on')).toBe(true); expect(xmasActive('on', d(2026, 12, 20), 'off')).toBe(false);
     expect(xmasActive('auto', d(2026, 12, 20), 'on', true)).toBe(true);           // the flag forces it on for the tests
   });
-  it('a stored value that is not a mode falls back to Auto', () => { expect(sanitizeMode('on')).toBe('on'); expect(sanitizeMode('xx')).toBe('auto'); expect(sanitizeMode(undefined)).toBe('auto'); });
+  it('a stored value that is not On counts as Off (an old "auto" too)', () => { expect(sanitizeMode('on')).toBe('on'); expect(sanitizeMode('xx')).toBe('off'); expect(sanitizeMode('auto')).toBe('off'); expect(sanitizeMode(undefined)).toBe('off'); });
 });
 
 describe('the market on the cathedral plot', () => {

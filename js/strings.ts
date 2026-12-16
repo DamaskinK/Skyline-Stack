@@ -18,7 +18,7 @@ export const UI: Record<string, string> = {
   'set.fxaa': 'FXAA', 'set.smaa': 'SMAA', 'set.msaa4': 'MSAA x4', 'set.p75': '75%', 'set.p100': '100%', 'set.p125': '125%', 'set.p150': '150%',
   'set.short': 'Short', 'set.long': 'Long',
   'set.camera': 'Camera', 'set.front': 'Front', 'set.side': 'Side', 'set.top': 'Top',
-  'set.xmas': 'Christmas Kosice', 'set.xmasWarn': 'Restart this level to apply? Progress of this run is lost.', 'set.xmasRestart': 'Restart level', 'set.xmasCancel': 'Cancel', 'set.auto': 'Auto', 'set.shake': 'Screen shake', 'set.hints': 'Tips and hints', 'set.on': 'On', 'set.off': 'Off',
+  'set.xmas': 'Christmas Kosice', 'set.xmasWarn': 'Restart this level to apply? Progress of this run is lost.', 'set.xmasRestart': 'Restart level', 'set.xmasCancel': 'Cancel', 'set.shake': 'Screen shake', 'set.hints': 'Tips and hints', 'set.on': 'On', 'set.off': 'Off',
   'set.scores': 'High scores', 'set.reset': 'Reset',
   'set.tutorial': 'Tutorial with the foreman', 'set.tutorialReplay': 'Replay',
   'set.story': 'Story of the crew', 'set.storyReplay': 'Replay',

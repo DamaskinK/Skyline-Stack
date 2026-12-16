@@ -52,6 +52,7 @@ export interface PlotGameResult extends GameResult {
 // The part of the UI (js/ui.ts) that the game reports to; main.js connects it.
 export interface GameUi {
   showHud(): void;
+  resumeAfterReload(): void;   // after a reload for the Christmas setting: starts the plot that was running (js/ui.ts)
   popup(text: string, color: string, small?: boolean): void;
   banner(text: string, seconds: number): void;
   weather(ph: Weather, ahead?: boolean): void;   // the weather card: ahead = a floor before the change, else the change itself

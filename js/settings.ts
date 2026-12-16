@@ -14,7 +14,7 @@ import { sanitizeMode } from './core/christmas.js';
 import { sanitizeCustom, CUSTOM_KEY, type CustomConfig } from './core/custom.js';
 import { sanitizeDistrict, recordCityPlot, migrateFromLevels, cityProgress } from './core/district-progress.js';
 
-const DEFAULTS: Settings = { difficulty: 'normal', sfx: 0.7, music: 0.35, quality: 'medium', custom: false, gfx: { ...PRESETS.medium }, shake: true, hints: true, muted: false, camera: 0, xmas: 'auto' };
+const DEFAULTS: Settings = { difficulty: 'normal', sfx: 0.7, music: 0.35, quality: 'medium', custom: false, gfx: { ...PRESETS.medium }, shake: true, hints: true, muted: false, camera: 0, xmas: 'off' };
 
 function read(key: string): unknown { try { return JSON.parse(localStorage.getItem(key) ?? 'null'); } catch { return null; } }
 function write(key: string, v: unknown): void { try { localStorage.setItem(key, JSON.stringify(v)); } catch { /* storage blocked: settings last for this visit only */ } }

@@ -91,16 +91,19 @@ export function createStory(game: Game) {
     else if (!on && heldByMe) { game.paused = false; heldByMe = false; }
   }
 
-  function endStart(fast = false, immediate = false): void {
+  /** Closes the dialogue; resolves when Fero has left the screen (at once when `immediate`). */
+  function endStart(fast = false, immediate = false): Promise<void> {
     session++;
     activeStart = null; runRef = null;
     storyEl.classList.remove('hold');
     storyBox.classList.remove('typing');
     holdGame(false);
-    if (immediate) { storyEl.hidden = true; dlg.close(); return; }
+    if (immediate) { storyEl.hidden = true; dlg.close(); return Promise.resolve(); }
     const g = session;
-    void dlg.exit(fast).then(() => { if (!activeStart && session === g) storyEl.hidden = true; });
+    return dlg.exit(fast).then(() => { if (!activeStart && session === g) storyEl.hidden = true; });
   }
+  /** What follows a dialogue (the tutorial has a Fero of its own): it starts only after this Fero has walked off, so two never stand on screen together. */
+  const thenAfter = (left: Promise<void>, a: Seq | null): void => { void left.then(() => a?.onEnd?.()); };
 
   function markKeys(keys: readonly string[]): void {
     let st = loadStorySeen();
@@ -132,8 +135,7 @@ export function createStory(game: Game) {
     Sfx.ui();
     if (a.i < a.lines.length - 1) { a.i++; sayLine(); return; }
     markKeys(a.keys);
-    endStart(false);
-    a.onEnd?.();
+    thenAfter(endStart(false), a);
   }
 
   function skipAllStory(): void {
@@ -149,16 +151,14 @@ export function createStory(game: Game) {
     saveStorySeen(st);
     Sfx.uiBack();
     const a = activeStart;
-    endStart(true);
-    a?.onEnd?.();
+    thenAfter(endStart(true), a);
   }
   /** "Skip" on the epilogue skips only the epilogue: the finale still runs. */
   function skipEpilogue(): void {
     const a = activeStart; if (!a) return;
     markKeys(a.keys);
     Sfx.uiBack();
-    endStart(true);
-    a.onEnd?.();
+    thenAfter(endStart(true), a);
   }
   const skipHit = (): void => { if (activeStart?.skipAll) skipAllStory(); else skipEpilogue(); };
   function begin(seq: Seq): void {

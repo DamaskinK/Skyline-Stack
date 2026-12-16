@@ -26,8 +26,14 @@ const boot = async (xmas, full = true) => {
   page.on('request', (r) => { if (watching && /\.(glb|json|hdr|png|jpg|bin|webp|ktx2)(\?|$)/.test(r.url())) late.push(r.url().split('/').pop()); });
   await page.addInitScript(seed, [quality, xmas, full]);
   await page.goto(app, { waitUntil: 'load' });
+  await booted();
+  await recorder();
+};
+const booted = async () => {
   await page.waitForFunction(() => window.__game && window.__debug && window.__weather && (!document.getElementById('boot') || document.getElementById('boot').hidden), null, { timeout: 90000 });
   await page.waitForTimeout(600);
+};
+const recorder = async () => {
   await page.evaluate(() => {   // frame recorder: the longest frame while `window.__watch` is on
     window.__rec = { max: 0, n: 0, last: 0 };
     const tick = (t) => { if (window.__watch) { const d = window.__rec.last ? t - window.__rec.last : 0; window.__rec.max = Math.max(window.__rec.max, d); window.__rec.n++; } window.__rec.last = t; requestAnimationFrame(tick); };
@@ -95,10 +101,11 @@ await run('off-at-start', async () => {
 // 3. Switched in the menu: off -> on and on -> off, applies to the next level
 const setInMenu = async (v) => {
   await page.evaluate(() => document.querySelector('[data-go="sSettings"]').click()); await page.waitForTimeout(300);
-  await page.evaluate((v) => document.querySelector(`[data-set="xmas"] [data-v="${v}"]`).click(), v);
+  await Promise.all([page.waitForNavigation({ waitUntil: 'load', timeout: 30000 }), page.evaluate((v) => document.querySelector(`[data-set="xmas"] [data-v="${v}"]`).click(), v)]);
+  await booted(); await recorder();
   const warn = await page.evaluate(() => !document.getElementById('xmasWarn').hidden);
-  ok(`menu: switching to ${v} shows no warning`, !warn);
-  await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+  ok(`menu: switching to ${v} shows no warning, the page reloaded with the setting`, !warn && (await look()).setting === v);
+  await shot(`menu-${v}-after-reload`, 400);
 };
 await run('menu-off-to-on', async () => {
   await boot('off'); await setInMenu('on'); await openMap();
@@ -132,10 +139,9 @@ const duringRun = async (from, to) => {
   // again, then Restart by a tap on the button
   await page.evaluate((v) => document.querySelector(`[data-set="xmas"] [data-v="${v}"]`).click(), to);
   watching = false; late.length = 0;
-  await page.evaluate(() => document.getElementById('xmasRestart').click());
-  const sawLoader = await page.waitForFunction(() => { const l = document.getElementById('plotLoader'); return l && !l.hidden && l.classList.contains('on'); }, null, { timeout: 5000 }).then(() => true, () => false);
-  ok(`run ${from}->${to}: the loading screen shows`, sawLoader);
-  await page.waitForFunction(() => window.__game.intro, null, { timeout: 120000 }); await page.keyboard.press('Enter');
+  await Promise.all([page.waitForNavigation({ waitUntil: 'load', timeout: 30000 }), page.evaluate(() => document.getElementById('xmasRestart').click())]);   // saves, remembers the plot, reloads
+  await page.waitForFunction(() => window.__game?.intro, null, { timeout: 120000 });   // the same plot starts by itself after the boot
+  await recorder(); await page.keyboard.press('Enter');
   await page.waitForFunction(() => window.__game.state === 'play' && !window.__game.intro, null, { timeout: 30000 });
   const st = await afterShown();
   expect(`run ${from}->${to}: after restart`, st, to === 'on');
