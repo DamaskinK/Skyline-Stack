@@ -1,14 +1,14 @@
 // Christmas Kosice (S0006 14): the date rule and the setting, the plan of the market on the real cathedral plot (clear of traffic and the build site, deterministic),
 // garlands on the streets of a plot, the balcony bays, and the fireworks as a function of time.
 import { describe, expect, it } from 'vitest';
-import { inSeason, parseFlag, xmasActive, sanitizeMode, planMarket, planGarlands, panelBalconies, pickBalconies, spaceOf, clearOf, stallRing, rinkRing, hutRing, treeRing, rayWall, toSolid, spanPose } from '../../js/core/christmas.js';
+import { inSeason, parseFlag, xmasActive, sanitizeMode, planMarket, planGarlands, panelBalconies, pickBalconies, spaceOf, clearOf, stallRing, rinkRing, hutRing, treeRing, rayWall, toSolid, spanPose, skaterAt, visitorAt } from '../../js/core/christmas.js';
 import { planBursts, fillBurst, burstSize, burstLive } from '../../js/core/fireworks.js';
 import { CHRISTMAS } from '../../js/config.js';
 import { planNearRing, towerCircles } from '../../js/core/placement.js';
 import type { Plan } from '../../js/core/placement.js';
 import { cityById } from '../../js/levels.js';
 import { landmarkRings } from '../../js/core/landmark-sites.js';
-import { ringRing } from '../../js/core/geometry2d.js';
+import { ringRing, pointInRing } from '../../js/core/geometry2d.js';
 import type { OsmExtract } from '../../js/types.js';
 
 const nodeFs = 'node:fs';
@@ -57,6 +57,32 @@ describe('the market on the cathedral plot', () => {
     expect(planMarket(space, cathedral, 'high')).toEqual(m);
   });
   it('Low has fewer stalls than High', () => { expect(planMarket(space, cathedral, 'low').stalls.length).toBeLessThan(m.stalls.length); });
+  // S0013 10: the skaters glide round the ice and visitors walk from stall to stall
+  it('skaters stay on the ice, move, and not all the same way or speed', () => {
+    const k = m.rink!, n = CHRISTMAS.market.rink.skaters, ice = rinkRing(k, -0.8), speeds: number[] = [];
+    for (let i = 0; i < n; i++) {
+      let path = 0;
+      for (let t = 0; t < 60; t += 0.25) { const a = skaterAt(k, i, n, t), b = skaterAt(k, i, n, t + 0.25); expect(pointInRing(ice, a.x, a.z)).toBe(true); path += Math.hypot(b.x - a.x, b.z - a.z); }
+      expect(path).toBeGreaterThan(20); speeds.push(path / 60);
+    }
+    expect(Math.max(...speeds) / Math.min(...speeds)).toBeGreaterThan(1.5);
+    expect(skaterAt(k, 3, n, 12.5)).toEqual(skaterAt(k, 3, n, 12.5));
+    const turn = (i: number): number => { const a = skaterAt(k, i, n, 0), b = skaterAt(k, i, n, 0.2), c0 = { x: k.x, z: k.z }; return Math.sign((a.x - c0.x) * (b.z - a.z) - (a.z - c0.z) * (b.x - a.x)); };
+    expect(new Set(Array.from({ length: n }, (_, i) => turn(i))).size).toBe(2);
+  });
+  it('visitors stand at stall fronts a while and walk between them, clear of the stalls and the tree', () => {
+    const stalls = m.stalls.map((s) => stallRing(s, 0.2));
+    for (let i = 0; i < 5; i++) {
+      let stood = 0, walked = 0; const seen = new Set<number>();
+      for (let t = 0; t < 240; t += 0.5) {
+        const p = visitorAt(m, i, t)!; expect(p).not.toBeNull();
+        stalls.forEach((r, k) => expect(pointInRing(r, p.x, p.z), `visitor ${i} t ${t} stall ${k} at ${p.x.toFixed(1)},${p.z.toFixed(1)} moving ${p.moving}`).toBe(false));
+        expect(Math.hypot(p.x - m.tree!.x, p.z - m.tree!.z)).toBeGreaterThan(CHRISTMAS.market.treeClear);
+        if (p.moving) walked++; else { stood++; seen.add(p.stall); }
+      }
+      expect(stood).toBeGreaterThan(40); expect(walked).toBeGreaterThan(40); expect(seen.size).toBeGreaterThan(2);
+    }
+  });
 });
 
 describe('garlands', () => {

@@ -29,6 +29,7 @@ import { FacadeBuilder } from './baked-facades.js';
 import { buildRoofProps, membraneMaterial, tileMaterial } from './roof-props.js';
 import type { LevelAssets, OsmExtract } from './types.js';
 import { aniso } from './aniso.js';
+import { xmasOn } from './christmas.js';
 
 export { PLAZA_HALF, PAD_HALF, hash, insideRing, polyArea };
 /** A roof of the near ring: `tile` (pitched, with its ridge), `metal` (standing-seam pitched) or flat (`panel`, `old`, `mid`, with the footprint and its winding sign). */
@@ -463,7 +464,7 @@ export function buildNearRing(osm0: OsmExtract, kit: LevelAssets = {}, hide: Set
   mesh(lot, layerMat(null, 'lot', { color: 0x3d3f44, ...surface('asphalt', 3, 0.9) }), group);
   mesh(path, layerMat(tile(sidewalkTex), 'path', { color: 0x9b968c, ...surface('cobble', 1.5, 1.1) }), group);
   mesh(curbs, layerMat(null, 'basin', { vertexColors: true, roughness: 0.95 }), group, true);
-  mesh(basinWater, layerMat(null, 'basin', { color: 0x4f8fb5, roughness: 0.12, metalness: 0.1 }), group);
+  mesh(basinWater, layerMat(null, 'basin', xmasOn() ? { color: 0xd4e4ee, roughness: 0.35, metalness: 0 } : { color: 0x4f8fb5, roughness: 0.12, metalness: 0.1 }), group);   // S0013 10: frozen at Christmas
 
   // the plaza slab at the origin: a 6 cm step with a curb, same as the procedural city had
   {

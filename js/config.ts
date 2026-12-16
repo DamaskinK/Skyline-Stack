@@ -214,6 +214,11 @@ export const CHRISTMAS = {
     wayGap: 0.7, stallMin: 6.5, stallReach: 30, step: 1, max: { high: 16, medium: 12, low: 8 } as Record<string, number>,   // clear space to walk routes and the like; stalls stand this near the tree (m); search grid; stalls per preset
     treeClear: 3.4, treeOpen: 8.2, treeReach: 34,                // free radius the big tree needs, the widest open space looked for, how far from the cathedral the tree may stand
     rink: { hx: 10, hz: 6, gap: 1.2, wayGap: 0.5, reach: 140, skaters: 7 },   // ice half sizes (m), clear space round it and to walk routes, how far from the cathedral, skaters on the ice
+    // S0013 10: the skaters glide on ovals of their own: metres kept off the boards, smallest oval (share of the ice), speed range (m/s), share going the other way round,
+    // share of slow skaters (they run at `slowK` of the speed and stop now and then, every `pauseEvery` seconds)
+    skate: { edge: 1.3, loopMin: 0.35, speed: [1.8, 3.4] as [number, number], reverse: 0.3, slow: 0.3, slowK: 0.5, pauseEvery: 9 },
+    // S0013 10: people browsing the market: how many per preset, walking speed range (m/s), seconds at a stall, the path round the tree this far out of its clear radius, stand this far before a stall front
+    visitors: { count: { high: 8, medium: 5, low: 3 } as Record<string, number>, speed: [0.9, 1.3] as [number, number], stand: [3, 8] as [number, number], hub: 0.6, front: 0.8 },
     hut: { hx: 1.1, hz: 0.9, gap: 0.8 },
   },
   garlands: {

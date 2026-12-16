@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { settings } from './settings.js';
 import { loadGltf } from './assets.js';
 import { CHRISTMAS } from './config.js';
-import { spaceOf, areaOf, parseFlag, xmasActive, planMarket, planGarlands, pickBalconies, pickPosts, panelBalconies, spanPose, clearOf, stallRing, rinkRing, hutRing, treeRing } from './core/christmas.js';
+import { spaceOf, areaOf, parseFlag, xmasActive, planMarket, planGarlands, pickBalconies, pickPosts, panelBalconies, spanPose, clearOf, stallRing, rinkRing, hutRing, treeRing, skaterAt } from './core/christmas.js';
 import type { MarketPlan, GarlandPlan } from './core/christmas.js';
 import type { Plan } from './core/placement.js';
 
@@ -53,7 +53,8 @@ interface Item { m: THREE.Matrix4; lod: boolean }
 const o3 = new THREE.Object3D();
 const item = (x: number, y: number, z: number, rot: number, sx = 1, lodAt = false): Item => { o3.position.set(x, y, z); o3.rotation.set(0, rot, 0); o3.scale.set(sx, 1, 1); o3.updateMatrix(); return { m: o3.matrix.clone(), lod: lodAt }; };
 /** One instanced mesh per primitive of node `name` (and of `name_lod` for the far items). */
-function addSet(group: THREE.Group, kit: Kit, name: string, items: Item[], shadow = true): void {
+function addSet(group: THREE.Group, kit: Kit, name: string, items: Item[], shadow = true): THREE.InstancedMesh[] {
+  const out: THREE.InstancedMesh[] = [];
   for (const far of [false, true]) {
     const list = items.filter((i) => i.lod === far); if (!list.length) continue;
     const parts = (far ? kit.get(name + '_lod') : null) ?? kit.get(name); if (!parts) continue;
@@ -61,9 +62,10 @@ function addSet(group: THREE.Group, kit: Kit, name: string, items: Item[], shado
       const im = new THREE.InstancedMesh(p.geo, p.mat, list.length);
       list.forEach((it, i) => im.setMatrixAt(i, it.m));
       im.castShadow = shadow && !p.glow; im.receiveShadow = !p.glow; im.name = `xmas:${name}${far ? '_lod' : ''}`; im.userData.xmas = true;
-      group.add(im);
+      group.add(im); out.push(im);
     }
   }
+  return out;
 }
 
 interface Cur { near: THREE.Object3D; plan: Plan | null; plotId: string | null; group: THREE.Group | null; market: MarketPlan | null; garlands: GarlandPlan | null }
@@ -83,7 +85,15 @@ function construct(c: Cur, kit: Kit): THREE.Group {
     if (m.rink) {
       addSet(group, kit, 'rink_boards', [item(m.rink.x, GROUND, m.rink.z, m.rink.rot, 1, far(m.rink.x, m.rink.z))]);
       addSet(group, kit, 'rink_ice', [item(m.rink.x, GROUND, m.rink.z, m.rink.rot, 1, far(m.rink.x, m.rink.z))], false);
-      for (let k = 0; k < 3; k++) addSet(group, kit, `skater_${k}`, m.skaters.filter((s) => s.kind === k).map((s) => item(s.x, GROUND + 0.06, s.z, s.rot, 1, far(s.x, s.z))));
+      // S0013 10: the skaters glide (js/core/christmas.ts skaterAt): their instances move with the page clock, before each draw; one LOD choice for the whole rink
+      const rk = m.rink, n = m.skaters.length, lodR = far(rk.x, rk.z);
+      for (let k = 0; k < 3; k++) {
+        const idx = m.skaters.map((s, i) => (s.kind === k ? i : -1)).filter((i) => i >= 0), at = (i: number, t: number): Item => { const p = skaterAt(rk, i, n, t); return item(p.x, GROUND + 0.06, p.z, p.rot, 1, lodR); };
+        const ims = addSet(group, kit, `skater_${k}`, idx.map((i) => at(i, 0)));
+        let last = -1;
+        const glide = (): void => { const t = performance.now() / 1000; if (t === last) return; last = t; for (const im of ims) { idx.forEach((i, j) => im.setMatrixAt(j, at(i, t).m)); im.instanceMatrix.needsUpdate = true; } };
+        for (const im of ims) { im.frustumCulled = false; im.onBeforeRender = glide; }
+      }
     }
     if (m.hut) addSet(group, kit, 'ticket_hut', [item(m.hut.x, GROUND, m.hut.z, m.hut.rot, 1, far(m.hut.x, m.hut.z))]);
   }
@@ -124,6 +134,8 @@ export const Christmas = {
     cur = near && plan ? { near, plan, plotId, group: null, market: null, garlands: null } : null;
     if (cur) build(cur);
   },
+  /** The market of the scene on screen (null when the theme is off or the plot has none): js/fx.ts sends visitors to its stalls. */
+  market: (): MarketPlan | null => (cur?.group ? cur.market : null),
   /** For checks: every stall, the tree, the rink and the hut against the plan (houses, landmarks, objects, routes, lanes, tracks, the build site) and each other; `bad` counts the ones that are not clear. */
   audit(): { bad: number; things: number; notes: string[] } {
     const m = cur?.market, plan = cur?.plan; if (!m || !plan) return { bad: 0, things: 0, notes: [] };

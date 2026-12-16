@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import type { LevelAssets } from '../types.js';
 import { glowMats } from '../world.js';
 import { fountainJets } from './fountain-jets.js';
+import { xmasOn } from '../christmas.js';
 import { buildSturova, clearance as sturovaClear } from './sturova.js';
 import { buildGaleria, clearance as galeriaClear } from './galeria.js';
 import { buildKulturpark, buildKulturparkExtras, clearance as kulturparkClear } from './kulturpark.js';
@@ -198,8 +199,9 @@ export function build(assets?: LevelAssets) {
   model('chapel', 'st-michael-chapel', chapel);
   const th = model('theatre', 'state-theatre', theatre);
   // Singing Fountain with its basin at the real place, Immaculata on Hlavna street
-  const fo = model('fountain', 'fountain', fountain);
-  if (fo.children.some((c) => c instanceof THREE.LOD)) fo.add(fountainJets());     // the GLB has no jets: animated water (the procedural fallback draws its own)
+  // S0013 10: at Christmas the fountain is off: no jets, the basin frozen (js/near-ring.ts)
+  const fo = model('fountain', 'fountain', xmasOn() ? () => {} : fountain);
+  if (fo.children.some((c) => c instanceof THREE.LOD) && !xmasOn()) fo.add(fountainJets());     // the GLB has no jets: animated water (the procedural fallback draws its own)
   model('immaculata', 'immaculata', plagueColumn);
   if (!procedural) root.add(buildSturova(assets, blenderModel));      // S0005 13: the business district round Sturova (js/landmarks/sturova.ts)
   if (!procedural) for (const c of [...buildGaleria(assets, blenderModel).children]) root.add(c);   // S0006 09 / 18: Galeria, Trade Center, police and the Magistrat (js/landmarks/galeria.ts), one group each so the camera pass finds them by name

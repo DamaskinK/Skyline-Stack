@@ -18,6 +18,9 @@ import { buildFigure, makeFigureMaterial } from './people/figure.js';
 import type { Outfit } from './people/styles.js';
 import type { buildStreetLife } from './street-life.js';
 import type { Vec3 } from './types.js';
+import { Christmas } from './christmas.js';
+import { visitorAt, type MarketPlan } from './core/christmas.js';
+import { CHRISTMAS } from './config.js';
 
 type Life = ReturnType<typeof buildStreetLife>;         // seats, standing spots, bike routes, basins and market events of the near ring
 interface Wind { x: number; z: number; speed: number }
@@ -370,6 +373,7 @@ type ParkedKit = ParkedCars;
 export const People = {
   flyers: [] as Flyer[], walkers: [] as Walker[], parked: null as ParkedKit | null, side: 1, routes: [] as WalkRoute[], life: null as Life | null, folk: [] as { p: THREE.Group; idle?: { rate: number; ph: number; sip: boolean } }[],
   site: null as SiteOutline | null, siteStats: { frames: 0, frames_with: 0, worst: 0, now: 0 },     // S0006 02: the outline of the construction site (builders only inside) and the count of everybody else seen inside it
+  visitors: [] as { p: THREE.Group; i: number }[], visitMarket: null as MarketPlan | null,     // S0013 10: people browsing the Christmas market (js/core/christmas.ts visitorAt)
   zebras: [] as ZebraState[], pool: null as WalkerPool | null, crossSeed: 20260524, cyclists: [] as Cyclist[], blockers: [] as Blocker[], signals: null as { lights: Light[]; time(): number } | null, waiting: 0, progress: 2, musicians: [] as Musician[], notes: 0,
   // OpenStreetMap levels: street walkers follow the real streets and footpaths (items { p: flat [x, z, ...], off: metres from the centre line }) instead of the procedural grid.
   heights: null as WalkHeight | null,       // S0006 33: kerb tops and model decks the feet of walkers and dogs stand on (js/walk-height.ts)
@@ -466,6 +470,7 @@ export const People = {
     });
   },
   clearLife() {
+    for (const v of this.visitors) removePerson(v.p); this.visitors = []; this.visitMarket = null;
     for (const f of this.folk) removePerson(f.p); this.folk = []; this.musicians = [];
     for (const c of this.cyclists) { scene.remove(c.g); c.rider.userData.body.geometry.dispose(); c.rider.userData.body.material.dispose(); } this.cyclists = [];
   },
@@ -600,6 +605,22 @@ export const People = {
     }
   },
   updateLife(dt: number, raining: boolean) {
+    // S0013 10: visitors of the Christmas market walk from stall to stall and stand at each a little while (built when a market comes on screen)
+    const mk = Christmas.market();
+    if (mk !== this.visitMarket) {
+      for (const v of this.visitors) removePerson(v.p); this.visitors = []; this.visitMarket = mk;
+      const n = mk ? (CHRISTMAS.market.visitors.count[settings.quality] ?? 4) : 0;
+      for (let i = 0; i < n && mk && visitorAt(mk, i, 0); i++) this.visitors.push({ p: makePerson(false), i });
+    }
+    if (mk && this.visitors.length) {
+      const t = performance.now() / 1000;
+      for (const v of this.visitors) {
+        const q = visitorAt(mk, v.i, t); if (!q) continue;
+        v.p.position.set(q.x, footY(this.heights, q.x, q.z, 0.06), q.z); v.p.rotation.y = q.rot;
+        const u = v.p.userData.u; if (q.moving) u.uPhase.value += dt * 8;
+        u.uAmp.value = v.p.userData.baseAmp * (q.moving ? 0.6 : 0.1); u.uRaise.value = raining ? 1 : 0; v.p.userData.umbrella.visible = raining;
+      }
+    }
     this.parked?.refresh(camera.position);       // parked cars: LOD by the distance (a no-op until the camera moved)
     for (const m of this.musicians) {                  // a few notes drift up from the musician now and then
       m.t -= dt; if (m.t <= 0) { m.t = 1.1 + Math.random() * 0.8; FX.emit(starTex, { x: m.x, y: 1.9, z: m.z }, { n: 1, colors: [0xffd34d, 0xffffff, 0x9ad4ff], size: 0.32, grow: 0.3, life: 1.6, speed: 0.3, up: 0.9, spread: 0.3, add: true }); }
