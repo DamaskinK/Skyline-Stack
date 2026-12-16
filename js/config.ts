@@ -224,6 +224,7 @@ export const CHRISTMAS = {
     balconies: { high: 60, medium: 36, low: 16 } as Record<string, number>,
     lodDist: 150,                                                 // beyond this many metres (and on Low) the `_lod` meshes are used
   },
+  snow: 0.85,                                                     // S0013 09: snow cover (0..1) the ground, lawns and roofs keep while the theme is on, whatever the weather
   glow: { stall: 1.0, tree: 1.6 },                                // night glow: times the street glow, like the winter trees
   fireworks: { hour: 20.4, bursts: 14, from: 4, every: 5.2, sparks: 120, size: 5.5, gain: 1.9, life: 3.4, speed: 34, rise: 1.1, gravity: 16, distMin: 90, distMax: 330, heightMin: 70, heightMax: 210, seed: 20261231 },   // finale: light of the evening, bursts, first at t seconds, spacing, sparks per burst, point size, brightness, life, spark speed (m/s)
 };

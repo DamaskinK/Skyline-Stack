@@ -53,6 +53,10 @@ export interface WeatherLook { rainAmt: number; snowAmt: number; wet: number; sn
 export const look: WeatherLook = { rainAmt: 0, snowAmt: 0, wet: 0, snow: 0, lightning: false, kind: null };
 const toward = (v: number, goal: number, up: number, down: number, dt: number): number => (goal > v ? Math.min(goal, v + up * dt) : Math.max(goal, v - down * dt));
 
+// S0013 09: the snow cover the ground keeps whatever the weather (the Christmas theme); it is there at once, not blended in
+let snowFloor = 0;
+export function setSnowFloor(v: number): void { snowFloor = v; }
+
 let forced: WeatherKind | null = null;
 /** Debug: show this weather instead of the run's (null = the run's own). Used by the picker and the check scripts. */
 let snapNext = false;
@@ -68,7 +72,7 @@ export function updateLook(dt: number, ph: Weather, camera: THREE.Camera, instan
   look.rainAmt = toward(look.rainAmt, ph.rain ? p : 0, 0.5 * k, 0.5 * k, dt);
   look.snowAmt = toward(look.snowAmt, ph.snow ? p : 0, 0.5 * k, 0.5 * k, dt);
   look.wet = toward(look.wet, Math.max(ph.wet ?? 0, 0), 0.12 * k, 0.03 * k, dt);
-  look.snow = toward(look.snow, ph.snowy ?? 0, 0.06 * k, 0.015 * k, dt);
+  look.snow = Math.max(snowFloor, toward(look.snow, Math.max(ph.snowy ?? 0, snowFloor), 0.06 * k, 0.015 * k, dt));
   look.lightning = !!ph.lightning; look.kind = ph.kind;
   U.uSnow.value = look.snow; U.uWet.value = look.wet; U.uInvView.value.copy(camera.matrixWorld);
   return look;

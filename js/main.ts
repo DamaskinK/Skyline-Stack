@@ -1,6 +1,6 @@
 // Entry point: wires the game to the interface and runs the frame loop (fixed 120 Hz simulation, free-running render).
 import * as THREE from 'three';
-import { updateLook, shownWeather, installWeatherPicker, stormFlash } from './weather-look.js';   // keep this the first game import: it patches the materials before any compiles
+import { updateLook, shownWeather, installWeatherPicker, stormFlash, setSnowFloor } from './weather-look.js';   // keep this the first game import: it patches the materials before any compiles
 import { xmasOn } from './christmas.js';
 import { updateWinterTrees } from './vegetation.js';
 import { CFG, CHRISTMAS, CROWD_SHARE, MUSIC_STORM, STORY, camOffset, phaseAt } from './config.js';
@@ -158,6 +158,7 @@ function render(rdt: number) {
   game.flashV = Math.max(0, game.flashV - rdt * 2.5);
   $flash.style.opacity = String(Math.min(0.75, game.flashV * 0.8));
   updateBolt(rdt);
+  setSnowFloor(xmasOn() ? CHRISTMAS.snow : 0);   // S0013 09: a white Christmas whatever the weather
   const look = updateLook(rdt, ph, camera); updateWinterTrees(look.snow); setCrowdShare(CROWD_SHARE[ph.kind] ?? 1);
   { const goal = MUSIC_STORM[ph.kind] ?? 0; stormMix += Math.max(-rdt * 0.4, Math.min(rdt * 0.4, goal - stormMix)); if (Math.abs(stormMix - stormSent) > 0.01) { stormSent = stormMix; Music.setStorm(stormMix); } }   // the music closes up in storms over a few seconds
   if (game.state === 'play' && !game.paused && stormFlash(rdt, look.lightning)) game.flashV = Math.max(game.flashV, 0.9);
