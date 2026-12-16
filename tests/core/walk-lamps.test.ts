@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { crossNeed, mayCross, newWalkerPool, onZebra, stepWalkerPool, zebraStates } from '../../js/core/crossings.js';
 import type { CarScan, CrossWalker, Crossing } from '../../js/core/crossings.js';
 import { litLamp, planHeads } from '../../js/core/signal-heads.js';
+import { walkFlash } from '../../js/core/signals.js';
 import { PHASE } from '../../js/core/street-detail.js';
 import type { Light } from '../../js/core/street-detail.js';
 import { planNearRing } from '../../js/core/placement.js';
@@ -31,7 +32,7 @@ describe('walk lamps and walkers agree (S0013 01)', () => {
     for (let t = STEP, n = Math.round(CYCLES * PHASE.period / STEP); n > 0; n--, t += STEP) {
       stepWalkerPool(pool, lights, t, STEP, noCars, (w: CrossWalker) => {
         (starts.get(w.c) ?? starts.set(w.c, []).get(w.c) as number[]).push(t);
-        if (pedsOf(lights, w.c).some(({ l, a }) => litLamp('ped', l, a, t) !== 1)) red++;
+        if (pedsOf(lights, w.c).some(({ l, a }) => litLamp('ped', l, a, t) !== 1 || walkFlash(l, a, t))) red++;       // a flashing lamp lets nobody start (S0013 05)
       });
     }
     expect(red).toBe(0);
@@ -43,7 +44,7 @@ describe('walk lamps and walkers agree (S0013 01)', () => {
       expect((starts.get(z.c) ?? []).length).toBeGreaterThan(0);
       for (let t = 0; t < 2 * PHASE.period; t += 0.25) {
         const may = mayCross(z.c, z.arms ?? [], t, noCars, need);
-        for (const { l, a } of peds) expect(litLamp('ped', l, a, t) === 1).toBe(may);
+        for (const { l, a } of peds) expect(litLamp('ped', l, a, t) === 1 && !walkFlash(l, a, t)).toBe(may);
       }
     }
   });

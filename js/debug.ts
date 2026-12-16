@@ -21,6 +21,7 @@ import { SiteLife } from './site-life.js';
 import { lightState } from './core/street-detail.js';
 import type { Light } from './core/street-detail.js';
 import { litLamp } from './core/signal-heads.js';
+import { walkFlash } from './core/signals.js';
 import type { Head } from './core/signal-heads.js';
 import type { Crossing } from './core/crossings.js';
 import { rectsOverlap } from './core/boxes.js';
@@ -320,7 +321,7 @@ function stopInfo() {
     // at the clock of the heads), checked in the road step the walker steps out, whatever rule the walker obeyed
     const lamps = near?.userData.streetLights as { lights: Light[]; heads: Head[]; time(): number } | undefined, pedsAt = new Map<Crossing, { l: Light; a: Light['arms'][number] }[]>();
     const pedsOf = (c: Crossing) => { let v = pedsAt.get(c); if (!v) { v = (lamps?.heads ?? []).filter((h) => { const a = lamps!.lights[h.light].arms[h.arm]; return h.kind === 'ped' && a.zx !== undefined && a.zz !== undefined && onZebra(c, a.zx, a.zz, 0.3); }).map((h) => ({ l: lamps!.lights[h.light], a: lamps!.lights[h.light].arms[h.arm] })); pedsAt.set(c, v); } return v; };
-    People.onKerbLeft = (w) => { out.starts++; const t = lamps?.time() ?? 0; if (pedsOf(w.c).some(({ l, a }) => litLamp('ped', l, a, t) !== 1)) { out.redStarts++; note('walker-start-at-red', 0, w.c.x, w.c.z, t); } };
+    People.onKerbLeft = (w) => { out.starts++; const t = lamps?.time() ?? 0; if (pedsOf(w.c).some(({ l, a }) => litLamp('ped', l, a, t) !== 1 || walkFlash(l, a, t))) { out.redStarts++; note('walker-start-at-red', 0, w.c.x, w.c.z, t); } };
     for (let f = 0, n = Math.round(seconds * 30); f < n; f++) {
       Trams.update(1 / 30); traffic.update(1 / 30); People.update(1 / 30, { x: 0, z: 0, speed: 0 }, false); out.frames++;
       const t = f / 30, cars = traffic.spots(), boxes = traffic.boxes(), seen = new Set<number>();

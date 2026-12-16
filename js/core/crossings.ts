@@ -181,7 +181,7 @@ export function mayCross(c: Crossing, arm: Signal | Signal[] | null, t: number, 
 }
 
 /** What the cars need to know about a zebra: how many walkers are on it, how many wait at the kerb to cross, and whether a signal rules it. */
-export interface ZebraState { c: Crossing; on: number; want: number; sig: boolean; arms?: Signal[]; lights?: Light[] | null; busy?: number; free?: number; hold?: number }       // arms, lights: the signals the zebra is bound to (bindZebras); busy, hold: S0013 02, the cars' turn (stepWalkerPool)
+export interface ZebraState { c: Crossing; on: number; want: number; sig: boolean; at?: number[]; arms?: Signal[]; lights?: Light[] | null; busy?: number; free?: number; hold?: number }       // arms, lights: the signals the zebra is bound to (bindZebras); busy, hold: S0013 02, the cars' turn (stepWalkerPool)
 /** The states of the crossings of a plot, not yet bound to its signals (`stepWalkerPool` binds them to the lights it is given). */
 export const zebraStates = (cs: Crossing[]): ZebraState[] => cs.map((c) => ({ c, on: 0, want: 0, sig: false, arms: [], lights: undefined }));
 /** Binds every zebra to the arms of `lights` that rule it (once per set of lights): `arms` and `sig` are what the walkers and the cars of that zebra obey. */
@@ -200,6 +200,7 @@ export function zebraYield(zs: ZebraState[], bx: number, bz: number, hx: number,
       for (let L = 0; L <= reach; L += L < 8 ? 0.5 : 1.5) { probe(L, q); if (onZebra(z.c, q[0], q[1], PROBE_GROW)) { gap = L === 0 ? -1 : L; break; } }
     }
     if (gap === Infinity || gap < -0.3 || gap > reach) continue;
+    if (probe && z.sig && z.c.half > WIDE_HALF && z.at && gap >= 0) { const k = (q[0] - z.c.x) * z.c.ux + (q[1] - z.c.z) * z.c.uz; let near = false; for (let i = 0; i < z.at.length; i += 2) { const off = (k - z.at[i]) * z.at[i + 1]; if (off > -WIDE_SIDE && off < WIDE_CLEAR) near = true; } if (!near) continue; }
     // a car already inside STOP_BODY_MARGIN of an empty unsignalled zebra keeps walkers on the kerb via carVsZebra, so it clears the crossing instead of mutual-waiting
     if (!strict && z.on === 0 && onZebra(z.c, bx, bz, STOP_BODY_MARGIN)) continue;
     if (gap - YIELD_SLACK < best) best = gap - YIELD_SLACK;
@@ -207,6 +208,9 @@ export function zebraYield(zs: ZebraState[], bx: number, bz: number, hx: number,
   return best;
 }
 export const PROBE_GROW = 0.6;
+/** S0013 05: on a signalled walk over a divided road (half length over WIDE_HALF m) the walkers are on it in every cycle for most of the cross street's green, so a car turning into that road
+ *  gives way only to those within WIDE_CLEAR m of where it crosses the stripes (along the walk) and walking toward it, or within WIDE_SIDE m of it, not to someone on the far carriageway. */
+export const WIDE_HALF = 7, WIDE_CLEAR = 7, WIDE_SIDE = 3;
 
 /** Seconds a walker needs from the wait line to the far end of the zebra. */
 export const crossNeed = (c: Crossing, speed = CROSS_SPEED): number => Math.max(walkNeed(c.half) * CROSS_SPEED / speed, 0);
@@ -392,7 +396,7 @@ function comeOn(pool: WalkerPool, w: CrossWalker): boolean {
  *  and `on` / `want` of each zebra are counted for the cars. `left(w)`: a walker leaves the kerb. */
 export function stepWalkerPool(pool: WalkerPool, lights: Light[] | null | undefined, t: number, dt: number, scan: CarScan, left?: (w: CrossWalker) => void): void {
   const zs = pool.zs; bindZebras(zs, lights);
-  for (const z of zs) { z.on = 0; z.want = 0; }
+  for (const z of zs) { z.on = 0; z.want = 0; if (z.at) z.at.length = 0; }
   for (const w of pool.walkers) {
     if (w.state === 'gone') { w.rest -= dt; if (w.rest > 0 || !comeOn(pool, w)) continue; }
     const z = zs.find((q) => q.c === w.c); if (!z) { w.state = 'gone'; continue; }
@@ -410,7 +414,7 @@ export function stepWalkerPool(pool: WalkerPool, lights: Light[] | null | undefi
     }
     if (stepCrossWalker(w, dt, t, scan, z.arms ?? [], limit, (z.hold ?? 0) > 0)) left?.(w);
   }
-  for (const w of pool.walkers) { if (w.state === 'gone') continue; const z = zs.find((q) => q.c === w.c); if (z) { if (walkerOn(w)) z.on++; else if (walkerWants(w)) z.want++; } }
+  for (const w of pool.walkers) { if (w.state === 'gone') continue; const z = zs.find((q) => q.c === w.c); if (z) { if (walkerOn(w)) { z.on++; walkerAt(w, _b); (z.at ??= []).push((_b[0] - z.c.x) * z.c.ux + (_b[1] - z.c.z) * z.c.uz, w.d); } else if (walkerWants(w)) z.want++; } }
   // the cars' turn at the unsignalled zebras of a junction (those within TURN_GROUP of each other: a car turning there crosses two of them): walkers that have held the cars CAR_TURN s
   // with no pause of CLEAR_S on all of them let them go for CAR_GO s once the zebras are clear (a stream of people never stops the street)
   if (!pool.groups || pool.groupsFor !== (lights ?? null)) { pool.groups = turnGroups(zs); pool.groupsFor = lights ?? null; }

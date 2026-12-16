@@ -29,12 +29,21 @@ export function walkOpen(l: Light, a: LightArm, t: number): boolean {
   const s = t + l.offset + a.group * PHASE.period / 2, u = ((s % PHASE.period) + PHASE.period) % PHASE.period, need = walkNeed(a.walk ?? a.zw);
   if (lightState(l, a.group, t) !== 2) return false;
   if (!walkWide(a)) return PHASE.period - u >= need;
-  return u < PHASE.green + PHASE.amber + WIDE_OPEN && Math.floor(s / PHASE.period) % 2 === 0;
+  return u < PHASE.green + PHASE.amber + WIDE_OPEN;
 }
+/** The walk lamp flashes (S0013 05): for WALK_FLASH s after its green, while the cars of the arm still stand, nobody starts across; it lights on and off every half second. */
+export function walkFlash(l: Light, a: LightArm, t: number): boolean {
+  const s = t + l.offset + a.group * PHASE.period / 2, u = ((s % PHASE.period) + PHASE.period) % PHASE.period;
+  if (lightState(l, a.group, t) !== 2 || walkOpen(l, a, t)) return false;
+  const end = walkWide(a) ? PHASE.green + PHASE.amber + WIDE_OPEN : PHASE.period - walkNeed(a.walk ?? a.zw);
+  return u >= end && u < end + WALK_FLASH;
+}
+export const WALK_FLASH = 3;
 /** S0007 08: two zebras of a divided road walked as one (`walk`, up to 21 m) take the walkers nearly the whole red, which is the whole green of the cars that turn into that road: on Terasa a right turn never
- *  got away. There the walkers start only in the first WIDE_OPEN s of the red, and only in every second cycle: the other green belongs to the turning cars. */
-export const WIDE_OPEN = 1;
-export const walkWide = (a: LightArm): boolean => walkNeed(a.walk ?? a.zw) > PHASE.period - PHASE.green - PHASE.amber - WIDE_OPEN;
+ *  got away. There the walkers start only in the first WIDE_OPEN s of the red (S0013 05: in every cycle, 6 s of green and WALK_FLASH s flashing, so the lamp is seen; the last
+ *  walkers finish in the first seconds of the cars' green, and the cars give way to them on the zebra). */
+export const WIDE_OPEN = 6;
+export const walkWide = (a: LightArm): boolean => walkNeed(a.walk ?? a.zw) > PHASE.period - PHASE.green - PHASE.amber - 1;       // (more than the red less 1 s)
 /** Is a green arrow that lights `at` s into the cycle for `len` s lit at time t? (S0007 08: the cars and the drawn lamp ask the same question.) */
 export const arrowLit = (at: number, len: number, t: number): boolean => (((t - at) % PHASE.period) + PHASE.period) % PHASE.period < len;
 export const CROSS_SPEED = 1.4;       // m/s: a walker on a zebra (S0006 36)

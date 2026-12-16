@@ -748,8 +748,10 @@ export function updateWorld(dt: number, ph: Weather, wind: { x: number; z: numbe
   for (const c of clouds) {    // S0013 04: the eased wind moves them, and they are shrunk to nothing before the wrap (edgeFade), so none pops to the other side
     const v = puffVelocity(drift, c.sp); c.p.x = wrapCoord(c.p.x + v.x * dt); c.p.z = wrapCoord(c.p.z + v.z * dt);
   }
+  // Under a closed cloud deck (overcast, rain, storm: cover over about 0.8) the sky shader is the cloud; single puffs below it read as dark blobs, so they shrink away.
+  const deckFade = 1 - Math.min(1, Math.max(0, (atm.cover - 0.78) / 0.12));
   clouds.forEach((c, i) => c.puffs.forEach((p, j) => {
-    o3.position.set(c.p.x + p.x, c.p.y + p.y, c.p.z + p.z); o3.rotation.set(0, 0, 0); const cv = Math.min(1, Math.max(0, (atm.cover - 0.1) * 1.3 * clouds.length - i)) * edgeFade(c.p.x, c.p.z); o3.scale.set(p.s * cv, p.s * 0.72 * cv, p.s * cv); o3.updateMatrix();   // more cover, more clouds (S0006 13); (the call was inside this comment from S0006 13 on, so the puffs sat at a stale matrix: S0013 04)
+    o3.position.set(c.p.x + p.x, c.p.y + p.y, c.p.z + p.z); o3.rotation.set(0, 0, 0); const cv = Math.min(1, Math.max(0, (atm.cover - 0.1) * 1.3 * clouds.length - i)) * edgeFade(c.p.x, c.p.z) * deckFade; o3.scale.set(p.s * cv, p.s * 0.72 * cv, p.s * cv); o3.updateMatrix();   // more cover, more clouds (S0006 13); (the call was inside this comment from S0006 13 on, so the puffs sat at a stale matrix: S0013 04)
     cloudMesh.setMatrixAt(i * PUFFS + j, o3.matrix);
   }));
   cloudMesh.instanceMatrix.needsUpdate = true;

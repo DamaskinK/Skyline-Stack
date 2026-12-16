@@ -1,7 +1,7 @@
 // Signal heads (S0006 35): every head belongs to a real arm of its light, faces the right way and shows the phase the vehicles and walkers obey.
 import { describe, expect, it } from 'vitest';
 import { LAMPS, litLamp, planHeads } from '../../js/core/signal-heads.js';
-import { walkerHold } from '../../js/core/signals.js';
+import { walkerHold, walkFlash } from '../../js/core/signals.js';
 import { lightState, PHASE } from '../../js/core/street-detail.js';
 import type { Light } from '../../js/core/street-detail.js';
 import { planNearRing } from '../../js/core/placement.js';
@@ -28,7 +28,7 @@ describe('signal heads', () => {
         if (h.kind === 'car' || h.kind === 'mast') expect(lit).toBe([2, 1, 0][lightState(l, a.group, t)]);      // green lamp 2 / amber 1 / red 0
         if (h.kind === 'ped') {      // "walk" exactly when a walker stepping onto the zebra is let in
           const hold = walkerHold([l], t, a.zx! - 3 * a.tx, a.zz! - 3 * a.tz, a.zx!, a.zz!);
-          expect(hold === null && lightState(l, a.group, t) === 2).toBe(lit === 1);
+          expect(hold === null && lightState(l, a.group, t) === 2).toBe(lit === 1 && !walkFlash(l, a, t));       // a flashing lamp lets nobody in (S0013 05)
         }
       }
     }
