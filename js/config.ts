@@ -114,7 +114,7 @@ export const WEATHER_PROFILES: Record<string, WeatherProfile> = {
 
 export const BTYPES: Record<BlockKind, BlockType> = {
   normal: { m: 1, color: 0x4f7cff, label: 'Normal', hint: '' },
-  heavy: { m: 2, color: 0x6c7280, label: 'Heavy', hint: 'Wind barely moves it, but an offset shifts the balance twice as much.' },
+  heavy: { m: 2, color: 0x3a404c, label: 'Heavy', hint: 'Wind barely moves it, but an offset shifts the balance twice as much.' },
   light: { m: 0.5, color: 0xf2f4ff, label: 'Light', hint: 'Wind pushes it around. Aim upwind.' },
   bouncy: { m: 1, color: 0xff5fa2, label: 'Bouncy', bouncy: true, hint: 'Hops once on landing and keeps half its speed.' },
   golden: { m: 1, color: 0xffc531, label: 'Golden', golden: true, hint: 'Double points and calms the tower for 5 s.' },

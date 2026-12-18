@@ -18,17 +18,26 @@ export function toTex(c: HTMLCanvasElement, repeat = false) {
   if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
   return t;
 }
+function toBumpTex(c: HTMLCanvasElement, repeat = false) {
+  const t = new THREE.CanvasTexture(c);
+  t.anisotropy = aniso();
+  if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
 
 // One storey: wall, slab bands, four framed windows, balconies on some variants.
 // A second canvas holds only the lit windows and becomes the emissive map at night.
 // A colour canvas texture and its lit-window (emissive) twin.
-export interface TexPair { map: THREE.CanvasTexture; emis: THREE.CanvasTexture }
+export interface TexPair { map: THREE.CanvasTexture; emis: THREE.CanvasTexture; bump?: THREE.CanvasTexture }
 export interface FacadeOpts { gold?: boolean; style?: string }
 const facadeCache = new Map<string, TexPair>();
 const FACADE_H = Math.round(256 * CFG.H / CFG.W);   // canvas aspect = storey aspect (W x H), so windows are not stretched
 export function facade(hex: number, variant: number, opts: FacadeOpts = {}): TexPair {
   const key = `${hex}-${variant}-${opts.gold ? 1 : 0}-${opts.style || ''}`;
   const hit = facadeCache.get(key); if (hit) return hit;
+  if ((opts.style === 'light' || opts.style === 'heavy' || opts.style === 'bouncy') && !opts.gold) {
+    const res = specialFacade(opts.style, variant); facadeCache.set(key, res); return res;
+  }
   if (opts.style === 'panel' && !opts.gold) { const res = panelFacade(variant); facadeCache.set(key, res); return res; }
   if (opts.style && TYPE_FACADES[opts.style] && !opts.gold) { const res = typeFacade(opts.style, variant); facadeCache.set(key, res); return res; }
   const [c, x] = canvas2d(256, FACADE_H), [ce, xe] = canvas2d(256, FACADE_H);
@@ -147,6 +156,267 @@ function typeFacade(style: string, variant: number): TexPair {
   if (style === 'deco') { x.fillStyle = t.band; for (let i = 0; i <= n; i++) x.fillRect(i * cw - 4, 6, 8, 116); x.fillStyle = '#e7c75a'; for (let i = 0; i < n; i++) x.fillRect(i * cw + cw * 0.3, 92, cw * 0.4, 8); }
   if (fill) { x.fillStyle = t.band; for (let i = 0; i <= n; i++) x.fillRect(i * cw - 1.5, 6, 3, 116); x.fillRect(0, 62, 256, 3); }
   return { map: toTex(c, true), emis: toTex(ce, true) };
+}
+
+// ── Special block facades & roofs (S0011 04): light, heavy, bouncy ──
+// Drawn at 512x358 in the crisp stylized Kosice aesthetic so every kind reads instantly at a glance
+// from the game camera by day, by night, on Low, and in greyscale (distinct value tier + architectural motif).
+const SPEC_W = 512, SPEC_H = Math.round(512 * CFG.H / CFG.W);
+function roundRectPath(x: CanvasRenderingContext2D, px: number, py: number, pw: number, ph: number, r: number): void {
+  const rr = Math.min(r, pw / 2, ph / 2);
+  x.beginPath();
+  x.moveTo(px + rr, py);
+  x.lineTo(px + pw - rr, py); x.quadraticCurveTo(px + pw, py, px + pw, py + rr);
+  x.lineTo(px + pw, py + ph - rr); x.quadraticCurveTo(px + pw, py + ph, px + pw - rr, py + ph);
+  x.lineTo(px + rr, py + ph); x.quadraticCurveTo(px, py + ph, px, py + ph - rr);
+  x.lineTo(px, py + rr); x.quadraticCurveTo(px, py, px + rr, py);
+  x.closePath();
+}
+
+function specialFacade(kind: 'light' | 'heavy' | 'bouncy', variant: number): TexPair {
+  const W = SPEC_W, H = SPEC_H;
+  const [c, x] = canvas2d(W, H), [ce, xe] = canvas2d(W, H), [cb, xb] = canvas2d(W, H);
+  xe.fillStyle = '#000'; xe.fillRect(0, 0, W, H);
+  xb.fillStyle = '#808080'; xb.fillRect(0, 0, W, H);
+
+  if (kind === 'light') {
+    // Pale, airy modern sunroom/pavilion: very high luminance (~85-95%), huge panoramic glass bays, slim white louvres.
+    const bg = x.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0, '#f7faff'); bg.addColorStop(0.5, '#eaf1fa'); bg.addColorStop(1, '#dce6f3');
+    x.fillStyle = bg; x.fillRect(0, 0, W, H);
+    for (let i = 0; i < 600; i++) {
+      x.fillStyle = i % 2 ? 'rgba(255,255,255,.16)' : 'rgba(130,155,190,.05)';
+      x.fillRect((i * 113) % W, (i * 67) % H, 3, 2);
+    }
+    x.fillStyle = '#ffffff'; x.fillRect(0, 0, W, 16);
+    x.fillStyle = '#b4d6f4'; x.fillRect(0, 16, W, 8);
+    x.fillStyle = '#c8d6e8'; x.fillRect(0, H - 22, W, 22);
+    x.fillStyle = '#ffffff'; x.fillRect(0, H - 26, W, 4);
+    xb.fillStyle = '#b8b8b8'; xb.fillRect(0, 0, W, 16); xb.fillRect(0, H - 22, W, 22);
+    for (const px of [12, W - 36]) {
+      for (let ly = 36; ly < H - 40; ly += 14) {
+        x.fillStyle = '#cdd9ea'; x.fillRect(px, ly, 24, 5);
+        x.fillStyle = '#ffffff'; x.fillRect(px, ly + 5, 24, 3);
+        xb.fillStyle = '#555555'; xb.fillRect(px, ly, 24, 5);
+        xb.fillStyle = '#b0b0b0'; xb.fillRect(px, ly + 5, 24, 3);
+      }
+    }
+    for (let i = 0; i < 2; i++) {
+      const wx = 52 + i * 212, wy = 34, ww = 196, wh = H - 72;
+      x.fillStyle = '#ffffff'; x.fillRect(wx - 7, wy - 7, ww + 14, wh + 14);
+      x.fillStyle = 'rgba(80,115,155,.22)'; x.fillRect(wx - 2, wy - 2, ww + 4, wh + 4);
+      xb.fillStyle = '#c8c8c8'; xb.fillRect(wx - 7, wy - 7, ww + 14, wh + 14);
+      xb.fillStyle = '#383838'; xb.fillRect(wx, wy, ww, wh);
+      const gl = x.createLinearGradient(wx, wy, wx + ww, wy + wh);
+      gl.addColorStop(0, '#eaf7ff'); gl.addColorStop(0.55, '#bddff6'); gl.addColorStop(1, '#8fbde0');
+      x.fillStyle = gl; x.fillRect(wx, wy, ww, wh);
+      x.fillStyle = 'rgba(255,255,255,.58)';
+      x.beginPath(); x.moveTo(wx, wy + 76); x.lineTo(wx + 78, wy); x.lineTo(wx + 114, wy); x.lineTo(wx, wy + 112); x.fill();
+      x.fillStyle = 'rgba(255,255,255,.32)';
+      x.beginPath(); x.moveTo(wx + 55, wy + wh); x.lineTo(wx + ww, wy + wh - 145); x.lineTo(wx + ww, wy + wh - 120); x.lineTo(wx + 80, wy + wh); x.fill();
+      x.fillStyle = 'rgba(255,255,255,.68)';
+      x.fillRect(wx, wy, 20, wh); x.fillRect(wx + ww - 20, wy, 20, wh);
+      x.fillStyle = '#f8fbff';
+      x.fillRect(wx + Math.round(ww / 3) - 2, wy, 4, wh);
+      x.fillRect(wx + Math.round((2 * ww) / 3) - 2, wy, 4, wh);
+      x.fillRect(wx, wy + Math.round(wh * 0.34), ww, 5);
+      x.fillStyle = '#dbe7f5'; x.fillRect(wx - 4, wy + wh - 46, ww + 8, 6);
+      x.fillStyle = '#ffffff'; x.fillRect(wx - 4, wy + wh - 48, ww + 8, 3);
+      for (let k = 0; k <= 8; k++) { x.fillStyle = '#eef4fb'; x.fillRect(wx + k * (ww / 8) - 1.5, wy + wh - 44, 3, 44); }
+      xe.fillStyle = (i + variant) % 2 ? '#8eb8d6' : '#c6bc98';
+      xe.fillRect(wx + 2, wy + 2, ww - 4, wh - 4);
+      xe.fillStyle = '#000';
+      xe.fillRect(wx + Math.round(ww / 3) - 3, wy, 6, wh);
+      xe.fillRect(wx + Math.round((2 * ww) / 3) - 3, wy, 6, wh);
+      xe.fillRect(wx, wy + Math.round(wh * 0.34) - 1, ww, 7);
+      xe.fillRect(wx - 4, wy + wh - 48, ww + 8, 9);
+    }
+    xe.fillStyle = '#7ca8cc'; xe.fillRect(16, 18, W - 32, 4);
+  } else if (kind === 'heavy') {
+    // Dark riveted industrial cast-steel & reinforced bunker: low luminance (~30-42%), bold metallic rivets, armored slits.
+    const bg = x.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0, '#4c5462'); bg.addColorStop(0.5, '#3b424e'); bg.addColorStop(1, '#2d333d');
+    x.fillStyle = bg; x.fillRect(0, 0, W, H);
+    for (let i = 0; i < 900; i++) {
+      x.fillStyle = i % 3 ? 'rgba(0,0,0,.12)' : 'rgba(200,215,235,.08)';
+      x.fillRect((i * 131) % W, (i * 89) % H, 3, 3);
+    }
+    const beam = (px: number, py: number, pw: number, ph: number) => {
+      x.fillStyle = '#5a6373'; x.fillRect(px, py, pw, ph);
+      x.fillStyle = 'rgba(225,235,248,.28)'; x.fillRect(px, py, pw, 4); x.fillRect(px, py, 3, ph);
+      x.fillStyle = 'rgba(0,0,0,.45)'; x.fillRect(px, py + ph - 5, pw, 5); x.fillRect(px + pw - 4, py, 4, ph);
+      xb.fillStyle = '#c4c4c4'; xb.fillRect(px, py, pw, ph);
+      xb.fillStyle = '#383838'; xb.fillRect(px, py + ph - 4, pw, 4);
+    };
+    beam(0, 0, W, 38);
+    beam(0, H - 40, W, 40);
+    beam(0, 38, 34, H - 78);
+    beam(W - 34, 38, 34, H - 78);
+    beam(0, Math.round(H * 0.50), W, 24);
+    for (const sx of [170, 342]) {
+      x.fillStyle = '#1b1f26'; x.fillRect(sx - 3, 38, 6, H - 78);
+      x.fillStyle = 'rgba(215,228,242,.22)'; x.fillRect(sx + 3, 38, 2, H - 78);
+      xb.fillStyle = '#202020'; xb.fillRect(sx - 3, 38, 6, H - 78);
+    }
+    const ly = Math.round(H * 0.50) + 32, lh = H - 48 - ly;
+    for (let i = 0; i < 3; i++) {
+      const px = 46 + i * 144, pw = 132;
+      x.fillStyle = '#303642'; x.fillRect(px, ly, pw, lh);
+      x.strokeStyle = '#181c22'; x.lineWidth = 4; x.strokeRect(px + 2, ly + 2, pw - 4, lh - 4);
+      xb.fillStyle = '#505050'; xb.fillRect(px, ly, pw, lh);
+      x.strokeStyle = '#566070'; x.lineWidth = 10;
+      x.beginPath(); x.moveTo(px + 10, ly + 10); x.lineTo(px + pw - 10, ly + lh - 10); x.moveTo(px + pw - 10, ly + 10); x.lineTo(px + 10, ly + lh - 10); x.stroke();
+      x.strokeStyle = 'rgba(225,235,248,.24)'; x.lineWidth = 2;
+      x.beginPath(); x.moveTo(px + 10, ly + 8); x.lineTo(px + pw - 10, ly + lh - 12); x.stroke();
+      xb.strokeStyle = '#b4b4b4'; xb.lineWidth = 10;
+      xb.beginPath(); xb.moveTo(px + 10, ly + 10); xb.lineTo(px + pw - 10, ly + lh - 10); xb.moveTo(px + pw - 10, ly + 10); xb.lineTo(px + 10, ly + lh - 10); xb.stroke();
+    }
+    const lit = [[1, 1, 0], [1, 0, 1], [0, 1, 1]][variant % 3];
+    for (let i = 0; i < 3; i++) {
+      const wx = 56 + i * 144, wy = 66, ww = 112, wh = 76;
+      x.fillStyle = '#1c2028'; x.fillRect(wx - 10, wy - 10, ww + 20, wh + 20);
+      x.fillStyle = '#687385'; x.fillRect(wx - 7, wy - 7, ww + 14, wh + 14);
+      x.fillStyle = '#171b22'; x.fillRect(wx - 2, wy - 2, ww + 4, wh + 4);
+      xb.fillStyle = '#d4d4d4'; xb.fillRect(wx - 7, wy - 7, ww + 14, wh + 14);
+      xb.fillStyle = '#222222'; xb.fillRect(wx, wy, ww, wh);
+      const gl = x.createLinearGradient(wx, wy, wx, wy + wh);
+      gl.addColorStop(0, '#4d6178'); gl.addColorStop(1, '#212d3b');
+      x.fillStyle = gl; x.fillRect(wx, wy, ww, wh);
+      x.fillStyle = 'rgba(225,240,255,.24)';
+      x.beginPath(); x.moveTo(wx, wy + 26); x.lineTo(wx + 32, wy); x.lineTo(wx + 48, wy); x.lineTo(wx, wy + 42); x.fill();
+      x.fillStyle = '#262b34';
+      for (const bx of [wx + 34, wx + ww - 38]) x.fillRect(bx, wy, 7, wh);
+      if (lit[i]) {
+        xe.fillStyle = '#ff9c38'; xe.fillRect(wx + 2, wy + 2, ww - 4, wh - 4);
+        xe.fillStyle = '#000';
+        for (const bx of [wx + 34, wx + ww - 38]) xe.fillRect(bx, wy, 7, wh);
+      }
+    }
+    const rivet = (rx: number, ry: number, r = 6.5) => {
+      x.fillStyle = '#12151b'; x.beginPath(); x.arc(rx + 1.5, ry + 2, r + 1.2, 0, Math.PI * 2); x.fill();
+      x.fillStyle = '#8692a6'; x.beginPath(); x.arc(rx, ry, r, 0, Math.PI * 2); x.fill();
+      x.fillStyle = '#d6e0ee'; x.beginPath(); x.arc(rx - 2, ry - 2, r * 0.45, 0, Math.PI * 2); x.fill();
+      xb.fillStyle = '#ffffff'; xb.beginPath(); xb.arc(rx, ry, r, 0, Math.PI * 2); xb.fill();
+    };
+    for (let rx = 20; rx <= W - 20; rx += 32) { rivet(rx, 19, 6.5); rivet(rx, H - 20, 6.5); }
+    for (let rx = 52; rx <= W - 52; rx += 40) rivet(rx, Math.round(H * 0.50) + 12, 5.5);
+    for (let ry = 60; ry <= H - 60; ry += 36) { rivet(17, ry, 6); rivet(W - 17, ry, 6); }
+  } else {
+    // Bouncy block: rubberized elastomer shock module with thick dark treaded bumpers, high-contrast chevrons & rounded capsule windows.
+    const bg = x.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0, '#f05696'); bg.addColorStop(0.55, '#dc3c7e'); bg.addColorStop(1, '#b82864');
+    x.fillStyle = bg; x.fillRect(0, 0, W, H);
+    for (let i = 0; i < 4; i++) {
+      const qx = 36 + i * 110;
+      x.fillStyle = 'rgba(255,255,255,.10)'; roundRectPath(x, qx, 76, 98, H - 154, 18); x.fill();
+      x.strokeStyle = 'rgba(60,10,35,.22)'; x.lineWidth = 3; roundRectPath(x, qx, 76, 98, H - 154, 18); x.stroke();
+      xb.fillStyle = '#9c9c9c'; roundRectPath(xb, qx, 76, 98, H - 154, 18); xb.fill();
+    }
+    const bumper = (py: number, ph: number) => {
+      x.fillStyle = '#24212d'; x.fillRect(0, py, W, ph);
+      x.fillStyle = 'rgba(255,255,255,.18)'; x.fillRect(0, py + 2, W, 4);
+      x.fillStyle = 'rgba(0,0,0,.45)'; x.fillRect(0, py + ph - 4, W, 4);
+      xb.fillStyle = '#d4d4d4'; xb.fillRect(0, py, W, ph);
+      for (let tx = 10; tx < W; tx += 22) {
+        x.fillStyle = '#383344'; x.fillRect(tx, py + 6, 10, ph - 12);
+        xb.fillStyle = '#606060'; xb.fillRect(tx + 10, py + 6, 10, ph - 12);
+      }
+    };
+    bumper(0, 30);
+    bumper(H - 32, 32);
+    const stripeBand = (sy: number, sh: number) => {
+      x.save();
+      x.beginPath(); x.rect(0, sy, W, sh); x.clip();
+      x.fillStyle = '#251929'; x.fillRect(0, sy, W, sh);
+      x.fillStyle = '#fff3f8';
+      for (let sx = -sh; sx < W + sh; sx += 44) {
+        x.beginPath(); x.moveTo(sx, sy + sh); x.lineTo(sx + 22, sy + sh); x.lineTo(sx + 22 + sh, sy); x.lineTo(sx + sh, sy); x.closePath(); x.fill();
+      }
+      x.restore();
+      x.fillStyle = '#16111c'; x.fillRect(0, sy, W, 3); x.fillRect(0, sy + sh - 3, W, 3);
+      xb.fillStyle = '#b0b0b0'; xb.fillRect(0, sy, W, sh);
+    };
+    stripeBand(30, 26);
+    stripeBand(H - 58, 26);
+    for (const cx of [0, W - 26]) {
+      x.fillStyle = '#24212d'; x.fillRect(cx, 56, 26, H - 114);
+      x.fillStyle = 'rgba(255,255,255,.15)'; x.fillRect(cx + 4, 58, 5, H - 118);
+      xb.fillStyle = '#d0d0d0'; xb.fillRect(cx, 56, 26, H - 114);
+    }
+    const lit = [[1, 1, 1], [1, 0, 1], [1, 1, 0]][variant % 3];
+    for (let i = 0; i < 3; i++) {
+      const wx = 58 + i * 140, wy = 98, ww = 116, wh = 152, rad = 42;
+      x.fillStyle = 'rgba(35,8,24,.45)'; roundRectPath(x, wx - 10, wy - 6, ww + 20, wh + 18, rad + 10); x.fill();
+      x.fillStyle = '#fff5fa'; roundRectPath(x, wx - 11, wy - 11, ww + 22, wh + 22, rad + 10); x.fill();
+      x.fillStyle = '#2a2233'; roundRectPath(x, wx - 3, wy - 3, ww + 6, wh + 6, rad + 2); x.fill();
+      xb.fillStyle = '#ececec'; roundRectPath(xb, wx - 11, wy - 11, ww + 22, wh + 22, rad + 10); xb.fill();
+      xb.fillStyle = '#303030'; roundRectPath(xb, wx, wy, ww, wh, rad); xb.fill();
+      const gl = x.createLinearGradient(wx, wy, wx + ww, wy + wh);
+      gl.addColorStop(0, '#ffd8ec'); gl.addColorStop(0.45, '#7e6ea8'); gl.addColorStop(1, '#312650');
+      x.fillStyle = gl; roundRectPath(x, wx, wy, ww, wh, rad); x.fill();
+      x.fillStyle = 'rgba(255,255,255,.55)';
+      roundRectPath(x, wx + 16, wy + 18, 22, 54, 11); x.fill();
+      if (lit[i]) {
+        xe.fillStyle = '#c47aa4'; roundRectPath(xe, wx + 3, wy + 3, ww - 6, wh - 6, rad - 2); xe.fill();
+        xe.fillStyle = '#2a0e20'; xe.fillRect(wx, wy + Math.round(wh * 0.54) - 1, ww, 8);
+      }
+      x.fillStyle = '#fff5fa'; x.fillRect(wx + 4, wy + Math.round(wh * 0.54), ww - 8, 6);
+    }
+    xe.fillStyle = '#b4487e';
+    for (const rx of [40, W - 84]) { xe.fillRect(rx, 38, 44, 10); xe.fillRect(rx, H - 50, 44, 10); }
+  }
+
+  return { map: toTex(c, true), emis: toTex(ce, true), bump: toBumpTex(cb, true) };
+}
+
+export interface RoofTexPair { map: THREE.CanvasTexture; bump: THREE.CanvasTexture }
+const specialRoofCache = new Map<string, RoofTexPair>();
+export function specialRoofTex(kind: 'light' | 'heavy' | 'bouncy'): RoofTexPair {
+  const hit = specialRoofCache.get(kind); if (hit) return hit;
+  const S = 256, [c, x] = canvas2d(S, S), [cb, xb] = canvas2d(S, S);
+  xb.fillStyle = '#808080'; xb.fillRect(0, 0, S, S);
+  if (kind === 'light') {
+    x.fillStyle = '#eef4fb'; x.fillRect(0, 0, S, S);
+    x.fillStyle = '#ffffff'; x.fillRect(0, 0, S, 14); x.fillRect(0, S - 14, S, 14); x.fillRect(0, 0, 14, S); x.fillRect(S - 14, 0, 14, S);
+    xb.fillStyle = '#c8c8c8'; xb.fillRect(0, 0, S, 14); xb.fillRect(0, S - 14, S, 14); xb.fillRect(0, 0, 14, S); xb.fillRect(S - 14, 0, 14, S);
+    x.fillStyle = '#c5d6e8'; x.fillRect(36, 36, S - 72, S - 72);
+    const gl = x.createLinearGradient(44, 44, S - 44, S - 44);
+    gl.addColorStop(0, '#e6f6ff'); gl.addColorStop(1, '#9fc8e8');
+    x.fillStyle = gl; x.fillRect(44, 44, S - 88, S - 88);
+    x.fillStyle = '#f8fbff'; x.fillRect(S / 2 - 5, 40, 10, S - 80); x.fillRect(40, S / 2 - 5, S - 80, 10);
+    xb.fillStyle = '#404040'; xb.fillRect(44, 44, S - 88, S - 88);
+    xb.fillStyle = '#c0c0c0'; xb.fillRect(S / 2 - 5, 40, 10, S - 80); xb.fillRect(40, S / 2 - 5, S - 80, 10);
+  } else if (kind === 'heavy') {
+    x.fillStyle = '#3b424e'; x.fillRect(0, 0, S, S);
+    for (let gy = 20; gy < S - 20; gy += 16) for (let gx = 20; gx < S - 20; gx += 16) {
+      x.fillStyle = (gx + gy) % 32 === 0 ? 'rgba(215,228,245,.18)' : 'rgba(0,0,0,.18)';
+      x.fillRect(gx, gy, 6, 3);
+      xb.fillStyle = '#a8a8a8'; xb.fillRect(gx, gy, 6, 3);
+    }
+    x.strokeStyle = '#5a6373'; x.lineWidth = 24; x.strokeRect(12, 12, S - 24, S - 24);
+    x.fillStyle = '#2a303a'; x.fillRect(58, 58, S - 116, S - 116);
+    x.strokeStyle = '#677285'; x.lineWidth = 8; x.strokeRect(62, 62, S - 124, S - 124);
+    xb.strokeStyle = '#d0d0d0'; xb.lineWidth = 24; xb.strokeRect(12, 12, S - 24, S - 24);
+    const rv = (rx: number, ry: number) => {
+      x.fillStyle = '#0f1217'; x.beginPath(); x.arc(rx + 1, ry + 1.5, 4.5, 0, Math.PI * 2); x.fill();
+      x.fillStyle = '#9aa4b5'; x.beginPath(); x.arc(rx, ry, 3.8, 0, Math.PI * 2); x.fill();
+      xb.fillStyle = '#ffffff'; xb.beginPath(); xb.arc(rx, ry, 4, 0, Math.PI * 2); xb.fill();
+    };
+    for (let p = 18; p <= S - 18; p += 28) { rv(p, 12); rv(p, S - 12); rv(12, p); rv(S - 12, p); }
+    for (const [hx, hy] of [[72, 72], [S - 72, 72], [72, S - 72], [S - 72, S - 72]]) rv(hx, hy);
+  } else {
+    x.fillStyle = '#24212d'; x.fillRect(0, 0, S, S);
+    x.fillStyle = '#df4282'; roundRectPath(x, 22, 22, S - 44, S - 44, 24); x.fill();
+    x.strokeStyle = '#fff3f8'; x.lineWidth = 10; x.beginPath(); x.arc(S / 2, S / 2, 72, 0, Math.PI * 2); x.stroke();
+    x.strokeStyle = '#241b2c'; x.lineWidth = 6; x.setLineDash([16, 12]); x.beginPath(); x.arc(S / 2, S / 2, 72, 0, Math.PI * 2); x.stroke(); x.setLineDash([]);
+    x.fillStyle = '#fff3f8'; x.beginPath(); x.arc(S / 2, S / 2, 22, 0, Math.PI * 2); x.fill();
+    x.fillStyle = '#df4282'; x.beginPath(); x.arc(S / 2, S / 2, 10, 0, Math.PI * 2); x.fill();
+    xb.fillStyle = '#d0d0d0'; xb.fillRect(0, 0, S, S);
+    xb.fillStyle = '#707070'; roundRectPath(xb, 22, 22, S - 44, S - 44, 24); xb.fill();
+  }
+  const res = { map: toTex(c), bump: toBumpTex(cb) };
+  specialRoofCache.set(kind, res);
+  return res;
 }
 
 export const roofTex = (() => {

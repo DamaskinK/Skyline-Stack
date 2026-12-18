@@ -200,7 +200,8 @@ export class Game {
         const bt = BTYPES[ev.block];
         const color = ev.block !== 'normal' ? bt.color : ENDLESS_COLORS[Math.floor(ev.floor / 5) % ENDLESS_COLORS.length];
         const themed = ev.block === 'normal' || !!bt.golden;
-        this.blockView = { mesh: makeBlockMesh(color, bt.golden, ev.floor % 3, ev.block === 'normal' ? this.facadeStyle() : '', undefined, themed ? this.plotId : null), appear: 0 };
+        const style = ev.block === 'normal' ? this.facadeStyle() : bt.golden ? '' : ev.block;
+        this.blockView = { mesh: makeBlockMesh(color, bt.golden, ev.floor % 3, style, undefined, themed ? this.plotId : null), appear: 0 };
         break;
       }
       case 'drop': Sfx.drop(); this.clearPadDebris(); break;
