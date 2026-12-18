@@ -7,7 +7,7 @@ own saved progress. The normal campaign and the Christmas setting behave as befo
 **Blocked by:** None (can start immediately)
 
 **Type:** new
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Targets and star rules of the Christmas plots are in one place in the level data, each higher than the same plot's normal target (proposal in the comments, e.g. 18/20/24/28/32)
 - [ ] Unlocks when the epilogue has been seen; old saves that already saw it are unlocked; nothing in the normal campaign locks or resets
