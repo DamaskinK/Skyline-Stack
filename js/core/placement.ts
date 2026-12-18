@@ -34,6 +34,7 @@ import type { Shopfront } from './shopfronts.js';
 export const PLAZA_HALF = 14;            // paved square around the tower
 export const PAD_HALF = PLAZA_HALF + 2;  // the default pad: a square nothing of the street network enters (the foundation stands on bare plaza); `planPad` fits it to the free ground (S0006 21)
 export const CLEAR = 24;                 // no buildings closer than this to the origin
+export const CUT_STUB = 12;              // m: a service way the construction site or a tower cuts is dropped where less than this of it is left (S0008 06)
 export const BASIN_MAX = 1500;           // m2: water polygons smaller than this are fountains / pools (basin with a rim), larger ones are river
 export const RIM_W = 0.9;                // stone rim of a basin, centred on the water edge
 export const BED_W = 3.2;                // tram track bed
@@ -282,7 +283,15 @@ export function trimNetwork(osm: OsmExtract, towers: Circle[] = [], padArea?: Bo
     const g = r.w / 2 + 0.3, pad: Box4 = [P[0] - g, P[1] - g, P[2] + g, P[3] + g];     // a ribbon ends clear of the pad (the audit keeps footways 0.2 m off the slab)
     // a finished tower of another plot (a circle of TOWER_R) takes the street under it too, so no lane or aisle runs through its foundation (S0006 11)
     const gaps: Box4[] = [...(isHardWay(r) ? [] : [pad]), ...towers.map((t): Box4 => { const h = t.r + r.w / 2 + 0.6; return [t.x - h, t.z - h, t.x + h, t.z + h]; })];
-    for (const p of cutPolyline(r.p, gaps, (x, z) => !gaps.some((b) => x > b[0] && x < b[2] && z > b[1] && z < b[3]))) roads.push({ ...r, p });
+    // (S0008 06: the pad round the corners: a way that passes a corner of the pad more than g from it is not cut there; the square corner cut a lane in two that only skimmed it)
+    const inPad = (x: number, z: number): boolean => Math.hypot(Math.max(P[0] - x, 0, x - P[2]), Math.max(P[1] - z, 0, z - P[3])) < g;
+    const n = r.p.length, pieces = cutPolyline(r.p, gaps, (x, z) => !(isHardWay(r) ? false : inPad(x, z)) && !gaps.slice(isHardWay(r) ? 0 : 1).some((b) => x > b[0] && x < b[2] && z > b[1] && z < b[3]));
+    for (const p of pieces) {
+      // S0008 06: a piece of a service way that the site (or a tower) cut off and that is shorter than CUT_STUB is not drawn: it would end in the grass at the hoarding
+      const cut = Math.hypot(p[0] - r.p[0], p[1] - r.p[1]) > 1e-6 || Math.hypot(p[p.length - 2] - r.p[n - 2], p[p.length - 1] - r.p[n - 1]) > 1e-6;
+      if (r.k === 'lane' && cut && lineLength(p) < CUT_STUB) continue;
+      roads.push({ ...r, p });
+    }
   }
   const rails: OsmPoly[] = [];      // track beds are hard ways: only the edge of the extract cuts them
   for (const r of osm.rails || []) for (const p of cutPolyline(r.p, [edge], (x, z) => Math.abs(x) < osm.half && Math.abs(z) < osm.half)) rails.push({ p });
@@ -519,7 +528,8 @@ export function trimCorners(osm: OsmExtract, pts: number[]): OsmExtract {
   }) };
 }
 
-export function planNearRing(osm00: OsmExtract, opts: { towers?: Circle[]; landmarks?: Ring[]; modelParks?: Ring[]; paved?: Ring[]; trims?: number[]; woods?: Ring[]; square?: SquareSpec | null; hide?: Set<string> | null } = {}): Plan {
+export function planNearRing(osm000: OsmExtract, opts: { towers?: Circle[]; landmarks?: Ring[]; modelParks?: Ring[]; paved?: Ring[]; trims?: number[]; woods?: Ring[]; square?: SquareSpec | null; hide?: Set<string> | null; lots?: Ring[] } = {}): Plan {
+  const osm00: OsmExtract = opts.lots?.length ? { ...osm000, parking: [...(osm000.parking ?? []), ...opts.lots.map((p) => ({ p, pk: 'surface' }))] } : osm000;      // S0008 07: car parks a landmark model leaves to the plan
   const osm0 = carvePassages(trimCorners(stopBays(evenWidths(osm00)), opts.trims || [])).osm, towers = opts.towers || [], lms = opts.landmarks || [], kept = keptBuildings(osm0, towers, lms), pad = planPad(osm0, kept, towers, lms);
   const osm = clipNetwork(trimNetwork(osm0, towers, pad, opts.paved || []), kept, towers, lms), site = { ...makeSite(osm, kept, towers, lms, opts.modelParks || [], opts.paved || [], opts.woods || []), pad };
   const plan: Plan = {
@@ -641,7 +651,7 @@ export function planNearRing(osm00: OsmExtract, opts: { towers?: Circle[]; landm
   // ── street lights and parked cars along the streets ──
   // S0007 05: on a road-plan plot every parked car stands in a bay of the plan (lot bays in the car parks, kerb bays beside the streets), placed before the lamps
   if (roads) {
-    const pk = planParking(osm, roads, { free: (ring, x, z) => bbIn(x, z, 8) && !clearPlaza(x, z) && !hits(site, { kind: 'carStreet', x, z, ring }).length });
+    const pk = planParking(osm, roads, { free: (ring, x, z) => bbIn(x, z, 8) && !clearPlaza(x, z) && !hits(site, { kind: 'carStreet', x, z, ring }).length, far: opts.lots });
     roads.bays = pk.bays; roads.carParks = pk.carParks;
     // a bay has its own asphalt: a hedge lump of a park edge it covers goes (stalls along an aisle beside a park, kerb bays on a verge)
     const bayRings = pk.bays.map((b) => ({ x: b.x, z: b.z, r: boxRing(b.x, b.z, b.w / 2 + 0.3, b.l / 2 + 0.3, b.rot) }));

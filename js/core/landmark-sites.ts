@@ -18,7 +18,7 @@ export const KOSICE_LANDMARKS: Record<string, number[]> = {
   'trade-center': [-1581.3, 666.9, -1552.8, 660.2, -1545.8, 689.8, -1574.3, 696.6],
   'police': [-1591.8, 706.5, -1575.7, 702.7, -1575.4, 704, -1568, 702.2, -1562.6, 724.7, -1586.2, 730.3],
   'galeria': [-1510.2, 624.5, -1478.2, 617, -1480.5, 607.4, -1399.8, 588.7, -1398.7, 593, -1364.1, 584.9, -1349.1, 653.7, -1376.3, 660.3, -1370.7, 683.8, -1347.4, 678.3, -1336.4, 743.4, -1408.6, 760.4, -1423, 698.4, -1476.3, 710.8, -1479, 698.9, -1492.4, 702],
-  'galeria-plaza': [-1513.6, 722.3, -1476.7, 711.4, -1423.6, 699.0, -1409.0, 761.1, -1462.2, 773.6, -1473.1, 727.2, -1510.9, 734.0],
+  'galeria-plaza': [-1476.7, 711.4, -1423.6, 699.0, -1409.0, 761.1, -1462.2, 773.6, -1473.1, 727.2, -1479.3, 711.0],      // (S0008 07: the walk over Toryska to the car park is gone: the street and the car park entrance are the plan's; the last corner keeps the mall's low SW block, an OSM way without height, hidden)
   'galeria-lot': [-1589.3, 748.9, -1505.5, 729.3, -1494.8, 775.0, -1578.5, 794.7],
   'galeria-pylon': [-1583.0, 796.0, -1575.0, 796.0, -1575.0, 804.0, -1583.0, 804.0],   // the sign pylon at the Trieda SNP / Toryska corner (OSM node 8097821638), 25.5 m
   // S0006 10: Kulturpark (js/landmarks/kulturpark.ts; model scripts/blender/kulturpark.py), hulls of the four buildings and the basketball court (OpenStreetMap, ODbL)
@@ -80,7 +80,14 @@ export const squareSpec = (id: string, off: { x: number; z: number }): SquareSpe
   const dx = JUZNA_AT.x - off.x, dz = JUZNA_AT.z - off.z, mv = (r: number[]): number[] => r.map((v, i) => v + (i % 2 ? dz : dx));
   return { ring: mv(SQUARE_RING), benches: SQUARE_BENCHES.map((b) => ({ ...b, x: b.x + dx, z: b.z + dz })), lamps: SQUARE_LAMPS.map(([x, z]) => [x + dx, z + dz] as [number, number]), routes: SQUARE_ROUTES.map(mv) };
 };
-const MODEL_PARKS: Record<string, number[][]> = { kosice: [KULTURPARK_OUTLINE] };
+/** S0008 06: the part of the park outline the model furnishes. East of the Uniform pavilion (city x > -38, north of z 800.8: the lawn between the service road, Mlynarska and Vojvodska round the
+ *  Kulturpark plot's site) the model has nothing, so the plan plants and furnishes it like any park (it stood bare). */
+export const KULTURPARK_MODEL_PARK: number[] = (() => {
+  const s = KULTURPARK_OUTLINE.map((v) => Math.round(v * 10) / 10), at = (x: number, z: number): number => { for (let i = 0; i < s.length; i += 2) if (s[i] === x && s[i + 1] === z) return i; throw new Error(`no ${x},${z}`); };
+  const a = at(13.1, 800.8), b = at(-56.8, 706.7);
+  return [...KULTURPARK_OUTLINE.slice(0, a + 2), -38, 800.8, -38, 711.5, ...KULTURPARK_OUTLINE.slice(b)];
+})();
+const MODEL_PARKS: Record<string, number[][]> = { kosice: [KULTURPARK_MODEL_PARK] };
 const shifted = (r: number[], off: { x: number; z: number }): number[] => r.map((v, i) => v - (i % 2 ? off.z : off.x));
 /** Kulturpark: the wooded middle and south of the park, the denser NW band around SteelPark, and the Rastislavova/Vojvodska verge strips for street trees (S0006 44, 50). */
 export const KULTURPARK_WOODS: number[][] = [
@@ -151,6 +158,30 @@ export const buildingRoofs = (id: string, off: { x: number; z: number }): RoofOv
 }));
 /** The parks whose props come from a model, in the frame of a plot whose site lies (off.x, off.z) from the city origin. */
 export const modelParkRings = (id: string, off: { x: number; z: number }): number[][] => (MODEL_PARKS[id] ?? []).map((r) => r.map((v, i) => v - (i % 2 ? off.z : off.x)));
+/** S0008 07: the planting islands of the Galeria surface car park, city frame: the numbers of scripts/blender/galeria.py `build_lot` (module grid turned 13.2 degrees
+ *  round ORIGIN (-1430, 690); aisles every 16 m from u -165.5, islands across both stall rows of stall 4 and 10 from w 27: u ua + 3.4 .. ua + 12.6, w wc -/+ 0.9).
+ *  Each carries a tree and a lamp in the model; the plan keeps bays, cars and walkers off them. */
+export const GALERIA_ISLANDS: number[][] = (() => {
+  const th = 13.2 * Math.PI / 180, c = Math.cos(th), s = Math.sin(th), at = (u: number, w: number): [number, number] => [-1430 + u * c + w * s, 690 - u * s + w * c];
+  const out: number[][] = [];
+  for (let m = 0; m < 5; m++) for (const k of [4, 10]) {
+    const ua = -165.5 + 16 * m, wc = 27 + 1.25 + 2.5 * k;
+    out.push([...at(ua + 3.4, wc - 0.9), ...at(ua + 12.6, wc - 0.9), ...at(ua + 12.6, wc + 0.9), ...at(ua + 3.4, wc + 0.9)].map((v) => Math.round(v * 100) / 100));
+  }
+  return out;
+})();
+/** S0008 07: car parks whose asphalt, bays, aisles and cars the plan draws although a landmark model stands there (the model keeps only what stands on them):
+ *  the hull of the model is left out of the near ring and the car park ring is given to the plan as a surface car park (OSM has it only as a multipolygon). */
+const PLAN_LOTS: Record<string, { hull: string; islands: number[][] }[]> = { kosice: [{ hull: 'galeria-lot', islands: GALERIA_ISLANDS }] };
+/** The landmark hulls and the plan's own car parks of a plot's near ring (frame of a plot whose site lies (off.x, off.z) from the city origin). */
+export const nearRingSites = (id: string, off: { x: number; z: number }): { landmarks: number[][]; lots: number[][] } => {
+  const set: Record<string, number[]> = id === 'kosice' ? KOSICE_LANDMARKS : {}, lots = PLAN_LOTS[id] ?? [], mv = (r: number[]): number[] => r.map((v, i) => v - (i % 2 ? off.z : off.x));
+  const hulls = new Set(lots.map((l) => l.hull));
+  return {
+    landmarks: [...Object.entries(set).filter(([k]) => !hulls.has(k)).map(([, r]) => mv(r)), ...lots.flatMap((l) => l.islands.map(mv))],
+    lots: lots.map((l) => mv(set[l.hull])).filter((r) => r.length),
+  };
+};
 /** The rings of a city's landmarks in the frame of a plot whose site lies (off.x, off.z) from the city origin. */
 export const landmarkRings = (id: string, off: { x: number; z: number }): number[][] => {
   const set = id === 'kosice' ? KOSICE_LANDMARKS : {};
