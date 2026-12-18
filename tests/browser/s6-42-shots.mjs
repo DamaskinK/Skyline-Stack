@@ -15,7 +15,7 @@ const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 page.on('pageerror', (e) => console.log('PAGEERR', e.message));
 await page.addInitScript((q) => {
   // every plot but the one named in the URL hash is built, so the named one is open
-  const only = location.hash.slice(1), plots = {}; for (const id of ['terasa', 'juzna', 'kulturpark', 'hlavna-south', 'cathedral']) if (id !== only) plots[id] = { stars: 3, bestHeight: 14, residents: 20, counted: true };
+  const only = location.hash.slice(1), plots = {}; for (const id of ['terasa', 'hlavna-south', 'kulturpark', 'juzna', 'cathedral']) if (id !== only) plots[id] = { stars: 3, bestHeight: 14, residents: 20, counted: true };
   localStorage.setItem('skyline_district_v1', JSON.stringify({ v: 2, cities: { kosice: { plots, opened: true, goalReached: false } } }));
   localStorage.setItem('skyline_settings_v2', JSON.stringify({ quality: q, hints: false, difficulty: 'easy', music: 0, sfx: 0 }));
 }, quality);

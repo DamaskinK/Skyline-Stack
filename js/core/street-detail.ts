@@ -29,7 +29,7 @@ export interface Detail {
   manholes: number[][]; drains: number[][];            // x, z, rot
   lights: Light[]; junctions: number;
 }
-export const PHASE = { period: 30, green: 12, amber: 2 };    // seconds: group 0 green 0-12, amber 12-14, red 14-30 (16 s); group 1 runs half a period later, so 1 s of all-red lies between (S0006 34: a longer cycle, a queue of ten cars clears in one green)
+export const PHASE = { period: 34, green: 14, amber: 2 };    // seconds: group 0 green 0-14, amber 14-16, red 16-34 (18 s); group 1 runs half a period later, so 1 s of all-red lies between (S0006 34: a longer cycle, a queue of ten cars clears in one green; S0013 07: 34 s, so the longest zebra (Terasa, 21 m) is walked within the red and its lamp stays green meanwhile)
 // 0 green, 1 amber, 2 red for a group of a light at time t
 export function lightState(light: Light, group: 0 | 1, t: number): 0 | 1 | 2 {
   const u = (((t + light.offset + group * PHASE.period / 2) % PHASE.period) + PHASE.period) % PHASE.period;

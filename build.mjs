@@ -26,6 +26,11 @@ cpSync('CREDITS.md', 'dist/CREDITS.md');
 const html = readFileSync('index.html', 'utf8')
   .replace(/<script type="importmap">[\s\S]*?<\/script>\n?/, '')
   .replace('<script type="module" src="js/main.js"></script>', '<script type="module" src="game.js"></script>');
-writeFileSync('dist/index.html', html);
+// The installed web app (PWA): manifest, icons (in assets/icons) and the service worker, registered only in the build, never on the dev server.
+const buildId = Date.now().toString(36);
+cpSync('manifest.webmanifest', 'dist/manifest.webmanifest');
+writeFileSync('dist/sw.js', readFileSync('sw.js', 'utf8').replace('__BUILD__', buildId));
+const swReg = `<script>if ('serviceWorker' in navigator && !navigator.webdriver) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));</script>\n`;
+writeFileSync('dist/index.html', html.replace('</head>', swReg + '</head>'));
 const kb = Object.values(res.metafile.outputs).reduce((s, o) => s + o.bytes, 0) / 1024;
 console.log(`built dist/ (${kb.toFixed(0)} KB of JS)`);

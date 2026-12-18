@@ -11,14 +11,14 @@ const browser = await chromium.launch({ headless: true, executablePath: '/Applic
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: Number(opt('dpr', 1)) });
 await page.addInitScript((q) => { const k = 'skyline_settings_v2'; const s = JSON.parse(localStorage.getItem(k) || '{}'); localStorage.setItem(k, JSON.stringify({ ...s, quality: q, hints: false })); }, quality);
 await page.addInitScript(() => {
-  const n = Number(sessionStorage.getItem('seedN') || 0), ids = ['terasa', 'juzna', 'kulturpark', 'hlavna-south', 'cathedral'], d = { cities: { kosice: { plots: {} } } };
+  const n = Number(sessionStorage.getItem('seedN') || 0), ids = ['terasa', 'hlavna-south', 'kulturpark', 'juzna', 'cathedral'], d = { cities: { kosice: { plots: {} } } };
   ids.slice(0, n).forEach((p) => { d.cities.kosice.plots[p] = { stars: 3, bestHeight: 10, residents: 0, counted: true }; });
   localStorage.setItem('skyline_district_v1', JSON.stringify(d));
 });
 await page.goto(app, { waitUntil: 'load' });
 await page.waitForFunction(() => window.__game && window.__debug, null, { timeout: 15000 });
 await page.waitForTimeout(800);
-const IDS = ['terasa', 'juzna', 'kulturpark', 'hlavna-south', 'cathedral'];
+const IDS = ['terasa', 'hlavna-south', 'kulturpark', 'juzna', 'cathedral'];
 for (const [i, id] of IDS.entries()) {
   await page.evaluate(async ([i, id]) => { await window.__debug.loadPlot(i, 'kosice'); window.__game.startPlot('kosice', id); }, [i, id]);
   await page.waitForFunction(() => window.__game.state === 'play', null, { timeout: 60000 });

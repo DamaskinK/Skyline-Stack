@@ -2,7 +2,7 @@
 // Tempo (bpm) and tonic (0 = C) per track, estimated from the audio; they set the tension layer.
 export interface TrackInfo { bpm: number; root: number }
 export const TRACKS: Record<string, TrackInfo> = {
-  menu: { bpm: 73, root: 5 }, prague: { bpm: 115, root: 9 }, tokyo: { bpm: 160, root: 1 }, newtown: { bpm: 168, root: 5 },
+  menu: { bpm: 73, root: 5 }, newtown: { bpm: 168, root: 5 },
   // Kosice, one track per plot (S0006 15). bpm = onset autocorrelation, root = chroma key profile; method in docs/research/music-and-sfx.md.
   terasa: { bpm: 60, root: 0 }, juzna: { bpm: 101, root: 5 }, kulturpark: { bpm: 130, root: 4 },
   'hlavna-south': { bpm: 115, root: 3 }, cathedral: { bpm: 87, root: 8 }, finale: { bpm: 110, root: 4 },

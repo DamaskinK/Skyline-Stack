@@ -18,8 +18,8 @@ import { plotOffset } from './level-scene.js';
 import { cityById } from './levels.js';
 import { cityProgress } from './core/district-progress.js';
 import {
-  PLOT_ORDER, FINALE_KEY, endKey, flightKey, startKey,
-  startLine, endLine, flightLine, flightLineIndex, finaleDue, markSeen, replayed,
+  PLOT_ORDER, FINALE_KEY, PROLOGUE_KEY, EPILOGUE_KEY, endKey, flightKey, startKey,
+  startLine, prologueDue, epilogueDue, endLine, flightLine, flightLineIndex, finaleDue, markSeen, replayed,
   type StoryPlot,
 } from './core/story.js';
 import { buildFinale, type Waypoint } from './core/finale-path.js';
@@ -57,7 +57,9 @@ export function createStory(game: Game) {
   storyNext.textContent = S.story.go;
 
   const dlg = createDialogue({ canvas: $<HTMLCanvasElement>('storyFig'), line: storyLine, panel: storyBox, spot: $('storySpot') });
-  let activeStart: { key: string; plot: StoryPlot } | null = null;
+  // one dialogue: the lines are said one after another (Next / Space / tap); the keys are stored as seen when it ends. `needsPlay`: it ends when the run is left (briefings); the epilogue plays on the result screen.
+  interface Seq { keys: string[]; lines: string[]; mood: Mood; i: number; needsPlay: boolean; skipAll: boolean; onEnd: (() => void) | null }
+  let activeStart: Seq | null = null;
   let runRef: Game['run'] = null;
   let heldByMe = false, session = 0;
 
@@ -89,26 +91,56 @@ export function createStory(game: Game) {
     else if (!on && heldByMe) { game.paused = false; heldByMe = false; }
   }
 
-  function endStart(fast = false, immediate = false): void {
+  /** Closes the dialogue; resolves when Fero has left the screen (at once when `immediate`). */
+  function endStart(fast = false, immediate = false): Promise<void> {
     session++;
     activeStart = null; runRef = null;
     storyEl.classList.remove('hold');
     storyBox.classList.remove('typing');
     holdGame(false);
-    if (immediate) { storyEl.hidden = true; dlg.close(); return; }
+    if (immediate) { storyEl.hidden = true; dlg.close(); return Promise.resolve(); }
     const g = session;
-    void dlg.exit(fast).then(() => { if (!activeStart && session === g) storyEl.hidden = true; });
+    return dlg.exit(fast).then(() => { if (!activeStart && session === g) storyEl.hidden = true; });
   }
+  /** What follows a dialogue (the tutorial has a Fero of its own): it starts only after this Fero has walked off, so two never stand on screen together. */
+  const thenAfter = (left: Promise<void>, a: Seq | null): void => { void left.then(() => a?.onEnd?.()); };
 
+  function markKeys(keys: readonly string[]): void {
+    let st = loadStorySeen();
+    for (const k of keys) st = markSeen(st, k);
+    saveStorySeen(st);
+  }
+  function sayLine(): void {
+    const a = activeStart; if (!a) return;
+    const g = ++session, last = a.i >= a.lines.length - 1;
+    storyNext.hidden = true;
+    storyTap.textContent = '';
+    storyNext.textContent = last ? (a.skipAll ? S.story.go : S.story.next2) : S.story.next;
+    storyBox.classList.add('typing');
+    dlg.say(a.lines[a.i], {
+      clip: 'talk', mood: a.mood,
+      onDone: () => {
+        if (!activeStart || session !== g) return;
+        storyBox.classList.remove('typing');
+        storyNext.hidden = false;
+        storyTap.textContent = S.tutorial.tapHint;
+        storyNext.focus({ preventScroll: true });
+      },
+    });
+  }
+  /** Next line, or the end of the dialogue: the keys are stored and the follow-up (the tutorial, the finale) starts. */
   function dismissStart(): void {
-    if (!activeStart) return;
-    saveStorySeen(markSeen(loadStorySeen(), activeStart.key));
+    const a = activeStart;
+    if (!a) return;
     Sfx.ui();
-    endStart(false);
+    if (a.i < a.lines.length - 1) { a.i++; sayLine(); return; }
+    markKeys(a.keys);
+    thenAfter(endStart(false), a);
   }
 
   function skipAllStory(): void {
     let st = loadStorySeen();
+    st = markSeen(st, PROLOGUE_KEY);
     for (const p of PLOT_ORDER) {
       st = markSeen(st, startKey(p));
       st = markSeen(st, flightKey(p));
@@ -118,14 +150,35 @@ export function createStory(game: Game) {
     st = markSeen(st, FINALE_KEY);
     saveStorySeen(st);
     Sfx.uiBack();
-    endStart(true);
+    const a = activeStart;
+    thenAfter(endStart(true), a);
+  }
+  /** "Skip" on the epilogue skips only the epilogue: the finale still runs. */
+  function skipEpilogue(): void {
+    const a = activeStart; if (!a) return;
+    markKeys(a.keys);
+    Sfx.uiBack();
+    thenAfter(endStart(true), a);
+  }
+  const skipHit = (): void => { if (activeStart?.skipAll) skipAllStory(); else skipEpilogue(); };
+  function begin(seq: Seq): void {
+    activeStart = seq; runRef = game.run;
+    storyEl.hidden = false;
+    storyEl.classList.add('hold');
+    if (seq.needsPlay) holdGame(true);
+    storyNext.hidden = true;
+    storySkip.hidden = false;
+    storySkip.textContent = seq.skipAll ? S.story.skip : S.story.skipEpilogue;
+    storyTap.textContent = '';
+    const g = ++session;
+    void dlg.enter().then(() => { if (activeStart === seq && session === g) sayLine(); });
   }
 
   storyEl.addEventListener('click', (e) => {
     if (!activeStart) return;
     if (dlg.entering()) { dlg.skipEnter(); return; }
     const t = e.target as Element;
-    if (t.closest('#storySkip')) { skipAllStory(); return; }
+    if (t.closest('#storySkip')) { skipHit(); return; }
     if (t.closest('#storyNext')) { if (!dlg.finish()) dismissStart(); return; }
     if (t.closest('#storyBack, #storyBox')) { if (!dlg.finish()) dismissStart(); }
   });
@@ -138,7 +191,7 @@ export function createStory(game: Game) {
         return;
       }
       if (e.code === 'Space' || e.key === 'Enter') {
-        if ((e.target as Element | null)?.closest?.('#storySkip')) skipAllStory();
+        if ((e.target as Element | null)?.closest?.('#storySkip')) skipHit();
         else if (!dlg.finish()) dismissStart();
       }
       if (e.key !== 'Tab') { e.preventDefault(); e.stopPropagation(); }
@@ -341,7 +394,7 @@ export function createStory(game: Game) {
   let fireworks: Fireworks | null = null;      // S0006 14: the New Year fireworks of the Christmas finale
   function updateFinale(rdt: number, t: number): void {
     if (!finActive) return;
-    fireworks?.update(t);
+    fireworks?.update(t, game.finale?.dur);
     crewMixer?.update(rdt);
     for (const w of crewWorkers) {
       w.phase += rdt * 5.2;
@@ -399,35 +452,26 @@ export function createStory(game: Game) {
   finSkip.addEventListener('click', () => { if (finActive) { Sfx.ui(); closeFinale(true); } });
 
   return {
-    /** Called at showHud: draws the start line of the current Kosice plot if unseen and tutorial is not active. */
-    maybeStart(tutorialActive: boolean): void {
+    /** Called at showHud: the prologue (first Terasa run) and the briefing of the plot, if unseen. Returns true when a dialogue started: `after` runs when it ends (the tutorial follows it on Terasa). */
+    maybeStart(after: (storyPlayed: boolean) => void): boolean {
       if (activeStart) endStart(true, true);
-      if (game.mode !== 'plot' || !storyAllowed()) return;
-      const sl = startLine(loadStorySeen(), game.cityId, game.plotId, tutorialActive);
-      if (!sl) return;
-      activeStart = sl; runRef = game.run;
-      storyEl.hidden = false;
-      storyEl.classList.add('hold');
-      holdGame(true);
-      storyNext.hidden = true;
-      storySkip.hidden = false;
-      storyTap.textContent = '';
-      const g = ++session;
-      void dlg.enter().then(() => {
-        if (!activeStart || session !== g) return;
-        storyBox.classList.add('typing');
-        dlg.say(xmasOn() ? S.xmas.start[sl.plot] ?? S.story.start[sl.plot] : S.story.start[sl.plot], {
-          clip: 'talk',
-          mood: START_MOODS[sl.plot] ?? 'happy',
-          onDone: () => {
-            if (!activeStart || session !== g) return;
-            storyBox.classList.remove('typing');
-            storyNext.hidden = false;
-            storyTap.textContent = S.tutorial.tapHint;
-            storyNext.focus({ preventScroll: true });
-          },
-        });
-      });
+      if (game.mode !== 'plot' || !storyAllowed()) return false;
+      const st = loadStorySeen(), sl = startLine(st, game.cityId, game.plotId);
+      const pro = prologueDue(st, game.cityId, game.plotId);
+      if (!sl && !pro) return false;
+      const keys: string[] = [], lines: string[] = [];
+      if (pro) { keys.push(PROLOGUE_KEY); lines.push(...S.story.prologue); }
+      if (sl) { keys.push(sl.key); lines.push(...(xmasOn() ? S.xmas.start[sl.plot] ?? S.story.start[sl.plot] : S.story.start[sl.plot])); }
+      begin({ keys, lines, mood: pro ? 'happy' : START_MOODS[sl!.plot] ?? 'happy', i: 0, needsPlay: true, skipAll: true, onEnd: () => after(true) });
+      return true;
+    },
+
+    /** The epilogue before the finale (result screen of a won cathedral run): `after` starts the finale. False when nothing is due. */
+    maybeEpilogue(cityId: string, plotId: string, counts: boolean, after: () => void): boolean {
+      if (!storyAllowed() || !epilogueDue(loadStorySeen(), cityId, plotId, counts)) return false;
+      if (activeStart) endStart(true, true);
+      begin({ keys: [EPILOGUE_KEY], lines: [...S.story.epilogue], mood: 'proud', i: 0, needsPlay: false, skipAll: false, onEnd: after });
+      return true;
     },
 
     /** Returns an onShot callback for flight subtitles, or null when nothing should show. */
@@ -508,7 +552,7 @@ export function createStory(game: Game) {
     },
 
     update(rdt: number): void {
-      if (activeStart && (game.state !== 'play' || game.run !== runRef)) { endStart(true, true); return; }
+      if (activeStart?.needsPlay && (game.state !== 'play' || game.run !== runRef)) { endStart(true, true); return; }
       if (!activeStart && dlg.isOpen() && game.state !== 'play') { storyEl.hidden = true; dlg.close(); return; }
       dlg.update(rdt);
     },

@@ -45,7 +45,7 @@ const snap = () => page.evaluate(() => {
   const g = window.__game, vis = (id) => { const e = document.getElementById(id); return !!e && !e.hidden && e.offsetParent !== null; };
   return { state: g.state, plot: g.plotId, intro: !!g.intro, t: g.intro ? g.intro.t : 0, dur: g.intro ? g.intro.dur : 0, loader: document.getElementById('plotLoader').classList.contains('on') && !document.getElementById('plotLoader').hidden, result: vis('sPlot') };
 });
-const story = ['terasa', 'juzna', 'kulturpark', 'hlavna-south', 'cathedral'];
+const story = ['terasa', 'hlavna-south', 'kulturpark', 'juzna', 'cathedral'];
 await page.evaluate(() => { document.querySelector('[data-go="sNew"]').click(); setTimeout(() => document.querySelector('[data-district="kosice"]').click(), 80); }); await page.waitForTimeout(600);
 await page.evaluate(() => document.querySelector('[data-play="terasa"]').click());
 for (let n = 0; n < story.length; n++) {

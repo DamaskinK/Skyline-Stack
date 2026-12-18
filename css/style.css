@@ -318,6 +318,7 @@ kbd { font-family: var(--f-disp); font-size: 9px; color: var(--ink); background:
 /* S0002 04: plot requirement in the HUD, verdict on the plot result screen */
 #hReq { color: var(--cyan); font-size: 9px; max-width: 220px; text-align: right; }
 #hReq:empty { display: none; }
+@media (max-width: 680px) { #hTarget, #hReq { max-width: 132px; margin-left: auto; white-space: pre-line; font-size: 8px; line-height: 1.4; } }   /* S0009 05: right under the hearts, clear of the floor counter */
 #hReq.bad { color: var(--bad); }
 .verdict { background: #0f1533; padding: 10px 12px; box-shadow: inset 0 0 0 2px var(--line); font-size: 12px; line-height: 1.6; }
 .verdict b { display: block; font-family: var(--f-disp); font-size: 12px; margin-bottom: 4px; }

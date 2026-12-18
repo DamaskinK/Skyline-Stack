@@ -6,6 +6,7 @@ import { settings, gfx } from './settings.js';
 import { NEWTOWN } from './levels.js';
 import { addTrees, addHedges, addFlowerBeds, winterLights } from './vegetation.js';
 import { xmasLights } from './christmas.js';
+import { newDrift, stepDrift, puffVelocity, edgeFade, wrapCoord } from './core/cloud-drift.js';
 import { surface } from './surfaces.js';
 import { updateBirds } from './birds.js';
 import { BusFleet, BUS } from './buses.js';
@@ -15,7 +16,7 @@ import { NEWTOWN_GRID, newtownFurniture, newtownSite, newtownPlaced, hits, footp
 import { boxRing, ringRing } from './core/geometry2d.js';
 import type { Rect } from './core/boxes.js';
 import { RoadTraffic, STEP as ROAD_STEP, WARM_S } from './core/road-traffic.js';
-import type { Body as RoadBody, CarSpec, Obstacle, Pt as RoadPt } from './core/road-traffic.js';
+import type { Body as RoadBody, CarSpec, Obstacle, Pt as RoadPt, View } from './core/road-traffic.js';
 import { busPose } from './core/bus-pose.js';
 import type { BusPose } from './core/bus-pose.js';
 import { transitOf } from './core/road-transit.js';
@@ -76,12 +77,12 @@ const skyMat = new THREE.ShaderMaterial({
     top: { value: new THREE.Color(PHASES[0].top) }, bot: { value: new THREE.Color(PHASES[0].bot) },
     cloudCol: { value: new THREE.Color(0xffffff) }, sunCol: { value: new THREE.Color(0xfff3dc) },
     sunDir: { value: new THREE.Vector3(...PHASES[0].sunDir).normalize() },
-    time: { value: 0 }, cover: { value: 0.35 }, wind: { value: new THREE.Vector2() }, night: { value: 0 },
+    cover: { value: 0.35 }, drift: { value: new THREE.Vector2() }, night: { value: 0 },
   },
   vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
   fragmentShader: `
     uniform vec3 top; uniform vec3 bot; uniform vec3 cloudCol; uniform vec3 sunCol; uniform vec3 sunDir;
-    uniform float time; uniform float cover; uniform vec2 wind; uniform float night;
+    uniform float cover; uniform vec2 drift; uniform float night;   // drift: the sky offset, summed over time (js/core/cloud-drift.ts)
     varying vec3 vP;
     float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
     float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -95,7 +96,7 @@ const skyMat = new THREE.ShaderMaterial({
       col += sunCol * (pow(sd, 600.0) * 4.0 + pow(sd, 14.0) * 0.3) * (1.0 - night * 0.8);
       if (night > 0.5) { float st = step(0.997, hash(floor(d.xz / (d.y + 0.2) * 300.0))); col += vec3(st) * (night - 0.5) * 1.6 * step(0.1, d.y); }
       if (d.y > 0.0) {
-        vec2 uv = d.xz / (d.y + 0.12) * 0.9 + wind * time * 0.004 + vec2(time * 0.012, time * 0.004);
+        vec2 uv = d.xz / (d.y + 0.12) * 0.9 + drift;
         float n = fbm(uv * 1.6);
         float c = smoothstep(1.0 - cover, 1.0 - cover + 0.3, n) * smoothstep(0.0, 0.2, d.y);
         vec3 cc = mix(cloudCol, cloudCol * 0.7, smoothstep(0.55, 1.0, n)) + sunCol * pow(sd, 8.0) * 0.35;
@@ -477,16 +478,16 @@ const hideCar = (i: number) => { for (const x of [busMesh, busLights]) x.setMatr
 export interface BusAtStop { stop: number; x: number; z: number; hx: number; hz: number; t: number; dur: number; art: boolean; key: string }       // (key: the bus's passengers, js/passengers.ts)
 /** What the browser checks read of the traffic: vehicles that appeared in the camera view, vehicles driving now, vehicles standing now. */
 export interface TrafficStats { popInView: number; active: number; waiting: number }
-export const traffic: { cap: number; scale: number; count: number; want: number; mode: 'grid' | 'osm'; stats: TrafficStats; setLights(h: { lights: Light[]; update(dt: number): void; time(): number } | null): void; setCount(n: number): void; resetSim(seed?: number): void; setRoadPlan(roads: RoadPlan | null, half: number, transit?: TransitInput, rails?: number[][]): void; setTramCount(n: number): void; roadTrams(): ({ track: number; s: number; v: number } | null)[]; onRoadStep: ((dt: number) => void) | null; onRoadTick: ((dt: number) => void) | null; obstacles: (() => Obstacle[]) | null; dwelling(): BusAtStop[]; spots(): { x: number; z: number; hx: number; hz: number; v: number; bus: boolean; stuck: number; id: number; by: number; r: number; s: number; len: number; age: number; fwd: number; dwell: boolean; parked: boolean; st: string; hb: number }[]; boxes(): Map<number, Rect[]>; warmUp(): void; updateRoutes(dt: number): void; update(dt: number): void } = {
+export const traffic: { cap: number; scale: number; count: number; want: number; mode: 'grid' | 'osm'; stats: TrafficStats; setLights(h: { lights: Light[]; update(dt: number): void; time(): number } | null): void; setCount(n: number): void; resetSim(seed?: number): void; setRoadPlan(roads: RoadPlan | null, half: number, transit?: TransitInput, rails?: number[][], view?: View): void; setTramCount(n: number): void; roadTrams(): ({ track: number; s: number; v: number } | null)[]; onRoadStep: ((dt: number) => void) | null; onRoadTick: ((dt: number) => void) | null; obstacles: (() => Obstacle[]) | null; dwelling(): BusAtStop[]; spots(): { x: number; z: number; hx: number; hz: number; v: number; bus: boolean; stuck: number; id: number; by: number; r: number; s: number; len: number; age: number; fwd: number; dwell: boolean; parked: boolean; st: string; hb: number }[]; boxes(): Map<number, Rect[]>; warmUp(): void; updateRoutes(dt: number): void; update(dt: number): void } = {
   cap: 999, scale: 1, count: 34, want: 34, mode: 'grid', stats: { popInView: 0, active: 0, waiting: 0 },
   setLights(h) { lightsNow = h; },
   /** S0006 46: traffic, lights and trams back to their state at plot load (seeded, clocks at 0), for the soaks. */
   resetSim(seed) { road?.reset(seed); lightsNow?.reset?.(); roadWarm = true; this.stats.popInView = 0; },
   /** S0007 03 / 04: the road plan of the plot (null: none): its cars, and the bus and tram lines of `transit`, run on the road-plan simulation; `rails`: the tram tracks
-   *  the trams run on (waiting cars keep clear of them). Call after setLights (they obey those lights). */
-  setRoadPlan(roads, half, transit, rails = []) {
+   *  the trams run on (waiting cars keep clear of them); `view`: the streets the cars prefer (config.ts plotView). Call after setLights (they obey those lights). */
+  setRoadPlan(roads, half, transit, rails = [], view) {
     roadDebug?.dispose(); roadDebug = null;
-    road = roads ? new RoadTraffic(roads, roadSpecs, { half, lights: lightsNow?.lights ?? [], seed: TRAFFIC_SEED, transit: transit ? transitOf(roads, transit) : undefined, rails }) : null; roadHalf = half; roadWarm = !!road;
+    road = roads ? new RoadTraffic(roads, roadSpecs, { half, lights: lightsNow?.lights ?? [], seed: TRAFFIC_SEED, transit: transit ? transitOf(roads, transit) : undefined, rails, view }) : null; roadHalf = half; roadWarm = !!road;
     this.stats.popInView = 0; this.setCount(this.want); lightsNow?.setArrows?.(road?.arrows() ?? []);       // (S0007 08: the signal heads show the arrows the cars obey)
     if (road) { road.setTarget(this.count); road.setTramTarget(roadTrams); if (trafficDebugOn()) { roadDebug = makeTrafficDebug(road); carRoot.add(roadDebug.group); } }
   },
@@ -606,6 +607,11 @@ const tc = new THREE.Color(), tv = new THREE.Vector3();
 let clock = 0;
 export const blockMats = new Map<string, THREE.MeshStandardMaterial[]>();
 export const glowMats = sceneryMats;
+/** S0010 02: how far the crane's fog distance is stretched (1 = like the scene, more = it fades sooner) and the far materials that ignore fog (fade by opacity). */
+export const craneFog = { value: 1 };
+/** S0010 03: how far the night has lit the far windows (0..1.4); baked-facades.ts turns the windows on one after the other as it rises. */
+export const facGlow = { value: 0 };
+export const farHazeMats: THREE.Material[] = [];
 
 // Image-based light from the level's sky HDRI (set by level-scene.js). Three r160 has no scene-wide env intensity,
 // so the standard materials are collected now and then and dimmed together as night falls.
@@ -650,6 +656,8 @@ export function aimSun(focus: THREE.Vector3): void {
 // of day comes from the level's arc (core/dayarc.js); sunrise 6:00, sunset 19:30 everywhere.
 const SUNRISE = 6, SUNSET = 19.5;
 type Key = { m: number; top: number; bot: number; cloud: number; sunCol: number; sun: number; hemi: number; night: number; dusk: number };
+const drift = newDrift();   // eased wind and sky offset of the clouds (S0013 04)
+if (typeof window !== 'undefined') (window as unknown as { __cloudDrift: unknown }).__cloudDrift = drift;   // for the cloud check (tests/browser/s13-04-clouds.mjs)
 const KEYS: Key[] = [   // m, sky top, sky horizon, cloud, sun colour, sun, hemi, night (windows), dusk (warm glow)
   { m: 4.5, top: 0x2f86e0, bot: 0xc4e6ff, cloud: 0xffffff, sunCol: 0xfff3dc, sun: 1.7, hemi: 1.0, night: 0, dusk: 0 },
   { m: 2.2, top: 0x3f7fcc, bot: 0xf6dcb4, cloud: 0xfff0dc, sunCol: 0xffd9a0, sun: 1.55, hemi: 0.92, night: 0, dusk: 0.3 },
@@ -704,17 +712,17 @@ export function updateWorld(dt: number, ph: Weather, wind: { x: number; z: numbe
   atm.sunDir.lerp(sunLight, k * 0.5).normalize(); atm.skySun.lerp(sunTrue, k * 0.5).normalize();
   atm.night += (tgt.night - atm.night) * k; atm.sunI += (tgt.sunI - atm.sunI) * k; atm.hemiI += (tgt.hemiI - atm.hemiI) * k; atm.cover += (ph.cover - atm.cover) * k;
   atm.dusk += (tgt.dusk - atm.dusk) * k; atm.grade = day.grade;
-  const duskFog = 1 - 0.3 * base.dusk;   // low sun, hazier air
+  const duskFog = 1 - 0.3 * atm.dusk;   // low sun, hazier air
   atm.fogNear += (ph.fog[0] * duskFog - atm.fogNear) * k; atm.fogFar += (ph.fog[1] * duskFog - atm.fogFar) * k;
   renderer.toneMappingExposure = 1.05 - 0.1 * atm.night + 0.05 * atm.dusk;
   const u = skyMat.uniforms;
   u.top.value.copy(atm.top); u.bot.value.copy(atm.bot); u.cloudCol.value.copy(atm.cloud); u.sunCol.value.copy(atm.sunCol); u.sunDir.value.copy(atm.skySun);
-  u.time.value = clock; u.cover.value = atm.cover; u.wind.value.set(wind.x, wind.z); u.night.value = atm.night;
+  stepDrift(drift, wind, dt); u.drift.value.set(drift.ox, drift.oz); u.cover.value = atm.cover; u.night.value = atm.night;
   sky.position.copy(camera.position);
   const fog = scene.fog as THREE.Fog;   // set at the top of this file
   fog.color.copy(atm.bot);
   // with the real middle and far ring the clear-weather fog is pushed out to ~1.8 km; thick fog and rain keep their short range
-  const fogK = realRings ? Math.min(1, Math.max(0, (atm.fogFar - 48) / 272)) : 0;
+  const fogK = realRings ? Math.min(1, Math.max(0, (atm.fogFar - 200) / 100)) : 0;   // (S0010 02: only clear-ish weather pushes the fog out; rain, snow, storm and fog keep it short so the far city fades)
   fog.near = atm.fogNear * (1 + 1.4 * fogK); fog.far = atm.fogFar * (1 + 4.5 * fogK);
   // warmer, more contrasted sun and a bluer fill: shadows pick up the sky colour instead of just going grey
   sun.color.copy(atm.sunCol).multiply(WARM_SUN); sun.intensity = atm.sunI * 1.15; hemi.intensity = (atm.hemiI + flash * 2.5) * (scene.environment ? 0.5 : 0.9);
@@ -724,9 +732,12 @@ export function updateWorld(dt: number, ph: Weather, wind: { x: number; z: numbe
   cloudMat.color.copy(atm.cloud).lerp(WHITE, 0.8 * (1 - atm.night)); cloudMat.emissive.copy(atm.cloud).lerp(WHITE, 0.5 * (1 - atm.night)).multiplyScalar(0.5 - 0.28 * atm.night);   // self-lit so dusk and rain do not turn the puffs into black blobs
   // hills ignore fog, so fade them into the horizon colour at night and in fog instead of letting them turn into black cut-outs
   hillMat.color.setHex(0x5f8f6e).lerp(atm.bot, Math.min(0.94, 0.5 + 0.42 * atm.night + 0.45 * Math.max(0, 1 - atm.fogFar / 220)));
-  hillMat.opacity = Math.min(1, Math.max(0, (atm.fogFar - 60) / 90)); hillMat.visible = hillMat.opacity > 0.02;   // thick fog swallows the horizon
+  const farVis = Math.min(1, Math.max(0, (atm.fogFar - 150) / 100));   // S0010 02: rain, snow, storm and fog swallow the horizon and the far towers
+  hillMat.opacity = farVis; hillMat.visible = farVis > 0.02;
+  for (const m of farHazeMats) { m.opacity = farVis; m.visible = farVis > 0.02; }
+  craneFog.value = 1 + 4 * Math.min(1, Math.max(0, (260 - atm.fogFar) / 140));   // the crane fades into fog, rain and snow sooner than the tower does
   hillMat.emissive.copy(atm.bot).multiplyScalar(0.3 + 0.65 * atm.night);   // self-lit toward the fog colour so they stay visible but soft in the dark
-  const glow = Math.min(1.4, atm.night * 1.4);
+  const glow = Math.min(1.4, atm.night * 1.4); facGlow.value = glow;
   for (const arr of blockMats.values()) arr[0].emissiveIntensity = arr[0].userData.gold ? 0.25 + glow : glow;
   for (const m of sceneryMats) m.emissiveIntensity = ((m.userData.dayGlow as number | undefined) ?? 0) + glow;
   for (const m of winterLights) m.emissiveIntensity = glow * 1.6;
@@ -734,13 +745,13 @@ export function updateWorld(dt: number, ph: Weather, wind: { x: number; z: numbe
   for (const m of xmasLights.tree) m.emissiveIntensity = glow * CHRISTMAS.glow.tree;
   lampHeadMat.emissiveIntensity = atm.night * 2.5; poolMat.opacity = atm.night * 0.55;
 
-  for (const c of clouds) {
-    c.p.x += (c.sp + wind.x * 0.25) * dt; c.p.z += wind.z * 0.25 * dt;
-    if (c.p.x > 230) c.p.x -= 460; if (c.p.x < -230) c.p.x += 460;
-    if (c.p.z > 230) c.p.z -= 460; if (c.p.z < -230) c.p.z += 460;
+  for (const c of clouds) {    // S0013 04: the eased wind moves them, and they are shrunk to nothing before the wrap (edgeFade), so none pops to the other side
+    const v = puffVelocity(drift, c.sp); c.p.x = wrapCoord(c.p.x + v.x * dt); c.p.z = wrapCoord(c.p.z + v.z * dt);
   }
+  // Under a closed cloud deck (overcast, rain, storm: cover over about 0.8) the sky shader is the cloud; single puffs below it read as dark blobs, so they shrink away.
+  const deckFade = 1 - Math.min(1, Math.max(0, (atm.cover - 0.78) / 0.12));
   clouds.forEach((c, i) => c.puffs.forEach((p, j) => {
-    o3.position.set(c.p.x + p.x, c.p.y + p.y, c.p.z + p.z); o3.rotation.set(0, 0, 0); const cv = Math.min(1, Math.max(0, (atm.cover - 0.1) * 1.3 * clouds.length - i)); o3.scale.set(p.s * cv, p.s * 0.72 * cv, p.s * cv);   // more cover, more clouds (S0006 13) o3.updateMatrix();
+    o3.position.set(c.p.x + p.x, c.p.y + p.y, c.p.z + p.z); o3.rotation.set(0, 0, 0); const cv = Math.min(1, Math.max(0, (atm.cover - 0.1) * 1.3 * clouds.length - i)) * edgeFade(c.p.x, c.p.z) * deckFade; o3.scale.set(p.s * cv, p.s * 0.72 * cv, p.s * cv); o3.updateMatrix();   // more cover, more clouds (S0006 13); (the call was inside this comment from S0006 13 on, so the puffs sat at a stale matrix: S0013 04)
     cloudMesh.setMatrixAt(i * PUFFS + j, o3.matrix);
   }));
   cloudMesh.instanceMatrix.needsUpdate = true;

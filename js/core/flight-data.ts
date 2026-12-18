@@ -1,18 +1,18 @@
 // Where the cinematic flights go (S0006 05): the real route between two plots and the points of interest of each plot, as plain data in the frame of the city
 // (x east, z south, metres from the city site = the Cathedral square plot). Pure data, so the same flight is built every time and it can be tested.
-// Story order: Terasa -> Juzna -> Kulturpark -> Business centre -> Cathedral. A route is the street the camera glides along (Laborecka and Sturova run west-east
+// Story order (S0009 01): Terasa -> Business centre -> Kulturpark -> Juzna -> Cathedral. A route is the street the camera glides along (Laborecka and Sturova run west-east
 // through the whole town, Zizkova, Tajovskeho, Timonova, Bocna and Alzbetina climb to the old town); waypoints were read off the OpenStreetMap extracts of the plots.
 import type { Poi } from './flight-path.js';
 
 export interface Waypoint { x: number; z: number; name?: string; spur?: boolean }   // spur: a detour into a plot, flown only when the route ends there or starts there
-export const STORY_ORDER = ['terasa', 'juzna', 'kulturpark', 'hlavna-south', 'cathedral'];
+export const STORY_ORDER = ['terasa', 'hlavna-south', 'kulturpark', 'juzna', 'cathedral'];
 
 // One leg joins two plots that follow each other in the story order, listed from the first plot to the next one. `name` starts a named stretch (a shot of the flight).
 const LEGS: Waypoint[][] = [
-  [{ x: -1607, z: 880, name: 'Trieda SNP' }, { x: -1622, z: 818 }, { x: -1634, z: 767 }, { x: -1663, z: 643, name: 'Laborecka' }, { x: -1590, z: 622 }, { x: -1412, z: 583 }, { x: -1215, z: 556 }, { x: -985, z: 563, name: 'Sturova' }, { x: -650, z: 530 }, { x: -340, z: 508 }, { x: -80, z: 515 }, { x: 160, z: 507, name: 'Namestie osloboditelov' }, { x: 255, z: 545, spur: true }],   // Terasa -> Juzna: north along Trieda SNP, east along Laborecka and Sturova past Business Centre to Namestie osloboditelov and the start of Juzna trieda
-  [{ x: 255, z: 545, spur: true }, { x: 225, z: 508 }, { x: 40, z: 515, name: 'Sturova' }, { x: -175, z: 520 }, { x: -100, z: 600, name: 'Zborovska', spur: true }],                                       // Juzna -> Kulturpark: back onto Sturova, west, south into the park
-  [{ x: -90, z: 585, spur: true }, { x: -170, z: 515, name: 'Sturova' }, { x: -300, z: 500 }],                                                                                                   // Kulturpark -> Business centre: back along Sturova
-  [{ x: -300, z: 500 }, { x: -190, z: 480, name: 'Tajovskeho' }, { x: -210, z: 330 }, { x: -120, z: 312, name: 'Timonova' }, { x: -48, z: 300, name: 'Bocna' }, { x: -70, z: 170 }, { x: -20, z: 120, name: 'Alzbetina' }],   // Business centre -> Cathedral: Tajovskeho, Timonova, Bocna and Alzbetina to the old town
+  [{ x: -1607, z: 880, name: 'Trieda SNP' }, { x: -1622, z: 818 }, { x: -1634, z: 767 }, { x: -1663, z: 643, name: 'Laborecka' }, { x: -1590, z: 622 }, { x: -1412, z: 583 }, { x: -1215, z: 556 }, { x: -985, z: 563, name: 'Sturova' }, { x: -850, z: 552 }, { x: -740, z: 541 }, { x: -650, z: 530 }, { x: -540, z: 522 }, { x: -440, z: 540, spur: true }],   // Terasa -> Business centre: north along Trieda SNP, east along Laborecka and Sturova to the business centre
+  [{ x: -440, z: 540, spur: true }, { x: -300, z: 500 }, { x: -170, z: 515, name: 'Sturova' }, { x: -90, z: 585, spur: true }],                                                                                                   // Business centre -> Kulturpark: east along Sturova, south into the park
+  [{ x: -100, z: 600, name: 'Zborovska', spur: true }, { x: -175, z: 520, name: 'Sturova' }, { x: 40, z: 515 }, { x: 225, z: 508 }, { x: 255, z: 545, spur: true }],                              // Kulturpark -> Juzna: back onto Sturova, east to Namestie osloboditelov and the start of Juzna trieda
+  [{ x: 255, z: 545, spur: true }, { x: 225, z: 508, name: 'Sturova' }, { x: 40, z: 515 }, { x: -175, z: 520 }, { x: -300, z: 500 }, { x: -190, z: 480, name: 'Tajovskeho' }, { x: -210, z: 330 }, { x: -120, z: 312, name: 'Timonova' }, { x: -48, z: 300, name: 'Bocna' }, { x: -70, z: 170 }, { x: -20, z: 120, name: 'Alzbetina' }],   // Juzna -> Cathedral: west along Sturova, then Tajovskeho, Timonova, Bocna and Alzbetina to the old town
 ];
 const leg = (from: number, to: number): Waypoint[] => {
   const out: Waypoint[] = [], up = to > from;

@@ -8,8 +8,9 @@ import type { Plan } from './placement.js';
 
 // ---- the season and the setting ----
 export type XmasMode = 'auto' | 'on' | 'off';
-export const XMAS_MODES: readonly XmasMode[] = ['auto', 'on', 'off'];
-export const sanitizeMode = (v: unknown): XmasMode => (typeof v === 'string' && (XMAS_MODES as readonly string[]).includes(v) ? v as XmasMode : 'auto');
+/** The setting in the menu: On or Off only (the URL flag may still say `auto`, for the test scripts). An old stored "auto" counts as Off. */
+export type XmasSetting = 'on' | 'off';
+export const sanitizeMode = (v: unknown): XmasSetting => (v === 'on' ? 'on' : 'off');
 
 /** Is `d` (local date) inside the Christmas season: 1 December to 6 January, both days included? */
 export function inSeason(d: Date): boolean {
@@ -144,6 +145,72 @@ export function planMarket(sp: Space, anchor: Ring, quality: string): MarketPlan
     out.stalls.push({ x: q.x, z: q.z, rot: q.rot, kind: (out.stalls.length % 3) as 0 | 1 | 2 });
   }
   return out;
+}
+
+// ---- S0013 10: the skaters glide and people browse the stalls (looks only: a pose from the time `t` in seconds, no state, no random numbers) ----
+export interface Pose { x: number; z: number; rot: number; moving: boolean }
+const h01 = (i: number, k: number): number => { const v = Math.sin((i + 1) * 12.9898 + k * 78.233) * 43758.5453; return v - Math.floor(v); };
+
+/** Skater `i` of `n` on the rink at `t`: an oval of its own size and centre inside the boards, its own speed and way round; the slow ones stop now and then. `rot` faces the way it glides. */
+export function skaterAt(rink: { x: number; z: number; rot: number }, i: number, n: number, t: number): Pose {
+  const R = CHRISTMAS.market.rink, S = CHRISTMAS.market.skate, ex = R.hx - S.edge, ez = R.hz - S.edge;
+  const f = S.loopMin + (1 - S.loopMin) * (((i * 3) % n) + 0.5) / n, ax = ex * f, az = ez * f;
+  const ox = (h01(i, 1) - 0.5) * ex * (1 - f), oz = (h01(i, 2) - 0.5) * ez * (1 - f);
+  const dir = h01(i, 3) < S.reverse ? -1 : 1, slow = h01(i, 4) < S.slow;
+  const v = (S.speed[0] + (S.speed[1] - S.speed[0]) * h01(i, 5)) * (slow ? S.slowK : 1), w = v / ((ax + az) / 2), ph = h01(i, 6) * Math.PI * 2;
+  // the slow ones: the angle grows as t - sin(nu t)/nu, its rate 1 - cos(nu t) comes to rest once every pauseEvery seconds
+  const nu = (Math.PI * 2) / S.pauseEvery, q = h01(i, 7) * Math.PI * 2;
+  const th = ph + dir * w * (slow ? t - (Math.sin(nu * t + q) - Math.sin(q)) / nu : t), rate = slow ? 1 - Math.cos(nu * t + q) : 1;
+  const lx = ox + ax * Math.cos(th), lz = oz + az * Math.sin(th), tx = -ax * Math.sin(th) * dir, tz = az * Math.cos(th) * dir;
+  const cs = Math.cos(rink.rot), sn = Math.sin(rink.rot);
+  return { x: rink.x + lx * cs + lz * sn, z: rink.z - lx * sn + lz * cs, rot: rink.rot + Math.atan2(tx, tz), moving: rate > 0.15 };
+}
+
+/** Visitor `i` of the market at `t`: walks from stall to stall (the path goes round the tree, out to a stall front and back), stands at each a few seconds facing it. Null without a tree or two stalls it can reach.
+ * Only the stalls whose front can be walked to straight out from the path round the tree are visited (an outer stall behind an inner one is not). */
+export function visitorAt(m: MarketPlan, i: number, t: number): (Pose & { stall: number }) | null {
+  const loop = visitLoop(m, i); if (!loop) return null;
+  let r = ((t + loop.offset) % loop.period + loop.period) % loop.period;
+  for (const l of loop.legs) {
+    const s = m.stalls[l.k];
+    if (r < l.stand) { const [x, z] = l.path; return { x, z, rot: Math.atan2(s.x - x, s.z - z), moving: false, stall: l.k }; }
+    r -= l.stand;
+    const len = l.cum[l.cum.length - 1], walk = len / loop.v;
+    if (r < walk || l === loop.legs[loop.legs.length - 1]) {
+      const d = Math.min(len, r * loop.v); let q = 1; while (q < l.cum.length - 1 && l.cum[q] < d) q++;
+      const seg = l.cum[q] - l.cum[q - 1] || 1, f = Math.max(0, Math.min(1, (d - l.cum[q - 1]) / seg)), x0 = l.path[2 * q - 2], z0 = l.path[2 * q - 1], x1 = l.path[2 * q], z1 = l.path[2 * q + 1];
+      return { x: x0 + (x1 - x0) * f, z: z0 + (z1 - z0) * f, rot: Math.atan2(x1 - x0, z1 - z0), moving: true, stall: -1 };
+    }
+    r -= walk;
+  }
+  return null;
+}
+interface Loop { legs: { k: number; stand: number; path: number[]; cum: number[] }[]; period: number; offset: number; v: number }
+const loops = new WeakMap<MarketPlan, Map<number, Loop | null>>();
+function visitLoop(m: MarketPlan, i: number): Loop | null {
+  const memo = loops.get(m) ?? loops.set(m, new Map()).get(m)!;
+  if (memo.has(i)) return memo.get(i)!;
+  const tree = m.tree, M = CHRISTMAS.market, V = M.visitors, hubR = M.treeClear + V.hub;
+  const front = (k: number): [number, number] => { const s = m.stalls[k], d = Math.hypot(s.x - tree!.x, s.z - tree!.z) || 1, r = Math.max(hubR + 0.3, d - M.hz - V.front); return [tree!.x + (s.x - tree!.x) / d * r, tree!.z + (s.z - tree!.z) / d * r]; };
+  const rings = m.stalls.map((s) => stallRing(s, 0.3));
+  const reach = (k: number): boolean => { const s = m.stalls[k], d = Math.hypot(s.x - tree!.x, s.z - tree!.z) || 1, [fx, fz] = front(k), hx = tree!.x + (s.x - tree!.x) / d * hubR, hz = tree!.z + (s.z - tree!.z) / d * hubR;
+    for (let u = 0; u <= 1; u += 0.1) { const x = hx + (fx - hx) * u, z = hz + (fz - hz) * u; if (rings.some((r) => pointInRing(r, x, z))) return false; } return true; };
+  const order = tree ? m.stalls.map((s, k) => ({ k, a: Math.atan2(s.x - tree.x, s.z - tree.z) })).filter((o) => reach(o.k)).sort((a, b) => a.a - b.a) : [];
+  if (!tree || order.length < 2) { memo.set(i, null); return null; }
+  const n = order.length, step = 1 + Math.floor(h01(i, 11) * Math.min(3, n - 1)), start = Math.floor(h01(i, 12) * n), v = V.speed[0] + (V.speed[1] - V.speed[0]) * h01(i, 13);
+  // one loop: n visits; visit j stands at stall order[(start + j * step) % n], then walks round the tree to the next one
+  const legs: Loop['legs'] = [];
+  for (let j = 0; j < n; j++) {
+    const a = order[(start + j * step) % n], b = order[(start + (j + 1) * step) % n], p: number[] = [...front(a.k)];
+    let da = b.a - a.a; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI;
+    const steps = Math.max(1, Math.ceil(Math.abs(da) / 0.3));
+    for (let s = 0; s <= steps; s++) { const ang = a.a + da * s / steps; p.push(tree.x + Math.sin(ang) * hubR, tree.z + Math.cos(ang) * hubR); }
+    p.push(...front(b.k));
+    const cum = [0]; for (let q = 2; q < p.length; q += 2) cum.push(cum[cum.length - 1] + Math.hypot(p[q] - p[q - 2], p[q + 1] - p[q - 1]));
+    legs.push({ k: a.k, stand: V.stand[0] + (V.stand[1] - V.stand[0]) * h01(i, 20 + j), path: p, cum });
+  }
+  const period = legs.reduce((s, l) => s + l.stand + l.cum[l.cum.length - 1] / v, 0), loop = { legs, period, offset: h01(i, 14) * period, v };
+  memo.set(i, loop); return loop;
 }
 
 // ---- garlands ----

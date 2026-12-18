@@ -1,7 +1,7 @@
 // Signal heads (S0006 35): every head belongs to a real arm of its light, faces the right way and shows the phase the vehicles and walkers obey.
 import { describe, expect, it } from 'vitest';
 import { LAMPS, litLamp, planHeads } from '../../js/core/signal-heads.js';
-import { walkerHold } from '../../js/core/signals.js';
+import { walkerHold, walkFlash } from '../../js/core/signals.js';
 import { lightState, PHASE } from '../../js/core/street-detail.js';
 import type { Light } from '../../js/core/street-detail.js';
 import { planNearRing } from '../../js/core/placement.js';
@@ -24,11 +24,12 @@ describe('signal heads', () => {
         expect(a.tram).toBeFalsy();
       }
       for (let t = 0; t < PHASE.period * 2; t += 0.5) {
-        const lit = litLamp(h.kind, l, a, t); expect(lit).toBeGreaterThanOrEqual(0); expect(lit).toBeLessThan(LAMPS[h.kind]);
+        const lit = litLamp(h.kind, l, a, t); expect(lit).toBeGreaterThanOrEqual(h.kind === 'ped' ? -1 : 0); expect(lit).toBeLessThan(LAMPS[h.kind]);       // (S0013 07: -1, the dark beat of a flashing walk lamp)
         if (h.kind === 'car' || h.kind === 'mast') expect(lit).toBe([2, 1, 0][lightState(l, a.group, t)]);      // green lamp 2 / amber 1 / red 0
-        if (h.kind === 'ped') {      // "walk" exactly when a walker stepping onto the zebra is let in
+        if (h.kind === 'ped') {      // a walker stepping onto the zebra is let in only at steady "walk" (S0013 07: the lamp stays green after the last may start, while they cross)
           const hold = walkerHold([l], t, a.zx! - 3 * a.tx, a.zz! - 3 * a.tz, a.zx!, a.zz!);
-          expect(hold === null && lightState(l, a.group, t) === 2).toBe(lit === 1);
+          if (hold === null && lightState(l, a.group, t) === 2) expect(lit === 1 && !walkFlash(l, a, t)).toBe(true);       // a flashing lamp lets nobody in (S0013 05)
+          if (walkFlash(l, a, t)) expect(lit).toBe(Math.floor(t * 2) % 2 === 0 ? 1 : -1);       // the green blinks, the red stays dark: never green and red by turns
         }
       }
     }

@@ -57,15 +57,15 @@ function rates(pose: (t: number) => Pose, dur: number): Rates {
   return { yawV: mx(yv), pitV: mx(pv), yawA: mx(ya), pitA: mx(pa), yawJ: mx(yj), pitJ: mx(pj), at: yv.map(Math.abs).indexOf(mx(yv)) * dt, atA: ya.map(Math.abs).indexOf(mx(ya)) * dt, posV: mx(norm(vel)), posA: mx(norm(acc)), posJ: mx(norm(jer)) };
 }
 
-const hops: [string | null, string][] = [[null, 'terasa'], ['terasa', 'juzna'], ['juzna', 'kulturpark'], ['kulturpark', 'hlavna-south'], ['hlavna-south', 'cathedral'], ['cathedral', 'terasa']];
+const hops: [string | null, string][] = [[null, 'terasa'], ['terasa', 'hlavna-south'], ['hlavna-south', 'kulturpark'], ['kulturpark', 'juzna'], ['juzna', 'cathedral'], ['cathedral', 'terasa']];
 
 describe('flight data', () => {
   it('the route follows the story order and back, and has no route to the same plot', () => {
-    expect(STORY_ORDER).toEqual(['terasa', 'juzna', 'kulturpark', 'hlavna-south', 'cathedral']);
-    expect(flightRoute('terasa', 'juzna').length).toBeGreaterThan(3);
-    const fwd = flightRoute('terasa', 'juzna'), back = flightRoute('juzna', 'terasa');
+    expect(STORY_ORDER).toEqual(['terasa', 'hlavna-south', 'kulturpark', 'juzna', 'cathedral']);
+    expect(flightRoute('terasa', 'hlavna-south').length).toBeGreaterThan(3);
+    const fwd = flightRoute('terasa', 'hlavna-south'), back = flightRoute('hlavna-south', 'terasa');
     expect(back.map((w) => w.x)).toEqual([...fwd].reverse().map((w) => w.x));
-    expect(flightRoute('juzna', 'juzna')).toEqual([]); expect(flightRoute(null, 'terasa')).toEqual(flightRoute('cathedral', 'terasa')); expect(flightRoute('x', 'terasa')).toEqual([]);
+    expect(flightRoute('hlavna-south', 'hlavna-south')).toEqual([]); expect(flightRoute(null, 'terasa')).toEqual(flightRoute('cathedral', 'terasa')); expect(flightRoute('x', 'terasa')).toEqual([]);
   });
   it('every plot has 2 or 3 named points of interest', () => { for (const id of STORY_ORDER) { expect(POIS[id].length).toBeGreaterThanOrEqual(2); expect(POIS[id].length).toBeLessThanOrEqual(3); } });
 });

@@ -20,6 +20,8 @@ import { loadPlotExtract } from './assets.js';
 import { showDistrictTowers, clearDistrictTowers } from './district-towers.js';
 import { Stills } from './plot-stills.js';
 import { loadDistrictProgress } from './settings.js';
+import type { XmasSetting } from './core/christmas.js';
+const XMAS_RESUME = 'skyline_xmas_resume';   // sessionStorage: the plot to start again after the reload for the Christmas setting
 import { cityProgress, nextPlotOf } from './core/district-progress.js';
 import type { PlotRef } from './core/district-progress.js';
 import { requirementText } from './district-map.js';
@@ -54,6 +56,8 @@ export function createUI(game: Game): GameUi {
   for (const el of $$('[data-icon]')) el.innerHTML = el.dataset.icon === 'mute' ? muteIcon() : el.dataset.icon === 'compass' ? compassIcon() : pixelIcon(el.dataset.icon as string);
   // ── screen stack ──
   let stack: string[] = [];
+  let xmasPending: XmasSetting | null = null;       // S0013 03: the Christmas setting waiting for the restart warning
+  function xmasClose(): void { xmasPending = null; $('#xmasWarn').hidden = true; }
   const screens = $$('.screen');
   // The menu screens sit over one fixed pre-rendered picture (#menuBg); the 3D city loads only when a plot starts. Other screens keep what shows.
   const MENU_SCREENS = new Set(['sTitle', 'sNew', 'sMap', 'sScores', 'sSettings', 'sHelp']);
@@ -68,7 +72,7 @@ export function createUI(game: Game): GameUi {
     if (id === 'sScores') renderScores($('#hsTable'), 'kosice');
     if (id === 'sTitle') renderTitleBest();
     if (id === 'sNew') renderModes();
-    if (id === 'sSettings') syncSettings();
+    if (id === 'sSettings') { syncSettings(); xmasClose(); }
     setTimeout(() => ((s.querySelector('[aria-pressed="true"].card-opt, .mi, .btn, button') as HTMLElement | null) || s).focus({ preventScroll: true }), 30);
   }
   function hideScreens() { for (const s of screens) s.hidden = true; menuBg(false); }
@@ -312,10 +316,22 @@ export function createUI(game: Game): GameUi {
   }
 
   // ── settings ──
+  $('#xmasCancel').onclick = () => { xmasClose(); Sfx.uiBack(); ($('[data-set="xmas"] [aria-pressed="true"]') as HTMLElement | null)?.focus(); };
+  // the theme is read once, when the page loads: the switch is saved and the page reloads; a run in progress is remembered and its plot starts again after the boot
+  $('#xmasRestart').onclick = () => {
+    const v = xmasPending; if (!v) return; xmasClose(); setSetting('xmas', v); Sfx.uiOk();
+    try { if (game.mode === 'plot' && game.cityId && game.plotId) sessionStorage.setItem(XMAS_RESUME, JSON.stringify({ city: game.cityId, plot: game.plotId, diff: game.diffKey })); } catch { /* storage blocked: the menu comes back */ }
+    location.reload();
+  };
   for (const seg of $$('.seg')) {
     const key = seg.dataset.set as keyof Settings;
+    if (!key) continue;   // a segment without a setting has its own buttons
     for (const b of seg.querySelectorAll('button')) b.onclick = () => {
       let v: string | number | boolean = b.dataset.v as string; if (v === 'true') v = true; else if (v === 'false') v = false; else if (/^\d+$/.test(v)) v = +v;
+      // the Christmas theme loads with the page: in a run the switch asks first (progress is lost), in the menu it is saved and the page reloads
+      if (key === 'xmas' && settings.xmas === v) { xmasClose(); syncSettings(); return; }
+      if (key === 'xmas' && game.state === 'play') { xmasPending = v as XmasSetting; $('#xmasWarn').hidden = false; ($('#xmasRestart') as HTMLElement).focus(); Sfx.ui(); return; }
+      if (key === 'xmas') { setSetting('xmas', v as XmasSetting); Sfx.ui(); location.reload(); return; }
       setSetting(key, v as never); Sfx.ui();   // the buttons of a segment carry valid values for its own setting
       syncSettings();
       if (key === 'difficulty') { pickDiff = v as DifficultyId; syncNew(); }
@@ -476,7 +492,12 @@ export function createUI(game: Game): GameUi {
   };
   const ui: GameUi = {
     show, toMenu,
-    showHud() { hideScreens(); $('#hud').hidden = false; const d = DIFFICULTY[game.diffKey]; $('#hDiff').textContent = d.label; $('#hDiff').className = 'tag ' + game.diffKey; tutorial.maybeStart(); story.maybeStart(tutorial.active()); },
+    resumeAfterReload() {
+      let r: { city: string; plot: string; diff: DifficultyId } | null = null;
+      try { const raw = sessionStorage.getItem(XMAS_RESUME); sessionStorage.removeItem(XMAS_RESUME); r = raw ? JSON.parse(raw) : null; } catch { /* storage blocked: back to the menu */ }
+      if (r && typeof r.city === 'string' && typeof r.plot === 'string' && r.diff in DIFFICULTY) void startGame('plot', r.diff, r.city, r.plot);
+    },
+    showHud() { hideScreens(); $('#hud').hidden = false; const d = DIFFICULTY[game.diffKey]; $('#hDiff').textContent = d.label; $('#hDiff').className = 'tag ' + game.diffKey; if (!story.maybeStart((played) => tutorial.maybeStart(played))) tutorial.maybeStart(); /* S0009 03: the story goes first, the tutorial follows it */ },
     popup(text, color, small) {
       const el = document.createElement('div'); el.className = 'pop' + (small ? ' small' : ''); el.textContent = text; el.style.color = color;
       el.style.marginTop = `${$('#popups').childElementCount * 36}px`;
@@ -522,8 +543,8 @@ export function createUI(game: Game): GameUi {
         stack = []; show('sPlot');
         setTimeout(() => (nextRef ? $('#btnPlotNext') : $('#btnPlotMap')).focus({ preventScroll: true }), 40);
       };
-      if (story.shouldRunFinale(city.id, plot.id, r.counts)) story.runFinale(city.id, plot.id, present);
-      else present();
+      const finale = (): void => { if (story.shouldRunFinale(city.id, plot.id, r.counts)) story.runFinale(city.id, plot.id, present); else present(); };
+      if (!story.maybeEpilogue(city.id, plot.id, r.counts, finale)) finale();   // S0009 03: the epilogue first, then the finale and the credits
     },
     gameOver(r, record) {
       $('#hud').hidden = true;
@@ -558,8 +579,10 @@ export function createUI(game: Game): GameUi {
       const T = game.tower, n = T ? T.n : 0, ph = shownWeather(game.weather), w = game.wind;
       setText('hTarget', game.levelDef ? S.hudTarget(n, game.levelDef.target) : '');
       const pd = game.mode === 'plot' ? game.plotDef : null, rr = game.run as Run;   // a plot run always has its run
-      setText('hReq', !pd ? '' : [pd.require.maxLivesLost != null ? S.hudLivesMax(pd.require.maxLivesLost, rr.diff.lives - rr.lives) : '',
-        pd.require.minPerfectShare != null ? S.hudPerfect(Math.round(pd.require.minPerfectShare * 100), rr.landings ? Math.round(100 * rr.perfects / rr.landings) : 0) : ''].filter(Boolean).join(' · ') || S.hudNoReq);
+      const narrow = matchMedia('(max-width: 680px)').matches;   // S0009 05: on a phone the lines are short, one rule per line
+      const perfNow = rr.landings ? Math.round(100 * rr.perfects / rr.landings) : 0;
+      setText('hReq', !pd ? '' : [pd.require.maxLivesLost != null ? (narrow ? S.hudLivesShort : S.hudLivesMax)(pd.require.maxLivesLost, rr.diff.lives - rr.lives) : '',
+        pd.require.minPerfectShare != null ? (narrow ? S.hudPerfectShort : S.hudPerfect)(Math.round(pd.require.minPerfectShare * 100), perfNow) : ''].filter(Boolean).join(narrow ? '\n' : ' · ') || S.hudNoReq);
       $('#hReq').classList.toggle('bad', !!pd && ((pd.require.maxLivesLost != null && rr.diff.lives - rr.lives > pd.require.maxLivesLost) || (pd.require.minPerfectShare != null && rr.landings >= 4 && rr.perfects / rr.landings < pd.require.minPerfectShare)));
       setText('hScore', String(game.score));
       setText('hPop', String(game.pop));

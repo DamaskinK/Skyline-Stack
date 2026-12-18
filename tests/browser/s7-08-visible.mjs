@@ -1,11 +1,12 @@
 // S0007 08: how busy the streets look. Per plot and car count, the traffic runs --secs of game time (1/30 s steps, seeded) with the game camera of floor 0, and every --every seconds each car and bus is put in a class:
 //   seen     on a street, in the camera's frame and within the fog, with nothing solid between (trees do not count)
-//   frame    the same without the line of sight
+//   near     seen within 130 m of the camera (farther off a car is a few dark pixels)
+//   frame    seen without the line of sight
 //   street / court / park    on a street, on a courtyard or service road, in a car park (or bay), inside the plot; out: on the run-on outside it
 // Prints the averages. Usage: node tests/browser/s7-08-visible.mjs [--app http://localhost:8000] [--plots 1,3] [--counts 90,120] [--secs 300] [--every 10] [--seeds 1,2,3] [--floor 0]
 import { chromium } from 'playwright';
 const args = process.argv.slice(2), opt = (k, d) => { const i = args.indexOf(`--${k}`); return i >= 0 ? args[i + 1] : d; };
-const list = (k, d) => opt(k, d).split(',').map(Number), NAMES = ['terasa', 'juzna', 'kulturpark', 'hlavna-south', 'cathedral'];
+const list = (k, d) => opt(k, d).split(',').map(Number), NAMES = ['terasa', 'hlavna-south', 'kulturpark', 'juzna', 'cathedral'];
 const browser = await chromium.launch({ headless: true, executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', args: ['--ignore-gpu-blocklist', '--enable-gpu-rasterization'] });
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 await page.addInitScript(() => { try { const k = 'skyline_settings_v2'; localStorage.setItem(k, JSON.stringify({ ...JSON.parse(localStorage.getItem(k) || '{}'), quality: 'high', hints: false })); } catch { /* ignore */ } });
@@ -26,7 +27,7 @@ for (const n of list('plots', '1,3')) {
       cam.position.set(...pos); cam.lookAt(...look); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
       fr.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); ray.camera = cam;
       const solid = []; scene.traverse((o) => { if (o.isMesh && o.visible && !/car|bus|tram|tree|leaf|crown|bush|signal|people|fog|sky|cloud|rain/i.test(o.name + (o.parent?.name ?? ''))) solid.push(o); });
-      W.traffic.scale = 1; const sum = { seen: 0, frame: 0, street: 0, court: 0, park: 0, out: 0 }; let k = 0, next = 0;
+      W.traffic.scale = 1; const sum = { seen: 0, near: 0, frame: 0, street: 0, court: 0, park: 0, out: 0 }; let k = 0, next = 0;
       const ring = scene.getObjectByName('near-ring')?.position ?? { x: 0, z: 0 }, half = scene.getObjectByName('near-ring')?.userData.plan?.osm.half ?? 1e9, cws = scene.getObjectByName('near-ring')?.userData.plan?.roads?.carriageways ?? [];
       window.__auditTrace = (t) => {
         if (t < next) return; next += every; k++;
@@ -35,7 +36,7 @@ for (const n of list('plots', '1,3')) {
           const S = segs[c.seg], L = S.move ? segs[S.from] : S, inn = Math.max(Math.abs(c.x), Math.abs(c.z)) < half;
           const kind = !inn ? 'out' : S.bay || S.hub || L.bay || L.hub || c.parked ? 'park' : ['main', 'street'].includes(cws[L.cw]?.k) ? 'street' : 'court'; sum[kind]++;
           if (kind !== 'street') continue; v.set(c.x + ring.x, 1, c.z + ring.z); const far = v.distanceTo(cam.position); if (far > 320 || !fr.containsPoint(v)) continue;
-          sum.frame++; d.copy(v).sub(cam.position).normalize(); ray.set(cam.position, d); ray.near = 1; ray.far = far - 4; if (!ray.intersectObjects(solid, false).length) sum.seen++;
+          sum.frame++; d.copy(v).sub(cam.position).normalize(); ray.set(cam.position, d); ray.near = 1; ray.far = far - 4; if (!ray.intersectObjects(solid, false).length) { sum.seen++; if (far < 130) sum.near++; }
         }
       };
       window.__debug.trafficAudit(secs, pos, look, count, seed); window.__auditTrace = undefined;

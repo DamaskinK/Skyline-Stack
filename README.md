@@ -77,3 +77,10 @@ build.mjs           bundles everything into dist/
 ```
 
 Balance changes go in `js/config.js`. For example, `CFG.collapseEndsGame = true` makes a collapse in Endless end the game immediately.
+
+## Deploy and install
+
+Live: https://skyline-stack-mocha.vercel.app
+
+`npx vercel login` once, then `npm run deploy` builds `dist/` and uploads it to Vercel production.
+The game is an installable web app: Chrome on Android, "Add to Home screen"; Safari on iPhone, Share, "Add to Home Screen"; Chrome on a computer, the install icon in the address bar.

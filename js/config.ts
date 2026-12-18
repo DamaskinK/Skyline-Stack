@@ -9,6 +9,16 @@ export const camOffset = (mode: number, yawDeg = 0, scale = 1): [number, number,
   return [(x * c - z * s) * scale, y * scale, (x * s + z * c) * scale];
 };
 
+/** Does the game camera of floor 0 (mode 0, 16:9) of a plot with this `camYaw` and `camScale` frame the street at (x, z)? As js/main.ts places it: the streets the player sees most, whatever the live camera does (S0007 08). */
+export const gameFrame = (yawDeg = 0, scale = 1): ((x: number, z: number) => boolean) => {
+  const [ox, oy, oz] = camOffset(0, yawDeg, scale), y = CFG.FOUND_H + 4.5 + oy, look = CFG.FOUND_H + 9, l = Math.hypot(ox, y - look, oz), h = Math.hypot(ox, oz), tan = Math.tan(27 * Math.PI / 180);
+  const f = [-ox / l, (look - y) / l, -oz / l], r = [oz / h, -ox / h], u = [-r[1] * f[1], r[1] * f[0] - r[0] * f[2], r[0] * f[1]];       // forward, right (x, z), up (its sign does not matter)
+  return (x, z) => {
+    const dx = x - ox, dy = 1 - y, dz = z - oz, w = dx * f[0] + dy * f[1] + dz * f[2];
+    return w > 0.1 && Math.hypot(dx, dy, dz) < 320 && Math.abs(dx * r[0] + dz * r[1]) < w * tan * 16 / 9 && Math.abs(dx * u[0] + dy * u[1] + dz * u[2]) < w * tan;
+  };
+};
+
 export const CFG = {
   W: 4, D: 4, H: 2.8, FOUND_H: 2.4, G: 30, DT: 1 / 120,
   METERS_PER_FLOOR: 3.2,
@@ -204,6 +214,11 @@ export const CHRISTMAS = {
     wayGap: 0.7, stallMin: 6.5, stallReach: 30, step: 1, max: { high: 16, medium: 12, low: 8 } as Record<string, number>,   // clear space to walk routes and the like; stalls stand this near the tree (m); search grid; stalls per preset
     treeClear: 3.4, treeOpen: 8.2, treeReach: 34,                // free radius the big tree needs, the widest open space looked for, how far from the cathedral the tree may stand
     rink: { hx: 10, hz: 6, gap: 1.2, wayGap: 0.5, reach: 140, skaters: 7 },   // ice half sizes (m), clear space round it and to walk routes, how far from the cathedral, skaters on the ice
+    // S0013 10: the skaters glide on ovals of their own: metres kept off the boards, smallest oval (share of the ice), speed range (m/s), share going the other way round,
+    // share of slow skaters (they run at `slowK` of the speed and stop now and then, every `pauseEvery` seconds)
+    skate: { edge: 1.3, loopMin: 0.35, speed: [1.8, 3.4] as [number, number], reverse: 0.3, slow: 0.3, slowK: 0.5, pauseEvery: 9 },
+    // S0013 10: people browsing the market: how many per preset, walking speed range (m/s), seconds at a stall, the path round the tree this far out of its clear radius, stand this far before a stall front
+    visitors: { count: { high: 8, medium: 5, low: 3 } as Record<string, number>, speed: [0.9, 1.3] as [number, number], stand: [3, 8] as [number, number], hub: 0.6, front: 0.8 },
     hut: { hx: 1.1, hz: 0.9, gap: 0.8 },
   },
   garlands: {
@@ -214,6 +229,7 @@ export const CHRISTMAS = {
     balconies: { high: 60, medium: 36, low: 16 } as Record<string, number>,
     lodDist: 150,                                                 // beyond this many metres (and on Low) the `_lod` meshes are used
   },
+  snow: 0.85,                                                     // S0013 09: snow cover (0..1) the ground, lawns and roofs keep while the theme is on, whatever the weather
   glow: { stall: 1.0, tree: 1.6 },                                // night glow: times the street glow, like the winter trees
   fireworks: { hour: 20.4, bursts: 14, from: 4, every: 5.2, sparks: 120, size: 5.5, gain: 1.9, life: 3.4, speed: 34, rise: 1.1, gravity: 16, distMin: 90, distMax: 330, heightMin: 70, heightMax: 210, seed: 20261231 },   // finale: light of the evening, bursts, first at t seconds, spacing, sparks per burst, point size, brightness, life, spark speed (m/s)
 };
@@ -272,7 +288,12 @@ export const TRANSIT = {
   space: 0.6,            // a bus enters the plot after the bus of its line ahead has left it, the two at least this share of the headway apart at both plot edges
 };
 /** S0007 08: cars and buses on the road simulation of each plot on High, the most its streets carry cleanly (core soak, seeds 1-3, every stand under 120 s);
- *  js/fx.ts MAX_LIFE `cars` is the count of a plot without an entry here (90), and Medium and Low scale by the same ratio. Business centre: past 110
- *  the queue on the street east of the tower (lanes L7-L5-L3 into L1, 17 m long, between the lights at (154, 18) and (140, -24)) stands over two minutes on some seeds. */
-export const PLOT_CARS: Record<string, number> = { terasa: 120, kulturpark: 120, cathedral: 120, juzna: 120, 'hlavna-south': 110 };
+ *  js/fx.ts MAX_LIFE `cars` is the count of a plot without an entry here (90), and Medium and Low scale by the same ratio. */
+export const PLOT_CARS: Record<string, number> = { terasa: 120, kulturpark: 120, cathedral: 120, juzna: 120, 'hlavna-south': 120 };
+/** S0007 08: on these plots the cars prefer the streets the plot's game camera looks at (js/core/road-traffic.ts pullOf): a way to the best of them is taken up to 1 + this many times as often.
+ *  Not Juzna trieda: at 4 and at 6 the lanes L58 and L62 fill up, and on 1 or 2 of 12 browser soaks a car waits with its tail at a zebra in use. */
+export const PLOT_PULL: Record<string, number> = { 'hlavna-south': 10 };
+/** The streets the traffic of a plot prefers; undefined: none. From the plot's own camera (camYaw, camScale), so the traffic does not depend on where the player looks. */
+export const plotView = (p: { id: string; camYaw?: number; camScale?: number } | null | undefined): { pull: number; frames: (x: number, z: number) => boolean } | undefined =>
+  (p && PLOT_PULL[p.id] ? { pull: PLOT_PULL[p.id], frames: gameFrame(p.camYaw, p.camScale) } : undefined);
 export const ROAD_TRAMS = 4;          // trams on the road simulation of a plot (slots after the cars, js/world.ts); S0007 08: four, what two tracks need at that headway

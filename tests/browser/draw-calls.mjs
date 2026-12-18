@@ -7,7 +7,7 @@ await page.addInitScript((q) => {
   localStorage.setItem('skyline_settings_v2', JSON.stringify({ quality: q, hints: false }));
   const mk = (ids, h) => Object.fromEntries(ids.map((id, i) => [id, { stars: 1, bestHeight: h[i], residents: 0, counted: true }]));   // a full district: every plot has a finished tower
   localStorage.setItem('skyline_district_v1', JSON.stringify({ v: 2, cities: {
-    kosice: { opened: true, goalReached: false, plots: mk(['terasa','juzna','kulturpark','hlavna-south','cathedral'], [12,15,18,22,26]) },
+    kosice: { opened: true, goalReached: false, plots: mk(['terasa','hlavna-south','kulturpark','juzna','cathedral'], [12,15,18,22,26]) },
     newtown: { opened: true, goalReached: false, plots: mk(['edge','park-row','outer-ring','inner-ring','plaza'], [12,15,18,22,26]) } } }));
 }, q);
 await page.goto('http://localhost:8000', { waitUntil: 'load' });

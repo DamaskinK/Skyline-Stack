@@ -630,15 +630,15 @@ export const ON_ROAD = 1.5;           // m: a curve across a junction complex ke
 
 /** The share of the cars every segment would carry if they spread by the weights of choose (straight 3, a turn 1, shared by the moves of one kind), with each move
  *  weighted by `lift`, from sources weighted by their lanes. */
-function flowOf(net: Net, lift: number[]): number[] {
+function flowOf(net: Net, lift: number[], from: number[]): number[] {
   const segs = net.segs, f = segs.map(() => 0), into = segs.map(() => 0), w = segs.map(() => 0);
   for (const S of segs) if (!S.move && !S.hub && !S.bay) {
     const next = S.next.filter((m) => segs[m].car && !segs[segs[m].to].hub), per = [0, 0, 0]; for (const m of next) per[segs[m].cls]++;
     let tot = 0; for (const m of next) tot += w[m] = (segs[m].cls === 0 ? 3 : 1) / per[segs[m].cls] * lift[m]; for (const m of next) w[m] /= tot;
   }
-  let n = 0; for (const si of net.sources) n += segs[si].n;
+  let n = 0; for (const si of net.sources) n += segs[si].n * from[si];
   for (let it = 0; it < 120; it++) {
-    into.fill(0); for (const si of net.sources) into[si] = segs[si].n / n;
+    into.fill(0); for (const si of net.sources) into[si] = segs[si].n * from[si] / n;
     for (const S of segs) if (S.move && w[S.id] > 0) into[S.to] += (into[S.id] = f[S.from] * w[S.id]);
     for (let i = 0; i < f.length; i++) f[i] = into[i];
   }
@@ -648,18 +648,38 @@ export const SWING_CLEAR = 4;          // m: a turning bus whose rear is this fa
 export const LIFT_MAX = 6, STARVED = 4;             // S0007 07: a move into a lane with less than 1/STARVED of the median lane's flow is chosen up to LIFT_MAX times more often
 /** S0007 07: the weight of every move: a move into a starved lane is lifted (by how much smaller its flow is than a STARVED-th of the median lane's), so every lane sees cars;
  *  a way into a car park is not (S0007 05 keeps its own weight). */
-function liftOf(net: Net): number[] {
-  const segs = net.segs, lift = segs.map(() => 1), lanes = segs.filter((S) => !S.move && S.car && !S.hub && !S.bay).map((S) => S.id);
+function liftOf(net: Net, pull: number[]): number[] {
+  const segs = net.segs, lift = pull.slice(), lanes = segs.filter((S) => !S.move && S.car && !S.hub && !S.bay).map((S) => S.id);
   for (let round = 0; round < 3; round++) {
-    const f = flowOf(net, lift), med = lanes.map((i) => f[i]).sort((a, b) => a - b)[lanes.length >> 1] || 1;
-    for (const S of segs) if (S.move && S.car && !segs[S.to].hub) lift[S.id] = Math.min(LIFT_MAX, Math.max(1, med / STARVED / Math.max(1e-9, f[S.to])));
+    const f = flowOf(net, lift, pull), med = lanes.map((i) => f[i]).sort((a, b) => a - b)[lanes.length >> 1] || 1;
+    for (const S of segs) if (S.move && S.car && !segs[S.to].hub) lift[S.id] = pull[S.id] * Math.min(LIFT_MAX, Math.max(1, med / STARVED / Math.max(1e-9, f[S.to])));
   }
   return lift;
 }
 
+/** S0007 08: how much more often a way on (a move) or a way in (a source lane) is taken because the game camera of the plot sees the streets it leads to: 1 without `view`, up to 1 + view.pull.
+ *  A lane is worth the metres of it in the frame, plus VIEW_AHEAD of what the lanes after it are worth. Only the plot's own camera counts (js/config.ts gameFrame), never the live one.
+ *  A lane that a tram crosses stays at 1: it shares its green with the trams, and more cars there queue over two minutes (tried on Juzna trieda, L58 and L62). */
+export const VIEW_AHEAD = 0.7;
+export interface View { pull: number; frames: (x: number, z: number) => boolean }
+function pullOf(net: Net, view?: View): number[] {
+  const segs = net.segs, out = segs.map(() => 1); if (!view) return out;
+  const q: Pt = { x: 0, z: 0, tx: 0, tz: 0 }, lane = (S: Seg): boolean => !S.move && S.car && !S.hub && !S.bay;
+  const own = segs.map((S) => { let m = 0; if (lane(S)) for (let u = 1; u < S.len; u += 2) { lineAt(S.p, S.cum, u, q); if (view.frames(q.x, q.z)) m += 2; } return m; });
+  let worth = own.slice();
+  for (let it = 0; it < 12; it++) worth = segs.map((S, i) => {
+    if (!lane(S)) return 0; let sum = 0, tot = 0;
+    for (const m of S.next) if (segs[m].car && lane(segs[segs[m].to])) { const w = segs[m].cls === 0 ? 3 : 1; sum += w * worth[segs[m].to]; tot += w; }
+    return own[i] + (tot ? VIEW_AHEAD * sum / tot : 0);
+  });
+  const top = Math.max(1, ...worth);
+  for (const S of segs) { const L = S.move ? segs[S.to] : S; if (S.car && L && lane(L) && !L.tracks.length) out[S.id] = 1 + view.pull * worth[L.id] / top; }
+  return out;
+}
+
 // ── the simulation ──
 /** transit: the bus and tram lines and their timetable (js/core/road-transit.ts transitOf); it may add segments (tram tracks) to the net. */
-export interface RoadTrafficOptions { half: number; lights?: Light[]; seed?: number; transit?: (net: Net, lights: Light[], half: number) => Transit; rails?: number[][] }      // rails: the tram tracks (setRails), known when the net is built
+export interface RoadTrafficOptions { half: number; lights?: Light[]; seed?: number; transit?: (net: Net, lights: Light[], half: number) => Transit; rails?: number[][]; view?: View }      // rails: the tram tracks (setRails), known when the net is built
 /** Rectangle of a body: centre, unit axis along it, half length and half width (js/core/boxes.ts Rect). */
 export interface Body { x: number; z: number; ux: number; uz: number; a: number; b: number }
 const SECTIONS = { tram: [[3.0, 15.8, 9.4], [15.8, 24.4, 6.5]] };     // from the front bumper: two points of a section on the path (its chord) and its half length (a tram as js/trams.ts places it; a bus: js/core/bus-pose.ts)
@@ -694,7 +714,7 @@ export class RoadTraffic {
     this.veh = specs.map((s, i) => new Veh(i, s)); this.cars = this.veh;
     this.seed = this.seed0 = (opts.seed ?? 20260524) || 1;       // (the Lehmer generator stays at 0 from 0: S0007 07 review)
     this.onSeg = this.net.segs.map(() => []); this.holders = this.net.segs.map(() => []); this.head = this.net.segs.map(() => null);
-    this.lift = liftOf(this.net);
+    this.pull = pullOf(this.net, opts.view); this.lift = liftOf(this.net, this.pull);
   }
   /** Seconds simulated since the last reset (the clock of the signals). */
   get time(): number { return this.steps * STEP; }
@@ -1127,7 +1147,7 @@ export class RoadTraffic {
     if (this.steps === 0) this.seedLanes(want);
     if (this.present() >= want) return;
     const v = this.freeCar(); if (!v) return;
-    const segs = this.net.segs, w = src.map((s) => segs[s].rank * segs[s].n), tot = w.reduce((a, b) => a + b, 0);
+    const segs = this.net.segs, w = src.map((s) => segs[s].rank * segs[s].n * this.pull[s]), tot = w.reduce((a, b) => a + b, 0);
     let x = this.rnd() * tot, k = 0; while (k < src.length - 1 && x >= w[k]) { x -= w[k]; k++; }
     const si = src[k], s0 = v.back + 0.5; let gap = Infinity, lv = 0;
     for (const o of this.veh) if (o.active && o.seg === si) { const g = o.s - o.back - (s0 + v.fwd); if (g < gap) { gap = g; lv = o.v; } }
@@ -1174,7 +1194,7 @@ export class RoadTraffic {
   // ── car parks with life (S0007 05) ──
   private taken = new Map<number, number>();         // bay segment -> the car that has it
   /** How likely move m is taken: a move into a car park only while it has a free bay. */
-  private readonly lift: number[];
+  private readonly pull: number[]; private readonly lift: number[];
   /** The lane's own light stays green (or it has none) for the next `secs` s. */
   private greenFor(m: number, t: number, secs: number): boolean { for (let u = 0; u <= secs; u += 0.25) if (this.moveState(m, t + u) !== 0) return false; return true; }
   private lotOpen(m: number): number { const segs = this.net.segs, L = segs[segs[m].to]; return !L.hub ? 1 : L.next.some((pm) => !this.taken.has(segs[pm].to)) ? LOT_W : 0; }

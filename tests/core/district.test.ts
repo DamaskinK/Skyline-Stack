@@ -20,10 +20,14 @@ describe('district data', () => {
     expect(need(NEWTOWN.district).plots).toHaveLength(5);
     expect(NEWTOWN.fictional && NEWTOWN.openFromStart).toBe(true);
   });
-  it('keeps S0001 fields and the three-city order (ADR 0004)', () => {
-    expect(LEVELS.map((l) => l.id)).toEqual(['kosice', 'prague', 'tokyo']);
-    expect(LEVELS.map((l) => l.order)).toEqual([1, 2, 3]);
-    expect(need(nextLevel('prague')).id).toBe('tokyo');
+  it('plays Terasa, Business centre, Kulturpark, Juzna trieda, Cathedral square (S0009 01)', () => {
+    expect(ids).toEqual(['terasa', 'hlavna-south', 'kulturpark', 'juzna', 'cathedral']);
+    expect(D.plots.map((p) => p.buildingType)).toEqual(['panel', 'office', 'hotel', 'panel', 'deco']);   // the type stays with its plot
+  });
+  it('keeps S0001 fields; Kosice is the only city of the level list (ADR 0005)', () => {
+    expect(LEVELS.map((l) => l.id)).toEqual(['kosice']);
+    expect(LEVELS.map((l) => l.order)).toEqual([1]);
+    expect(nextLevel('kosice')).toBeNull();
     expect(LEVELS[0].site).toEqual({ lat: 48.72100, lon: 21.25755 });
     // S0006 33: the cathedral plot moved a few metres off the city origin to give its construction site room (the origin, the landmarks' frame, stays)
     const c = LEVELS[0].site as { lat: number; lon: number }, q = D.plots[4].site as { lat: number; lon: number };
@@ -35,15 +39,18 @@ describe('district data', () => {
       expect(BUILDING_TYPES[p.buildingType]).toBeTruthy();
       for (const w of p.weather) expect(WEATHER[w.kind]).toBeTruthy();
     }
-    expect(D.plots.map((p) => p.require)).toEqual([{}, {}, { maxLivesLost: 2 }, { maxLivesLost: 2 }, { minPerfectShare: 0.3 }]);
-    const ws = D.plots.map((p) => p.windScale);
-    expect([...ws].sort((a, b) => a - b)).toEqual(ws);
+    expect(D.plots.map((p) => p.require)).toEqual([{}, { maxLivesLost: 3 }, { maxLivesLost: 2 }, { maxLivesLost: 2, minPerfectShare: 0.2 }, { minPerfectShare: 0.3 }]);
+    // the rules rise: the strictest stay on the last plots (lives lost allowed never grow, the perfect share only starts late)
+    const lives = D.plots.slice(0, 4).map((p) => p.require?.maxLivesLost ?? Infinity), share = D.plots.map((p) => p.require?.minPerfectShare ?? 0);
+    expect(lives).toEqual([...lives].sort((a, b) => b - a)); expect(share).toEqual([...share].sort((a, b) => a - b));
+    // wind stays with its plot (S0009 01 changed the order, not the places)
+    expect(Object.fromEntries(D.plots.map((p) => [p.id, p.windScale]))).toEqual({ terasa: 0.6, 'hlavna-south': 0.95, kulturpark: 0.9, juzna: 0.7, cathedral: 1.0 });
     expect(D.plots[0].buildingType).toBe('panel');
     expect(D.plots[4].buildingType).toBe('deco');
   });
   it('runs from the outskirts towards the cathedral', () => {
-    const d = D.plots.map((p) => plotDistance(p, D.plots[4]));
-    expect(d[0]).toBeGreaterThan(d[2]); expect(d[3]).toBeLessThan(d[2]); expect(d[1]).toBeGreaterThan(500);
+    const d = Object.fromEntries(D.plots.map((p) => [p.id, plotDistance(p, D.plots[4])]));
+    expect(d.terasa).toBeGreaterThan(d.kulturpark); expect(d['hlavna-south']).toBeLessThan(d.kulturpark); expect(d.juzna).toBeGreaterThan(500);
   });
 });
 
@@ -62,6 +69,25 @@ describe('opening order', () => {
   });
   it('ignores results on a closed plot', () => {
     expect(build({}, ids[3], good(22))[ids[3]]?.counted || false).toBe(false);
+  });
+});
+
+describe('old saves under the new order (S0009 01)', () => {
+  // The old order was terasa, juzna, kulturpark, hlavna-south, cathedral; progress is keyed by plot id, so nothing is lost.
+  const st = (counted: boolean, bestHeight: number) => ({ stars: counted ? 2 : 0, bestHeight, residents: 0, counted });
+  const openIds = (p: PlotStates) => ids.filter((id) => isPlotOpen(D, p, id));
+  it('keeps every counted plot counted and open', () => {
+    const old: PlotStates = { terasa: st(true, 12), juzna: st(true, 14), kulturpark: st(true, 16), 'hlavna-south': st(true, 20) };
+    expect(openIds(old)).toEqual(ids);                                  // all five open: cathedral was open (hlavna counted)
+    for (const id of Object.keys(old)) expect(old[id].counted).toBe(true);
+  });
+  it('keeps a plot open that an old player had reached by a later plot', () => {
+    const old: PlotStates = { terasa: st(true, 12), juzna: st(true, 14) };   // old: kulturpark was open next
+    expect(openIds(old)).toEqual(['terasa', 'hlavna-south', 'kulturpark', 'juzna', 'cathedral']);   // kulturpark open because juzna (later) counted
+  });
+  it('keeps a played, failed plot open, and a fresh player still goes in the new order', () => {
+    expect(openIds({ terasa: st(true, 12), juzna: st(false, 9) })).toContain('juzna');
+    expect(openIds({ terasa: st(true, 12) })).toEqual(['terasa', 'hlavna-south']);
   });
 });
 

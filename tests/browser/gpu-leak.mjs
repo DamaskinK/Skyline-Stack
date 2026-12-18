@@ -8,7 +8,7 @@ await page.addInitScript((q) => {
   // all plots counted so district towers appear
   const mk = (ids, h) => Object.fromEntries(ids.map((id, i) => [id, { stars: 1, bestHeight: h[i], residents: 0, counted: true }]));
   if (!location.hash) localStorage.setItem('skyline_district_v1', JSON.stringify({ v: 2, cities: {
-    kosice: { opened: true, goalReached: false, plots: mk(['terasa','juzna','kulturpark','hlavna-south','cathedral'], [12,15,18,22,26]) },
+    kosice: { opened: true, goalReached: false, plots: mk(['terasa','hlavna-south','kulturpark','juzna','cathedral'], [12,15,18,22,26]) },
     newtown: { opened: true, goalReached: false, plots: mk(['edge','park-row','outer-ring','inner-ring','plaza'], [12,15,18,22,26]) } } }));
   const live = { buf: 0, tex: 0, vao: 0, prog: 0 }; window.__live = live;
   for (const C of [WebGL2RenderingContext]) {

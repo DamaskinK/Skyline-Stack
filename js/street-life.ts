@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { glowMats } from './world.js';
 import { Builder, LAYER, layerMat, mergeParts, mesh, instanceKit } from './near-ring.js';
 import { buildShopfronts } from './shopfronts.js';
+import { xmasOn } from './christmas.js';
 import type { Plan } from './core/placement.js';
 import { offsetLine, offsetMitre } from './core/geometry2d.js';
 import type { LevelAssets, OsmExtract } from './types.js';
@@ -146,7 +147,7 @@ export function buildStreetLife(osm: OsmExtract, kit: LevelAssets, { group, plan
     setProgress(this: { shown: { shops: number; terraces: number; musicians: number } }, n: number) {
       const k = Math.max(0, Math.min(5, Math.round(n)));
       const set = (ims: THREE.InstancedMesh[], want: number, have: number): number => { const c = Math.min(want, have); for (const im of ims) im.count = c; return c; };
-      this.shown.shops = shopRow.setShare(LIFE_STEPS.shops[k]); this.shown.terraces = set(terraceIm, Math.ceil(LIFE_STEPS.terraces[k] * terraces.length), terraces.length); this.shown.musicians = set(buskIm, Math.ceil(LIFE_STEPS.musicians[k] * musicians.length), musicians.length);
+      this.shown.shops = shopRow.setShare(LIFE_STEPS.shops[k]); this.shown.terraces = set(terraceIm, xmasOn() ? 0 : Math.ceil(LIFE_STEPS.terraces[k] * terraces.length), terraces.length);   // S0013 10: no summer terraces (nor their guests) at Christmas this.shown.musicians = set(buskIm, Math.ceil(LIFE_STEPS.musicians[k] * musicians.length), musicians.length);
       return this.shown;
     },
   };

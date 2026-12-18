@@ -2,7 +2,7 @@
 // `trait` is a set of multipliers the simulation core applies on top of the difficulty (1 = no change):
 //   perfect  width of the perfect window      mass   weight of every floor
 //   slide    how far blocks slide on a roof   wind   wind on the hook, the flying block and the tower sway
-// `nightVisibility` is a render hint only (Tokyo: at night only the lights show), the core ignores it.
+// `nightVisibility` is a render hint only (at night only the lights show), the core ignores it.
 // `facade` names the facade style of the floor mesh, `crown` the top built on a finished tower, `sign` the ground-floor
 // shop sign (null: the city name).
 

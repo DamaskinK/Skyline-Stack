@@ -3,7 +3,8 @@
 // the same bays, in the same order and stretched the same way as the near modules, so nothing jumps at the switch. One material, one mesh per ring.
 // Cells: _col sRGB colour; _nrm R,G tangent-space normal, B occlusion; _msk R plaster, G accent, B glass (plaster and accent are tinted per house, glass lights up at night).
 import * as THREE from 'three';
-import { glowMats } from './world.js';
+import { glowMats, facGlow } from './world.js';
+import { aniso } from './aniso.js';
 import type { LevelAssets } from './types.js';
 
 export interface Cell { rect: [number, number, number, number]; bays: number; h: number }
@@ -29,7 +30,7 @@ export function initFacades(assets: LevelAssets): void {
   const m = assets.housefacade as Meta | undefined;
   if (!col || !nrm || !msk || !m?.cells) { meta = null; return; }
   for (const t of [nrm, msk]) { t.colorSpace = THREE.NoColorSpace; t.needsUpdate = true; }
-  for (const t of [col, nrm, msk]) { t.anisotropy = 8; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; }
+  for (const t of [col, nrm, msk]) { t.anisotropy = aniso(); t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; }
   meta = m;
   if (!material) material = makeMaterial(col, nrm, msk); else { const u = (material.userData.u as Record<string, { value: THREE.Texture }>); u.tCol.value = col; u.tNrm.value = nrm; u.tMsk.value = msk; }
   material.normalMap = nrm; material.aoMap = nrm;       // only so that the shader chunks are compiled in; the samples are replaced below
@@ -37,7 +38,7 @@ export function initFacades(assets: LevelAssets): void {
 
 function makeMaterial(col: THREE.Texture, nrm: THREE.Texture, msk: THREE.Texture): THREE.MeshStandardMaterial {
   const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92, normalMap: nrm, aoMap: nrm, aoMapIntensity: 1.1, emissive: 0xffc477, emissiveIntensity: 0 });
-  const u = { tCol: { value: col }, tNrm: { value: nrm }, tMsk: { value: msk } };
+  const u = { tCol: { value: col }, tNrm: { value: nrm }, tMsk: { value: msk }, uFacGlow: facGlow };
   mat.userData.u = u;
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
@@ -45,7 +46,7 @@ function makeMaterial(col: THREE.Texture, nrm: THREE.Texture, msk: THREE.Texture
       .replace('#include <common>', '#include <common>\nattribute vec4 aCell; attribute vec3 aPer; attribute vec3 aPlaster; attribute vec3 aAccent;\nvarying vec4 vCell; varying vec3 vPer; varying vec3 vPl; varying vec3 vAc; varying vec2 vLoc;')
       .replace('#include <uv_vertex>', '#include <uv_vertex>\nvCell = aCell; vPer = aPer; vPl = aPlaster; vAc = aAccent; vLoc = uv;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D tCol; uniform sampler2D tNrm; uniform sampler2D tMsk;\nvarying vec4 vCell; varying vec3 vPer; varying vec3 vPl; varying vec3 vAc; varying vec2 vLoc;')
+      .replace('#include <common>', '#include <common>\nuniform sampler2D tCol; uniform sampler2D tNrm; uniform sampler2D tMsk; uniform float uFacGlow;\nvarying vec4 vCell; varying vec3 vPer; varying vec3 vPl; varying vec3 vAc; varying vec2 vLoc;')
       .replace('#include <map_fragment>', `
         vec2 facLp = vLoc / vPer.xy; vec2 facA = vCell.xy + fract(facLp) * vCell.zw;
         vec2 facGx = dFdx(facLp) * vCell.zw, facGy = dFdy(facLp) * vCell.zw;
@@ -54,7 +55,8 @@ function makeMaterial(col: THREE.Texture, nrm: THREE.Texture, msk: THREE.Texture
         float facAo = facNr.z;
         diffuseColor.rgb *= facC * (vec3(1.0) + facM.r * (vPl - 1.0) + facM.g * (vAc - 1.0));
         vec2 facBay = floor(vec2(vLoc.x / 3.0, vLoc.y / 3.4) + 0.001);
-        float facLit = step(fract(sin(dot(facBay + vPer.z, vec2(12.9898, 78.233))) * 43758.5453), 0.42);`)
+        float facRnd = fract(sin(dot(facBay + vPer.z, vec2(12.9898, 78.233))) * 43758.5453);
+        float facLit = step(facRnd, 0.42) * smoothstep(0.0, 0.3, uFacGlow - fract(facRnd * 97.13) * 0.65);   // windows come on one after the other as the night deepens (S0010 03)`)
       .replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replaceAll('texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0', 'facN'))    // the includes are not expanded yet: put the chunk text in
       .replace('#include <aomap_fragment>', THREE.ShaderChunk.aomap_fragment.replace('texture2D( aoMap, vAoMapUv ).r', 'facAo'))
       .replace('#include <fog_fragment>', HAZE_FOG_GLSL)

@@ -6,7 +6,7 @@
 //   tram  a tram priority signal beside the track: white bar across (stop) or along (go)
 import { lightState } from './street-detail.js';
 import type { Light, LightArm } from './street-detail.js';
-import { walkOpen } from './signals.js';
+import { walkFlash, walkGreen } from './signals.js';
 
 export type HeadKind = 'car' | 'mast' | 'ped' | 'tram';
 /** x, y, z: the middle of the housing; rot: the way the front looks (about Y: (sin rot, cos rot)); px, pz: the pole it hangs on; light, arm: indices into the plot's lights and the light's arms. */
@@ -33,9 +33,9 @@ export interface ArrowSignal { light: Light; arm: number; at: number; len: numbe
 export const arrowHeads = (lights: Light[], heads: Head[], arrows: ArrowSignal[]): { head: Head; arrow: ArrowSignal }[] =>
   arrows.flatMap((arrow) => heads.filter((h) => (h.kind === 'car' || h.kind === 'mast') && lights[h.light] === arrow.light && h.arm === arrow.arm).map((head) => ({ head, arrow })));
 
-/** The lit lamp of a head at time t. car and mast: 0 red, 1 amber, 2 green; ped: 0 stand (red), 1 walk (green); tram: 0 stop (bar across), 1 go (bar along). */
+/** The lit lamp of a head at time t. car and mast: 0 red, 1 amber, 2 green; ped: 0 stand (red), 1 walk (green), -1 none (the dark beat of the flashing green); tram: 0 stop (bar across), 1 go (bar along). */
 export function litLamp(kind: HeadKind, l: Light, a: LightArm, t: number): number {
-  if (kind === 'ped') return walkOpen(l, a, t) ? 1 : 0;
+  if (kind === 'ped') return walkGreen(l, a, t) ? 1 : walkFlash(l, a, t) ? (Math.floor(t * 2) % 2 === 0 ? 1 : -1) : 0;       // (S0013 07: the green blinks after the walk green, the red stays dark: -1 lights no lamp)
   const st = lightState(l, a.group, t);       // 0 green, 1 amber, 2 red
   if (kind === 'tram') return st === 0 ? 1 : 0;
   return st === 2 ? 0 : st === 1 ? 1 : 2;

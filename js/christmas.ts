@@ -3,15 +3,20 @@
 // One InstancedMesh per node and material, the `_lod` meshes beyond CHRISTMAS.garlands.lodDist metres and on Low. The theme builds once per level (when it is first on) and only toggles `visible` afterwards.
 // Lit materials (`tree_lights`, `stall_glow`) glow at night like the other lit things (world.ts reads `xmasLights`); snow on roofs and stalls comes from the weather's surface patch (js/weather-look.ts).
 import * as THREE from 'three';
-import { settings, onSettings } from './settings.js';
+import { settings } from './settings.js';
 import { loadGltf } from './assets.js';
 import { CHRISTMAS } from './config.js';
-import { spaceOf, areaOf, parseFlag, xmasActive, planMarket, planGarlands, pickBalconies, pickPosts, panelBalconies, spanPose, clearOf, stallRing, rinkRing, hutRing, treeRing } from './core/christmas.js';
+import { spaceOf, areaOf, parseFlag, xmasActive, planMarket, planGarlands, pickBalconies, pickPosts, panelBalconies, spanPose, clearOf, stallRing, rinkRing, hutRing, treeRing, skaterAt } from './core/christmas.js';
 import type { MarketPlan, GarlandPlan } from './core/christmas.js';
 import type { Plan } from './core/placement.js';
 
-/** Is the theme on right now: the URL flag beats the setting; Auto follows the date (and stays off under browser automation, so the other checks do not depend on the calendar). */
-export const xmasOn = (): boolean => xmasActive(settings.xmas, new Date(), parseFlag(typeof location !== 'undefined' ? location.search : ''), typeof navigator !== 'undefined' && !!navigator.webdriver);
+/** Would the theme be on with this mode: the URL flag beats the setting; Auto follows the date (and stays off under browser automation, so the other checks do not depend on the calendar). */
+export const xmasWouldBe = (mode: typeof settings.xmas): boolean => xmasActive(mode, new Date(), parseFlag(typeof location !== 'undefined' ? location.search : ''), typeof navigator !== 'undefined' && !!navigator.webdriver);
+// S0013 03: the theme is decided once, when a level starts to load (`Christmas.prepare`), and holds for that scene: every plot of the run, the story lines, Fero's hat.
+// Changing the setting afterwards changes nothing on screen; the next level (or a restart of this one) reads it again.
+let latched: boolean | null = null;
+/** Is the theme on in the scene that is loaded (before any level: by the setting). */
+export const xmasOn = (): boolean => latched ?? xmasWouldBe(settings.xmas);
 
 /** The lit materials of the theme; world.ts sets their emissive strength from the night. */
 export const xmasLights: { stall: THREE.MeshStandardMaterial[]; tree: THREE.MeshStandardMaterial[] } = { stall: [], tree: [] };
@@ -19,7 +24,7 @@ export const xmasLights: { stall: THREE.MeshStandardMaterial[]; tree: THREE.Mesh
 const URLS = ['assets/models/christmas-market.glb', 'assets/models/christmas-rink.glb', 'assets/models/christmas-garlands.glb'];
 interface Part { geo: THREE.BufferGeometry; mat: THREE.Material; glow: boolean }
 type Kit = Map<string, Part[]>;
-let kitP: Promise<Kit> | null = null, stallMat: THREE.MeshStandardMaterial | null = null, treeMat: THREE.MeshStandardMaterial | null = null;
+let kit_: Kit | null = null, kitP: Promise<Kit> | null = null, stallMat: THREE.MeshStandardMaterial | null = null, treeMat: THREE.MeshStandardMaterial | null = null;
 
 function loadKit(): Promise<Kit> {
   return kitP ??= Promise.all(URLS.map((u) => loadGltf(u))).then((gs) => {
@@ -40,7 +45,7 @@ function loadKit(): Promise<Kit> {
         (kit.get(top.name) ?? kit.set(top.name, []).get(top.name)!).push({ geo: mesh.geometry.clone().applyMatrix4(mesh.matrixWorld), mat, glow: mat === stallMat || mat === treeMat });
       });
     }
-    return kit;
+    return (kit_ = kit);
   }, (e) => { kitP = null; throw e; });
 }
 
@@ -48,7 +53,8 @@ interface Item { m: THREE.Matrix4; lod: boolean }
 const o3 = new THREE.Object3D();
 const item = (x: number, y: number, z: number, rot: number, sx = 1, lodAt = false): Item => { o3.position.set(x, y, z); o3.rotation.set(0, rot, 0); o3.scale.set(sx, 1, 1); o3.updateMatrix(); return { m: o3.matrix.clone(), lod: lodAt }; };
 /** One instanced mesh per primitive of node `name` (and of `name_lod` for the far items). */
-function addSet(group: THREE.Group, kit: Kit, name: string, items: Item[], shadow = true): void {
+function addSet(group: THREE.Group, kit: Kit, name: string, items: Item[], shadow = true): THREE.InstancedMesh[] {
+  const out: THREE.InstancedMesh[] = [];
   for (const far of [false, true]) {
     const list = items.filter((i) => i.lod === far); if (!list.length) continue;
     const parts = (far ? kit.get(name + '_lod') : null) ?? kit.get(name); if (!parts) continue;
@@ -56,12 +62,13 @@ function addSet(group: THREE.Group, kit: Kit, name: string, items: Item[], shado
       const im = new THREE.InstancedMesh(p.geo, p.mat, list.length);
       list.forEach((it, i) => im.setMatrixAt(i, it.m));
       im.castShadow = shadow && !p.glow; im.receiveShadow = !p.glow; im.name = `xmas:${name}${far ? '_lod' : ''}`; im.userData.xmas = true;
-      group.add(im);
+      group.add(im); out.push(im);
     }
   }
+  return out;
 }
 
-interface Cur { near: THREE.Object3D; plan: Plan | null; plotId: string | null; group: THREE.Group | null; building: boolean; market: MarketPlan | null; garlands: GarlandPlan | null }
+interface Cur { near: THREE.Object3D; plan: Plan | null; plotId: string | null; group: THREE.Group | null; market: MarketPlan | null; garlands: GarlandPlan | null }
 let cur: Cur | null = null;
 const GROUND = 0.06;      // paving height of the ground plan (js/core/layers.ts, walk layer)
 
@@ -78,7 +85,15 @@ function construct(c: Cur, kit: Kit): THREE.Group {
     if (m.rink) {
       addSet(group, kit, 'rink_boards', [item(m.rink.x, GROUND, m.rink.z, m.rink.rot, 1, far(m.rink.x, m.rink.z))]);
       addSet(group, kit, 'rink_ice', [item(m.rink.x, GROUND, m.rink.z, m.rink.rot, 1, far(m.rink.x, m.rink.z))], false);
-      for (let k = 0; k < 3; k++) addSet(group, kit, `skater_${k}`, m.skaters.filter((s) => s.kind === k).map((s) => item(s.x, GROUND + 0.06, s.z, s.rot, 1, far(s.x, s.z))));
+      // S0013 10: the skaters glide (js/core/christmas.ts skaterAt): their instances move with the page clock, before each draw; one LOD choice for the whole rink
+      const rk = m.rink, n = m.skaters.length, lodR = far(rk.x, rk.z);
+      for (let k = 0; k < 3; k++) {
+        const idx = m.skaters.map((s, i) => (s.kind === k ? i : -1)).filter((i) => i >= 0), at = (i: number, t: number): Item => { const p = skaterAt(rk, i, n, t); return item(p.x, GROUND + 0.06, p.z, p.rot, 1, lodR); };
+        const ims = addSet(group, kit, `skater_${k}`, idx.map((i) => at(i, 0)));
+        let last = -1;
+        const glide = (): void => { const t = performance.now() / 1000; if (t === last) return; last = t; for (const im of ims) { idx.forEach((i, j) => im.setMatrixAt(j, at(i, t).m)); im.instanceMatrix.needsUpdate = true; } };
+        for (const im of ims) { im.frustumCulled = false; im.onBeforeRender = glide; }
+      }
     }
     if (m.hut) addSet(group, kit, 'ticket_hut', [item(m.hut.x, GROUND, m.hut.z, m.hut.rot, 1, far(m.hut.x, m.hut.z))]);
   }
@@ -98,25 +113,29 @@ function construct(c: Cur, kit: Kit): THREE.Group {
   c.near.add(group); return group;
 }
 
-function sync(): void {
-  if (!cur) return;
-  const on = xmasOn();
-  if (on && !cur.group && !cur.building && cur.plan) {
-    const mine = cur; mine.building = true;
-    loadKit().then((kit) => { if (cur !== mine) return; mine.group = construct(mine, kit); mine.group.visible = xmasOn(); mine.building = false; }).catch(() => { mine.building = false; });
-  }
-  if (cur.group) cur.group.visible = on;
+/** Builds the theme for the near ring: at once, the models are already loaded by `prepare` (a failed load leaves the level plain). */
+function build(c: Cur): void {
+  if (!latched || !kit_ || !c.plan) return;
+  c.group = construct(c, kit_);
 }
-onSettings((k) => { if (k === 'xmas') sync(); });
 
 export const Christmas = {
-  /** A new near ring is on screen (js/level-scene.ts): the theme builds for it when it is on, and when it gets switched on later. */
+  /** A level starts to load (js/game.ts): decide the theme for it and load everything it needs (market, rink, garlands, hat), so the scene is built without waiting. Never rejects: on a failed load the level is plain. */
+  async prepare(): Promise<void> {
+    latched = xmasWouldBe(settings.xmas);
+    if (!latched) return;
+    try { await Promise.all([loadKit(), loadHat()]); } catch { latched = false; }
+  },
+  /** True when the theme the loaded scene was built with is not the one the setting asks for now (the menu scene must not be reused). */
+  stale: (): boolean => latched !== null && latched !== xmasWouldBe(settings.xmas),
+  /** A new near ring is on screen (js/level-scene.ts): the theme is built into it now when it is on. */
   use(near: THREE.Object3D | null, plotId: string | null): void {
     const plan = (near?.userData.plan as Plan | undefined) ?? null;
-    cur = near && plan ? { near, plan, plotId, group: null, building: false, market: null, garlands: null } : null;
-    sync();
+    cur = near && plan ? { near, plan, plotId, group: null, market: null, garlands: null } : null;
+    if (cur) build(cur);
   },
-  sync,
+  /** The market of the scene on screen (null when the theme is off or the plot has none): js/fx.ts sends visitors to its stalls. */
+  market: (): MarketPlan | null => (cur?.group ? cur.market : null),
   /** For checks: every stall, the tree, the rink and the hut against the plan (houses, landmarks, objects, routes, lanes, tracks, the build site) and each other; `bad` counts the ones that are not clear. */
   audit(): { bad: number; things: number; notes: string[] } {
     const m = cur?.market, plan = cur?.plan; if (!m || !plan) return { bad: 0, things: 0, notes: [] };

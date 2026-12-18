@@ -128,7 +128,7 @@ export interface Settings {
   difficulty: DifficultyId; sfx: number; music: number; quality: QualityId; custom: boolean; gfx: Gfx;
   shake: boolean; hints: boolean; muted: boolean; camera: number;
   /** Christmas Kosice (S0006 14): Auto follows the date (1 Dec to 6 Jan), On and Off force it. */
-  xmas: 'auto' | 'on' | 'off';
+  xmas: 'on' | 'off';
 }
 
 // ---- Physics (js/physics.ts) ----

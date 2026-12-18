@@ -12,6 +12,7 @@ import type { Box } from './core/menu-clear.js';
 import { KOSICE_LANDMARKS } from './core/landmark-sites.js';
 import { plotOffset } from './level-scene.js';
 import { cityById } from './levels.js';
+import { Christmas } from './christmas.js';
 import type { OsmExtract, Plot } from './types.js';
 import type { Pose } from './core/intro-path.js';
 import type { Game } from './game.js';
@@ -120,7 +121,7 @@ export const menuWorld = {
   // A run starts from the menu: stop cycling. Resolves when a running swap is over, so the scene can be reused or replaced safely.
   async hold(on: boolean): Promise<void> { held = on; if (on && swapping) await swapping; },
   // True when the loaded scene is the one the menu built for this plot and nothing has changed it since.
-  takeScene(city: string, plotId: string): boolean { return ready && owns && !swapping && city === CITY && game.levelId === CITY && game.loadedPlotId === plotId; },
+  takeScene(city: string, plotId: string): boolean { return ready && owns && !swapping && !Christmas.stale() && city === CITY && game.levelId === CITY && game.loadedPlotId === plotId; },
   update(rdt: number): void {
     if (!ready || failed) return;
     const menu = game.state === 'menu' && !held && !game.intro;

@@ -41,7 +41,7 @@ for (const n of plots) {
   console.log(JSON.stringify({ plot: n, traffic: await page.evaluate(() => window.__debug.trafficStats?.()) }));
 }
 // a bus (own 11 m model, not a stretched car): find it among the instanced meshes and look at it from the side
-await page.evaluate(() => window.__debug.loadPlot(3, 'kosice')); await page.waitForTimeout(2500);
+await page.evaluate(() => window.__debug.loadPlot(1, 'kosice')); await page.waitForTimeout(2500);
 const bus = await page.evaluate(() => {
   let found = null;
   window.__scene.traverse((o) => { if (found || !o.isInstancedMesh || o.count < 1) return; o.geometry.computeBoundingBox(); const b = o.geometry.boundingBox; if (b.max.z - b.min.z > 10 && b.max.z - b.min.z < 12) { const m = o.matrix.clone(); o.getMatrixAt(0, m); found = m.elements.slice(12, 15).concat(m.elements[8], m.elements[10]); } });

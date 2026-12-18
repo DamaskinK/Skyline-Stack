@@ -53,10 +53,14 @@ export interface WeatherLook { rainAmt: number; snowAmt: number; wet: number; sn
 export const look: WeatherLook = { rainAmt: 0, snowAmt: 0, wet: 0, snow: 0, lightning: false, kind: null };
 const toward = (v: number, goal: number, up: number, down: number, dt: number): number => (goal > v ? Math.min(goal, v + up * dt) : Math.max(goal, v - down * dt));
 
+// S0013 09: the snow cover the ground keeps whatever the weather (the Christmas theme); it is there at once, not blended in
+let snowFloor = 0;
+export function setSnowFloor(v: number): void { snowFloor = v; }
+
 let forced: WeatherKind | null = null;
 /** Debug: show this weather instead of the run's (null = the run's own). Used by the picker and the check scripts. */
 let snapNext = false;
-export function forceWeather(kind: WeatherKind | null): void { forced = kind; snapNext = true; }   // a forced weather shows at once (no blend), so a check script can take its shot
+export function forceWeather(kind: WeatherKind | null, snap = true): void { forced = kind; snapNext = snap; }   // a forced weather shows at once (no blend) unless snap is false (the picker), so a check script can take its shot
 export const forcedWeather = (): WeatherKind | null => forced;
 /** The weather the game shows now: the debug pick or the run's. */
 export const shownWeather = (ph: WeatherCycle): WeatherCycle => (forced ? { ...WEATHER[forced], idx: ph.idx, mult: ph.mult } : ph);
@@ -68,7 +72,7 @@ export function updateLook(dt: number, ph: Weather, camera: THREE.Camera, instan
   look.rainAmt = toward(look.rainAmt, ph.rain ? p : 0, 0.5 * k, 0.5 * k, dt);
   look.snowAmt = toward(look.snowAmt, ph.snow ? p : 0, 0.5 * k, 0.5 * k, dt);
   look.wet = toward(look.wet, Math.max(ph.wet ?? 0, 0), 0.12 * k, 0.03 * k, dt);
-  look.snow = toward(look.snow, ph.snowy ?? 0, 0.06 * k, 0.015 * k, dt);
+  look.snow = Math.max(snowFloor, toward(look.snow, Math.max(ph.snowy ?? 0, snowFloor), 0.06 * k, 0.015 * k, dt));
   look.lightning = !!ph.lightning; look.kind = ph.kind;
   U.uSnow.value = look.snow; U.uWet.value = look.wet; U.uInvView.value.copy(camera.matrixWorld);
   return look;
@@ -86,11 +90,11 @@ export function stormFlash(dt: number, on: boolean): number {
 
 // ---- debug picker: ?wxpick on the address adds a small select box ----
 export function installWeatherPicker(): void {
-  (window as unknown as { __weather: unknown }).__weather = { set: forceWeather, get: forcedWeather, look, kinds: Object.keys(WEATHER) };
+  (window as unknown as { __weather: unknown }).__weather = { set: forceWeather, fade: (k: WeatherKind | null) => forceWeather(k, false), get: forcedWeather, look, kinds: Object.keys(WEATHER) };
   if (!/[?&]wxpick/.test(location.search)) return;
   const sel = document.createElement('select');
   sel.style.cssText = 'position:fixed;right:8px;bottom:8px;z-index:50;font:12px monospace';
   sel.innerHTML = '<option value="">weather: run</option>' + Object.values(WEATHER).map((w) => `<option value="${w.kind}">${w.name}</option>`).join('');
-  sel.addEventListener('change', () => forceWeather((sel.value || null) as WeatherKind | null));
+  sel.addEventListener('change', () => forceWeather((sel.value || null) as WeatherKind | null, false));
   document.body.appendChild(sel);
 }

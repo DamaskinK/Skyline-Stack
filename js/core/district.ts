@@ -18,10 +18,14 @@ export const plotOf = (plots: PlotStates | null | undefined, id: string): PlotSt
 const defOf = (district: District, id: string): Plot | null => district.plots.find((p) => p.id === id) || null;
 
 // Plot 0 is open; each next plot opens when the one before it counted. A plot that failed stays open to retry.
+// S0009 01 (the plot order changed): saves made under the old order stay open too. A plot is also open when it was played
+// (best height > 0, counted or not) or when any later plot counted, so no old save loses a plot it could play.
 export function isPlotOpen(district: District, plots: PlotStates, id: string): boolean {
   const i = district.plots.findIndex((p) => p.id === id);
   if (i < 0) return false;
-  return i === 0 || plotOf(plots, district.plots[i - 1].id).counted;
+  if (i === 0 || plotOf(plots, district.plots[i - 1].id).counted) return true;
+  const own = plotOf(plots, id);
+  return own.counted || own.bestHeight > 0 || district.plots.slice(i + 1).some((p) => plotOf(plots, p.id).counted);
 }
 // The open plot to play next: the first one that has not counted yet (null when all five counted).
 export const nextPlot = (district: District, plots: PlotStates): Plot | null => district.plots.find((p) => !plotOf(plots, p.id).counted) || null;

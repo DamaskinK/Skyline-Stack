@@ -46,7 +46,7 @@ const snap = () => page.evaluate(() => {
   });
   ok(r === 'resolved', `menuWorld.warm() resolves when a collected material loses its program while compiling (${r})`);
 }
-const story = ['terasa', 'juzna', 'kulturpark', 'hlavna-south', 'cathedral'];
+const story = ['terasa', 'hlavna-south', 'kulturpark', 'juzna', 'cathedral'];
 // start terasa from the district map, skip its flight
 await page.evaluate(() => { document.querySelector('[data-go="sNew"]').click(); setTimeout(() => document.querySelector('[data-district="kosice"]').click(), 80); }); await page.waitForTimeout(600);
 await page.evaluate(() => document.querySelector('[data-play="terasa"]').click());

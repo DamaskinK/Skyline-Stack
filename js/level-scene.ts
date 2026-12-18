@@ -3,7 +3,7 @@
 import { crossPoint, pathLength } from './core/crossings.js';
 import { landmarkRings, modelParkRings, pavedRings, buildingTrims, buildingRoofs, woodRings } from './core/landmark-sites.js';
 import * as THREE from 'three';
-import { CFG, PLOT_CARS } from './config.js';
+import { CFG, PLOT_CARS, plotView } from './config.js';
 import { scene, camera, renderer, setEnvironment, setLevelFar, setNearProcedural, setCarModel, setProcOffset, GROUND_Y } from './world.js';
 import { buildNearRing } from './near-ring.js';
 import { buildMiddleFar, setDem, setRiver } from './far-ring.js';
@@ -106,7 +106,7 @@ export function applyLevelAssets(id: string, assets: LevelAssets, plot: Plot | n
     setPerchSources(near.userData.roofs || null, lm || null);
     const site = buildConstructionSite(assets as Record<string, unknown>, near); if (site) group.add(site);
     People.setSite((site?.userData.outline as SiteOutline | undefined) ?? null);                // only builders inside the hoarding: walkers, cyclists and dog walkers keep out   // S0005 11: fence, cabins, machines round the tower
-    traffic.setLights(near.userData.streetLights || null); const rp = near.userData.plan as Plan | undefined; traffic.setRoadPlan(rp?.roads ?? null, osm.half, rp ? { stops: rp.busStops, tracks: tramTracks(rp) } : undefined, (near.userData.tram as { activeRails?: number[][] } | null)?.activeRails ?? []); People.setRoutes(near.userData.walkRoutes); People.heights = bakeWalkHeights([...People.routes, ...People.zebras.map((z) => ({ p: [...crossPoint(z.c, 0), ...crossPoint(z.c, pathLength(z.c))] }))], [near, lm]); People.signals = near.userData.streetLights || null;
+    traffic.setLights(near.userData.streetLights || null); const rp = near.userData.plan as Plan | undefined; traffic.setRoadPlan(rp?.roads ?? null, osm.half, rp ? { stops: rp.busStops, tracks: tramTracks(rp) } : undefined, (near.userData.tram as { activeRails?: number[][] } | null)?.activeRails ?? [], plotView(plot)); People.setRoutes(near.userData.walkRoutes); People.heights = bakeWalkHeights([...People.routes, ...People.zebras.map((z) => ({ p: [...crossPoint(z.c, 0), ...crossPoint(z.c, pathLength(z.c))] }))], [near, lm]); People.signals = near.userData.streetLights || null;
     Trams.use(near.userData.tram); Trams.line?.follow(rp?.roads ? () => traffic.roadTrams() : null); People.setParked(near.userData.parked);
     Christmas.use(near, plot ? plot.id : null);       // S0006 14: market, tree, rink and garlands when the Christmas theme is on
   } else Christmas.use(null, null);

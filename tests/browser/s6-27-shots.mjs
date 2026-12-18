@@ -10,8 +10,8 @@ const errs = []; page.on('pageerror', (e) => errs.push(e.message));
 await page.addInitScript((q) => { try { const k = 'skyline_settings_v2'; localStorage.setItem(k, JSON.stringify({ ...JSON.parse(localStorage.getItem(k) || '{}'), quality: q, hints: false })); } catch { /* */ } }, quality);
 await page.goto('http://localhost:8023/', { waitUntil: 'load' });
 await page.waitForFunction(() => window.__game && window.__debug, null, { timeout: 30000 }); await page.waitForTimeout(800);
-await page.evaluate(() => window.__debug.loadPlot(1, 'kosice')); await page.waitForTimeout(4000);
-const off = await page.evaluate(async () => { const p = (await import('/js/levels.js')).LEVELS[0].district.plots[1]; const { camOffset } = await import('/js/config.js'); return [0, 1, 2].map((m) => camOffset(m, p.camYaw ?? 0, p.camScale ?? 1)); });
+await page.evaluate(() => window.__debug.loadPlot(3, 'kosice')); await page.waitForTimeout(4000);
+const off = await page.evaluate(async () => { const p = (await import('/js/levels.js')).LEVELS[0].district.plots[3]; const { camOffset } = await import('/js/config.js'); return [0, 1, 2].map((m) => camOffset(m, p.camYaw ?? 0, p.camScale ?? 1)); });
 // plot frame: site (48.71619, 21.26157) is about (295.5, 535.4) m from the Kosice city site in the landmark frame
 const C = (x, z) => [x - 295.5, z - 535.4];
 const poses = {};

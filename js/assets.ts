@@ -6,6 +6,8 @@ import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+import { aniso } from './aniso.js';
+import { settings } from './settings.js';
 
 export type AssetType = 'hdri' | 'gltf' | 'texture' | 'audio' | 'json' | 'binary';
 export interface AssetEntry { id: string; type: AssetType; url: string; bytes?: number; required?: boolean }
@@ -16,6 +18,16 @@ export interface LoadResult { assets: Record<string, AssetValue>; errors: AssetE
 const errorMessage = (e: unknown): string => (e instanceof Error && e.message) || String(e);
 
 const cache = new Map<string, Promise<AssetValue>>();
+/** S0010 01: textures of a loaded model get the anisotropic filtering of the ground and facades (Medium and High; Low keeps the default and stays phone-cheap). */
+function sharpen<T extends { scene: THREE.Object3D }>(g: T): T {
+  if (settings.quality === 'low') return g;
+  const a = aniso();
+  g.scene.traverse((o) => {
+    const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined; if (!m) return;
+    for (const mat of Array.isArray(m) ? m : [m]) for (const v of Object.values(mat)) if (v && (v as THREE.Texture).isTexture && (v as THREE.Texture).anisotropy < a) (v as THREE.Texture).anisotropy = a;
+  });
+  return g;
+}
 const gltf = new GLTFLoader(), rgbe = new RGBELoader(), tex = new THREE.TextureLoader();
 // Draco-compressed GLB (models built in Blender, scripts/blender/); the decoder is vendored in vendor/draco/ (scripts/vendor-addons.mjs)
 const draco = new DRACOLoader().setDecoderPath('vendor/draco/');          // relative to the page, like every asset URL
@@ -25,7 +37,7 @@ gltf.setDRACOLoader(draco);
 const gltfCache = new Map<string, Promise<GLTF>>();
 export function loadGltf(url: string): Promise<GLTF> {
   let p = gltfCache.get(url);
-  if (!p) { p = gltf.loadAsync(url); p.catch(() => gltfCache.delete(url)); gltfCache.set(url, p); }
+  if (!p) { p = gltf.loadAsync(url).then(sharpen); p.catch(() => gltfCache.delete(url)); gltfCache.set(url, p); }
   return p;
 }
 
@@ -39,14 +51,14 @@ export function loadFreshGltf(url: string): Promise<GLTF> {
     gltfBytesCache.set(url, p);
   }
   const base = url.slice(0, url.lastIndexOf('/') + 1);
-  return p.then((buf) => gltf.parseAsync(buf.slice(0), base));
+  return p.then((buf) => gltf.parseAsync(buf.slice(0), base)).then(sharpen);
 }
 
 function loadOne(a: Pick<AssetEntry, 'type' | 'url'>, onBytes: (loaded: number) => void): Promise<AssetValue> {
   const progress = (e: ProgressEvent) => onBytes(e.loaded || 0);
   switch (a.type) {
     case 'hdri': return rgbe.loadAsync(a.url, progress).then((t) => { t.mapping = THREE.EquirectangularReflectionMapping; return t; });
-    case 'gltf': return gltf.loadAsync(a.url, progress).then((g) => g.scene);
+    case 'gltf': return gltf.loadAsync(a.url, progress).then((g) => sharpen(g).scene);
     case 'texture': return tex.loadAsync(a.url, progress).then((t) => { t.colorSpace = THREE.SRGBColorSpace; return t; });
     case 'json': return fetch(a.url).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); });
     case 'binary': return fetch(a.url).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.arrayBuffer(); });
