@@ -51,3 +51,31 @@ export function seatSpots(b: SquareBench): { x: number; z: number; rot: number }
   }
   return out;
 }
+
+/** The circles a walker must keep out of: the footing of every bench plus `margin` (a body is 0.5 m wide, the route has a side of 0.45 m). */
+export function benchCircles(benches: SquareBench[], margin = 0.75): { x: number; z: number; r: number }[] {
+  return benches.map((b) => ({ x: b.x, z: b.z, r: b.s * FOOT + margin }));
+}
+
+/** A walking line bent round the benches: where a segment passes through a bench circle, a point on the circle on the side the line already passes is put in. Deterministic; the
+ *  result keeps at least `c.r` between the line and the centre of every circle (the corners of the detour lie on a circle 12 % wider, so the legs stay outside too). */
+export function detourRoute(line: number[], circles: { x: number; z: number; r: number }[]): number[] {
+  let pts: [number, number][] = [];
+  for (let i = 0; i < line.length; i += 2) pts.push([line[i], line[i + 1]]);
+  for (let round = 0; round < 40; round++) {
+    let changed = false;
+    for (let i = 0; i + 1 < pts.length && !changed; i++) {
+      const [ax, az] = pts[i], [bx, bz] = pts[i + 1], dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz;
+      if (l2 < 1e-9) continue;
+      for (const c of circles) {
+        const t = Math.max(0, Math.min(1, ((c.x - ax) * dx + (c.z - az) * dz) / l2)), px = ax + dx * t, pz = az + dz * t, d = Math.hypot(px - c.x, pz - c.z);
+        if (d >= c.r - 1e-6) continue;
+        let nx = px - c.x, nz = pz - c.z; const nl = Math.hypot(nx, nz);
+        if (nl < 1e-6) { const l = Math.sqrt(l2); nx = -dz / l; nz = dx / l; } else { nx /= nl; nz /= nl; }
+        pts.splice(i + 1, 0, [c.x + nx * c.r * 1.12, c.z + nz * c.r * 1.12]); changed = true; break;
+      }
+    }
+    if (!changed) break;
+  }
+  return pts.flatMap((p) => p);
+}

@@ -101,7 +101,7 @@ function archOver(b: Builder, a: { x: number; z: number; ux: number; uz: number;
 
 // What the near ring hands to the street life: where to add, and the plan (js/core/placement.ts) that says where everything stands.
 export interface LifeHost { group: THREE.Group; plan: Plan }
-export interface Spot { x: number; z: number; rot: number; y?: number; mate?: boolean }
+export interface Spot { x: number; z: number; rot: number; y?: number; mate?: boolean; sq?: boolean }
 export interface LifeRoute { p: number[]; len: number; d: number; loop?: boolean }
 export function buildStreetLife(osm: OsmExtract, kit: LevelAssets, { group, plan }: LifeHost) {
   const basins = plan.site.basins.map((b) => b.r);

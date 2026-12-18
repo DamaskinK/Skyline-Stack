@@ -62,7 +62,7 @@ const SQUARE_RING = [-62, -100, -9, -108, 1.5, -77, -38, -61.5, -42, -62, -46, -
 const SQUARE_BENCHES: SquareBench[] = [
   // the OSM grass circles: three young trees in a round bench, the biggest circle with only a stone kerb
   { cls: 'ring', x: -44.6, z: -90.2, s: 2.0, tree: 0.52 }, { cls: 'ring', x: -44.6, z: -95.2, s: 2.0, tree: 0.46 }, { cls: 'ring', x: -53, z: -96.1, s: 2.0, tree: 0.5 },
-  { cls: 'kerb', x: -50.8, z: -92.8, s: 1.7, tree: 0.62 },
+  { cls: 'kerb', x: -50.8, z: -92.8, s: 1.3, tree: 0.62 },
   // plain drums of different sizes, loosely along the way from the monument to the entrance (by eye)
   { cls: 'drum', x: -33, z: -85, s: 2.3 }, { cls: 'drum', x: -40, z: -75.5, s: 1.7 }, { cls: 'drum', x: -37, z: -68.5, s: 1.2 },
   { cls: 'drum', x: -12.5, z: -72, s: 2.0 }, { cls: 'drum', x: -23, z: -77, s: 1.1 },

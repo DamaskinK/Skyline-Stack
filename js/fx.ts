@@ -358,7 +358,7 @@ function place2(P: { folk: { p: THREE.Group }[] }, spot: { x: number; z: number;
 const _right = new THREE.Vector3(), _p = new THREE.Vector3(), _q = [0, 0, 0, 1];
 const scanCars = (x: number, z: number, r: number, visit: (c: { fx: number; fz: number; mx: number; mz: number; hx: number; hz: number; v: number }) => void): void => { roadTraffic()?.scan(x, z, r, visit); };      // the cars as the walkers at a zebra see them (S0007 03: the road-plan cars too)
 const U_TURN = 0.8;      // s: a cyclist at the end of a bike lane turns round on the spot (S0006 21)
-type Spot = { x: number; z: number; rot: number; y?: number; mate?: boolean };
+type Spot = { x: number; z: number; rot: number; y?: number; mate?: boolean; sq?: boolean };
 interface Flyer { p: THREE.Group; target: THREE.Object3D; s: number; right: THREE.Vector3; start: THREE.Vector3; delay: number; t: number; dur: number; oy: number; done: number }
 interface Walker {
   p: THREE.Group; dog: THREE.Mesh | null; kind: 'street' | 'plaza' | 'cross'; a: number; r: number; sp: number; ph: number; rt: number; road: number; pos: number; off: number; v: number;
@@ -427,7 +427,9 @@ export const People = {
       p.position.set(spot.x, (spot.y ?? 0.05) + (sit ? SIT_DROP : 0), spot.z); p.rotation.y = spot.rot; this.folk.push({ p }); return p;
     };
     L.events?.setProgress(n);
-    for (const s of pick(L.sit, lifeCount('sit', n, undefined, !!L.crowd))) place(s, true);
+    const nSit = lifeCount('sit', n, undefined, !!L.crowd), sqSit = pick(L.sit.filter((q) => q.sq), nSit), otherSit = pick(L.sit.filter((q) => !q.sq), nSit), seated: Spot[] = [];
+    for (let i = 0; seated.length < nSit && (i < sqSit.length || i < otherSit.length); i++) { if (i < sqSit.length) seated.push(sqSit[i]); if (seated.length < nSit && i < otherSit.length) seated.push(otherSit[i]); }      // S0008 05: the benches of the square get every other seat, though they are far from the tower
+    for (const s of seated) place(s, true);
     for (const s of pick(L.stand, lifeCount('stand', n, undefined, !!L.crowd))) {
       const a = place({ ...s, y: 0.05 }, false); if (s.mate) this.folk[this.folk.length - 1].idle = { rate: 1.1 + Math.random() * 0.5, ph: Math.random() * 6, sip: false };
       if (s.mate) { const q = place({ x: s.x + Math.sin(s.rot) * 0.9, z: s.z + Math.cos(s.rot) * 0.9, rot: s.rot + Math.PI, y: 0.05 }, false); q.rotation.y += (Math.random() - 0.5) * 0.5; this.folk[this.folk.length - 1].idle = { rate: 1.3 + Math.random() * 0.5, ph: Math.random() * 6, sip: false }; }

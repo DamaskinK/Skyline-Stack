@@ -17,6 +17,8 @@ import { GROUND, PAVED } from './config.js';
 import { settings } from './settings.js';
 import { roofWings, wingsFromBoxes } from './core/roof-wings.js';
 import type { RoofOverride } from './core/landmark-sites.js';
+import type { SquareSpec } from './core/square.js';
+import { buildSquareBenches } from './square-benches.js';
 import { planNearRing, slabBox, PLAZA_HALF, PAD_HALF, BASIN_MAX, hash, insideRing, polyArea } from './core/placement.js';
 import { LAYER_Y } from './core/layers.js';
 import { boxRing, offsetLine, offsetMitre, pointInRing, pointLine, ringBox, ringRing, roadLine } from './core/geometry2d.js';
@@ -128,6 +130,25 @@ function squareTex(): THREE.Texture {
   for (let i = 0; i < 400; i++) { x.fillStyle = `rgba(${r() < 0.5 ? '0,0,0' : '255,255,255'},${0.02 + r() * 0.04})`; x.fillRect(r() * 128, r() * 128, 2 + r() * 6, 2 + r() * 6); }
   x.strokeStyle = 'rgba(70,65,58,.4)'; x.lineWidth = 1.5; x.strokeRect(0, 0, 128, 128); x.beginPath(); x.moveTo(64, 0); x.lineTo(64, 128); x.moveTo(0, 64); x.lineTo(128, 64); x.stroke();
   return (squareMap = toTex(c, true));
+}
+/** Small grey setts (about 25 x 19 cm in the picture, a touch larger than real ones) in staggered rows, no two stones alike; the uv of the paved squares run 4 m to a tile; made on first use, always the same. */
+let settsMap: THREE.Texture | null = null;
+function settsTex(): THREE.Texture {
+  if (settsMap) return settsMap;
+  const N = 512, [c, x] = canvas2d(N, N); x.fillStyle = '#5d5b57'; x.fillRect(0, 0, N, N);      // the joints
+  let s = 29; const r = (): number => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296;
+  const rowH = 24;                                                                           // 4 m / 21 rows = 19 cm to a row; a touch larger than real setts, so they read from the game camera
+  for (let row = 0, y = 0; y < N; row++, y += rowH) {
+    let xx = -r() * 14;
+    while (xx < N) {
+      const w = 20 + r() * 10, g = 118 + Math.floor(r() * 62), warm = Math.floor(r() * 8);
+      x.fillStyle = `rgb(${g + warm},${g + warm * 0.6},${g})`;
+      x.fillRect(xx + 0.8, y + 0.8, w - 1.6, rowH - 1.6);
+      if (r() < 0.25) { x.fillStyle = 'rgba(255,255,255,.08)'; x.fillRect(xx + 1, y + 1, w - 2, 2.5); }
+      xx += w;
+    }
+  }
+  return (settsMap = toTex(c, true));
 }
 export const tile = (t: THREE.Texture, rep = 1): THREE.Texture => { const c = t.clone(); c.repeat.set(rep, rep); c.needsUpdate = true; return c; };
 export function mesh(b: Builder, mat: THREE.Material, group: THREE.Object3D, shadow = false): THREE.Mesh | null {
@@ -385,8 +406,8 @@ const WIN = {
 // `towers`: circles round the sites of the finished towers of the other plots inside this extract (towerCircles in js/core/placement.ts).
 // Every placement rule (what may stand where) lives in js/core/placement.ts; this file only draws the plan. The plan is on `group.userData.plan`
 // so the browser audit can compare it with the objects of the scene.
-export function buildNearRing(osm0: OsmExtract, kit: LevelAssets = {}, hide: Set<string> | null = null, towers: Circle[] = [], landmarks: number[][] = [], modelParks: number[][] = [], extras: { paved?: number[][]; woods?: number[][]; trims?: number[]; roofs?: RoofOverride[] } = {}): THREE.Group {
-  const plan = planNearRing(osm0, { towers, landmarks, modelParks, paved: extras.paved, trims: extras.trims, woods: extras.woods }), osm = plan.osm;
+export function buildNearRing(osm0: OsmExtract, kit: LevelAssets = {}, hide: Set<string> | null = null, towers: Circle[] = [], landmarks: number[][] = [], modelParks: number[][] = [], extras: { paved?: number[][]; woods?: number[][]; trims?: number[]; roofs?: RoofOverride[]; square?: SquareSpec | null } = {}): THREE.Group {
+  const plan = planNearRing(osm0, { towers, landmarks, modelParks, paved: extras.paved, trims: extras.trims, woods: extras.woods, square: extras.square }), osm = plan.osm;
   const group = new THREE.Group(); group.name = 'near-ring'; group.userData.plan = plan;
 
   // ── ground ──
@@ -426,8 +447,11 @@ export function buildNearRing(osm0: OsmExtract, kit: LevelAssets = {}, hide: Set
   for (const q of plan.paths) { if (inSquare(q.p)) continue; ribbon(path, q.p, q.w, LAYER.path, 3); }       // S0006 38: footways and sidewalks, cut off the asphalt   // S0004 18: the sidewalk of each main road and street, beyond kerb and bike lane
   // S0006 44: the paved squares of Kulturpark (concrete slabs, 2 m), under every road, path and car park that crosses them
   if (plan.site.paved?.length) {
-    const sq = new Builder(); for (const g of plan.site.paved) fillPoly(sq, g.r, LAYER.square, 4);
+    const sq = new Builder(), setts = new Builder(), sqRing = plan.square?.ring;
+    for (const g of plan.site.paved) fillPoly(sqRing && g.r.length === sqRing.length && g.r.every((v, i) => v === sqRing[i]) ? setts : sq, g.r, LAYER.square, 4);
     mesh(sq, layerMat(squareTex(), 'square', { color: 0xffffff, ...surface('plaster', 4, 0.35) }), group);
+    mesh(setts, layerMat(settsTex(), 'square', { color: 0xffffff, roughness: 0.95 }), group);      // S0008 05: the square of Aupark is paved with small grey setts
+    if (plan.square) { const sb = buildSquareBenches(plan.square); if (sb) group.add(sb); }
   }
   // car parks: asphalt a few cm above the streets, so a lot that overlaps a street or a park never shares its plane
   const lot = new Builder();

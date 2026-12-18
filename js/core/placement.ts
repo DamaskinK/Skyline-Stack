@@ -25,6 +25,8 @@ import { clipOldTracks, clipRoutes, HLAVNA, onBikeLane, planHlavna, runsWhere } 
 import { crossPoint, onZebra, pathLength, planCrossWalks } from './crossings.js';
 import type { Crossing } from './crossings.js';
 import { carvePassages, planAlleys } from './passages.js';
+import { benchCircles, benchRings, detourRoute, seatSpots } from './square.js';
+import type { SquareSpec } from './square.js';
 import type { Alley } from './passages.js';
 import { FEW_SHOPS, frontageWays, isCentre, planShopfronts } from './shopfronts.js';
 import type { Shopfront } from './shopfronts.js';
@@ -364,7 +366,7 @@ export function makeSite(osm: OsmExtract, kept: number[] = keptBuildings(osm), t
 // ── the kinds of things that are placed, and what each must keep away from ──
 export type Kind = 'person' | 'sitter' | 'tree' | 'hedge' | 'bed' | 'bush' | 'lamp' | 'carStreet' | 'carLot' | 'bench' | 'bin' | 'bollard' | 'rack' | 'planter' | 'kiosk' | 'stop' | 'sign'
   | 'shop' | 'terrace' | 'busker' | 'pole' | 'platform' | 'padSlab' | 'tower' | 'bikeLane' | 'tramBed' | 'block'
-  | 'kerb' | 'zebra' | 'dash' | 'manhole' | 'drain' | 'tlight';
+  | 'kerb' | 'zebra' | 'dash' | 'manhole' | 'drain' | 'tlight' | 'squarebench';
 // Clearances in metres between the object's footprint and the real edge of the obstacle (undefined = that obstacle does not matter).
 // foot: 'full' = the whole width of the footway, number = that many metres from its centre line. Objects never overlap each other (`solid`).
 interface Rule { b?: number; road?: number; foot?: 'full' | number; bike?: number; tram?: number; basin?: number; river?: number; pad?: boolean; tower?: boolean; solid?: boolean }
@@ -380,6 +382,7 @@ export const RULES: Record<Kind, Rule> = {
   lamp: { b: 0.2, road: 0.2, foot: 0.3, bike: 0.2, tram: 0.2, basin: 0.3, river: 0.3, pad: true, tower: true, solid: true },
   carStreet: { b: 0.2, bike: 0.1, tram: 0.1, basin: 0.3, river: 0.3, foot: 0.3, pad: true, tower: true, solid: true },
   carLot: { b: 0.2, road: 0.1, bike: 0.1, tram: 0.1, basin: 0.3, river: 0.3, foot: 0.3, pad: true, tower: true, solid: true },
+  squarebench: { road: 0.1, bike: 0.1, tram: 0.1, basin: 0.3, river: 0.3, pad: false, tower: true, solid: true },     // S0008 05: a round bench of the square: it stands on the paving, the footways that cross the open square do not matter
   bench: { b: 0.2, road: 0.2, foot: 0.3, bike: 0.2, tram: 0.2, basin: 0.3, river: 0.3, pad: true, tower: true, solid: true },
   bin: { b: 0.1, road: 0.2, foot: 0.3, bike: 0.2, tram: 0.2, basin: 0.3, river: 0.3, pad: true, tower: true, solid: true },
   bollard: { b: 0.1, road: 0.1, foot: 0.3, bike: 0.1, tram: 0.1, basin: 0.2, river: 0.3, pad: true, tower: true, solid: true },
@@ -465,7 +468,7 @@ export interface Plan {
   lamps: number[][]; cars: number[][]; carKinds: ('street' | 'lot')[];
   bikeLanes: { p: Line; w: number; cycleway: boolean; ow?: boolean }[]; walks: { p: Line; w: number }[]; bikeRoutes: { p: Line; len: number; d: number; loop?: boolean }[];
   items: Record<string, number[][]>; benches: number[][]; shops: Shopfront[]; terraces: { x: number; z: number; rot: number; unit: number }[]; alleys: Alley[]; centre: boolean; musicians: { x: number; z: number; rot: number }[];
-  sit: { x: number; z: number; rot: number }[]; stand: { x: number; z: number; rot: number; mate: boolean }[];
+  sit: { x: number; z: number; rot: number; sq?: boolean }[]; stand: { x: number; z: number; rot: number; mate: boolean }[];
   tramLines: Route[]; tramBeds: { p: Line; paved: boolean }[];
   oldTracks: Line[]; hlavnaWalks: Line[];             // S0006 40: the old tram tracks of Hlavna set in the paving (no tram, no stop) and its pedestrian lanes beyond the bike lanes (js/core/hlavna.ts)
   poles: [number, number, number][]; platforms: { x: number; z: number; r: number; s: number; line: number; side: 1 | -1; off?: number; w?: number }[];
@@ -478,6 +481,7 @@ export interface Plan {
   crossings: Crossing[];                               // S0006 36: the zebras walkers cross on (js/core/crossings.ts)
   routes: { car: Line[]; carInfo: { w: number }[]; walk: Line[]; bike: Line[] };   // carInfo[i]: carriageway width of car[i]
   dropped: Record<string, number>;
+  square?: SquareSpec | null;                          // S0008 05: the square between Aupark and the monument (js/core/square.ts): its benches, lamps and the walking lines round them
   roads?: RoadPlan | null;                             // S0007 01: the road plan of a plot drawn from it (js/core/road-plan.ts): its zebras, stop lines, markings and bike strips are the ones drawn
 }
 /** S0007 01, 02: the plots whose roads are drawn from the road plan: all five Kosice plots (other extracts keep the old crossing, marking and bike-lane planners until S0007 06). */
@@ -515,7 +519,7 @@ export function trimCorners(osm: OsmExtract, pts: number[]): OsmExtract {
   }) };
 }
 
-export function planNearRing(osm00: OsmExtract, opts: { towers?: Circle[]; landmarks?: Ring[]; modelParks?: Ring[]; paved?: Ring[]; trims?: number[]; woods?: Ring[]; hide?: Set<string> | null } = {}): Plan {
+export function planNearRing(osm00: OsmExtract, opts: { towers?: Circle[]; landmarks?: Ring[]; modelParks?: Ring[]; paved?: Ring[]; trims?: number[]; woods?: Ring[]; square?: SquareSpec | null; hide?: Set<string> | null } = {}): Plan {
   const osm0 = carvePassages(trimCorners(stopBays(evenWidths(osm00)), opts.trims || [])).osm, towers = opts.towers || [], lms = opts.landmarks || [], kept = keptBuildings(osm0, towers, lms), pad = planPad(osm0, kept, towers, lms);
   const osm = clipNetwork(trimNetwork(osm0, towers, pad, opts.paved || []), kept, towers, lms), site = { ...makeSite(osm, kept, towers, lms, opts.modelParks || [], opts.paved || [], opts.woods || []), pad };
   const plan: Plan = {
@@ -574,6 +578,14 @@ export function planNearRing(osm00: OsmExtract, opts: { towers?: Circle[]; landm
   kerbGaps((x, z) => drawnRoads.some((r) => x > r.box[0] - r.w && x < r.box[2] + r.w && z > r.box[1] - r.w && z < r.box[3] + r.w && pointLine(x, z, r.p) < r.w / 2) || plan.fills.some((f, i) => { const b = fillBoxes[i]; return x > b[0] && x < b[2] && z > b[1] && z < b[3] && pointInRing(f, x, z); }));      // (asphalt as drawn)
   planPaths(plan);
   plan.alleys = planAlleys(osm.roads, site.buildings.map((b) => ({ r: b.r, box: b.box })));      // S0006 45: narrow ways between house walls
+  // S0008 05: the round benches of the square are solid footprints before anything else is placed; their young trees, lamps and seated people follow
+  if (opts.square) {
+    plan.square = opts.square;
+    for (const b of opts.square.benches) for (const ring of benchRings(b)) plan.placed.push({ kind: 'squarebench', x: b.x, z: b.z, rot: 0, ring });
+    for (const b of opts.square.benches) if (b.tree) plan.trees.push([b.x, b.z, b.tree, [0, 0, 1][Math.floor(hash(b.z, b.x) * 3)]]);
+    for (const [x, z] of opts.square.lamps) if (bbIn(x, z, 4) && solidFree('lamp', x, z)) plan.lamps.push([x, 0.03, z, 0]);
+    for (const b of opts.square.benches) for (const q of seatSpots(b)) plan.sit.push({ ...q, sq: true });
+  }
 
   // ── vegetation in the parks ──
   for (const g of osm.parks) {
@@ -1279,6 +1291,10 @@ function planWalkRoutes(osm: OsmExtract, plan: Plan): void {
   const mk = (p: Line) => ({ p, len: lineLen(p), d: dOf(p) });
   planCrossWalkways(plan);
   plan.routes.walk = [...alleyWays.map(mk).filter((r) => r.len > 10 && r.d > 18 && r.d < 160), ...footways.map(mk).filter((r) => r.len > 30 && r.d > 18 && r.d < 160)].sort((a, b) => a.d - b.d).slice(0, 30).map((r) => r.p);
+  if (plan.square) {      // S0008 05: the lines across the square, and every footway that runs over it, go round the round benches
+    const circles = benchCircles(plan.square.benches);
+    plan.routes.walk = [...plan.routes.walk, ...plan.square.routes].map((p) => detourRoute(p, circles));
+  }
 }
 
 /** S0006 36: the zebras with free pavement beyond both ends (no asphalt, bike lane, house, water, pole or other object there) and no tram track across them become crossings. */

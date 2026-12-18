@@ -6,7 +6,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 const args = process.argv.slice(2), opt = (k, d) => { const i = args.indexOf(`--${k}`); return i >= 0 ? args[i + 1] : d; };
 const out = opt('out', 'work/tasks/S0008-buildings-and-places/shots/05'), tag = opt('tag', 'after'), quality = opt('quality', 'high'), only = opt('only', null)?.split(',');
-const hours = opt('hours', '13').split(',').map(Number), PLOT = 1, [W, H] = [Number(opt('w', 1280)), Number(opt('h', 720))];
+const hours = opt('hours', '13').split(',').map(Number), PLOT = 3, [W, H] = [Number(opt('w', 1280)), Number(opt('h', 720))];
 mkdirSync(out, { recursive: true });
 const browser = await chromium.launch({ headless: true, executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', args: ['--ignore-gpu-blocklist', '--enable-gpu-rasterization'] });
 const page = await browser.newPage({ viewport: { width: W, height: H } });
