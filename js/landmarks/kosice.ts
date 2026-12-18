@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import type { LevelAssets } from '../types.js';
 import { glowMats } from '../world.js';
+import { HAZE_FOG_GLSL } from '../baked-facades.js';
 import { fountainJets } from './fountain-jets.js';
 import { xmasOn } from '../christmas.js';
 import { buildSturova, clearance as sturovaClear } from './sturova.js';
@@ -160,12 +161,16 @@ function fountain(parts: Parts) {                                               
 // A model's materials are named <model>_atlas (emission texture: lit windows), <model>_tiles and <model>_stone (no emission map: a flat warm tint as the procedural materials).
 const FLAT_GLOW: Record<string, number> = { tiles: 0x3a2e12, stone: 0x2a2418 };
 const LOD_DIST: Record<string, number[]> = { cathedral: [0, 150, 380], theatre: [0, 160, 400], urban: [0, 130, 320], chapel: [0, 120, 300], immaculata: [0, 90, 220], fountain: [0, 70, 180] };
+// S0008 11: the cathedral's LOD2 in the GLB is broken (the decimation tore the north tower and the roofs into spikes), and from 380 m on, so from
+// Juzna trieda (517 m) and every plot farther away, the cathedral was not to be made out. Its far level is LOD1 (same three meshes: no extra draw call).
+const FAR_FROM_LOD1 = new Set(['cathedral']);
 function blenderModel(srcNode: THREE.Object3D, id: string, dist: number[] = LOD_DIST[id]) {
   const lod = new THREE.LOD(); lod.name = id;
   const levels: THREE.Object3D[] = [];
   const re = new RegExp(`^${id}_LOD(\\d)$`);
   const src = srcNode.clone(true);                                                                                    // the GLTF scene is cached: never take nodes out of it
   src.traverse((o) => { const m = re.exec(o.name); if (m) levels[+m[1]] = o; });                                    // a node with several materials arrives as a Group of meshes
+  if (FAR_FROM_LOD1.has(id) && levels[1]) levels[2] = levels[1].clone();                                            // the shared geometry of LOD1 again, drawn without shadows (below)
   const tris = (o: THREE.Object3D) => { let t = 0; o.traverse((m) => { if (m instanceof THREE.Mesh) t += (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3; }); return t; };
   levels.forEach((m, i) => {
     if (!m) return;
@@ -176,6 +181,10 @@ function blenderModel(srcNode: THREE.Object3D, id: string, dist: number[] = LOD_
       const mat = mesh.material = mesh.material.clone();                                                       // own material: the glow below must not touch the cached one
       if (mat.emissiveMap) { mat.emissive.set(0xffffff); mat.emissiveIntensity = 0; glowMats.push(mat); }          // lit windows and floodlit stone follow the scenery glow
       else { const k = /_(tiles|stone)/.exec(mat.name)?.[1] ?? 'stone'; mat.emissive = new THREE.Color(FLAT_GLOW[k]); mat.emissiveIntensity = 0; glowMats.push(mat); }
+      // S0008 11: cap clear-weather fog like the far city (HAZE_FOG_GLSL) so landmarks beyond fog.far (~1.7 km, e.g. from Terasa at 1.9 km) keep their colour and outline; thick fog / storm (fogFar < 500 m) still hides them.
+      const prev = mat.onBeforeCompile;
+      mat.onBeforeCompile = (sh: THREE.WebGLProgramParametersWithUniforms, r: THREE.WebGLRenderer) => { prev?.call(mat, sh, r); sh.fragmentShader = sh.fragmentShader.replace('#include <fog_fragment>', HAZE_FOG_GLSL); };
+      mat.customProgramCacheKey = () => 'landmark-haze';
     });
     lod.addLevel(m, dist[i] ?? 400);
   });
