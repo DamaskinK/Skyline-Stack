@@ -20,6 +20,7 @@ import { landmarkFootprints as civicFootprints } from './landmarks/galeria.js';
 import { landmarkFootprints as parkFootprints } from './landmarks/kulturpark.js';
 import { FAR_IDS as auparkFarIds, landmarkFootprints as auparkFootprints } from './landmarks/aupark.js';
 import { FAR_IDS as casinoFarIds, landmarkFootprints as casinoFootprints } from './landmarks/casinohotel.js';
+import { FAR_IDS as dargovFarIds, landmarkFootprints as dargovFootprints } from './landmarks/dargov.js';
 import { KOSICE_LANDMARKS } from './core/landmark-sites.js';
 import { circleRing } from './core/geometry2d.js';
 import type { Box4 } from './core/geometry2d.js';
@@ -234,8 +235,8 @@ export function buildMiddleFar(opts: MiddleFarOptions = {}): THREE.Group {
   group.userData.footprints = [];                                                    // the city is real OpenStreetMap data: the audit checks only the rules below
   group.userData.rules = { near: nearBox, clear: clear.map((c) => circleRing(c.x, c.z, c.r, 16)), riverX, riverClear: RIVER_CLEAR };
   group.add(terrainMesh(0, EXT_A, 48, 256, 1.8, TEX_A, groundTexture(false, true), 0, 'terrain'), terrainMesh(EXT_A - 100, EXT, 40, 256, 1.0, TEX, groundTexture(false), 0.4, 'terrain-mid'), terrainMesh(EXT - 150, EXT2, 56, 512, 1.5, TEX2, groundTexture(true), 0.7, 'terrain-outer'), ...(riverMesh(nearBox) ? [riverMesh(nearBox) as THREE.Mesh] : []));
-  replaceFarBuildings(auparkFarIds); replaceFarBuildings(casinoFarIds);
-  const farOpts: FarCityOpts = { plot, nearBox, clear, terrainY, riverEdge, exclude: [...landmarkFootprints(), ...civicFootprints(KOSICE_LANDMARKS), ...parkFootprints(KOSICE_LANDMARKS), ...auparkFootprints(KOSICE_LANDMARKS), ...casinoFootprints(KOSICE_LANDMARKS)].map((f) => f.ring) };
+  replaceFarBuildings(auparkFarIds); replaceFarBuildings(casinoFarIds); replaceFarBuildings(dargovFarIds);
+  const farOpts: FarCityOpts = { plot, nearBox, clear, terrainY, riverEdge, exclude: [...landmarkFootprints(), ...civicFootprints(KOSICE_LANDMARKS), ...parkFootprints(KOSICE_LANDMARKS), ...auparkFootprints(KOSICE_LANDMARKS), ...casinoFootprints(KOSICE_LANDMARKS), ...dargovFootprints(KOSICE_LANDMARKS)].map((f) => f.ring) };
   FAR_STATE = { group, opts: farOpts };
   const res = buildFarCity(group, plainMaterial(), farOpts);
   const tr = buildFarTrees(group, plainMaterial(), { plot, nearBox, clear, terrainY, riverEdge });

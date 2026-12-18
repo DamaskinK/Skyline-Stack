@@ -128,6 +128,12 @@
       "bytes": 1351536
     },
     {
+      "id": "dargov",
+      "type": "gltf",
+      "url": "assets/levels/kosice/dargov.glb",
+      "bytes": 1348224
+    },
+    {
       "id": "osloboditelov",
       "type": "gltf",
       "url": "assets/levels/kosice/osloboditelov.glb",

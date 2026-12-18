@@ -11,6 +11,7 @@ import { buildGaleria, clearance as galeriaClear } from './galeria.js';
 import { buildKulturpark, buildKulturparkExtras, clearance as kulturparkClear } from './kulturpark.js';
 import { buildAupark, clearance as auparkClear } from './aupark.js';
 import { buildCasinoHotel, clearance as casinoClear } from './casinohotel.js';
+import { buildDargov, clearance as dargovClear } from './dargov.js';
 import { Parts, landmarkMaterials, lathe, box, cyl, extrude, archShape, roundArch, gableRoof, shedRoof, stretchUV } from './style.js';
 
 // OSM names of the footprints the models replace
@@ -33,7 +34,7 @@ const AT: Record<'cathedral' | 'theatre' | 'chapel' | 'urban' | 'fountain' | 'im
 // Circles (city frame, metres) the procedural middle ring keeps clear when these landmarks lie beyond the near ring (r = footprint radius + a block's reach)
 export const clearance = [
   { x: AT.cathedral.x, z: AT.cathedral.z, r: 85 }, { x: AT.urban.x, z: AT.urban.z, r: 50 }, { x: AT.chapel.x, z: AT.chapel.z, r: 50 }, { x: AT.theatre.x, z: AT.theatre.z, r: 75 },
-  { x: AT.fountain.x, z: AT.fountain.z, r: 32 }, { x: AT.immaculata.x, z: AT.immaculata.z, r: 24 }, ...sturovaClear, ...galeriaClear, ...kulturparkClear, ...auparkClear, ...casinoClear,
+  { x: AT.fountain.x, z: AT.fountain.z, r: 32 }, { x: AT.immaculata.x, z: AT.immaculata.z, r: 24 }, ...sturovaClear, ...galeriaClear, ...kulturparkClear, ...auparkClear, ...casinoClear, ...dargovClear,
 ];
 
 // ring of columns / half cylinders helper
@@ -209,6 +210,7 @@ export function build(assets?: LevelAssets) {
   if (!procedural) { const kp = buildKulturpark(assets, blenderModel); if (kp) root.add(kp); for (const c of buildKulturparkExtras(assets, blenderModel)) root.add(c); }     // S0006 10 / 44: Kulturpark, the barracks, halls, tie canopy, court with its kids and park furniture (js/landmarks/kulturpark.ts)
   if (!procedural) for (const c of [...buildCasinoHotel(assets, blenderModel).children]) root.add(c);   // S0008 03: the casino building and the hotel tower (js/landmarks/casinohotel.ts)
   if (!procedural) for (const c of [...buildAupark(assets, blenderModel).children]) root.add(c);   // S0006 27: Aupark, Aupark Tower and the Namestie osloboditelov monument (js/landmarks/aupark.ts)
+  if (!procedural) for (const c of [...buildDargov(assets, blenderModel).children]) root.add(c);   // S0008 04: the Dargov department store (js/landmarks/dargov.ts)
   root.userData.stats = { cathedral: cat.userData.tris, theatre: th.userData.tris };
   return root;
 }
