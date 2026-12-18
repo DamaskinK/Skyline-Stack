@@ -1,6 +1,7 @@
 // Footprints of the hand-built Kosice landmark models (js/landmarks/kosice.ts) as plain data, in the frame of the city (x east, z south, origin = the build site of plot 4),
 // so the placement plan (js/core/placement.ts) keeps every tree, bench, stall, musician, car and street away from them. They are the convex hulls of the first LOD of each model
 // (read back with `__debug.landmarkHulls()` on plot 4); if a model or its spot in kosice.ts changes, read them again. Flat [x, z, x, z ...] rings.
+import type { SquareBench, SquareSpec } from './square.js';
 export const KOSICE_LANDMARKS: Record<string, number[]> = {
   'st-elisabeth': [15.5, 59.5, 28.3, 59.5, 50.6, 59.7, 61.5, 59.8, 75, 74.9, 77.4, 78.1, 77.8, 79.4, 77.8, 83.4, 77.4, 84.7, 75, 87.9, 67.4, 98.3, 61.5, 103, 50.6, 103.1, 28.3, 103.2, 15.5, 103.2],
   'st-urban': [32.2, 33.2, 47.9, 27, 53.8, 42.2, 38.1, 48.4],
@@ -48,6 +49,28 @@ export const KULTURPARK_PAVED: number[][] = [
 ];
 /** The park outline of Kulturpark (OSM way 52314204): the model brings its own benches, young trees, fences and decks, so the plan places no tree, hedge, bed, bench or other prop inside it. */
 export const KULTURPARK_OUTLINE: number[] = [-143,920.5,-126,917.3,-126,916.9,-124.6,916.7,-122.6,916.3,-127.6,890.3,-127.9,888.9,-121.3,887.6,-120.9,887.5,-114.8,886.3,-112.1,885.6,-108.4,884.9,-107.6,884.8,-102.4,883.8,-62.4,876.4,-12.9,867.2,-11.9,872.6,-11.2,876.6,-11,877.7,-10.6,879.9,-8.1,879.4,-5.8,892.1,-8.4,892.6,-8,894.5,-2.9,893.6,0.1,893,3.2,892.4,3.8,892.3,22,888.9,22.9,888.7,25.8,888.2,29.6,887.5,29.2,885.3,28.9,884.1,28.6,882.3,26.7,872.5,26.3,870.3,24.5,860.6,23.4,854.9,22.2,848.9,19.2,833.1,18.4,828.9,16.4,818.5,16,816.6,15.1,811.9,14.9,810.7,14.7,809.6,13.9,805.3,13.7,803.4,13.6,803.1,13.1,800.8,44.7,794.3,46.6,794,49.7,793.2,32.7,729.3,-12.7,718,-56.8,706.7,-79.4,700,-90.6,696.3,-99.7,697.3,-101.5,698.3,-105.4,703.1,-109.7,704.6,-112,705.4,-114.3,706.3,-116.7,707.1,-119,707.9,-121.3,708.7,-123.7,709.6,-126,710.4,-128.3,711.2,-130.7,712,-133,712.9,-135.3,713.7,-136.3,714,-137.7,714.5,-140,715.4,-142.3,716.2,-144.7,717,-147,717.8,-149.3,718.7,-151.6,719.5,-154,720.3,-156.3,721.1,-158.6,722,-161,722.8,-163.3,723.6,-165.6,724.5,-168,725.3,-170.3,726.1,-172.6,726.9,-175,727.8,-177.3,728.6,-179.6,729.4,-182,730.2,-184.3,731.1,-186.6,731.9,-189,732.7,-191.3,733.6,-193.6,734.4,-196,735.2,-202.2,737.5,-205.6,738.7,-216.8,742.8,-220.1,744,-221.2,744.4,-223.9,746.5,-225.1,748,-225.8,748.8,-226.9,751.5,-227.2,754.5,-226.9,755.6,-225.5,759.5,-218.3,778.8,-216.6,778.5,-215.5,778.3,-214.6,778.1,-196,827.9,-195.6,828.9,-195.2,829.9,-164.7,911.6,-163.3,915.2,-162.7,916.7,-161.2,918.8,-159.3,920.6,-157.8,921.4,-156.5,922,-153.8,922.3,-150.6,922,-146.8,921.3];
+/** S0008 05: the square between Aupark and the Red Army monument, in the frame of plot 1 (Juzna trieda), whose site is (JUZNA_AT) from the city origin; the data stand in that frame so they read
+ *  against assets/levels/kosice/plots/juzna.json. The ring runs along the footways and park edges of OpenStreetMap (ODbL): the east edge of the monument lawn on the west, the footway along
+ *  the Aupark wall on the east, the footway along the street on the south and the footway to the pedestrian way on the north. The four grass circles (the trees) are OSM polygons.
+ *  The positions of the drums, the lamps and the walking lines are set by eye from the developer's Street View photo (May 2025), not measured. */
+export const JUZNA_AT = { x: 295.23, z: 535.45 };
+const SQUARE_RING = [-62, -100, -9, -108, 1.5, -77, -38, -61.5, -42, -62, -46, -68, -45, -72, -46, -78, -48, -84, -54, -88, -60, -90.5, -65, -97];
+const SQUARE_BENCHES: SquareBench[] = [
+  // the OSM grass circles: three young trees in a round bench, the biggest circle with only a stone kerb
+  { cls: 'ring', x: -44.6, z: -90.2, s: 2.0, tree: 0.52 }, { cls: 'ring', x: -44.6, z: -95.2, s: 2.0, tree: 0.46 }, { cls: 'ring', x: -53, z: -96.1, s: 2.0, tree: 0.5 },
+  { cls: 'kerb', x: -50.8, z: -92.8, s: 1.7, tree: 0.62 },
+  // plain drums of different sizes, loosely along the way from the monument to the entrance (by eye)
+  { cls: 'drum', x: -33, z: -85, s: 2.3 }, { cls: 'drum', x: -40, z: -75.5, s: 1.7 }, { cls: 'drum', x: -37, z: -68.5, s: 1.2 },
+  { cls: 'drum', x: -12.5, z: -72, s: 2.0 }, { cls: 'drum', x: -23, z: -77, s: 1.1 },
+];
+const SQUARE_LAMPS: [number, number][] = [[-41, -99], [-25, -103], [-7, -88], [-34, -64.5], [-14, -69]];
+const SQUARE_ROUTES = [[-16, -97, -37, -63], [-30, -106, -8, -72], [-62, -99.5, -10, -108]];
+/** The square of the plot whose site lies (off.x, off.z) from the city origin, in the frame of that plot; null for a plot that does not reach it. */
+export const squareSpec = (id: string, off: { x: number; z: number }): SquareSpec | null => {
+  if (id !== 'kosice' || Math.hypot(off.x - JUZNA_AT.x, off.z - JUZNA_AT.z) > 200) return null;
+  const dx = JUZNA_AT.x - off.x, dz = JUZNA_AT.z - off.z, mv = (r: number[]): number[] => r.map((v, i) => v + (i % 2 ? dz : dx));
+  return { ring: mv(SQUARE_RING), benches: SQUARE_BENCHES.map((b) => ({ ...b, x: b.x + dx, z: b.z + dz })), lamps: SQUARE_LAMPS.map(([x, z]) => [x + dx, z + dz] as [number, number]), routes: SQUARE_ROUTES.map(mv) };
+};
 const MODEL_PARKS: Record<string, number[][]> = { kosice: [KULTURPARK_OUTLINE] };
 const shifted = (r: number[], off: { x: number; z: number }): number[] => r.map((v, i) => v - (i % 2 ? off.z : off.x));
 /** Kulturpark: the wooded middle and south of the park, the denser NW band around SteelPark, and the Rastislavova/Vojvodska verge strips for street trees (S0006 44, 50). */
@@ -58,8 +81,8 @@ export const KULTURPARK_WOODS: number[][] = [
   [20, 728, 35, 728, 51, 794, 37, 797, 20, 735],
 ];
 export const woodRings = (id: string, off: { x: number; z: number }): number[][] => (id === 'kosice' ? KULTURPARK_WOODS : []).map((r) => shifted(r, off));
-/** The paved squares of a city in the frame of a plot whose site lies (off.x, off.z) from the city origin. */
-export const pavedRings = (id: string, off: { x: number; z: number }): number[][] => (id === 'kosice' ? KULTURPARK_PAVED : []).map((r) => shifted(r, off));
+/** The paved squares of a city in the frame of a plot whose site lies (off.x, off.z) from the city origin; the square of Aupark comes last (it is drawn with grey setts). */
+export const pavedRings = (id: string, off: { x: number; z: number }): number[][] => [...(id === 'kosice' ? KULTURPARK_PAVED : []).map((r) => shifted(r, off)), ...[squareSpec(id, off)?.ring].filter((r): r is number[] => !!r)];
 /** The corners to trim from the OSM buildings (see KULTURPARK_TRIMS), in the frame of the plot. */
 export const buildingTrims = (id: string, off: { x: number; z: number }): number[] => (id === 'kosice' ? shifted(KULTURPARK_TRIMS, off) : []);
 
