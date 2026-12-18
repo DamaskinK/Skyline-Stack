@@ -8,15 +8,15 @@ Signs: "CASINO" on the roof edge and "HOTEL" on the tower, no other names; a bla
 **Blocked by:** None (can start immediately)
 
 **Type:** new
-**Status:** claimed
+**Status:** done
 **Model:** opus for the model (`skyline-modeler`), then `skyline-builder` wires it in
 
 - [x] Footprint and height found in OSM (way ids in the comments); in the Juzna trieda data the likely low part is the 4497 m2 building near (-90, -165), to be confirmed
-- [ ] The generic houses on the footprint are gone, in the plot, the corridor and the far city
+- [x] The generic houses on the footprint are gone, in the plot, the corridor and the far city
 - [x] No real brand on the building
-- [ ] Trees, people, cars and bus stops stay clear of it; the buses in front still run
-- [ ] Shots from the street, the game camera and above, day and night, looked at; budget of the plan kept
-- [ ] `npm test` green, `check.mjs all` PASS High and Low
+- [x] Trees, people, cars and bus stops stay clear of it; the buses in front still run
+- [x] Shots from the street, the game camera and above, day and night, looked at; budget of the plan kept
+- [x] `npm test` green, `check.mjs all` PASS High and Low
 
 ## Comments
 
@@ -59,3 +59,12 @@ https://commons.wikimedia.org/wiki/Category:Hotel_Doubletree_by_Hilton_Ko%C5%A1i
 "Hlavna ulica, hotel Double Tree by Hilton - panoramio.jpg").
 
 Previews by day and night (not committed): `shots/03/casinohotel-{corner,tram,end,hlavna,north,game,above,entrance,shops}[-night].png`, `casinohotel-lod{0,1,2}.png`.
+
+**2026-12-18, the wiring** (`js/landmarks/casinohotel.ts`, registered in `js/landmarks/kosice.ts`, `js/far-ring.ts`, `js/core/landmark-sites.ts`, `manifest.json`)
+Asset `casinohotel` at (209.4, 374.0), LOD [0, 220, 600]. Rings `casino-hotel`, `casino-hotel-tower`, `casino-canopy` as in the comment above. Ways 27037739, 578219579, 722982064 are
+dropped from the far city and the corridor (`FAR_IDS`, like Aupark) and from the plot by the rings; 48286993 and 556758956 stay. Clearance circle r 42 for the middle ring.
+Seen: `tests/browser/s8-03-casino.mjs` (shots in `shots/03/`, not committed): the aerial and the street shots show the model alone on its plot with no generic house under or through it,
+doors and canopy free, lit windows and the HOTEL / CASINO signs at night. The plan audit (trees, props, people, cars clear of the rings) PASSes on all 5 plots. Buses: the traffic and stops
+tests stay green (not looked at one bus passing the front in a shot).
+Numbers: `npx vitest run` 760 passed; `check.mjs all` High PASS, 1098 draw calls (1083 before, +15 incl. moving traffic; model 2 per LOD), Low PASS, 256 draw calls (250 before, the same);
+Low `flicker shadow ground` 0.17 %. Open: at night the underside of the entrance canopy is pure white (looks too bright, a model matter).

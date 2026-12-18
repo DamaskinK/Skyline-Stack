@@ -122,6 +122,12 @@
       "bytes": 1162608
     },
     {
+      "id": "casinohotel",
+      "type": "gltf",
+      "url": "assets/levels/kosice/casinohotel.glb",
+      "bytes": 1351536
+    },
+    {
       "id": "osloboditelov",
       "type": "gltf",
       "url": "assets/levels/kosice/osloboditelov.glb",

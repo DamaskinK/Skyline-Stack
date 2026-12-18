@@ -35,6 +35,10 @@ export const KOSICE_LANDMARKS: Record<string, number[]> = {
   'aupark': [487.8, 280.1, 519.5, 339.8, 491.2, 354.9, 490.5, 353.5, 299.8, 455.7, 286.8, 419.2, 290.7, 417.1, 288.8, 412.1, 294.7, 407.9, 298.5, 412.8, 304.1, 409.9, 301.5, 403.0, 308.2, 397.6, 313.5, 404.9, 316.5, 403.3, 308.7, 388.4, 465.7, 290.6, 463.6, 286.6, 502.6, 249.4, 512.0, 267.2],
   'aupark-tower': [512.6, 268.3, 521.1, 284.2, 522.6, 288.9, 529.9, 300.8, 540.4, 320.4, 541.1, 322.7, 541.1, 325.0, 540.6, 326.9, 539.3, 328.8, 537.5, 330.2, 520.6, 339.2, 489.5, 280.6],
   'aupark-canopy': [283.7, 454.7, 298.1, 447.1, 279.7, 412.2, 265.3, 419.7],
+  // S0008 03 (model scripts/blender/casino-hotel.py): the casino building (way 27037739, inset 0.6 m), the hotel tower part (578219579, for the height; it stands inside the first ring) and the entrance canopy keep-clear (722982064).
+  'casino-hotel': [166.9, 353.1, 218.3, 327.5, 251.9, 395.0, 200.5, 420.6],
+  'casino-hotel-tower': [198.6, 356.6, 219.2, 399.6, 234.9, 392.0, 214.3, 349.1],
+  'casino-canopy': [195.7, 331.0, 198.5, 336.7, 204.9, 333.5, 202.1, 327.9],
   'osloboditelov': [214.8, 449.7, 222.4, 445.1, 231.9, 458.7, 235.1, 464.0, 243.0, 478.7, 235.4, 483.3],
 };
 /** S0006 44: the tie canopy of Kulturpark (scripts/blender/kulturpark-square.py): centre in the city frame, rotation about y in radians (the park grid, 10.7 degrees), 34 x 28 m between the pillars, 8.6 m tall. */
