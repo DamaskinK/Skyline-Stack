@@ -3,6 +3,8 @@
 // Fields marked "placeholder" hold a stand-in until the ticket that owns them lands.
 
 import type { Level } from './types.js';
+import { campaign } from './campaign.js';
+import { xmasDistrict } from './core/xmas-campaign.js';
 
 export const LEVELS: Level[] = [
   {
@@ -38,6 +40,9 @@ export const LEVELS: Level[] = [
     },
   },
 ];
+
+// S0012 01: in the Christmas campaign the five plots of Kosice have the Christmas targets and star rules (decided at page load, see js/campaign.ts).
+if (campaign === 'xmas') { const k = LEVELS[0]; if (k.district) k.district = xmasDistrict(k.district); }
 
 export const levelById = (id: string): Level | null => LEVELS.find((l) => l.id === id) || null;
 export const nextLevel = (id: string): Level | null => { const l = levelById(id); return l ? l.order == null ? null : LEVELS.find((x) => x.order === l.order! + 1) || null : null; };

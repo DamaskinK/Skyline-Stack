@@ -4,6 +4,7 @@
 // Lit materials (`tree_lights`, `stall_glow`) glow at night like the other lit things (world.ts reads `xmasLights`); snow on roofs and stalls comes from the weather's surface patch (js/weather-look.ts).
 import * as THREE from 'three';
 import { settings } from './settings.js';
+import { campaign } from './campaign.js';
 import { loadGltf } from './assets.js';
 import { CHRISTMAS } from './config.js';
 import { spaceOf, areaOf, parseFlag, xmasActive, planMarket, planGarlands, pickBalconies, pickPosts, panelBalconies, spanPose, clearOf, stallRing, rinkRing, hutRing, treeRing, skaterAt } from './core/christmas.js';
@@ -11,7 +12,7 @@ import type { MarketPlan, GarlandPlan } from './core/christmas.js';
 import type { Plan } from './core/placement.js';
 
 /** Would the theme be on with this mode: the URL flag beats the setting; Auto follows the date (and stays off under browser automation, so the other checks do not depend on the calendar). */
-export const xmasWouldBe = (mode: typeof settings.xmas): boolean => xmasActive(mode, new Date(), parseFlag(typeof location !== 'undefined' ? location.search : ''), typeof navigator !== 'undefined' && !!navigator.webdriver);
+export const xmasWouldBe = (mode: typeof settings.xmas): boolean => campaign === 'xmas' || xmasActive(mode, new Date(), parseFlag(typeof location !== 'undefined' ? location.search : ''), typeof navigator !== 'undefined' && !!navigator.webdriver);
 // S0013 03: the theme is decided once, when a level starts to load (`Christmas.prepare`), and holds for that scene: every plot of the run, the story lines, Fero's hat.
 // Changing the setting afterwards changes nothing on screen; the next level (or a restart of this one) reads it again.
 let latched: boolean | null = null;

@@ -229,6 +229,8 @@ export const S = {
   customComplete: (loc: string): string => `${loc} complete`,
   customFailed: (loc: string): string => `${loc} failed`,
   districtCard: (fictional: boolean, country: string, goal: number): string => `${fictional ? 'Made-up city' : country} · 5 plots · goal ${goal} residents`,
+  // S0012 01: the Christmas Kosice campaign card on the district list
+  xmasCampaign: { name: 'Christmas Kosice', locked: 'Finish the story of Kosice to open it', open: (goal: number) => `Kosice in winter · 5 plots, taller towers, stricter stars · goal ${goal} residents`, leave: 'Back to Kosice', leaveSub: 'Leave the Christmas campaign (the page reloads)' },
   districtClosed: (country: string): string => `${country} · opened, not built yet`,
   meterLbl: { crane: 'Crane', wind: 'Wind', precision: 'Precision', lives: 'Lives' },
 

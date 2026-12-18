@@ -19,7 +19,9 @@ import { terrainY } from './far-ring.js';
 import { loadPlotExtract } from './assets.js';
 import { showDistrictTowers, clearDistrictTowers } from './district-towers.js';
 import { Stills } from './plot-stills.js';
-import { loadDistrictProgress } from './settings.js';
+import { loadDistrictProgress, isXmasUnlocked } from './settings.js';
+import { campaign, switchCampaign, takeGo } from './campaign.js';
+import { XMAS_GOAL } from './core/xmas-campaign.js';
 import type { XmasSetting } from './core/christmas.js';
 const XMAS_RESUME = 'skyline_xmas_resume';   // sessionStorage: the plot to start again after the reload for the Christmas setting
 import { cityProgress, nextPlotOf } from './core/district-progress.js';
@@ -148,13 +150,19 @@ export function createUI(game: Game): GameUi {
   function renderModes() {
     pickCustom = loadCustomConfig();
     syncNew();
-    $('#districtCards').innerHTML = DISTRICT_CITIES.filter((c) => c.built).map((c) =>
-      `<button type="button" class="card-opt" data-district="${c.id}"><b>${c.city}</b><span class="sub">${S.districtCard(!!c.fictional, c.country, (c.district as District).goal)}</span></button>`).join('');
+    const xm = campaign === 'xmas';
+    $('#districtCards').innerHTML = DISTRICT_CITIES.filter((c) => c.built && (!xm || c.id === 'kosice')).map((c) =>
+      `<button type="button" class="card-opt" data-district="${c.id}"><b>${xm ? S.xmasCampaign.name : c.city}</b><span class="sub">${xm ? S.xmasCampaign.open((c.district as District).goal) : S.districtCard(!!c.fictional, c.country, (c.district as District).goal)}</span></button>`).join('');
+    // S0012 01: the Christmas campaign opens after the epilogue; before that it shows locked with a hint. In the campaign a card leads back.
+    if (xm) $('#districtCards').innerHTML += `<button type="button" class="card-opt" data-leave-xmas><b>${S.xmasCampaign.leave}</b><span class="sub">${S.xmasCampaign.leaveSub}</span></button>`;
+    else { const open = isXmasUnlocked(); $('#districtCards').innerHTML += `<button type="button" class="card-opt xmas" data-enter-xmas${open ? '' : ' disabled'}><b>${S.xmasCampaign.name}</b><span class="sub">${open ? S.xmasCampaign.open(XMAS_GOAL) : S.xmasCampaign.locked}</span></button>`; }
     // a city that the goal of the one before opened, but that is not built yet (shown, not playable)
     const opened = loadDistrictProgress().cities;
     $('#districtCards').innerHTML += LEVELS.filter((c) => !c.built && opened[c.id]?.opened).map((c) =>
       `<button type="button" class="card-opt" disabled><b>${c.city}</b><span class="sub">${S.districtClosed(c.country)}</span></button>`).join('');
     for (const b of $$('[data-district]')) b.onclick = () => { Sfx.init(); Sfx.uiOk(); districtMap.render(b.dataset.district); show('sMap'); };
+    for (const b of $$('[data-enter-xmas]')) b.onclick = () => { Sfx.init(); Sfx.uiOk(); switchCampaign('xmas'); };
+    for (const b of $$('[data-leave-xmas]')) b.onclick = () => { Sfx.uiOk(); switchCampaign('normal', false); };
   }
   renderModes();
   // District map (S0002 05). Play loads the scene of the plot and runs it with the plot's rules.
@@ -493,6 +501,7 @@ export function createUI(game: Game): GameUi {
   const ui: GameUi = {
     show, toMenu,
     resumeAfterReload() {
+      if (takeGo()) { districtMap.render('kosice'); stack = ['sTitle', 'sNew']; show('sMap'); return; }   // S0012 01: after the switch of the campaign the plot map opens
       let r: { city: string; plot: string; diff: DifficultyId } | null = null;
       try { const raw = sessionStorage.getItem(XMAS_RESUME); sessionStorage.removeItem(XMAS_RESUME); r = raw ? JSON.parse(raw) : null; } catch { /* storage blocked: back to the menu */ }
       if (r && typeof r.city === 'string' && typeof r.plot === 'string' && r.diff in DIFFICULTY) void startGame('plot', r.diff, r.city, r.plot);
