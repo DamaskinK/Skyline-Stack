@@ -71,13 +71,13 @@
       "id": "galeria",
       "type": "gltf",
       "url": "assets/levels/kosice/galeria.glb",
-      "bytes": 1681276
+      "bytes": 1645428
     },
     {
       "id": "galerialot",
       "type": "gltf",
       "url": "assets/levels/kosice/galerialot.glb",
-      "bytes": 843384
+      "bytes": 384160
     },
     {
       "id": "tradecenter",
@@ -120,6 +120,24 @@
       "type": "gltf",
       "url": "assets/levels/kosice/aupark.glb",
       "bytes": 1162608
+    },
+    {
+      "id": "casinohotel",
+      "type": "gltf",
+      "url": "assets/levels/kosice/casinohotel.glb",
+      "bytes": 1351536
+    },
+    {
+      "id": "dargov",
+      "type": "gltf",
+      "url": "assets/levels/kosice/dargov.glb",
+      "bytes": 1348224
+    },
+    {
+      "id": "urban-mall",
+      "type": "gltf",
+      "url": "assets/levels/kosice/urban-mall.glb",
+      "bytes": 648200
     },
     {
       "id": "osloboditelov",

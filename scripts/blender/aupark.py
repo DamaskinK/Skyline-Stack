@@ -137,8 +137,9 @@ def face(pts, role, n, uvs=None):
 def cap(P, y, role, up=True):
     PP = ccw([Q(p) for p in P])
     if len(PP) >= 3: fb.cap(PP, y, role, up)
-def box(u0, u1, y0, y1, w0, w1, role):
-    fb.box(u0, u1, y0, y1, -w1, -w0, role)
+def box(u0, u1, y0, y1, w0, w1, role, bottom=False):
+    """Box; `bottom` for one that hangs in the air (its underside is seen from the street)."""
+    fb.box(u0, u1, y0, y1, -w1, -w0, role, bottom)
 def prism(P, y0, y1, role, top=None):
     fb.prism(ccw([Q(p) for p in P]), y0, y1, role, top=top)
 def cyl(u, w, r, y0, y1, role, n=8, top=True): fb.cyl(u, -w, r, y0, y1, role, n, top)
@@ -154,35 +155,57 @@ def tube(p0, p1, r, role, n=8):
     fb.face([tuple(v) for v in B], [(0, 0)] * n, role, tuple(t)); fb.face([tuple(v) for v in A][::-1], [(0, 0)] * n, role, tuple(-t))
 
 # ------------------------------------------------------------------ facade pieces (all in (u, w), outward normal n)
+def mitre(p, n, d):
+    """The point `d` behind the facade at its end `p`: on the bisector where the outer wall turns, so that the recesses of two walls meet there."""
+    for a, b, m in OUTER:
+        if min(length(p, a), length(p, b)) < 0.05 and n[0] * m[0] + n[1] * m[1] < 0.9999:
+            x, y = n[0] + m[0], n[1] + m[1]; l = math.hypot(x, y) or 1; k = d / max((x * n[0] + y * n[1]) / l, 0.35)
+            return (p[0] - x / l * k, p[1] - y / l * k)
+    return add(p, n, -d)
+
+JAMBS = {}
+def jamb(p, q, y0, y1, role, n):
+    """Jamb p-q of a recess, kept until `build_jambs`: where two recesses of one height meet there is none, their glass meets (two faces back to back on the
+    same points do not survive the vertex merge of fk.assemble either: one of them is lost, and with it a hole)."""
+    JAMBS.setdefault(tuple(round(c, 2) for c in (*p, *q, y0, y1)), []).append((p, q, y0, y1, role, n, fb.lod))
+def build_jambs():
+    for js in JAMBS.values():
+        if len(js) == 1:
+            with fb.detail(js[0][6]): wall(*js[0][:6])
+
 def glazing(a, b, y0, y1, n, role='shop', d=0.4, bay=2.9, fr='alu', transom=3.4):
     """Recessed shop glazing: glass `d` behind the facade line, jambs, soffit, mullions and a transom (LOD0)."""
     t = unit(a, b); L = length(a, b)
-    if L < 0.3: return
-    ai, bi = add(a, n, -d), add(b, n, -d)
-    wall(ai, bi, y0, y1, role, n)
-    wall(a, ai, y0, y1, fr, t); wall(bi, b, y0, y1, fr, (-t[0], -t[1]))
+    if L < 0.3 or y1 - y0 < 0.3: wall(a, b, y0, y1, fr, n); return
+    ai, bi = mitre(a, n, d), mitre(b, n, d); ys = y0 + 0.12
+    if (bi[0] - ai[0]) * t[0] + (bi[1] - ai[1]) * t[1] < 0.3: wall(a, b, y0, y1, fr, n); return          # a short return between two corners
+    wall(ai, bi, ys, y1, role, n)
+    jamb(a, ai, ys, y1, fr, t); jamb(b, bi, ys, y1, fr, (-t[0], -t[1]))
     face([(a[0], y1, a[1]), (b[0], y1, b[1]), (bi[0], y1, bi[1]), (ai[0], y1, ai[1])], fr, (0, -1, 0))
     face([(a[0], y0 + 0.12, a[1]), (b[0], y0 + 0.12, b[1]), (bi[0], y0 + 0.12, bi[1]), (ai[0], y0 + 0.12, ai[1])], fr, (0, 1, 0))
     wall(a, b, y0, y0 + 0.12, fr, n)
     with fb.detail(1):
         s0 = a[0] * t[0] + a[1] * t[1]; k = math.ceil(s0 / bay + 0.05)
+        m0, m1 = (max(0.0, (ai[0] - a[0]) * t[0] + (ai[1] - a[1]) * t[1]) + 0.1, min(L, (bi[0] - a[0]) * t[0] + (bi[1] - a[1]) * t[1]) - 0.1)      # on the glass only
         while k * bay < s0 + L - 0.3:
+            if not m0 < k * bay - s0 < m1: k += 1; continue
             p = add(a, t, k * bay - s0); q0, q1 = add(p, t, -0.05), add(p, t, 0.05)
-            wall(add(q0, n, -d + 0.12), add(q1, n, -d + 0.12), y0, y1, fr, n)
-            wall(add(q0, n, -d), add(q0, n, -d + 0.12), y0, y1, fr, (-t[0], -t[1])); wall(add(q1, n, -d + 0.12), add(q1, n, -d), y0, y1, fr, t)
+            wall(add(q0, n, -d + 0.12), add(q1, n, -d + 0.12), ys, y1, fr, n)
+            wall(add(q0, n, -d), add(q0, n, -d + 0.12), ys, y1, fr, (-t[0], -t[1])); wall(add(q1, n, -d + 0.12), add(q1, n, -d), ys, y1, fr, t)
             k += 1
         if transom and y1 - y0 > transom + 0.5:
-            ti, to = add(a, n, -d), add(a, n, -d + 0.1); tb, tbo = add(b, n, -d), add(b, n, -d + 0.1)
-            wall(to, tbo, y0 + transom, y0 + transom + 0.12, fr, n)
-            face([(to[0], y0 + transom + 0.12, to[1]), (tbo[0], y0 + transom + 0.12, tbo[1]), (tb[0], y0 + transom + 0.12, tb[1]), (ti[0], y0 + transom + 0.12, ti[1])], fr, (0, 1, 0))
+            ti, to, tb, tbo = ai, mitre(a, n, d - 0.1), bi, mitre(b, n, d - 0.1); yt = y0 + transom
+            wall(to, tbo, yt, yt + 0.12, fr, n)
+            for y, up in ((yt + 0.12, 1), (yt, -1)): face([(to[0], y, to[1]), (tbo[0], y, tbo[1]), (tb[0], y, tb[1]), (ti[0], y, ti[1])], fr, (0, up, 0))
 
-def ribbon(a, b, y0, y1, n, role='green', d=0.28, bay=1.5, fr='frame', end=0.6):
-    """Ribbon window: a recessed glass band with jambs, sill and soffit, slim mullions (LOD0); `end` m of wall kept at each end."""
-    t = unit(a, b); L = length(a, b)
-    if L < 2 * end + 1.0: return False
+def ribbon(a, b, y0, y1, n, base, low=0.0, role='green', d=0.28, bay=1.5, fr='frame', end=0.6):
+    """Wall strip y0..y1 with a ribbon window: a recessed glass band with jambs, sill and soffit, slim mullions (LOD0), and `end` m of wall in `base` at
+    each end. Plain wall where the facade is too short or starts (`low`) above the sill."""
+    t = unit(a, b)
+    if length(a, b) < 2 * end + 1.0 or low > y0 + 0.01: wall(a, b, max(low, y0), y1, base, n); return
     a2, b2 = add(a, t, end), add(b, t, -end)
+    wall(a, a2, y0, y1, base, n); wall(b2, b, y0, y1, base, n)
     glazing(a2, b2, y0, y1, n, role, d, bay, fr, transom=0)
-    return True
 
 def fins(a, b, y0, y1, n, bay=2.9, w=0.07, p=0.12, role='frame', f=None):
     """Mullion caps standing proud of a flush glass wall (LOD0); f(u) gives the top height on sloped walls."""
@@ -191,19 +214,26 @@ def fins(a, b, y0, y1, n, bay=2.9, w=0.07, p=0.12, role='frame', f=None):
         k = math.ceil(s0 / bay + 0.02)
         while k * bay < s0 + L - 0.15:
             c = add(a, t, k * bay - s0); q0, q1 = add(c, t, -w / 2), add(c, t, w / 2); o0, o1 = add(q0, n, p), add(q1, n, p)
-            top = f(c[0]) if f else y1
-            wall(o0, o1, y0, top, role, n); wall(q0, o0, y0, top, role, (-t[0], -t[1])); wall(o1, q1, y0, top, role, t)
+            for p0, p1, m in ((o0, o1, n), (q0, o0, (-t[0], -t[1])), (o1, q1, t)):
+                wall_top(p0, p1, y0, f(p0[0]), f(p1[0]), role, m) if f else wall(p0, p1, y0, y1, role, m)
+            for y, up in ((y0, -1), (y1, 1)):                                # both ends closed (a sloped top ends in the canopy)
+                if (up < 0 and y0 > 0.1) or (up > 0 and not f): face([(q0[0], y, q0[1]), (q1[0], y, q1[1]), (o1[0], y, o1[1]), (o0[0], y, o0[1])], role, (0, up, 0))
             k += 1
 
+def slab(a, b, y0, y1, n, d, front, role='frame'):
+    """Closed box standing `d` proud of the line a->b, its front in the rows [(y from, y to, role)], the rest in `role`. Its back is closed too: the OSM
+    facade behind it is not quite straight."""
+    t = unit(a, b); o0, o1 = add(a, n, d), add(b, n, d)
+    for ya, yb, r in front: wall(o0, o1, ya, yb, r, n)
+    wall(a, b, y0, y1, role, (-n[0], -n[1])); wall(a, o0, y0, y1, role, (-t[0], -t[1])); wall(o1, b, y0, y1, role, t)
+    for y, up in ((y1, 1), (y0, -1)): face([(a[0], y, a[1]), (b[0], y, b[1]), (o1[0], y, o1[1]), (o0[0], y, o0[1])], role, (0, up, 0))
+
 def boards(a, b, y, h, n, specs, proud=0.25):
-    """Blank tenant boards: specs = [(s0, s1, role)] metres along a->b."""
+    """Blank tenant boards: specs = [(s0, s1, role)] metres along a->b. In every LOD, like the doors and the roof plant: the baked
+    occlusion behind them is nearly black and would read as a hole without them."""
     t = unit(a, b)
-    with fb.detail(2):
-        for s0, s1, role in specs:
-            p0, p1 = add(a, t, s0), add(a, t, s1); o0, o1 = add(p0, n, proud), add(p1, n, proud)
-            wall(o0, o1, y, y + h, role, n); wall(p0, o0, y, y + h, 'frame', (-t[0], -t[1])); wall(o1, p1, y, y + h, 'frame', t)
-            face([(p0[0], y + h, p0[1]), (p1[0], y + h, p1[1]), (o1[0], y + h, o1[1]), (o0[0], y + h, o0[1])], 'frame', (0, 1, 0))
-            face([(p0[0], y, p0[1]), (p1[0], y, p1[1]), (o1[0], y, o1[1]), (o0[0], y, o0[1])], 'frame', (0, -1, 0))
+    for s0, s1, role in specs:
+        slab(add(a, t, s0), add(a, t, s1), y, y + h, n, proud, [(y, y + h, role)])
 
 _text_cache = {}
 def text_mesh(s):
@@ -233,7 +263,7 @@ def letters(s, anchor, t, n, height, role, gap=0.1):
 def conifer(u, w, y, h, r, seed=0):
     """Small spruce on the roof terrace: a trunk and two stacked octagonal cones."""
     with fb.detail(2):
-        cyl(u, w, 0.12, y, y + h * 0.25, 'trunk', 5, top=False)
+        cyl(u, w, 0.12, y, y + h * 0.18, 'trunk', 5, top=False)           # up to the underside of the lower cone
         for (y0, y1, rr) in ((y + h * 0.18, y + h * 0.7, r), (y + h * 0.5, y + h, r * 0.62)):
             P = [(u + rr * math.cos(2 * PI * k / 8 + seed), w + rr * math.sin(2 * PI * k / 8 + seed)) for k in range(8)]
             for i in range(8):
@@ -282,11 +312,26 @@ def cells():
             out.append(dict(P=P, zone=zone(cx, cw)))
     return out
 CELLS = cells()
+HALL_LAP = 0.3                                               # the hall goes this far up into the canopy slab
+def hall_top(u): return can_bot(u) + HALL_LAP
+def roof_y(zone, u):
+    """Height of a cell's roof slab: a taller neighbour's wall starts there, on the slab, not at the height of the parapet (none stands against a wall)."""
+    return hall_top(u) if zone == 'hall' else HEIGHT[zone]
 def height_at(p):
     for c in CELLS:
         if inside(p, c['P']): return HEIGHT[c['zone']], c['zone']
     if inside(p, TOWER_UW): return HEIGHT['tower'], 'tower'
     return None, None
+
+def outer_edges():
+    """Walls of the mall and the tower that stand in the open: [(a, b, outward normal)]."""
+    out = []
+    for P in [c['P'] for c in CELLS] + [simplify(TOWER_UW, 0.12)]:
+        for i in range(len(P)):
+            a, b = P[i], P[(i + 1) % len(P)]; n = outward(a, b, P)
+            if height_at(add(((a[0] + b[0]) / 2, (a[1] + b[1]) / 2), n, 0.06))[0] is None: out.append((a, b, n))
+    return out
+OUTER = outer_edges()
 
 def side_of(n):
     if n[1] < -0.7: return 'se'
@@ -307,30 +352,18 @@ def clad_main(a, b, y0, y1, n, zone, side):
             wall(a, b, 0.0, 5.2, base, n)
         y0 = 5.2
     if zone == 'white':
-        if y0 < 6.4: wall(a, b, y0, 6.4, base, n)
-        if not ribbon(a, b, max(y0, 6.4), 10.4, n, end=1.5): wall(a, b, max(y0, 6.4), 10.4, base, n)
-        wall(a, b, max(y0, 10.4), top, base, n)
+        wall(a, b, y0, 6.4, base, n); ribbon(a, b, 6.4, 10.4, n, base, y0, end=1.5); wall(a, b, max(y0, 10.4), top, base, n)
     elif side == 'se' and not darkbay:
-        wall(a, b, y0, 6.8, base, n)
-        if ribbon(a, b, 6.8, 9.6, n): wall(a, b, 9.6, 11.2, base, n)
-        else: wall(a, b, 6.8, 11.2, base, n)
-        if ribbon(a, b, 11.2, 13.6, n, end=1.2): wall(a, b, 13.6, top, base, n)
-        else: wall(a, b, 11.2, top, base, n)
+        wall(a, b, y0, 6.8, base, n); ribbon(a, b, 6.8, 9.6, n, base, y0); wall(a, b, max(y0, 9.6), 11.2, base, n)
+        ribbon(a, b, 11.2, 13.6, n, base, y0, end=1.2); wall(a, b, max(y0, 13.6), top, base, n)
     elif side == 'nw' and not darkbay:
-        if y0 < 7.0:
-            wall(a, b, y0, 7.0, base, n)
-            if ribbon(a, b, 7.0, 10.0, n, role='green'): wall(a, b, 10.0, 13.2, base, n)
-            else: wall(a, b, 7.0, 13.2, base, n)
-            wall(a, b, 13.2, top, 'dpanel', n)
-        else: wall(a, b, y0, top, base, n)
-    elif darkbay:
-        wall(a, b, y0, top, 'dpanel', n)
-        with fb.detail(2): ribbon(a, b, 6.4, top - 2.0, n, role='glass', d=0.3, bay=2.9, end=2.0)
+        wall(a, b, y0, 7.0, base, n); ribbon(a, b, 7.0, 10.0, n, base, y0); wall(a, b, max(y0, 10.0), 13.2, base, n)
+        wall(a, b, max(y0, 13.2), top, 'dpanel', n)
     else:
         wall(a, b, y0, top, base, n)
 
 def facade(zone, a, b, n, y0, y1):
-    side = side_of(n)
+    side = side_of(n); grounded = y0 < 0.1
     if zone == 'box':
         glazing(a, b, 0.0, 5.6, n)
         wall(a, b, 5.6, 6.3, 'dpanel', n)
@@ -348,11 +381,11 @@ def facade(zone, a, b, n, y0, y1):
         wall(a, b, H, H + PAR, 'alu', n)
     elif zone in ('main', 'white'):
         clad_main(a, b, y0, HEIGHT[zone] + PAR, n, zone, side)
-    if y0 < 0.1: wall(a, b, -2.5, 0.0, 'plinth', n)
+    if grounded: wall(a, b, -2.5, 0.0, 'plinth', n)
 
 def hall_wall(a, b, y0, n):
-    """Full-height glass of the entrance hall up to the canopy soffit."""
-    wall_top(a, b, y0, can_bot(a[0]), can_bot(b[0]), 'glass', n)
+    """Full-height glass of the entrance hall, up into the canopy slab."""
+    wall_top(a, b, y0, hall_top(a[0]), hall_top(b[0]), 'glass', n)
     fins(a, b, y0, 0, n, f=can_bot)
     if y0 < 0.1: wall(a, b, -2.5, 0.0, 'plinth', n)
 
@@ -376,6 +409,9 @@ def parapet_ring(P, flags, y, h, role):
         j = (i + 1) % n; a, b, ai, bi = P[i], P[j], I[i], I[j]
         wall(bi, ai, y, y + h, role, (-N[i][0], -N[i][1]))
         face([(a[0], y + h, a[1]), (b[0], y + h, b[1]), (bi[0], y + h, bi[1]), (ai[0], y + h, ai[1])], 'alu', (0, 1, 0))
+        t = unit(a, b)                                                       # ends where the parapet stops
+        if not flags[i - 1]: wall(a, ai, y, y + h, role, (-t[0], -t[1]))
+        if not flags[j]: wall(b, bi, y, y + h, role, t)
 
 def build_cells():
     for c in CELLS:
@@ -386,12 +422,12 @@ def build_cells():
             m = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2); hn, zn = height_at(add(m, n, 0.06))
             if z == 'hall':
                 if hn is None: hall_wall(a, b, 0.0, n)
-                elif zn == 'box': hall_wall(a, b, BOX_H + 0.45, n)
+                elif zn == 'box': hall_wall(a, b, BOX_H, n)
                 flags.append(False); continue
             if hn is None: facade(z, a, b, n, 0.0, h); flags.append(True)
-            elif hn < h - 0.01: facade(z, a, b, n, hn + (PAR if zn != 'box' else 0.45), h); flags.append(True)
+            elif hn < h - 0.01: facade(z, a, b, n, roof_y(zn, m[0]), h); flags.append(True)
             else: flags.append(False)
-        if z == 'hall': continue
+        if z == 'hall': face([(p[0], hall_top(p[0]), p[1]) for p in P], 'roof', (0.075, 1, 0)); continue      # inside the canopy slab, open only in the joint to the dark block
         cap(P, h, 'deck' if z == 'box' else 'roof')
         if z == 'atrium': parapet_ring(P, flags, h, PAR, 'alu')
         elif z != 'box': parapet_ring(P, flags, h, PAR, 'dpanel' if z in ('dark', 'dark2') else 'panel')
@@ -423,10 +459,8 @@ def crystals():
                 tube((P[i][0], 0.0, P[i][1]), (top[i][0], H(P[i]), top[i][1]), 0.06, 'frame', 4)
         # doors in the middle face
         m = len(P) // 2; a, b = P[m - 1], P[m]; n = outward(a, b, P + [(u1, 39.0), (u0, 39.0)]); t = unit(a, b); c = add(a, t, length(a, b) / 2)
-        with fb.detail(2):
-            p0, p1 = add(c, t, -1.4), add(c, t, 1.4)
-            wall(add(p0, n, 0.08), add(p1, n, 0.08), 0.0, 2.6, 'shop', n)
-            wall(add(p0, n, 0.08), add(p1, n, 0.08), 2.6, 2.9, 'red', n)
+        lean = max(top[k][1] - P[k][1] for k in (m - 1, m)) * 2.9 / min(H(a), H(b))      # the glass leans out over the doors: stand clear of it
+        slab(add(c, t, -1.4), add(c, t, 1.4), 0.0, 2.9, n, lean + 0.08, [(0.0, 2.6, 'shop'), (2.6, 2.9, 'red')])
 
 # ------------------------------------------------------------------ canopy, struts, hall entrances
 CANOPY = [(-13.0, 9.0), (3.0, 9.0), (8.0, 16.0), (39.0, 16.0), (39.0, 49.5), (-13.0, 48.5)]
@@ -463,7 +497,7 @@ def build_canopy():
         face([(a[0], can_bot(a[0]), a[1]), (b[0], can_bot(b[0]), b[1]), (b[0], can_top(b[0]), b[1]), (a[0], can_top(a[0]), a[1])], 'panel', (n[0], 0, n[1]),
              [(0, 0), (length(a, b) / 6, 0), (length(a, b) / 6, CAN_T / 6), (0, CAN_T / 6)])
     ub = -8.6; yb = can_bot(ub)
-    box(ub - 0.35, ub + 0.35, yb - 0.35, can_top(ub) - 0.12, w0 - 1.0, w1 + 1.0, 'frame')
+    box(ub - 0.35, ub + 0.35, yb - 0.35, can_top(ub) - 0.12, w0 - 1.0, w1 + 1.0, 'frame', bottom=True)
     # two raking struts in a V from one footing in front of the hall up to the ends of the beam
     base = (1.0, 0.25, 27.5)
     for wt in (w0 + 1.4, w1 - 1.4):
@@ -473,8 +507,7 @@ def build_canopy():
         for uu in (-12.0, -4.0, 2.0, 8.0, 14.0, 20.0, 26.0, 32.0):
             for ww in range(14, 62, 4):
                 if not inside((uu, ww), CANOPY) or (u0 - 0.5 < uu < u1 + 0.5 and w0 - 0.5 < ww < w1 + 0.5): continue
-                y = can_bot(uu) - 0.04
-                face([(uu - 0.2, y, ww - 0.2), (uu + 0.2, y, ww - 0.2), (uu + 0.2, y, ww + 0.2), (uu - 0.2, y, ww + 0.2)], 'lamp', (0, -1, 0))
+                face([(uu + i, can_bot(uu + i) - 0.04, ww + j) for i, j in ((-0.2, -0.2), (0.2, -0.2), (0.2, 0.2), (-0.2, 0.2))], 'lamp', (-0.075, -1, 0))
 def ccw_uw(P, up=True):
     """Order (u, w) points so the face built from them faces up / down after the (u, w) -> (u, -w) flip (fb.face fixes the normal anyway)."""
     return P
@@ -482,15 +515,12 @@ def ccw_uw(P, up=True):
 def hall_entrances():
     """Two portals in the hall's SW glass wall (revolving doors), red boards above."""
     a, b = (3.2, 22.3), (5.75, 39.7); t = unit(a, b); n = outward(a, b, OUT_UW)
-    with fb.detail(2):
-        for s in (6.0, 12.5):
-            c = add(a, t, s); p0, p1 = add(c, t, -2.1), add(c, t, 2.1)
-            o0, o1 = add(p0, n, 0.7), add(p1, n, 0.7)
-            wall(o0, o1, 0.0, 3.2, 'frame', n); wall(p0, o0, 0.0, 3.2, 'frame', (-t[0], -t[1])); wall(o1, p1, 0.0, 3.2, 'frame', t)
-            face([(p0[0], 3.2, p0[1]), (p1[0], 3.2, p1[1]), (o1[0], 3.2, o1[1]), (o0[0], 3.2, o0[1])], 'frame', (0, 1, 0))
-            i0, i1 = add(o0, t, 0.25), add(o1, t, -0.25)
-            wall(add(i0, n, 0.02), add(i1, n, 0.02), 0.0, 2.5, 'shop', n)
-            wall(add(i0, n, 0.03), add(i1, n, 0.03), 2.6, 3.05, 'red', n)
+    for s in (6.0, 12.5):
+        c = add(a, t, s); p0, p1 = add(c, t, -2.1), add(c, t, 2.1)
+        slab(p0, p1, 0.0, 3.2, n, 0.7, [(0.0, 3.2, 'frame')])
+        i0, i1 = add(add(p0, n, 0.7), t, 0.25), add(add(p1, n, 0.7), t, -0.25)
+        wall(add(i0, n, 0.02), add(i1, n, 0.02), 0.0, 2.5, 'shop', n)
+        wall(add(i0, n, 0.03), add(i1, n, 0.03), 2.6, 3.05, 'red', n)
 
 # ------------------------------------------------------------------ Aupark Tower
 def tower():
@@ -501,15 +531,21 @@ def tower():
     for i in range(n_):
         a, b = P[i], P[(i + 1) % n_]; n = outward(a, b, P)
         m = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2); shared = height_at(add(m, n, 0.06))[0] is not None
-        y0 = MAIN_H + PAR if shared else 0.0
         nw_end = n[1] > 0.7
         role = 'glass' if nw_end else 'tglass'
         if not shared:
             glazing(a, b, 0.0, 5.5, n, d=0.5, bay=2.7)
             wall(a, b, -2.5, 0.0, 'plinth', n)
             wall(a, b, 5.5, 5.9, 'frame', n)
-            y0 = 5.9
-        wall(a, b, y0, TOW_H, role, n, ybase=5.5, storey=4.0 if role == 'tglass' else None)
+            spans = [(a, b, 5.9)]
+        else:                                                                # against the mall: from each of its roofs up
+            cut = [0.0, 1.0] + [(c - a[k]) / (b[k] - a[k]) for k, C in ((0, UC), (1, WC)) for c in C if abs(b[k] - a[k]) > 0.01]
+            cut = sorted(x for x in cut if 0 <= x <= 1); spans = []
+            for x0, x1 in zip(cut, cut[1:]):
+                if x1 - x0 < 1e-4: continue
+                p, q = add(a, (b[0] - a[0], b[1] - a[1]), x0), add(a, (b[0] - a[0], b[1] - a[1]), x1)
+                spans.append((p, q, roof_y(height_at(add(((p[0] + q[0]) / 2, (p[1] + q[1]) / 2), n, 0.06))[1], p[0])))
+        for p, q, y0 in spans: wall(p, q, y0, TOW_H, role, n, ybase=5.5, storey=4.0 if role == 'tglass' else None)
         wall(a, b, TOW_H, TOW_H + 2.0, role, n, ybase=5.5, storey=4.0 if role == 'tglass' else None)
         flags.append(True)
     cap(P, TOW_H, 'roof')
@@ -523,20 +559,19 @@ def tower():
             p, q = R[i], R[(i + 1) % 4]; tube((p[0], y + 1.1, p[1]), (q[0], y + 1.1, q[1]), 0.04, 'alu', 4)
             L = length(p, q); t = unit(p, q)
             for k in range(int(L / 2.5)):
-                c = add(p, t, k * 2.5); box(c[0] - 0.03, c[0] + 0.03, y, y + 1.1, c[1] - 0.03, c[1] + 0.03, 'alu')
+                c = add(p, t, k * 2.5); box(c[0] - 0.03, c[0] + 0.03, y, y + 1.1, c[1] - 0.03, c[1] + 0.03, 'alu', bottom=True)
     tube((262.0, TOW_H + 3.6, 40.0), (262.0, TOW_H + 11.0, 40.0), 0.12, 'alu', 6)
     with fb.detail(1):
         for (h, r) in ((5.0, 0.9), (7.0, 0.7)): tube((262.0 - r, TOW_H + 3.6 + h, 40.0), (262.0 + r, TOW_H + 3.6 + h, 40.0), 0.05, 'alu', 4)
-    with fb.detail(2):
-        for (u, w) in ((257.0, 14.0), (263.0, 14.0), (269.0, 14.0)): box(u - 2.0, u + 2.0, TOW_H + 3.6, TOW_H + 5.0, w - 1.6, w + 1.6, 'plant')
+    for (u, w) in ((257.0, 14.0), (263.0, 14.0), (269.0, 14.0)): box(u - 2.0, u + 2.0, TOW_H + 3.6, TOW_H + 5.0, w - 1.6, w + 1.6, 'plant')
     # sign boxes standing on the NW-end parapet: the mall's name (red box, white letters) and two blank tenant boxes
     y = TOW_H + 2.0
     for (u0_, u1_, role) in ((251.5, 262.0, 'red'), (264.0, 275.0, 'b2')):
-        box(u0_, u1_, y + 0.3, y + 3.3, 64.6, 65.4, role)
+        box(u0_, u1_, y + 0.3, y + 3.3, 64.6, 65.4, role, bottom=True)
         with fb.detail(1):
-            for uu in (u0_ + 1.0, u1_ - 1.0): box(uu - 0.08, uu + 0.08, y, y + 0.3, 64.9, 65.1, 'frame')
+            for uu in (u0_ + 1.0, u1_ - 1.0): box(uu - 0.08, uu + 0.08, y, y + 0.3, 64.9, 65.1, 'frame', bottom=True)
     letters('aupark', ((251.5 + 262.0) / 2, y + 1.25, 65.4), (1, 0), (0, 1), 1.9, 'signw', gap=0.02)
-    box(266.0, 274.0, y + 0.3, y + 2.6, 3.2, 4.0, 'b3')
+    box(266.0, 274.0, y + 0.3, y + 2.6, 3.2, 4.0, 'b3', bottom=True)
     letters('aupark', ((251.5 + 262.0) / 2, y + 1.25, 64.6), (-1, 0), (0, -1), 1.9, 'signw', gap=0.02)
 
 # ------------------------------------------------------------------ roofs: terrace on the glass box, skylight, plant
@@ -552,7 +587,7 @@ def roofs():
             tube((a[0], BOX_H + 1.5, a[1]), (b[0], BOX_H + 1.5, b[1]), 0.04, 'alu', 4)
             L = length(a, b); t = unit(a, b)
             for k in range(int(L / 2.0) + 1):
-                p = add(a, t, min(L, k * 2.0)); box(p[0] - 0.03, p[0] + 0.03, BOX_H + 0.45, BOX_H + 1.5, p[1] - 0.03, p[1] + 0.03, 'alu')
+                p = add(a, t, min(L, k * 2.0)); box(p[0] - 0.03, p[0] + 0.03, BOX_H, BOX_H + 1.5, p[1] - 0.03, p[1] + 0.03, 'alu')
     # skylight over the mall street
     sk0, sk1, w0, w1 = 178.0, 244.0, 30.0, 37.0; y = MAIN_H
     prism(rect(sk0, sk1, w0, w1), y, y + 0.5, 'alu', top=None)
@@ -632,6 +667,7 @@ with fb.at(S0[0] - ORIGIN[0], 0.0, S0[1] - ORIGIN[1], RY):
     tower()
     roofs()
     signage()
+    build_jambs()
 
 tiles = {}
 if FULL:
@@ -656,7 +692,8 @@ VIEWS = {
     'aerial': (G(-160, 150, -80), G(130, 0, 40), 32),
     'game': ((310.0 - ORIGIN[0], 26.0, 600.0 - ORIGIN[1]), G(120, 14, 35), 50),     # from the expected Juzna plot start (city 310, 600)
 }
-objs = fk.assemble('aupark', fb, os.path.join(OUT, 'aupark.glb'), argv, size=2048, tiles=tiles, views=VIEWS)
+objs = fk.assemble('aupark', fb, os.path.join(OUT, 'aupark.glb'), argv, size=2048, tiles=tiles, views=VIEWS, planar=(0.2, 0.2),
+                   shell=dict(where=lambda x, y, z: 'u %.1f, y %.1f, w %.1f' % ((lambda q: (q[0], y, q[1]))(to_uw((x + ORIGIN[0], z + ORIGIN[1]))))))
 
 # ------------------------------------------------------------------ footprints for js/core/landmark-sites.ts (city frame)
 def r1(v): return round(v, 1)

@@ -67,3 +67,12 @@ that must change at run time.
   map of lit offices; travertine / granite / standing-seam metal are tiling materials with atlas occlusion through UV1. One atlas for the rest. 2-4 materials per model.
 - `scripts/blender/sturova.py` builds Business Centre Kosice, Krajsky sud, Steel Arena and Business Centre Kosice III; `js/landmarks/sturova.ts` places them and adds
   their footprints to the landmark hulls, which drop the OSM houses under them.
+
+## Update 2026-12-15 (S0008 02): closed-shell check
+- `scripts/blender/shellcheck.py` finds holes in a building: an edge with one face that does not lie on another face (a missing face), and a face whose back is seen
+  from outside (an inward face, or an opening beside it). Boards, fins and bands that stand on a wall are fine. A model script asks for it with
+  `fk.assemble(..., shell={})`: every LOD is checked and the script stops with exit code 1, without a GLB. It also runs on a finished GLB and has a self test (see its header).
+- `shell=` also welds the role parts before the LOD dissolve and exports 18 Draco position bits instead of 14: each material is rounded on its own grid, and on a
+  300 m building walls parted by up to 17 mm at material borders.
+- Lessons: a taller block's wall starts on the roof slab of its neighbour, not at parapet height; two faces back to back on the same points do not survive the vertex
+  merge of `assemble` (one is lost); a part dropped in a far LOD leaves its baked black occlusion on the wall, so keep boards and doors in every LOD.

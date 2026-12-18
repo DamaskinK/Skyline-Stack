@@ -17,10 +17,14 @@ import { GROUND, PAVED } from './config.js';
 import { settings } from './settings.js';
 import { roofWings, wingsFromBoxes } from './core/roof-wings.js';
 import type { RoofOverride } from './core/landmark-sites.js';
+import type { SquareSpec } from './core/square.js';
+import { buildSquareBenches } from './square-benches.js';
 import { planNearRing, slabBox, PLAZA_HALF, PAD_HALF, BASIN_MAX, hash, insideRing, polyArea } from './core/placement.js';
 import { LAYER_Y } from './core/layers.js';
 import { boxRing, offsetLine, offsetMitre, pointInRing, pointLine, ringBox, ringRing, roadLine } from './core/geometry2d.js';
-import { fitSiteOutline, inSite } from './core/site-outline.js';
+import { fitSiteOutline, inSite, SITE_GATE_W } from './core/site-outline.js';
+import { laneJoins } from './core/road-ends.js';
+const GATE_REACH = 6;          // m: a service way that ends this close in front of the site gate is drawn on up to it (S0008 06)
 import type { Circle } from './core/placement.js';
 import { buildOldTracks, buildTramLine } from './trams.js';
 import { HouseKit, addHouse, addDormers, PANEL_SCHEMES } from './house-kit.js';
@@ -128,6 +132,25 @@ function squareTex(): THREE.Texture {
   for (let i = 0; i < 400; i++) { x.fillStyle = `rgba(${r() < 0.5 ? '0,0,0' : '255,255,255'},${0.02 + r() * 0.04})`; x.fillRect(r() * 128, r() * 128, 2 + r() * 6, 2 + r() * 6); }
   x.strokeStyle = 'rgba(70,65,58,.4)'; x.lineWidth = 1.5; x.strokeRect(0, 0, 128, 128); x.beginPath(); x.moveTo(64, 0); x.lineTo(64, 128); x.moveTo(0, 64); x.lineTo(128, 64); x.stroke();
   return (squareMap = toTex(c, true));
+}
+/** Small grey setts (about 25 x 19 cm in the picture, a touch larger than real ones) in staggered rows, no two stones alike; the uv of the paved squares run 4 m to a tile; made on first use, always the same. */
+let settsMap: THREE.Texture | null = null;
+function settsTex(): THREE.Texture {
+  if (settsMap) return settsMap;
+  const N = 512, [c, x] = canvas2d(N, N); x.fillStyle = '#5d5b57'; x.fillRect(0, 0, N, N);      // the joints
+  let s = 29; const r = (): number => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296;
+  const rowH = 24;                                                                           // 4 m / 21 rows = 19 cm to a row; a touch larger than real setts, so they read from the game camera
+  for (let row = 0, y = 0; y < N; row++, y += rowH) {
+    let xx = -r() * 14;
+    while (xx < N) {
+      const w = 20 + r() * 10, g = 118 + Math.floor(r() * 62), warm = Math.floor(r() * 8);
+      x.fillStyle = `rgb(${g + warm},${g + warm * 0.6},${g})`;
+      x.fillRect(xx + 0.8, y + 0.8, w - 1.6, rowH - 1.6);
+      if (r() < 0.25) { x.fillStyle = 'rgba(255,255,255,.08)'; x.fillRect(xx + 1, y + 1, w - 2, 2.5); }
+      xx += w;
+    }
+  }
+  return (settsMap = toTex(c, true));
 }
 export const tile = (t: THREE.Texture, rep = 1): THREE.Texture => { const c = t.clone(); c.repeat.set(rep, rep); c.needsUpdate = true; return c; };
 export function mesh(b: Builder, mat: THREE.Material, group: THREE.Object3D, shadow = false): THREE.Mesh | null {
@@ -385,8 +408,8 @@ const WIN = {
 // `towers`: circles round the sites of the finished towers of the other plots inside this extract (towerCircles in js/core/placement.ts).
 // Every placement rule (what may stand where) lives in js/core/placement.ts; this file only draws the plan. The plan is on `group.userData.plan`
 // so the browser audit can compare it with the objects of the scene.
-export function buildNearRing(osm0: OsmExtract, kit: LevelAssets = {}, hide: Set<string> | null = null, towers: Circle[] = [], landmarks: number[][] = [], modelParks: number[][] = [], extras: { paved?: number[][]; woods?: number[][]; trims?: number[]; roofs?: RoofOverride[] } = {}): THREE.Group {
-  const plan = planNearRing(osm0, { towers, landmarks, modelParks, paved: extras.paved, trims: extras.trims, woods: extras.woods }), osm = plan.osm;
+export function buildNearRing(osm0: OsmExtract, kit: LevelAssets = {}, hide: Set<string> | null = null, towers: Circle[] = [], landmarks: number[][] = [], modelParks: number[][] = [], extras: { paved?: number[][]; woods?: number[][]; trims?: number[]; lots?: number[][]; roofs?: RoofOverride[]; square?: SquareSpec | null } = {}): THREE.Group {
+  const plan = planNearRing(osm0, { towers, landmarks, modelParks, paved: extras.paved, trims: extras.trims, woods: extras.woods, lots: extras.lots, square: extras.square }), osm = plan.osm;
   const group = new THREE.Group(); group.name = 'near-ring'; group.userData.plan = plan;
 
   // ── ground ──
@@ -417,24 +440,36 @@ export function buildNearRing(osm0: OsmExtract, kit: LevelAssets = {}, hide: Set
       if (!covered) stripe(curbs, x0, z0, x1, z1, 0.3, 0, 0.14, CURB_COLOR);
     }
   });
+  const outline = fitSiteOutline(plan), gate = outline.gate;
   for (const r of osm.roads) {
     if (r.k !== 'walk' && r.k !== 'path') ribbon(road, roadLine(r.p, r.w), r.w, LAYER.road, 9);
+    // S0008 06: a service way the site cut, whose end lies before the gate, runs on to the hoarding (it ended in the grass short of the pad); the traffic does not drive it
+    if (r.k === 'lane') for (const e of [0, r.p.length - 2]) {
+      const x = r.p[e], z = r.p[e + 1], gx = gate.at[0] + gate.nx * 0.3, gz = gate.at[1] + gate.nz * 0.3, along = (x - gx) * gate.nx + (z - gz) * gate.nz, across = Math.abs((x - gx) * gate.nz - (z - gz) * gate.nx);
+      if (along > 0.2 && along < GATE_REACH && across < SITE_GATE_W / 2 - r.w / 2 + 0.6) ribbon(road, [x, z, x - gate.nx * along, z - gate.nz * along], r.w, LAYER.road, 9);
+    }
   }
+  for (const j of laneJoins(osm.roads, (x, z) => inSite(outline, x, z, 4) || Math.max(Math.abs(x), Math.abs(z)) > osm.half - 2)) ribbon(road, j.p, j.w, LAYER.road, 9);     // S0008 06: a service way that ends just short of the road it leads to
   for (const f of plan.fills) fillPoly(road, f, LAYER.road, 9);   // S0006 38: rounded junction corners and width tapers, on the carriageway layer
   // S0006 44: a footway that lies wholly inside a paved square (1.5 m in from its edge) is not drawn on it: the square is open (people still walk it)
   const inSquare = (p: number[]): boolean => (plan.site.paved ?? []).some((g) => { for (let i = 0; i < p.length; i += 2) { if (!insideRing(g.r, p[i], p[i + 1])) return false; for (let k = 0; k < g.r.length; k += 2) { const j = (k + 2) % g.r.length; if (distSeg(p[i], p[i + 1], g.r[k], g.r[k + 1], g.r[j], g.r[j + 1]) < 1.5) return false; } } return true; });
   for (const q of plan.paths) { if (inSquare(q.p)) continue; ribbon(path, q.p, q.w, LAYER.path, 3); }       // S0006 38: footways and sidewalks, cut off the asphalt   // S0004 18: the sidewalk of each main road and street, beyond kerb and bike lane
   // S0006 44: the paved squares of Kulturpark (concrete slabs, 2 m), under every road, path and car park that crosses them
   if (plan.site.paved?.length) {
-    const sq = new Builder(); for (const g of plan.site.paved) fillPoly(sq, g.r, LAYER.square, 4);
+    const sq = new Builder(), setts = new Builder(), sqRing = plan.square?.ring;
+    for (const g of plan.site.paved) fillPoly(sqRing && g.r.length === sqRing.length && g.r.every((v, i) => v === sqRing[i]) ? setts : sq, g.r, LAYER.square, 4);
     mesh(sq, layerMat(squareTex(), 'square', { color: 0xffffff, ...surface('plaster', 4, 0.35) }), group);
+    mesh(setts, layerMat(settsTex(), 'square', { color: 0xffffff, roughness: 0.95 }), group);      // S0008 05: the square of Aupark is paved with small grey setts
+    if (plan.square) { const sb = buildSquareBenches(plan.square); if (sb) group.add(sb); }
   }
   // car parks: asphalt a few cm above the streets, so a lot that overlaps a street or a park never shares its plane
   const lot = new Builder();
-  for (const g of osm.parking || []) if (Math.abs(polyArea(g.p)) > 40) fillPoly(lot, g.p, LAYER.lot, 9, UP, 0.04);
+  // S0008 06: an underground car park is not a surface: OSM draws its outline under a square or a lawn (Kulturpark, Aupark), its asphalt lay over the service road there
+  const drawnLots = (osm.parking || []).filter((g) => g.pk !== 'underground' && Math.abs(polyArea(g.p)) > 40);
+  for (const g of drawnLots) fillPoly(lot, g.p, LAYER.lot, 9, UP, 0.04);
   const bays = new Builder();      // S0005 14: white bay lines on every car park: rows of 2.6 m bays along the long side, 5 m deep from each long edge (one row across a narrow strip)
   // a bay line is left out where the hoarding of the construction site stands (the site took the lot over) and where a street, a sidewalk or a bike lane is drawn over the lot (S0006 03)
-  const outline = fitSiteOutline(plan), paved = [...plan.site.carriage, ...plan.site.foot, ...plan.site.bikes, ...plan.walks.map((w, i) => ({ p: w.p, w: w.w, box: ringBox(w.p), id: i }))];
+  const paved = [...plan.site.carriage, ...plan.site.foot, ...plan.site.bikes, ...plan.walks.map((w, i) => ({ p: w.p, w: w.w, box: ringBox(w.p), id: i }))];
   const skipBay = (x: number, z: number): boolean => {
     if (inSite(outline, x, z, 1)) return true;
     for (const s of paved) if (x > s.box[0] - s.w && x < s.box[2] + s.w && z > s.box[1] - s.w && z < s.box[3] + s.w && pointLine(x, z, s.p) < s.w / 2 + 0.3) return true;
@@ -443,7 +478,7 @@ export function buildNearRing(osm0: OsmExtract, kit: LevelAssets = {}, hide: Set
   const planBays = (plan.roads as { bays?: { x: number; z: number; rot: number; w: number; l: number }[] } | null | undefined)?.bays;
   if (planBays) for (const b of planBays) {        // S0007 05: the lines of the road plan's bays (the parked cars stand in them)
     const stall = boxRing(b.x, b.z, b.w / 2, b.l / 2, b.rot);
-    if (!(osm.parking || []).some((g) => Math.abs(polyArea(g.p)) > 40 && stall.every((_, i) => i % 2 || pointInRing(g.p, stall[i], stall[i + 1])))) fillPoly(lot, stall, LAYER.lot, 9, UP, 0.04);      // a stall that no drawn car park holds whole gets its own asphalt (S0007 06: a kerb bay poking out of a thin strip)
+    if (!drawnLots.some((g) => stall.every((_, i) => i % 2 || pointInRing(g.p, stall[i], stall[i + 1])))) fillPoly(lot, stall, LAYER.lot, 9, UP, 0.04);      // a stall that no drawn car park holds whole gets its own asphalt (S0007 06: a kerb bay poking out of a thin strip)
     const hx = Math.sin(b.rot), hz = Math.cos(b.rot), rx = hz, rz = -hx, along = b.w < b.l;       // stalls: lines along the car at both sides; parallel bays: lines across at both ends
     for (const k of [-1, 1]) {
       const [cx, cz] = along ? [b.x + rx * k * b.w / 2, b.z + rz * k * b.w / 2] : [b.x + hx * k * b.l / 2, b.z + hz * k * b.l / 2], [dx, dz, h] = along ? [hx, hz, b.l / 2] : [rx, rz, b.w / 2];

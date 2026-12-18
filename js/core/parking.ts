@@ -23,6 +23,7 @@ export const LANE_GAP = 0.2, BED_GAP = 0.2, ZEBRA_GAP = 0.3, HOUSE_GAP = 0.2, BA
 export const BED_HALF = 1.6;                   // m: half width of a track bed (road-plan.ts)
 export const JUNCTION_PAD = 4;                 // m: no bay within the widest arm's half width plus this of a junction node (the corner fills)
 export const LIFE_R = 26;                      // m: life bays lie at most this far from an in hub
+export const LIFE_R_FAR = 45;                  // m: the same in a big car park the caller names (S0008 07: Galeria, entered at the corner of its aisle grid)
 export const LIFE_N = 4;                       // life bays per car park at most
 export const LIFE_CLEAR = 1.25;                // m: a life path keeps every other bay this far from its line (a car is under 1 m half wide)
 
@@ -34,7 +35,7 @@ export interface Hub { cw: number; end: 0 | 1; x: number; z: number; tx: number;
 export interface LifeBay { bay: number; hubIn: number; hubOut: number; park: Line; unpark: Line; cusp: number; mouth: [number, number]; end: [number, number] }
 export interface CarPark { hubsIn: Hub[]; hubsOut: Hub[]; life: LifeBay[] }
 export interface ParkingPlan { bays: Bay[]; carParks: CarPark[] }
-export interface ParkingOptions { free?: (ring: Ring, x: number, z: number) => boolean }      // the caller's veto (construction site, landmark models that draw their own cars, plazas)
+export interface ParkingOptions { free?: (ring: Ring, x: number, z: number) => boolean; far?: Ring[] }      // the caller's veto (construction site, landmark models that draw their own cars, plazas); far: car parks whose life bays may lie LIFE_R_FAR from the in hub
 
 const LOT = new Set(['surface', '']), KERB = new Set(['street_side', 'lane', 'on_kerb', 'half_on_kerb']);
 const hash = (x: number, z: number): number => { const s = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return s - Math.floor(s); };
@@ -193,7 +194,7 @@ export function planParking(osm: OsmExtract, plan: RoadPlan, opts: ParkingOption
     if (typical >= BAY_L - 0.6) { const [got, slots] = lay(true); if (got >= 0.4 * slots) continue; bays.length = before; }
     lay(false);
   }
-  return planLife(plan, cws, bays, rails, houses);
+  return planLife(plan, cws, bays, rails, houses, opts.far ?? []);
 }
 
 /** Distance from (x, z) to the outline of a ring. */
@@ -221,7 +222,7 @@ export const LIFE_RADIUS = 3.4;      // m: no life path turns tighter than this
 export const FAR_IN = 1.3;       // m: a car in an aisle drives on its far line, this far in from the far edge (its body clear of the stalls there)
 export const BACK_E = 0.25;      // m: backing out, the car centre goes this far out of the stall mouth before it turns
 export const LIFE_LEADS = [3, 6, 9, 12];      // m: life paths join an aisle this far from where it meets the access (the first that gives gentle curves)
-function planLife(plan: RoadPlan, cws: { c: RoadPlan['carriageways'][number]; cum: number[]; box: number[] }[], bays: Bay[], rails: { p: Line; box: number[] }[], houses: { r: Ring; box: number[] }[]): ParkingPlan {
+function planLife(plan: RoadPlan, cws: { c: RoadPlan['carriageways'][number]; cum: number[]; box: number[] }[], bays: Bay[], rails: { p: Line; box: number[] }[], houses: { r: Ring; box: number[] }[], far: Ring[] = []): ParkingPlan {
   // the hubs: the lane ends of every carriageway that ends in a car park (a street, or an access way whose other end meets a street at a junction)
   const marked = (ci: number): boolean => plan.carriageways[ci].k === 'main' || plan.carriageways[ci].k === 'street';
   const hubs: { h: Hub; dir: 'in' | 'out' }[] = [];
@@ -270,8 +271,9 @@ function planLife(plan: RoadPlan, cws: { c: RoadPlan['carriageways'][number]; cu
         for (const dir of [1, -1] as const) if ((dir > 0 ? L - pr.s : pr.s) > 8) ways.push({ q, s0: pr.s, dir, hi });
       }
     });
+    const reach = ins.some((H) => far.some((r) => pointInRing(r, H.x, H.z) || pointLineRing(r, H.x, H.z) < 6)) ? LIFE_R_FAR : LIFE_R;
     const cand = bays.map((b, i) => ({ b, i })).filter(({ b, i }) => b.kind === 'lot' && b.way !== undefined && !lifeOf.has(i) && !dropped.has(i))
-      .flatMap(({ b, i }) => ways.filter((w) => w.q.c.id === b.way && (b.at as number - w.s0) * w.dir > LIFE_LEADS[0] + 2 && Math.abs(b.at as number - w.s0) < LIFE_R).map((w) => ({ b, i, w, d: Math.abs(b.at as number - w.s0) })))
+      .flatMap(({ b, i }) => ways.filter((w) => w.q.c.id === b.way && (b.at as number - w.s0) * w.dir > LIFE_LEADS[0] + 2 && Math.abs(b.at as number - w.s0) < reach).map((w) => ({ b, i, w, d: Math.abs(b.at as number - w.s0) })))
       .sort((a, b) => a.d - b.d || a.i - b.i);
     for (const { b, i, w } of cand) {
       if (cp.life.length >= LIFE_N || lifeOf.has(i)) continue;

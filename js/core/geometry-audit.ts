@@ -77,6 +77,7 @@ export function auditKerbs(plan: Plan): GeoFinding[] {
       zebras.forEach((z, zi) => { if (Math.hypot(z.x - k.mx, z.z - k.mz) < z.w / 2 + 2) by.set(`zebra ${zi}`, 4); });
       for (const b of [...plan.site.buildings, ...plan.site.landmarks]) if (boxHit(box, b.box, 0.3) && ringRing(ring, b.r) < 0.3) by.set('wall', 0);
       for (const b of [...plan.site.basins, ...plan.site.river]) if (boxHit(box, b.box, 1) && ringRing(ring, b.r) < 1) by.set('water', 2);
+      const pad = plan.site.pad; if (pad && k.mx > pad[0] - 2 && k.mx < pad[2] + 2 && k.mz > pad[1] - 2 && k.mz < pad[3] + 2) by.set('pad', 100);      // S0008 06: the hoarding stands there (the planner keeps kerbs 2 m off the pad)
       run.push({ x: k.mx, z: k.mz, len: k.len, by });
     }
     flush();
