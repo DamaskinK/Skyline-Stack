@@ -77,6 +77,8 @@ fk.define_roles({
     'soffit': dict(col=0x5b5f62, rough=0.7, density=0.25),
     'bluep': dict(col=0x7f9fbd, rough=0.12, metal=0.5, density=0.2),
     'lamp': dict(col=0xf4f1e8, rough=0.3, emit=(0xfff0cf, 3.0), density=0.6),
+    'canopy': dict(col=0xcfc6b8, col2=0xc6bcad, noise=2.0, rough=0.6, emit=(0xffc98a, 0.22), density=0.4),   # the canopy's underside: warm, softly lit by its downlights
+    'dlamp': dict(col=0xf6efe2, rough=0.3, emit=(0xffd49a, 1.3), density=0.6),
     'gold': dict(col=0xa58f3c, col2=0x94802f, noise=0.8, rough=0.3, metal=0.3, emit=(0xffcf6a, 0.9), density=0.8),
     'door': dict(col=0x5f7a80, rough=0.1, metal=0.4, emit=(0xffdca8, 0.75), density=0.6),
     'red': dict(col=0xc4161f, rough=0.4, emit=(0xff2a2a, 2.2), density=0.7),                       # CASINO
@@ -278,7 +280,10 @@ def entrances():
     C = [to_low(p) for p in CANOPY]; cx0, cx1 = min(c[0] for c in C), max(c[0] for c in C); cz = min(c[1] for c in C); cx = (cx0 + cx1) / 2
     n = Side((x1, z0), (0, -1)); portal(n, x1 - cx, GRD, 5.2, 2.7, 0.3, 'door')
     y0, y1 = 3.0, 3.36; D = z0 - cz; c = Side((x1, z0), (0, -1)); c.bar(x1 - cx1, x1 - cx0, y0, y1, 0.0, D, 'frame')
-    c.bar(x1 - cx1 + 0.3, x1 - cx0 - 0.3, y0 - 0.03, y0, 1.6, D - 0.3, 'lamp', top=False)
+    c.bar(x1 - cx1 + 0.3, x1 - cx0 - 0.3, y0 - 0.03, y0, 1.6, D - 0.3, 'canopy', top=False)
+    with fb.detail(1):                                       # a row of small warm downlights in it
+        k = 6; a0, a1 = x1 - cx1 + 0.9, x1 - cx0 - 0.9; dm = (1.6 + D - 0.3) / 2
+        for i in range(k): s = a0 + (a1 - a0) * (i + 0.5) / k; c.ledge(s - 0.12, s + 0.12, dm - 0.12, dm + 0.12, y0 - 0.045, False, 'dlamp')
     c.bar(x1 - cx1, x1 - cx0, y0 + 0.1, y1 - 0.1, D, D + 0.03, 'alu')
     for x in (cx0 + 0.35, cx1 - 0.35): fb.cyl(x, cz + 0.35, 0.11, -2.5, y0, 'alu', 8, top=False)
     c.bar(x1 - cx - 1.75, x1 - cx + 1.75, y1, y1 + 0.1, D - 0.3, D - 0.12, 'frame', bottom=False, back=True); letters(c, x1 - cx, y1 + 0.1, D - 0.28, 'HOTEL', 0.7, 'signw')
