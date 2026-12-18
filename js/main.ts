@@ -25,6 +25,7 @@ import { Corridor } from './corridor.js';
 import { Stills } from './plot-stills.js';
 import { setDistrictTowersVisible } from './district-towers.js';
 import { FreeCam } from './freecam.js';
+import { installZeus } from './zeus-slot-ui.js';
 import { applyPostQuality, resizePost, renderFrame, post } from './post.js';
 
 // Handles the browser checks reach through window.
@@ -35,6 +36,7 @@ declare global {
 const BOOT_HINTS = S.bootHints;
 const game = new Game();
 game.camera = camera;
+installZeus(game);   // S0014 01: the hidden slot; installed first so its capture handler sees the keys before the game's own
 game.ui = createUI(game);
 Music.bind(game);
 window.__music = Music;   // director state, log and levels for the browser checks
