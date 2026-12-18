@@ -71,7 +71,14 @@ export const squareSpec = (id: string, off: { x: number; z: number }): SquareSpe
   const dx = JUZNA_AT.x - off.x, dz = JUZNA_AT.z - off.z, mv = (r: number[]): number[] => r.map((v, i) => v + (i % 2 ? dz : dx));
   return { ring: mv(SQUARE_RING), benches: SQUARE_BENCHES.map((b) => ({ ...b, x: b.x + dx, z: b.z + dz })), lamps: SQUARE_LAMPS.map(([x, z]) => [x + dx, z + dz] as [number, number]), routes: SQUARE_ROUTES.map(mv) };
 };
-const MODEL_PARKS: Record<string, number[][]> = { kosice: [KULTURPARK_OUTLINE] };
+/** S0008 06: the part of the park outline the model furnishes. East of the Uniform pavilion (city x > -38, north of z 800.8: the lawn between the service road, Mlynarska and Vojvodska round the
+ *  Kulturpark plot's site) the model has nothing, so the plan plants and furnishes it like any park (it stood bare). */
+export const KULTURPARK_MODEL_PARK: number[] = (() => {
+  const s = KULTURPARK_OUTLINE.map((v) => Math.round(v * 10) / 10), at = (x: number, z: number): number => { for (let i = 0; i < s.length; i += 2) if (s[i] === x && s[i + 1] === z) return i; throw new Error(`no ${x},${z}`); };
+  const a = at(13.1, 800.8), b = at(-56.8, 706.7);
+  return [...KULTURPARK_OUTLINE.slice(0, a + 2), -38, 800.8, -38, 711.5, ...KULTURPARK_OUTLINE.slice(b)];
+})();
+const MODEL_PARKS: Record<string, number[][]> = { kosice: [KULTURPARK_MODEL_PARK] };
 const shifted = (r: number[], off: { x: number; z: number }): number[] => r.map((v, i) => v - (i % 2 ? off.z : off.x));
 /** Kulturpark: the wooded middle and south of the park, the denser NW band around SteelPark, and the Rastislavova/Vojvodska verge strips for street trees (S0006 44, 50). */
 export const KULTURPARK_WOODS: number[][] = [

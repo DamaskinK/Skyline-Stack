@@ -20,7 +20,9 @@ import type { RoofOverride } from './core/landmark-sites.js';
 import { planNearRing, slabBox, PLAZA_HALF, PAD_HALF, BASIN_MAX, hash, insideRing, polyArea } from './core/placement.js';
 import { LAYER_Y } from './core/layers.js';
 import { boxRing, offsetLine, offsetMitre, pointInRing, pointLine, ringBox, ringRing, roadLine } from './core/geometry2d.js';
-import { fitSiteOutline, inSite } from './core/site-outline.js';
+import { fitSiteOutline, inSite, SITE_GATE_W } from './core/site-outline.js';
+import { laneJoins } from './core/road-ends.js';
+const GATE_REACH = 6;          // m: a service way that ends this close in front of the site gate is drawn on up to it (S0008 06)
 import type { Circle } from './core/placement.js';
 import { buildOldTracks, buildTramLine } from './trams.js';
 import { HouseKit, addHouse, addDormers, PANEL_SCHEMES } from './house-kit.js';
@@ -417,9 +419,16 @@ export function buildNearRing(osm0: OsmExtract, kit: LevelAssets = {}, hide: Set
       if (!covered) stripe(curbs, x0, z0, x1, z1, 0.3, 0, 0.14, CURB_COLOR);
     }
   });
+  const outline = fitSiteOutline(plan), gate = outline.gate;
   for (const r of osm.roads) {
     if (r.k !== 'walk' && r.k !== 'path') ribbon(road, roadLine(r.p, r.w), r.w, LAYER.road, 9);
+    // S0008 06: a service way the site cut, whose end lies before the gate, runs on to the hoarding (it ended in the grass short of the pad); the traffic does not drive it
+    if (r.k === 'lane') for (const e of [0, r.p.length - 2]) {
+      const x = r.p[e], z = r.p[e + 1], gx = gate.at[0] + gate.nx * 0.3, gz = gate.at[1] + gate.nz * 0.3, along = (x - gx) * gate.nx + (z - gz) * gate.nz, across = Math.abs((x - gx) * gate.nz - (z - gz) * gate.nx);
+      if (along > 0.2 && along < GATE_REACH && across < SITE_GATE_W / 2 - r.w / 2 + 0.6) ribbon(road, [x, z, x - gate.nx * along, z - gate.nz * along], r.w, LAYER.road, 9);
+    }
   }
+  for (const j of laneJoins(osm.roads, (x, z) => inSite(outline, x, z, 4) || Math.max(Math.abs(x), Math.abs(z)) > osm.half - 2)) ribbon(road, j.p, j.w, LAYER.road, 9);     // S0008 06: a service way that ends just short of the road it leads to
   for (const f of plan.fills) fillPoly(road, f, LAYER.road, 9);   // S0006 38: rounded junction corners and width tapers, on the carriageway layer
   // S0006 44: a footway that lies wholly inside a paved square (1.5 m in from its edge) is not drawn on it: the square is open (people still walk it)
   const inSquare = (p: number[]): boolean => (plan.site.paved ?? []).some((g) => { for (let i = 0; i < p.length; i += 2) { if (!insideRing(g.r, p[i], p[i + 1])) return false; for (let k = 0; k < g.r.length; k += 2) { const j = (k + 2) % g.r.length; if (distSeg(p[i], p[i + 1], g.r[k], g.r[k + 1], g.r[j], g.r[j + 1]) < 1.5) return false; } } return true; });
@@ -431,10 +440,12 @@ export function buildNearRing(osm0: OsmExtract, kit: LevelAssets = {}, hide: Set
   }
   // car parks: asphalt a few cm above the streets, so a lot that overlaps a street or a park never shares its plane
   const lot = new Builder();
-  for (const g of osm.parking || []) if (Math.abs(polyArea(g.p)) > 40) fillPoly(lot, g.p, LAYER.lot, 9, UP, 0.04);
+  // S0008 06: an underground car park is not a surface: OSM draws its outline under a square or a lawn (Kulturpark, Aupark), its asphalt lay over the service road there
+  const drawnLots = (osm.parking || []).filter((g) => g.pk !== 'underground' && Math.abs(polyArea(g.p)) > 40);
+  for (const g of drawnLots) fillPoly(lot, g.p, LAYER.lot, 9, UP, 0.04);
   const bays = new Builder();      // S0005 14: white bay lines on every car park: rows of 2.6 m bays along the long side, 5 m deep from each long edge (one row across a narrow strip)
   // a bay line is left out where the hoarding of the construction site stands (the site took the lot over) and where a street, a sidewalk or a bike lane is drawn over the lot (S0006 03)
-  const outline = fitSiteOutline(plan), paved = [...plan.site.carriage, ...plan.site.foot, ...plan.site.bikes, ...plan.walks.map((w, i) => ({ p: w.p, w: w.w, box: ringBox(w.p), id: i }))];
+  const paved = [...plan.site.carriage, ...plan.site.foot, ...plan.site.bikes, ...plan.walks.map((w, i) => ({ p: w.p, w: w.w, box: ringBox(w.p), id: i }))];
   const skipBay = (x: number, z: number): boolean => {
     if (inSite(outline, x, z, 1)) return true;
     for (const s of paved) if (x > s.box[0] - s.w && x < s.box[2] + s.w && z > s.box[1] - s.w && z < s.box[3] + s.w && pointLine(x, z, s.p) < s.w / 2 + 0.3) return true;
@@ -443,7 +454,7 @@ export function buildNearRing(osm0: OsmExtract, kit: LevelAssets = {}, hide: Set
   const planBays = (plan.roads as { bays?: { x: number; z: number; rot: number; w: number; l: number }[] } | null | undefined)?.bays;
   if (planBays) for (const b of planBays) {        // S0007 05: the lines of the road plan's bays (the parked cars stand in them)
     const stall = boxRing(b.x, b.z, b.w / 2, b.l / 2, b.rot);
-    if (!(osm.parking || []).some((g) => Math.abs(polyArea(g.p)) > 40 && stall.every((_, i) => i % 2 || pointInRing(g.p, stall[i], stall[i + 1])))) fillPoly(lot, stall, LAYER.lot, 9, UP, 0.04);      // a stall that no drawn car park holds whole gets its own asphalt (S0007 06: a kerb bay poking out of a thin strip)
+    if (!drawnLots.some((g) => stall.every((_, i) => i % 2 || pointInRing(g.p, stall[i], stall[i + 1])))) fillPoly(lot, stall, LAYER.lot, 9, UP, 0.04);      // a stall that no drawn car park holds whole gets its own asphalt (S0007 06: a kerb bay poking out of a thin strip)
     const hx = Math.sin(b.rot), hz = Math.cos(b.rot), rx = hz, rz = -hx, along = b.w < b.l;       // stalls: lines along the car at both sides; parallel bays: lines across at both ends
     for (const k of [-1, 1]) {
       const [cx, cz] = along ? [b.x + rx * k * b.w / 2, b.z + rz * k * b.w / 2] : [b.x + hx * k * b.l / 2, b.z + hz * k * b.l / 2], [dx, dz, h] = along ? [hx, hz, b.l / 2] : [rx, rz, b.w / 2];

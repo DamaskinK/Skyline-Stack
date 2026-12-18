@@ -2,7 +2,7 @@
 // (the model carries them) and the grass out of the hulls.
 import { describe, expect, it } from 'vitest';
 import { cityById } from '../../js/levels.js';
-import { KOSICE_LANDMARKS, KULTURPARK_OUTLINE, KULTURPARK_CANOPY, landmarkRings, modelParkRings, pavedRings, buildingTrims, buildingRoofs, woodRings } from '../../js/core/landmark-sites.js';
+import { KOSICE_LANDMARKS, KULTURPARK_MODEL_PARK, KULTURPARK_CANOPY, landmarkRings, modelParkRings, pavedRings, buildingTrims, buildingRoofs, woodRings } from '../../js/core/landmark-sites.js';
 import { wingsFromBoxes } from '../../js/core/roof-wings.js';
 import { fitSiteOutline, outlineRing } from '../../js/core/site-outline.js';
 import { boxRing, pointInRing, ringRing } from '../../js/core/geometry2d.js';
@@ -44,7 +44,7 @@ describe('Kulturpark hulls', () => {
   });
   it('lies inside the park outline of the plot', () => {
     const outline = modelParkRings('kosice', off)[0];
-    expect(outline.length).toBe(KULTURPARK_OUTLINE.length);
+    expect(outline.length).toBe(KULTURPARK_MODEL_PARK.length);
     for (const n of NAMES.filter((k) => k !== 'kulturpark-litpark')) { const r = ringOf(n); for (let i = 0; i < r.length; i += 2) expect(pointInRing(outline, r[i], r[i + 1]), n).toBe(true); }       // LitPark stands on the edge of the outline (the street fence line)
   });
   it('is also in the hulls of the neighbour plots at their offsets (Business centre reaches the north end)', () => {
