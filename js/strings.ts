@@ -30,6 +30,7 @@ export const UI: Record<string, string> = {
     '<li><kbd>Space</kbd> or <kbd>Click</kbd> drops the block</li>'
     + '<li>Hold <kbd>Shift</kbd> for slow-mo. It refills by itself.</li>'
     + '<li><kbd>A</kbd> anchors the tower: no sway for 3 s</li>'
+    + '<li><kbd>S</kbd> steadies the hook swing for 8 s (earned after 5 perfects in a row)</li>'
     + '<li><kbd>C</kbd> camera · <kbd>P</kbd> pause · <kbd>M</kbd> mute</li>'
     + '<li><kbd>F</kbd> free camera: fly over the city, <kbd>F</kbd> or <kbd>Esc</kbd> to return</li>',
   'help.landingList':
@@ -48,7 +49,7 @@ export const UI: Record<string, string> = {
   'over.record': 'New record', 'over.name': 'Your name for the high scores', 'over.save': 'Save', 'over.menu': 'Menu',
 
   'hud.score': 'Score', 'hud.residents': 'Residents', 'hud.floor': 'Floor', 'hud.wind': 'Wind', 'hud.stability': 'Stability',
-  'hud.slowmo': 'Slow-mo', 'hud.slowmoKey': '[Shift]', 'hud.anchor': 'Anchor', 'hud.anchorKey': '[A]', 'hud.next': 'Next',
+  'hud.slowmo': 'Slow-mo', 'hud.slowmoKey': '[Shift]', 'hud.anchor': 'Anchor', 'hud.anchorKey': '[A]', 'hud.steady': 'Steady', 'hud.steadyKey': '[S]', 'hud.next': 'Next',
   'hud.hint': 'Tap or press Space when the block is over the tower',
   'hud.free': 'Free camera (F)', 'free.hint': 'Drag to look · W A S D to fly · Q E down and up · Shift faster · F or Esc to return',
   'free.hintTouch': 'One finger looks · two fingers move, pinch to fly', 'free.back': 'Back to the game',
@@ -333,11 +334,11 @@ export const S = {
   // in-world popups and banners
   pop: {
     reasons: { 'SLIPPED OFF': 'Slipped off', MISS: 'Miss' } as Record<string, string>,
-    anchor: 'Anchor', boing: 'Boing', collapse: (n: number): string => `Collapse −${n}`, target: 'Target reached',
+    anchor: 'Anchor', steady: 'Steady', boing: 'Boing', collapse: (n: number): string => `Collapse −${n}`, target: 'Target reached',
     perfect: (combo: number): string => (combo > 1 ? `Perfect ×${combo}` : 'Perfect'), good: 'Good', risky: 'Risky', golden: 'Golden · calm',
   },
   banner: {
-    lightning: 'Lightning incoming', goldenNext: 'Golden block next', anchorGained: '+1 anchor', gust: 'Sandstorm gust incoming',
+    lightning: 'Lightning incoming', goldenNext: 'Golden block next', anchorGained: '+1 anchor', steadyGained: 'Steady ready (S)', gust: 'Sandstorm gust incoming',
     quakeWarning: (floor: number): string => `Earthquake at floor ${floor}`, quake: 'Earthquake',
   },
 };

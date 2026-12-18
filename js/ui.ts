@@ -413,6 +413,7 @@ export function createUI(game: Game): GameUi {
     if (game.state !== 'play') return;
     if (e.code === 'Space') { e.preventDefault(); game.drop(); }
     else if (e.code === 'KeyA') game.useAnchor();
+    else if (e.code === 'KeyS') game.useSteady();
     else if (e.key === 'Shift') game.keys.focus = true;
     else if (e.code === 'KeyP' || e.code === 'Escape') togglePause();
     else if (e.code === 'KeyC') cycleCam();
@@ -425,6 +426,7 @@ export function createUI(game: Game): GameUi {
   $('#tFocus').addEventListener('pointerdown', (e) => { e.preventDefault(); game.keys.focus = true; });
   for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) $('#tFocus').addEventListener(ev, () => { game.keys.focus = false; });
   $('#anchorBtn').onclick = () => game.useAnchor();
+  $('#steadyBtn').onclick = () => game.useSteady();
 
   // ── pause, mute, camera ──
   function togglePause() {
@@ -608,6 +610,12 @@ export function createUI(game: Game): GameUi {
       $('#focusBar').classList.toggle('active', game.focusActive());
       setText('hAnchor', T && T.anchor > 0 ? `${T.anchor.toFixed(1)}s` : String(game.anchors));
       $<HTMLButtonElement>('#anchorBtn').disabled = !(game.anchors > 0) || !!(T && T.anchor > 0);
+      const stActive = game.steadyT > 0, stReady = game.steady > 0 && !stActive;
+      setText('hSteady', stActive ? `${game.steadyT.toFixed(1)}s` : String(game.steady));
+      const stBtn = $<HTMLButtonElement>('#steadyBtn');
+      stBtn.disabled = !stReady;
+      stBtn.classList.toggle('ready', stReady);
+      stBtn.classList.toggle('active', stActive);
       const nt = BTYPES[game.goldenNext ? 'golden' : specialFor(n + (game.block ? 2 : 1))];
       setHTML('hNext', `<span class="swatch" style="background:${hex(nt.color)}"></span><span class="mid">${nt.label}</span>`);
       const cb = game.block ? BTYPES[game.block.type] : null;

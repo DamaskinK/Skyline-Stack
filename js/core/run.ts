@@ -1,5 +1,5 @@
 // Simulation core: the rules and physics of one run. No Three.js, DOM or audio, so it runs in Node for tests.
-// Input: drop(), useAnchor(), timeScale(realDt, slowMoHeld). Advance with step(dt) at CFG.DT.
+// Input: drop(), useAnchor(), useSteady(), timeScale(realDt, slowMoHeld). Advance with step(dt) at CFG.DT.
 // Output: readable state on this object, and events collected with drain(). Same input, same events.
 import { CFG, BTYPES, TUTORIAL, specialFor } from '../config.js';
 import { weatherAt, nextWeather, drawWeather, worstWeather } from './weather.js';
@@ -20,6 +20,7 @@ export class Run {
   t: number; events: RunEvent[]; over: boolean; result: RunResult | null;
   wind: Wind; hook: Hook | null; block: Block | null;
   lives: number; combo: number; goldenNext: boolean; anchors: number;
+  steadyStreak: number; steadyCharges: number; steadyT: number;
   score: number; pop: number; perfects: number; bestHeight: number; drops: number;
   aheadAt: number; focus: number; focusIdle: number; spawnT: number; ltT: number; ltWarned: boolean; craneY: number;
 
@@ -51,6 +52,7 @@ export class Run {
     this.wind = CALM_WIND; this.hook = null; this.block = null;
     this.lives = this.diff.lives; this.combo = 0; this.goldenNext = false;
     this.anchors = CFG.features.anchor ? 1 : 0;
+    this.steadyStreak = 0; this.steadyCharges = 0; this.steadyT = 0;
     this.score = 0; this.pop = 0; this.perfects = 0; this.bestHeight = 0; this.drops = 0;
     this.focus = 1; this.focusIdle = 9;
     this.spawnT = 0.4; this.ltT = 0; this.ltWarned = false;
@@ -105,6 +107,13 @@ export class Run {
     return true;
   }
 
+  useSteady(): boolean {
+    if (this.over || !CFG.features.steady || this.steadyCharges <= 0 || this.steadyT > 0) return false;
+    this.steadyCharges--; this.steadyT = CFG.steadyTime;
+    this.emit('steady');
+    return true;
+  }
+
   step(dt: number): void {
     const T = this.tower;
     this.t += dt;
@@ -133,8 +142,9 @@ export class Run {
     if (this.over) return;
 
     const m = this.block ? this.block.m : 1;
+    if (this.steadyT > 0) this.steadyT = Math.max(0, this.steadyT - dt);
     this.craneY += (T.topY() - this.craneY) * Math.min(1, dt * 3);
-    this.hook = hookAt(this.t, T.n, this.wind, m, T.bx, T.bz, this.diff);
+    this.hook = hookAt(this.t, T.n, this.wind, m, T.bx, T.bz, this.diff, this.steadyT);
     const b = this.block;
     if (!b) { this.spawnT -= dt; if (this.spawnT <= 0) this.spawn(); }
     else if (b.state === 'hang') this.hangBlock();
@@ -163,7 +173,7 @@ export class Run {
 
   hangBlock(): void {
     const b = this.block as Block, T = this.tower;
-    this.hook = hookAt(this.t, T.n, this.wind, b.m, T.bx, T.bz, this.diff);
+    this.hook = hookAt(this.t, T.n, this.wind, b.m, T.bx, T.bz, this.diff, this.steadyT);
     b.x = this.hook.x; b.y = Math.max(this.craneY, T.topY()) + CFG.dropGap + CFG.H / 2; b.z = this.hook.z;
   }
 
@@ -175,7 +185,7 @@ export class Run {
       b.lastVrx = ev.vrx; b.lastVrz = ev.vrz;
       if (offset > CFG.risky) {   // too far over the edge: the block tips off
         const top = T.top(), sx = Math.sign(ev.dx), sz = Math.sign(ev.dz);
-        this.block = null; this.spawnT = 0.6; this.combo = 0;
+        this.block = null; this.spawnT = 0.6; this.combo = 0; this.steadyStreak = 0;
         this.emit('slip', {
           offset,
           p: { x: top.x + ev.dx, y: T.topY() + CFG.H / 2, z: top.z + ev.dz },
@@ -191,7 +201,7 @@ export class Run {
       return;
     }
     if (ev.type === 'miss') {
-      this.block = null; this.spawnT = 0.6; this.combo = 0;
+      this.block = null; this.spawnT = 0.6; this.combo = 0; this.steadyStreak = 0;
       this.emit('miss', { p: { x: b.x, y: b.y, z: b.z }, v: { x: b.vx, y: b.vy, z: b.vz } });
       this.loseLife('MISS');
     }
@@ -200,7 +210,7 @@ export class Run {
   scoreLanding(perfect: boolean, good: boolean, b: Block, offset: number): void {
     const T = this.tower, golden = b.golden;
     if (perfect) { this.combo++; this.perfects++; if (CFG.features.focus) this.focus = Math.min(1, this.focus + CFG.focusGain); }
-    else this.combo = 0;
+    else { this.combo = 0; this.steadyStreak = 0; }
     const mult = Math.min(5, 1 + 0.5 * this.combo), gm = golden ? 2 : 1;
     this.score += Math.round((10 + (perfect ? 15 : 0)) * mult * gm * this.diff.score);
     this.pop += Math.round((perfect ? 25 : 10) * mult * gm * this.diff.score);
@@ -211,6 +221,13 @@ export class Run {
       floor: n - 1, x: b.x, z: b.z, roofY: T.topY(),
     });
     if (perfect && this.combo > 0 && this.combo % CFG.goldenEvery === 0) { this.goldenNext = true; this.emit('goldenNext'); }
+    if (perfect && CFG.features.steady) {
+      this.steadyStreak++;
+      if (this.steadyStreak >= CFG.steadyEvery) {
+        this.steadyStreak = 0;
+        if (this.steadyCharges < CFG.steadyMax) { this.steadyCharges++; this.emit('steadyGained'); }
+      }
+    }
     const record = n > this.bestHeight;
     this.bestHeight = Math.max(this.bestHeight, n);
     if (CFG.features.anchor && record && n > 0 && n % CFG.anchorEvery === 0) { this.anchors++; this.emit('anchorGained'); }
@@ -222,7 +239,7 @@ export class Run {
   }
 
   onCollapse(col: CollapseInfo): void {
-    this.combo = 0;
+    this.combo = 0; this.steadyStreak = 0;
     this.emit('collapse', { from: col.from, count: col.count, items: col.items });
     if (this.over) return;
     if (CFG.collapseEndsGame) { this.lives = 0; this.end(); return; }

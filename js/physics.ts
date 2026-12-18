@@ -20,14 +20,29 @@ export function windLean(wind: Wind, m: number): Vec2 {
   return { x: L * wind.x, z: L * wind.z };
 }
 
+// Smooth 0..1 calm envelope for the Steady power (S0011 02): eased in and out over CFG.steadyEase seconds, no snap.
+export function steadyFactor(steadyT: number): number {
+  if (steadyT <= 0) return 0;
+  const elapsed = CFG.steadyTime - steadyT;
+  if (elapsed <= 0) return 0;
+  const uIn = Math.min(1, elapsed / CFG.steadyEase);
+  const uOut = Math.min(1, steadyT / CFG.steadyEase);
+  const s = (u: number) => u * u * (3 - 2 * u);
+  return Math.min(s(uIn), s(uOut));
+}
+
 // The hook swings as a pendulum. It gets wider and faster with height; from floor 15 it also swings in depth.
-export function hookAt(t: number, n: number, wind: Wind, m: number, bx: number, bz: number, diff: Difficulty): Hook {
+export function hookAt(t: number, n: number, wind: Wind, m: number, bx: number, bz: number, diff: Difficulty, steadyT = 0): Hook {
   const k = Math.min(1, n / 60);
-  const { x: Ax, z: zA } = swingAmps(n, diff);
+  const calm = steadyFactor(steadyT);
+  const ampK = 1 - calm * (1 - CFG.steadyAmpScale);
+  const leanK = 1 - calm * (1 - CFG.steadyLeanScale);
+  const a = swingAmps(n, diff);
+  const Ax = a.x * ampK, zA = a.z * ampK;
   const T = (2.4 - 1.1 * k) / diff.swingSpeed, w = 2 * Math.PI / T, wz = w / 1.37;
   const sh = capLean(windLean(wind, m), n, diff);       // S0011 01: never out of reach of the perfect window
   return {
-    x: bx + Ax * Math.sin(w * t) + sh.x, z: bz + zA * Math.sin(wz * t + 0.5) + sh.z,
+    x: bx + Ax * Math.sin(w * t) + sh.x * leanK, z: bz + zA * Math.sin(wz * t + 0.5) + sh.z * leanK,
     vx: Ax * w * Math.cos(w * t), vz: zA * wz * Math.cos(wz * t + 0.5),
   };
 }
