@@ -25,6 +25,7 @@ import numpy as np
 from mathutils import Vector
 import facadekit as fk
 from facadekit import FB, ccw, offset, normal_of
+import lib
 from lib import cli, log
 from pipeline import _save
 
@@ -51,7 +52,7 @@ def east_u(w): return 85.1 - (w - 6.5) * 4.2 / 67.0         # the east wall runs
 ROLES = {
     'grey': dict(col=0x8e9398, col2=0x858a8f, noise=3.0, rough=0.7, density=0.35),
     'dark': dict(col=0x30353b, rough=0.45, metal=0.5, density=0.35),
-    'white': dict(col=0xeceeed, rough=0.5, metal=0.1, density=0.45),
+    'white': dict(col=0xeceeed, rough=0.5, metal=0.1, emit=(0xe6edf6, 0.16), density=0.45),
     'roof': dict(col=0x7e807d, col2=0x8b8d89, noise=4.0, rough=0.92, density=0.08),
     'plinth': dict(col=0x8a8b86, rough=0.9, density=0.03),                 # the apron below the plaza level (sinks into the terrain)
     'frame': dict(col=0x4d4744, col2=0x463f3c, noise=2.0, rough=0.5, metal=0.3, density=0.35),
@@ -67,6 +68,11 @@ ROLES = {
     'b5': dict(col=0xc23a32, rough=0.35, emit=(0xff6050, 0.9), density=0.6),
     'b6': dict(col=0x6b3f98, rough=0.35, emit=(0xa070ff, 0.9), density=0.6),
     'screen': dict(col=0x20242a, rough=0.2, emit=(0x9fd0ff, 1.0), density=0.6),
+    # S0008 08: the lit rooms behind the shop windows, glass doors, the plate that stands for them on the far LOD
+    'shopin': dict(col=0xeee2cb, col2=0xe2d5bd, noise=0.8, rough=0.6, emit=(0xffd49a, 0.55), density=0.45),
+    'ceil': dict(col=0xf1ede4, rough=0.5, emit=(0xfff0d2, 1.8), density=0.3),
+    'floor': dict(col=0xc9c3b8, col2=0xbdb7ac, noise=0.6, rough=0.35, emit=(0xc8b28c, 0.22), density=0.3),
+    'door': dict(col=0x34454f, rough=0.08, metal=0.5, emit=(0xffe2b4, 0.9), density=0.5),
     'pave': dict(col=0xb3ada2, col2=0xa49e93, noise=1.5, rough=0.85, density=0.08),
     'asph': dict(col=0x505255, col2=0x4a4c4f, noise=2.0, rough=0.9, density=0.12),
     'grass': dict(col=0x6a8c45, col2=0x5e7f3d, noise=2.0, rough=0.95, density=0.06),
@@ -139,53 +145,73 @@ def slab(P, y, role, skirt=0.0, uvf=None):
         for i in range(len(P)):
             a, b = P[i], P[(i + 1) % len(P)]; fb.wall(a, b, y - skirt, y, 'plinth')
 
-def shopband(a, b, y0, y1, n, d=0.35, bay=3.2, mull=True):
-    """Shop glazing between a and b on a facade line with outward normal n: glass set d back, jambs, soffit, mullions and a door transom (LOD1+ drops them)."""
-    a, b = side(a, b, n); t = unit(a, b); L = length(a, b)
-    ai, bi = add(a, n, -d), add(b, n, -d)
-    fb.walls([ai, bi], y0, y1, 'glass', closed=False, ybase=y0, storey=3.2)
-    fb.wall(a, ai, y0, y1, 'dark', nrm=t); fb.wall(bi, b, y0, y1, 'dark', nrm=(-t[0], -t[1]))
-    fb.face([(a[0], y1, a[1]), (b[0], y1, b[1]), (bi[0], y1, bi[1]), (ai[0], y1, ai[1])], [(0, 0)] * 4, 'dark', (0, -1, 0))
-    if mull:
-        nb = max(1, round(L / bay)); step = L / nb
-        with fb.detail(1):
-            for k in range(1, nb):
-                p = add(a, t, k * step); q0 = add(p, t, -0.06); q1 = add(p, t, 0.06)
-                fb.wall(q0, q1, y0, y1, 'dark', nrm=n)
-                fb.wall(add(q0, n, -d), q0, y0, y1, 'dark', nrm=(-t[0], -t[1])); fb.wall(q1, add(q1, n, -d), y0, y1, 'dark', nrm=t)
-            fb.band([add(a, n, -d), add(b, n, -d)], [a, b], y0 + 2.9, y0 + 3.05, 'dark', closed=False)   # transom over the doors
+class Face:
+    """A facade line a -> b in plan with outward normal n (on the right of a -> b). x: metres from a along the line, d: metres out along n
+    (negative = into the building). Every piece built here shares its edges with its neighbours, so the shell stays closed (S0008 08)."""
+    def __init__(self, a, b, n=None):
+        n = n or normal_of(a, b); nn = normal_of(a, b)
+        assert nn[0] * n[0] + nn[1] * n[1] > 0.9, (a, b, n)
+        self.a, self.b, self.n = a, b, nn; self.t = unit(a, b); self.L = length(a, b)
+    def x(self, c):
+        """Position along the line of the plan coordinate c (u for a line along u, w for a line along w)."""
+        return (c - self.a[0]) / self.t[0] if abs(self.t[0]) > abs(self.t[1]) else (c - self.a[1]) / self.t[1]
+    def p(self, x, d=0.0): return (self.a[0] + self.t[0] * x + self.n[0] * d, self.a[1] + self.t[1] * x + self.n[1] * d)
+    def wall(self, x0, x1, y0, y1, role, d=0.0, back=False):
+        n = (-self.n[0], -self.n[1]) if back else self.n
+        fb.wall(self.p(x0, d), self.p(x1, d), y0, y1, role, s0=x0, s1=x1, nrm=n)
+    def cut(self, x, d0, d1, y0, y1, role, k):
+        """Vertical quad across the line at x from depth d0 to d1, facing +t (k = 1) or -t (k = -1)."""
+        fb.wall(self.p(x, d0), self.p(x, d1), y0, y1, role, nrm=(self.t[0] * k, self.t[1] * k))
+    def flat(self, x0, x1, d0, d1, y, role, up):
+        q = [self.p(x0, d0), self.p(x1, d0), self.p(x1, d1), self.p(x0, d1)]
+        fb.face([(u, y, w) for u, w in q], [fb.plan_uv(role, u, w) for u, w in q], role, (0, 1 if up else -1, 0))
+    def pocket(self, x0, x1, y0, y1, dep, back, jamb, head, sill=None):
+        """A recess: back wall `dep` in, two jambs, a soffit, a sill (when it does not stand on the ground)."""
+        self.wall(x0, x1, y0, y1, back, d=-dep)
+        self.cut(x0, 0.0, -dep, y0, y1, jamb, 1); self.cut(x1, -dep, 0.0, y0, y1, jamb, -1)
+        self.flat(x0, x1, -dep, 0.0, y1, head, False)
+        if sill: self.flat(x0, x1, -dep, 0.0, y0, sill, True)
+    def blk(self, x0, x1, d0, d1, y0, y1, role, side_role=None, top=True, bottom=False, ends=True, back=True, top_role=None):
+        """Closed box in line coordinates (front at d1, back at d0); a face left out must lie on another face."""
+        sr = side_role or role
+        self.wall(x0, x1, y0, y1, role, d=d1)
+        if back: self.wall(x0, x1, y0, y1, sr, d=d0, back=True)
+        if ends: self.cut(x0, d1, d0, y0, y1, sr, -1); self.cut(x1, d0, d1, y0, y1, sr, 1)
+        if top: self.flat(x0, x1, d0, d1, y1, top_role or sr, True)
+        if bottom: self.flat(x0, x1, d0, d1, y0, sr, False)
+    def proud(self, x0, x1, y0, y1, dep, role, side_role=None, top=True, bottom=True, top_role=None):
+        self.blk(x0, x1, 0.0, dep, y0, y1, role, side_role, top=top, bottom=bottom, back=False, top_role=top_role)
 
-def boardrow(a, b, y, h, n, specs, proud=0.22):
-    """Tenant boards on a facade: specs = [(s0, s1, role)] along a->b; a box `proud` in front of the wall, a dark edge."""
-    a, b = side(a, b, n); t = unit(a, b)
-    for s0, s1, role in specs:
-        p0, p1 = add(a, t, s0), add(a, t, s1); o0, o1 = add(p0, n, proud), add(p1, n, proud)
-        fb.wall(o0, o1, y, y + h, role, nrm=n)
-        fb.wall(p0, o0, y, y + h, 'dark', nrm=(-t[0], -t[1])); fb.wall(o1, p1, y, y + h, 'dark', nrm=t)
-        fb.face([(p0[0], y + h, p0[1]), (p1[0], y + h, p1[1]), (o1[0], y + h, o1[1]), (o0[0], y + h, o0[1])], [(0, 0)] * 4, 'dark', (0, 1, 0))
-        fb.face([(p0[0], y, p0[1]), (p1[0], y, p1[1]), (o1[0], y, o1[1]), (o0[0], y, o0[1])], [(0, 0)] * 4, 'dark', (0, -1, 0))
+def parapet_run(P, y0, y1, role, inner=0.3, caps=(False, False), end_w=None):
+    """Parapet on an open plan polyline P (outward normals on the right of each segment; its outer face is the facade below, built up to y1):
+    inner face, coping and, where asked, an end cap. end_w: the last inner point slides along its line onto w = end_w (a wall it ends on).
+    Returns the inner line."""
+    I = offset(P, -inner, closed=False)
+    if end_w is not None:
+        (u0, w0), (u1, w1) = I[-2], I[-1]; k = (end_w - w0) / (w1 - w0); I[-1] = (u0 + (u1 - u0) * k, end_w)
+    for i in range(len(P) - 1):
+        fb.wall(I[i + 1], I[i], y0, y1, role)
+        q = [I[i], I[i + 1], P[i + 1], P[i]]
+        fb.face([(u, y1, w) for u, w in q], [fb.plan_uv(role, u, w) for u, w in q], role, (0, 1, 0))
+    for k, (p, q, a) in enumerate(((P[0], I[0], P[1]), (P[-1], I[-1], P[-2]))):
+        if caps[k]:
+            t = unit(a, p); fb.wall(p, q, y0, y1, role, nrm=t)
+    return I
 
-def louvres(a, b, y0, y1, n, pitch=0.6, d=0.7, blade=0.28, lod=1):
-    """Louvre screen: a dark wall d back (the deck behind), horizontal aluminium blades on the facade line, end jambs."""
-    a, b = side(a, b, n); t = unit(a, b)
-    ai, bi = add(a, n, -d), add(b, n, -d)
-    fb.wall(ai, bi, y0, y1, 'dark', nrm=n)
-    fb.wall(a, ai, y0, y1, 'louvre', nrm=t); fb.wall(bi, b, y0, y1, 'louvre', nrm=(-t[0], -t[1]))
-    with fb.detail(lod):
-        y = y0 + pitch * 0.5
-        while y < y1 - 0.05:
-            q0, q1 = add(a, n, 0.0), add(b, n, 0.0); r0, r1 = add(a, n, -blade), add(b, n, -blade)
-            fb.face([(q0[0], y - 0.09, q0[1]), (q1[0], y - 0.09, q1[1]), (q1[0], y + 0.09, q1[1]), (q0[0], y + 0.09, q0[1])], [(0, 0)] * 4, 'louvre', (n[0], 0, n[1]))
-            fb.face([(q0[0], y + 0.09, q0[1]), (q1[0], y + 0.09, q1[1]), (r1[0], y + 0.16, r1[1]), (r0[0], y + 0.16, r0[1])], [(0, 0)] * 4, 'louvre', (n[0] * 0.3, 1, n[1] * 0.3))
-            fb.face([(q0[0], y - 0.09, q0[1]), (q1[0], y - 0.09, q1[1]), (r1[0], y - 0.02, r1[1]), (r0[0], y - 0.02, r0[1])], [(0, 0)] * 4, 'louvre', (0, -1, 0))
-            y += pitch
+def boardrow(F, y, h, specs, proud=0.22, d0=0.0):
+    """Tenant boards on facade F: specs = [(x0, x1, role)]; a box from depth d0 to `proud` in front of the line, dark edges."""
+    for x0, x1, role in specs: F.blk(x0, x1, d0, proud, y, y + h, role, 'dark', bottom=True, back=d0 < 0)
 
-def parapet(P, y0, y1, role, inner=0.3):
-    """Parapet round a closed plan P (outer line): outer face, inner face, coping."""
-    P = ccw(P); I = offset(P, -inner)
-    fb.walls(P, y0, y1, role)
-    fb.walls(I[::-1], y0, y1, role)
-    fb.band(I, P, y1, y1 + 0.001, role, front=False, bottom=False)
+def blades(F, x0, x1, y0, y1, pitch=0.6, blade=0.28):
+    """Horizontal aluminium blades across a louvre recess (their ends on the jambs)."""
+    y = y0 + pitch * 0.5
+    while y < y1 - 0.12:
+        F.blk(x0, x1, -blade, 0.0, y - 0.09, y + 0.09, 'louvre', ends=False, bottom=True); y += pitch
+
+def louvre_band(F, x0, x1, y0, y1, lod=1, d=0.7, pitch=0.6):
+    """Louvre screen: a dark wall d back (the deck behind), blades on the facade line (detail `lod`), jambs, head and sill."""
+    F.pocket(x0, x1, y0, y1, d, 'dark', 'louvre', 'louvre', sill='louvre')
+    with fb.detail(lod): blades(F, x0, x1, y0, y1, pitch)
 
 _text_cache = {}
 def text_mesh(s):
@@ -216,8 +242,8 @@ def letters(s, anchor, t, up, n, cap, role='red', gap=0.12):
         fb.face(pts, [(p[0], p[1]) for p in pts], role, N)
 
 def tree(u, w, y, h=7.0, r=2.4, seed=0):
-    """Low-poly broadleaf: a trunk and a crown of two squashed icosahedra."""
-    fb.cyl(u, w, 0.16, y, y + h * 0.45, 'trunk', 5, top=False)
+    """Low-poly broadleaf: a trunk (capped inside the crown) and a crown of two squashed icosahedra."""
+    fb.cyl(u, w, 0.16, y, y + h * 0.45, 'trunk', 5, top=True)
     g = np.random.default_rng(seed)
     for (du, dw, dy, rr) in ((0, 0, h * 0.62, r), (g.normal(0, 0.5), g.normal(0, 0.5), h * 0.82, r * 0.72)):
         bm = bmesh.new(); bmesh.ops.create_icosphere(bm, subdivisions=1, radius=1.0)
@@ -227,26 +253,26 @@ def tree(u, w, y, h=7.0, r=2.4, seed=0):
         bm.free()
 
 def car(u, w, y, ang, role):
-    """Low-poly car (4.3 x 1.8 m): a body with chamfered ends, a cabin with dark glass, dark wheel arches. ang: heading in the (u, w) plane."""
+    """Low-poly car (4.3 x 1.8 m), closed: a body with chamfered ends, a cabin with dark glass, a dark underbody between the wheels. ang: heading in
+    the (u, w) plane."""
     c, s = math.cos(ang), math.sin(ang)
     def P(x, yy, z): return (u + x * c - z * s, y + yy, w + x * s + z * c)
     def N(x, yy, z): return (x * c - z * s, yy, x * s + z * c)
     prof = [(-2.15, 0.28), (2.15, 0.28), (2.2, 0.62), (2.0, 0.9), (-2.05, 0.95), (-2.18, 0.65)]          # side profile (x, y), nose at +x
     cab = [(-1.55, 0.95), (1.0, 0.92), (0.25, 1.42), (-1.25, 1.45)]
     hw, cw = 0.9, 0.76
-    for pr, half, r_side, r_cap in ((prof, hw, role, role), (cab, cw, 'carglass', role)):
+    for pr, half, r_side in ((prof, hw, role), (cab, cw, 'carglass')):
         n = len(pr)
         for i in range(n):
             (x0, y0), (x1, y1) = pr[i], pr[(i + 1) % n]; nx, ny = (y1 - y0), -(x1 - x0); l = math.hypot(nx, ny) or 1
-            rr = r_cap if (pr is cab and y0 > 1.3 and y1 > 1.3) else (r_side if pr is cab else role)
-            fb.face([P(x0, y0, -half), P(x1, y1, -half), P(x1, y1, half), P(x0, y0, half)], [(0, 0)] * 4, rr, N(-nx / l, -ny / l, 0))
+            rr = role if (pr is cab and y0 > 1.3 and y1 > 1.3) else r_side
+            fb.face([P(x0, y0, -half), P(x1, y1, -half), P(x1, y1, half), P(x0, y0, half)], [(0, 0)] * 4, rr, N(nx / l, ny / l, 0))
         for sz in (-half, half):
-            fb.face([P(x, yy, sz) for x, yy in pr], [(0, 0)] * n, r_side if pr is cab else role, N(0, 0, 1 if sz > 0 else -1))
-    for wx in (-1.35, 1.35):                                              # wheels: dark blocks under the body
-        for sz in (-0.92, 0.92):
-            q = [P(wx - 0.32, 0.0, sz - 0.1 * (sz > 0)), P(wx + 0.32, 0.0, sz - 0.1 * (sz > 0)), P(wx + 0.32, 0.6, sz - 0.1 * (sz > 0)), P(wx - 0.32, 0.6, sz - 0.1 * (sz > 0))]
-            q2 = [(p[0], p[1], p[2]) for p in q]
-            fb.face(q2, [(0, 0)] * 4, 'rubber', N(0, 0, 1 if sz > 0 else -1))
+            fb.face([P(x, yy, sz) for x, yy in pr], [(0, 0)] * n, r_side, N(0, 0, 1 if sz > 0 else -1))
+    q = [(-1.9, -0.8), (1.9, -0.8), (1.9, 0.8), (-1.9, 0.8)]                  # underbody and wheels: its top edges lie on the body's floor
+    for i in range(4):
+        (x0, z0), (x1, z1) = q[i], q[(i + 1) % 4]
+        fb.face([P(x0, 0.0, z0), P(x1, 0.0, z1), P(x1, 0.28, z1), P(x0, 0.28, z0)], [(0, 0)] * 4, 'rubber', N(z1 - z0, 0, -(x1 - x0)))
 
 # ------------------------------------------------------------------ parking modules (shared by the decks and the surface car park)
 def stall_uv(u0, w0):
@@ -283,220 +309,347 @@ def lamp_post(u, w, y, h=8.0, arms=2):
         for k in range(arms):
             a = PI * k
             du, dw = math.cos(a) * 0.9, math.sin(a) * 0.9
-            fb.box(u + du - 0.35, u + du + 0.35, y + h - 0.15, y + h + 0.05, w + dw - 0.18, w + dw + 0.18, 'lamp')
+            fb.box(u + du - 0.35, u + du + 0.35, y + h - 0.15, y + h + 0.05, w + dw - 0.18, w + dw + 0.18, 'lamp', bottom=True)
+
+# ------------------------------------------------------------------ shop fronts (S0008 08)
+DOORS = []          # (name, Face, x, d): entrances (door leaves at depth d from the line; d > 0 out) for people, written out for the game at the end
+def display(F, o0, o1, dep, g, v):
+    """Simple goods behind a shop window (LOD0 only): figures and a rail, a table and a shelf, or a counter; never a name."""
+    w = o1 - o0; c1, c2 = BOARDS[g.integers(6)], BOARDS[g.integers(6)]
+    if v == 0:
+        for f in (0.3, 0.64): x = o0 + w * f; F.blk(x - 0.17, x + 0.17, -0.95, -0.65, 0.04, 1.78, 'white')
+        F.blk(o0 + 0.5, o1 - 0.5, -dep + 0.05, -dep + 0.5, 0.04, 1.55, c1)
+    elif v == 1:
+        F.blk(o0 + w * 0.22, o0 + w * 0.62, -1.5, -0.75, 0.04, 0.82, 'white')
+        F.blk(o0 + w * 0.3, o0 + w * 0.5, -1.3, -0.95, 0.82, 1.2, c1)
+        F.blk(o0 + 0.3, o1 - 0.3, -dep + 0.03, -dep + 0.45, 0.04, 2.2, 'frame')
+    else:
+        F.blk(o0 + w * 0.15, o1 - w * 0.15, -1.95, -1.35, 0.04, 1.02, 'dark')
+        F.blk(o0 + w * 0.62, o0 + w * 0.8, -0.95, -0.6, 0.04, 1.35, c2)
+
+def shoprow(F, x0, x1, ytop, kinds, dep=2.4, seed=0, pier=0.3, lintel=0.35, name='shop'):
+    """Ground floor along F from x0 to x1 up to ytop, one bay per letter of `kinds`: S shop window (a lit room `dep` deep with goods), D glass doors
+    in a shallow porch, C the car entrance of the parking house, W plain wall. Piers between the bays, a lintel over each opening. The far LOD gets
+    one lit plate on the line instead."""
+    n = len(kinds); step = (x1 - x0) / n; g = np.random.default_rng(seed)
+    with fb.detail(4): F.wall(x0, x1, 0.0, ytop, 'glass')          # (a tile role: left out of the occlusion bake, so the stand-in does not darken the pockets of LOD0)
+    with fb.detail(2):
+        for k, kind in enumerate(kinds):
+            b0, b1 = x0 + k * step, x0 + (k + 1) * step
+            o0 = b0 + (pier if k == 0 else pier / 2); o1 = b1 - (pier if k == n - 1 else pier / 2)
+            F.wall(b0, o0, 0.0, ytop, 'dark'); F.wall(o1, b1, 0.0, ytop, 'dark')
+            if kind == 'W': F.wall(o0, o1, 0.0, ytop, 'grey'); continue
+            yo = {'S': ytop - lintel, 'D': min(3.0, ytop - lintel), 'C': 2.7}[kind]
+            d = {'S': dep, 'D': 0.5, 'C': 3.5}[kind]
+            F.wall(o0, o1, yo, ytop, 'dark' if kind != 'C' else 'conc')
+            F.pocket(o0, o1, 0.0, yo, d, {'S': 'shopin', 'D': 'door', 'C': 'dark'}[kind], {'S': 'shopin', 'D': 'frame', 'C': 'conc'}[kind],
+                     {'S': 'ceil', 'D': 'ceil', 'C': 'conc'}[kind])
+            F.flat(o0, o1, -d, 0.0, 0.04, 'floor' if kind != 'C' else 'asph', True)
+            if kind == 'S':
+                F.blk(o0, o1, -0.1, 0.0, yo - 1.55, yo - 1.43, 'dark', ends=False, bottom=True)          # transom bar in the glass line
+                v = int(g.integers(3))
+                if v != 1: F.wall(o0 + (o1 - o0) * 0.28, o0 + (o1 - o0) * 0.72, 1.7, 2.6, BOARDS[g.integers(6)], d=-d + 0.02)   # a lit poster
+                with fb.detail(1): display(F, o0, o1, d, g, v)
+            elif kind == 'D':
+                m = (o0 + o1) / 2
+                for xx in (o0 + 0.06, m, o1 - 0.06): F.wall(xx - 0.05, xx + 0.05, 0.04, yo, 'dark', d=-d + 0.02)     # door stiles
+                F.wall(o0, o1, 2.35, 2.45, 'dark', d=-d + 0.03)
+                DOORS.append((name, F, m, -0.5))
+            elif kind == 'C':
+                F.blk(o0, o1, -0.4, -0.25, 2.2, 2.35, 'b2', ends=False, bottom=True)                    # height bar
+
+def awning(F, x0, x1, role, y=4.45, out=1.4):
+    """Closed fabric awning on the fascia: sloping top, a valance, a flat soffit, two ends."""
+    prof = [(0.0, y), (out, y - 0.9), (out, y - 1.3), (out - 0.15, y - 1.3), (0.0, y - 0.18)]
+    for i in range(len(prof)):
+        (d0, y0), (d1, y1) = prof[i], prof[(i + 1) % len(prof)]
+        if i == len(prof) - 1: continue                                   # (the back lies on the fascia)
+        nd, ny = (y1 - y0), -(d1 - d0); l = math.hypot(nd, ny) or 1
+        a0, a1, b1, b0 = F.p(x0, d0), F.p(x1, d0), F.p(x1, d1), F.p(x0, d1)
+        nn = (F.n[0] * nd / l, ny / l, F.n[1] * nd / l)
+        fb.face([(a0[0], y0, a0[1]), (a1[0], y0, a1[1]), (b1[0], y1, b1[1]), (b0[0], y1, b0[1])], [(0, 0)] * 4, role, (-nn[0], -nn[1], -nn[2]))
+    for x, k in ((x0, -1), (x1, 1)):
+        pts = [F.p(x, d) for d, _ in prof]
+        fb.face([(p[0], yy, p[1]) for p, (_, yy) in zip(pts, prof)], [(0, 0)] * len(prof), role, (F.t[0] * k, 0, F.t[1] * k))
+
+def downlights(F, x0, x1, d0, d1, y, n, role='lamp'):
+    """n small lit plates 2 cm under a soffit at height y."""
+    step = (x1 - x0) / n
+    for k in range(n):
+        xm = x0 + (k + 0.5) * step; F.flat(xm - min(0.5, step * 0.3), xm + min(0.5, step * 0.3), d0, d1, y - 0.02, role, False)
+
+def screen(F, x0, x1, y0, y1, proud=0.35, seed=0):
+    """LED screen: a dark box on the wall, an abstract picture of coloured plates on its face (glows at night)."""
+    F.proud(x0, x1, y0, y1, proud, 'screen', 'dark')
+    g = np.random.default_rng(seed); w, h = x1 - x0, y1 - y0
+    r1, r2, r3 = [BOARDS[i] for i in g.permutation(6)[:3]]
+    F.wall(x0 + 0.1, x0 + w * 0.58, y0 + 0.1, y1 - 0.1, r1, d=proud + 0.02)
+    F.wall(x0 + w * 0.62, x1 - 0.1, y0 + h * 0.5, y1 - 0.1, r2, d=proud + 0.02)
+    F.wall(x0 + w * 0.62, x1 - 0.1, y0 + 0.1, y0 + h * 0.45, r3, d=proud + 0.02)
 
 # ================================================================== the mall
 def build_mall():
     # ---- ground below everything: a plinth wall round the whole outline (the terrain may fall away from the placed height)
-    OUTLINE = [(-62.0, -82.9), (-29.1, -82.9), (-29.1, -92.8), (54.9, -92.8), (54.9, -88.1), (89.9, -88.1), (89.4, -16.6), (61.4, -16.6), (61.4, 6.5),
+    OUTLINE = [(-62.0, -82.9), (-29.1, -82.9), (-29.1, -92.8), (54.9, -92.8), (54.9, -88.1), (89.9, -88.1), (89.4, -17.0), (61.4, -17.0), (61.4, 6.5),
                (east_u(6.5), 6.5), (east_u(73.5), 73.5), (5.9, 73.5), (5.9, 9.9), (-48.6, 9.9), (-48.6, -2.4), (-62.0, -2.4)]
     fb.walls(ccw(OUTLINE), -6.0, 0.0, 'plinth')
+    # Every mass is closed: facades run from the ground to their coping, a wall between two masses runs from the ground to the higher one, parapets
+    # have an inner face, a coping and end caps where they stop in the open, every recess has jambs, a soffit and a sill (scripts/blender/shellcheck.py).
 
     # ---- west wing: shops on the ground floor facing the service road, a storey of offices with a ribbon window
-    a, b = (-62.0, -2.4), (-62.0, -82.9)
-    shopband(a, b, 0, 4.2, (-1, 0))
-    wall(a, b, 4.2, WW_TOP, 'panel', (-1, 0))
-    with fb.detail(2): fb.band([(-61.8, -3.0), (-61.8, -82.3)], [(-62.3, -3.0), (-62.3, -82.3)], 4.2, 4.5, 'dark', closed=False)      # fascia over the shops
-    for (p, q, n) in (((-62.0, -2.4), (-48.6, -2.4), (0, 1)), ((-62.0, -82.9), (-48.6, -82.9), (0, -1))):
-        shopband(p, q, 0, 4.2, n) if n[1] > 0 else wall(p, q, 0, 4.2, 'grey', n)
-        wall(p, q, 4.2, WW_TOP, 'panel', n)
-    # ribbon window in the upper storey of the west face (a dark glass band in a recess)
-    with fb.detail(2):
-        for (w0, w1) in ((-80.5, -44.0), (-41.0, -5.0)):
-            p, q = (-62.0, w0), (-62.0, w1); pi, qi = (-61.75, w0), (-61.75, w1)
-            fb.wall(pi, qi, 5.6, 7.6, 'glass', nrm=(-1, 0), ybase=4.6, storey=3.2)
-            fb.wall(p, pi, 5.6, 7.6, 'dark', nrm=(0, 1)); fb.wall(qi, q, 5.6, 7.6, 'dark', nrm=(0, -1))
-            fb.face([(p[0], 7.6, p[1]), (q[0], 7.6, q[1]), (qi[0], 7.6, qi[1]), (pi[0], 7.6, pi[1])], [(0, 0)] * 4, 'dark', (0, -1, 0))
-            fb.face([(p[0], 5.6, p[1]), (q[0], 5.6, q[1]), (qi[0], 5.6, qi[1]), (pi[0], 5.6, pi[1])], [(0, 0)] * 4, 'dark', (0, 1, 0))
-    WWp = rect(-62.0, -48.6, -82.9, -2.4)
-    fb.cap(offset(WWp, -0.3), WW_TOP - 0.5, 'roof'); parapet(WWp, WW_TOP - 0.5, WW_TOP, 'panel')
-    boardrow((-62.0, -2.4), (-62.0, -82.9), 2.9, 1.0, (-1, 0), [(6, 11, 'b3'), (20, 25, 'b5'), (31, 36, 'b4'), (47, 53, 'b1'), (62, 67, 'b2')], proud=0.5)
-    # the car entrance of the parking house at the south end of the west wing: a dark opening, a height bar, a blue P board
-    with fb.detail(1):
-        fb.box(-63.6, -63.0, 0, 3.1, -1.0, 7.5, 'dark')
-    boardrow((-62.0, -2.4), (-48.6, -2.4), 4.6, 1.2, (0, 1), [(1.0, 2.6, 'b1')], proud=0.3)
+    W = Face((-62.0, -2.4), (-62.0, -82.9))                                   # x = -2.4 - w
+    W.wall(0.0, 4.0, 0.0, 4.2, 'grey')
+    shoprow(W, 4.0, 80.5, 4.2, 'SSSDSSSSSSDSSSS', seed=1, name='west wing shop')
+    W.proud(0.3, 80.2, 4.2, 4.55, 0.45, 'dark')                               # fascia over the shops, a shallow canopy
+    W.wall(0.0, 80.5, 4.2, 5.6, 'panel'); W.wall(0.0, 80.5, 7.6, 8.8, 'panel')
+    ribbons = [(2.6, 38.6), (41.6, 78.1)]; xs = [0.0] + [x for r in ribbons for x in r] + [80.5]
+    for i in range(0, len(xs), 2): W.wall(xs[i], xs[i + 1], 5.6, 7.6, 'panel')
+    for (x0, x1) in ribbons:
+        with fb.detail(2): W.pocket(x0, x1, 5.6, 7.6, 0.25, 'glass', 'dark', 'dark', sill='dark')
+        with fb.detail(4): W.wall(x0, x1, 5.6, 7.6, 'glass')
+    boardrow(W, 4.75, 0.75, [(6, 11, 'b3'), (20, 25, 'b5'), (31, 36, 'b4'), (47, 53, 'b1'), (62, 67, 'b2')], proud=0.3)
+    S = Face((-48.6, -2.4), (-62.0, -2.4))                                    # south face, x = -48.6 - u
+    shoprow(S, 0.0, 13.4, 4.2, 'DSC', seed=2, name='west wing south')
+    S.wall(0.0, 13.4, 4.2, 8.8, 'panel')
+    boardrow(S, 4.6, 1.2, [(1.0, 2.6, 'b1')], proud=0.3)                       # the blue P board
+    with fb.detail(1): fb.box(-63.6, -63.0, 0, 3.1, -1.0, 7.5, 'dark')        # the wall along the parking house ramp
+    N = Face((-62.0, -82.9), (-48.6, -82.9))
+    N.wall(0.0, 13.4, 0.0, 4.2, 'grey'); N.wall(0.0, 13.4, 4.2, 8.8, 'panel')
+    I = parapet_run([(-48.6, -2.4), (-62.0, -2.4), (-62.0, -82.9), (-48.6, -82.9)], WW_TOP - 0.5, WW_TOP, 'panel')
+    fb.cap(ccw(I), WW_TOP - 0.5, 'roof')
+    # the line u = -48.6 between the west wing and the parking house / hall, from the ground to the taller side
+    E = Face((-48.6, -2.4), (-48.6, -82.9))                                   # x = -2.4 - w
+    E.wall(0.0, 3.6, 0.0, GH_TOP, 'panel'); E.wall(3.6, 14.6, 0.0, GH_TOP + 0.6, 'panel'); E.wall(14.6, 80.5, 0.0, PH_ROOF + 1.1, 'panel')
 
     # ---- parking house: hypermarket below, a covered deck behind louvres, cars on the roof
-    PH = ccw([(-48.6, -82.9), (-29.1, -82.9), (-29.1, -92.8), (54.9, -92.8), (54.9, -17.0), (-48.6, -17.0)])
-    for (p, q, n) in (((-48.6, -82.9), (-29.1, -82.9), (0, -1)), ((-29.1, -82.9), (-29.1, -92.8), (-1, 0)), ((-29.1, -92.8), (54.9, -92.8), (0, -1))):
-        wall(p, q, 0, GF, 'grey', n)
-        louvres(p, q, GF, PH_ROOF + 1.1, n)
-    louvres((-48.6, -17.0), (-48.6, -82.9), WW_TOP, PH_ROOF + 1.1, (-1, 0))
-    louvres((54.9, -17.0), (54.9, -88.1), GF + 1.1, PH_ROOF + 1.1, (1, 0))
-    # service doors on the north (back) wall
-    with fb.detail(1):
+    def ph_face(a, b, y_from, lo):
+        F = Face(a, b); L = F.L
+        F.wall(0.0, L, y_from, lo, 'grey'); F.wall(0.0, 0.8, lo, 9.5, 'grey'); F.wall(L - 0.8, L, lo, 9.5, 'grey')
+        louvre_band(F, 0.8, L - 0.8, lo, 9.5)
+        F.wall(0.0, L, 9.5, PH_ROOF + 1.1, 'grey')
+        return F
+    ph_face((-48.6, -82.9), (-29.1, -82.9), 0.0, GF)
+    ph_face((-29.1, -82.9), (-29.1, -92.8), 0.0, GF)
+    PN = ph_face((-29.1, -92.8), (54.9, -92.8), 0.0, GF)
+    ph_face((54.9, -92.8), (54.9, -88.1), 0.0, GF)
+    ph_face((54.9, -88.1), (54.9, -17.0), 0.0, GF + 1.0)
+    with fb.detail(1):                                                        # service doors on the north (back) wall
         for u in (-20.0, 4.0, 30.0):
-            fb.box(u - 2.0, u + 2.0, 0.0, 4.2, -93.0, -92.8, 'shutter')
-    Pin = offset(PH, -0.7)
+            x = PN.x(u); PN.proud(x - 2.0, x + 2.0, 0.0, 4.2, 0.2, 'shutter', bottom=False)
+    PHrun = [(-48.6, -17.0), (-48.6, -82.9), (-29.1, -82.9), (-29.1, -92.8), (54.9, -92.8), (54.9, -17.0)]
+    I = parapet_run(PHrun, PH_ROOF, PH_ROOF + 1.1, 'conc')
     PHu0 = -45.0
-    slab(Pin, PH_ROOF, 'lot', uvf=stall_uv(PHu0, -89.0))
-    fb.walls(Pin[::-1], PH_ROOF, PH_ROOF + 1.1, 'conc'); fb.band(Pin, offset(PH, 0.0), PH_ROOF + 1.1, PH_ROOF + 1.16, 'conc', front=False, bottom=False)
+    slab(I, PH_ROOF, 'lot', uvf=stall_uv(PHu0, -89.0))
     cars = parking(PHu0, 6, -89.0, 27, PH_ROOF, 0.62, islands=(), seed=3)
-    cars = [c for c in cars if c[0] < 52.0 and not (c[0] < -29.1 and c[1] < -81.5)]
+    towers = ((-37.0, -79.4), (47.5, -22.0))
+    cars = [c for c in cars if c[0] < 52.0 and not (c[0] < -29.1 and c[1] < -81.5) and not any(abs(c[0] - u) < 5.5 and abs(c[1] - w) < 4.0 for u, w in towers)]
     place_cars(cars, PH_ROOF)
-    for (u, w) in ((-37.0, -86.0), (47.5, -22.0)):                     # stair and lift towers on the roof deck
+    for (u, w) in towers:                     # stair and lift towers on the roof deck
         fb.box(u - 3.0, u + 3.0, PH_ROOF, PH_ROOF + 3.8, w - 2.6, w + 2.6, 'white')
-        with fb.detail(1): fb.box(u - 2.0, u + 2.0, PH_ROOF + 0.2, PH_ROOF + 3.2, w + 2.6, w + 2.7, 'glass')
+        with fb.detail(1): fb.box(u - 2.0, u + 2.0, PH_ROOF + 0.2, PH_ROOF + 3.2, w + 2.6, w + 2.7, 'glass', bottom=True)
     for m in range(7):
         for w in (-80.0, -55.0, -30.0):
             lamp_post(PHu0 + 16 * m, w, PH_ROOF, 7.0)
 
     # ---- roof deck on the north-east block (OSM 834301986, layer 1)
-    NE = rect(54.9, 89.6, -88.1, -16.6)
-    for (p, q, n) in (((54.9, -88.1), (89.9, -88.1), (0, -1)), ((89.9, -88.1), (89.4, -16.6), (1, 0)), ((89.4, -16.6), (61.4, -16.6), (0, 1))):
-        wall(p, q, 0, GF, 'grey', n)
-    NEin = offset(NE, -0.4)
-    slab(NEin, GF, 'lot', uvf=stall_uv(56.0, -86.0))
-    parapet(ccw([(54.9, -88.1), (89.9, -88.1), (89.4, -16.6), (54.9, -16.6)]), GF, GF + 1.1, 'conc', inner=0.35)
+    NErun = [(54.9, -88.1), (89.9, -88.1), (89.4, -17.0), (61.4, -17.0)]
+    for i in range(3):
+        F = Face(NErun[i], NErun[i + 1]); F.wall(0.0, F.L, 0.0, GF, 'grey'); F.wall(0.0, F.L, GF, GF + 1.1, 'conc')
+    I = parapet_run(NErun, GF, GF + 1.1, 'conc', inner=0.35, caps=(False, True))
+    slab(I + [(61.4, -17.0), (54.9, -17.0)], GF, 'lot', uvf=stall_uv(56.0, -86.0))
     cars = parking(56.0, 2, -86.0, 27, GF, 0.6, seed=5)
-    place_cars([c for c in cars if c[0] < 88.0], GF)
+    place_cars([c for c in cars if c[0] < 88.0 and c[1] < -18.6], GF)
     for w in (-75.0, -45.0):
         lamp_post(56.0, w, GF, 6.5); lamp_post(72.0, w, GF, 6.5); lamp_post(88.0, w, GF, 6.5)
 
+    # ---- the line w = -17 between the parking house / roof deck and the hall / main block, from the ground up
+    L17 = Face((-48.6, -17.0), (61.4, -17.0))                                 # x = u + 48.6
+    L17.wall(0.0, 54.5, 0.0, GH_TOP + 0.6, 'panel'); L17.wall(54.5, 110.0, 0.0, MB_TOP, 'panel')
+
     # ---- hall between the parking house and the plaza: shops behind glass, a louvred upper storey with boards; the glass corner pavilion
-    gh_s = ((-48.6, 9.9), (5.9, 9.9))
-    shopband((-26.0, 9.9), (5.9, 9.9), 0, GF - 0.6, (0, 1))
-    wall((-26.0, 9.9), (5.9, 9.9), GF - 0.6, GF, 'dark', (0, 1))
-    louvres((-26.0, 9.9), (5.9, 9.9), GF, GH_TOP, (0, 1), pitch=0.55, lod=2)
-    boardrow((-26.0, 9.9), (5.9, 9.9), 7.2, 1.6, (0, 1), [(1.0, 5.6, 'b4'), (6.4, 11.0, 'b3'), (11.8, 16.4, 'b1'), (17.2, 21.8, 'b5'), (22.6, 27.2, 'b2'), (28.0, 31.2, 'b6')])
-    boardrow((-26.0, 9.9), (5.9, 9.9), 9.7, 1.6, (0, 1), [(1.0, 5.6, 'b1'), (6.4, 11.0, 'b6'), (11.8, 16.4, 'b4'), (17.2, 21.8, 'b2'), (22.6, 27.2, 'b3')])
-    # corner pavilion (u -48.6..-26): a two-storey curtain wall on the plaza and the car park side, under a raking roof plate
-    PAV = rect(-48.6, -26.0, -6.0, 9.9)
-    for (p, q, n) in (((-48.6, 9.9), (-26.0, 9.9), (0, 1)), ((-48.6, -2.4), (-48.6, 9.9), (-1, 0))):
-        a2, b2 = side(p, q, n)
-        fb.curtain([a2, b2], 0, GH_TOP, 4.2, 'glass', 'dark', depth=0.2, closed=False, parapet=0.0, roof=None)
-    # raking roof: 12.9 at the back, 15.4 at the front corner, overhanging 2.8 m on the two glass sides
+    H = Face((5.9, 9.9), (-26.0, 9.9))                                        # x = 5.9 - u
+    shoprow(H, 0.0, 31.9, GF - 0.6, 'SSSDSS', seed=4, name='hall shop')
+    H.wall(0.0, 31.9, GF - 0.6, GF, 'dark')
+    H.wall(0.0, 0.3, GF, 12.2, 'dark'); H.wall(31.6, 31.9, GF, 12.2, 'dark')
+    H.pocket(0.3, 31.6, GF, 12.2, 0.7, 'dark', 'louvre', 'louvre', sill='louvre')
+    with fb.detail(2): blades(H, 0.3, 31.6, GF, 12.2, pitch=0.55)
+    H.wall(0.0, 31.9, 12.2, GH_TOP + 0.6, 'panel')
+    boardrow(H, 7.2, 1.6, [(1.0, 5.6, 'b4'), (6.4, 11.0, 'b3'), (11.8, 16.4, 'b1'), (17.2, 21.8, 'b5'), (22.6, 27.2, 'b2'), (28.0, 31.2, 'b6')], d0=-0.7)
+    boardrow(H, 9.7, 1.6, [(1.0, 5.6, 'b1'), (6.4, 11.0, 'b6'), (11.8, 16.4, 'b4'), (17.2, 21.8, 'b2'), (22.6, 27.2, 'b3')], d0=-0.7)
+    # the wall u = 5.9 between the hall and the main block, from the ground to the main block's coping
+    H5 = Face((5.9, 9.9), (5.9, -17.0)); H5.wall(0.0, 26.9, 0.0, MB_TOP, 'panel')
+    # the hall roof and its parapets (the pavilion part is covered by the raking roof plate)
+    parapet_run([(-48.6, -6.0), (-48.6, -17.0), (5.9, -17.0)], GH_TOP, GH_TOP + 0.6, 'panel', caps=(True, False))
+    parapet_run([(5.9, 9.9), (-26.0, 9.9)], GH_TOP, GH_TOP + 0.6, 'panel', caps=(False, True))
+    fb.cap(ccw([(5.9, -16.7), (5.9, 9.6), (-26.0, 9.6), (-26.0, 9.9), (-48.6, 9.9), (-48.6, -6.0), (-48.3, -6.0), (-48.3, -16.7)]), GH_TOP, 'roof')
+    # corner pavilion (u -48.6..-26): a two-storey curtain wall on the plaza and the car park side, a fascia under the raking roof plate
+    PV = [(-26.0, 9.9), (-48.6, 9.9), (-48.6, -2.4)]; GL = offset(PV, -0.2, closed=False)
+    fb.walls(GL, 0.0, GH_TOP, 'glass', closed=False, ybase=0.0, storey=4.2)
+    fb.band(GL, PV, GH_TOP - 0.6, GH_TOP, 'dark', closed=False, top=False)
+    fb.wall(PV[0], GL[0], 0.0, GH_TOP, 'dark', nrm=(-1, 0)); fb.wall(GL[-1], PV[-1], 0.0, GH_TOP, 'dark', nrm=(0, 1))   # ends of the curtain
+    with fb.detail(1):
+        for (p, t, n, corner) in fb._bays(GL, False, 1.6):
+            if min(length(p, GL[0]), length(p, GL[-1])) < 0.2: continue          # (the ends of the curtain have their own faces)
+            wm = 0.07 * (1.6 if corner else 1.0)
+            a = (p[0] - t[0] * wm / 2, p[1] - t[1] * wm / 2); b = (p[0] + t[0] * wm / 2, p[1] + t[1] * wm / 2)
+            ao, bo = add(a, n, 0.2), add(b, n, 0.2)
+            fb.wall(ao, bo, 0.0, GH_TOP - 0.6, 'dark', nrm=n); fb.wall(a, ao, 0.0, GH_TOP - 0.6, 'dark', nrm=(-t[0], -t[1])); fb.wall(bo, b, 0.0, GH_TOP - 0.6, 'dark', nrm=t)
+        for y in (4.2, 8.4): fb.band(GL, offset(PV, -0.01, closed=False), y - 0.05, y + 0.05, 'dark', closed=False)
+    # raking roof: 13.0 at the back, 15.4 at the front corner, overhanging 2.8 m on the two glass sides; a closed plate
     r0 = [(-51.4, -6.0, 13.0), (-26.0, -6.0, 13.0), (-26.0, 12.7, 14.6), (-51.4, 12.7, 15.4)]
-    def rf(pts, dy): return [(u, y + dy, w) for (u, w, y) in pts]
-    fb.face(rf(r0, 0.35), [(0, 0)] * 4, 'white', (0.05, 1, 0.12))
-    fb.face(rf(r0, 0.0), [(0, 0)] * 4, 'white', (0, -1, 0))
+    top = [(u, y + 0.35, w) for (u, w, y) in r0]; bot = [(u, y, w) for (u, w, y) in r0]
+    fb.face(top, [(0, 0)] * 4, 'white', (0.05, 1, 0.12)); fb.face(bot, [(0, 0)] * 4, 'white', (0, -1, 0))
+    cu, cw = sum(p[0] for p in r0) / 4, sum(p[1] for p in r0) / 4
     for i in range(4):
-        p, q = r0[i], r0[(i + 1) % 4]; mu, mw = (p[0] + q[0]) / 2 + 38.7, (p[1] + q[1]) / 2 - 3.35
+        p, q = r0[i], r0[(i + 1) % 4]; mu, mw = (p[0] + q[0]) / 2 - cu, (p[1] + q[1]) / 2 - cw
         fb.face([(p[0], p[2], p[1]), (q[0], q[2], q[1]), (q[0], q[2] + 0.35, q[1]), (p[0], p[2] + 0.35, p[1])], [(0, 0)] * 4, 'dark', (mu, 0, mw))
-    for (u, w) in ((-50.6, 11.9),):                                                   # one slim column under the overhanging corner
-        fb.cyl(u, w, 0.18, 0.0, 15.2, 'white', 8, top=False)
+    fb.cyl(-50.6, 11.9, 0.18, 0.0, 15.4, 'white', 8, top=True)                 # one slim column under the overhanging corner (its top in the plate)
     letters('GALERIA', (-37.3, 10.6, 10.0), (1, 0, 0), (0, 1, 0), (0, 0, 1), 1.3)       # the name on the pavilion glass, as on the real hall
-    # the rest of the hall roof, and its north wall above the parking house roof
-    GHr = ccw([(-26.0, -17.0), (5.9, -17.0), (5.9, 9.9), (-26.0, 9.9)])
-    fb.cap(offset(GHr, -0.3), GH_TOP, 'roof'); parapet(GHr, GH_TOP, GH_TOP + 0.6, 'panel')
-    fb.cap(rect(-48.6, -26.0, -17.0, -6.0), GH_TOP, 'roof')
-    wall((-48.6, -17.0), (5.9, -17.0), PH_ROOF, GH_TOP + 0.6, 'panel', (0, -1))
-    wall((-48.6, -17.0), (-48.6, -6.0), WW_TOP, GH_TOP, 'panel', (-1, 0))
-    wall((-48.6, -6.0), (-48.6, -2.4), WW_TOP, GH_TOP, 'panel', (-1, 0))
-    # entrance canopy west of the pavilion over the walk from the car park (OSM building=roof 1390953126)
-    with fb.detail(2):
-        fb.box(-58.6, -48.6, 4.4, 4.75, -1.2, 9.0, 'white')
-        for (u, w) in ((-58.0, -0.6), (-58.0, 8.4)): fb.cyl(u, w, 0.12, 0.0, 4.4, 'dark', 6, top=False)
+    PW = Face((-48.6, 9.9), (-48.6, -2.4))                                    # the pavilion's car park side, x = 9.9 - w
+    boardrow(PW, 5.0, 1.3, [(0.8, 3.4, 'b5'), ], proud=0.25, d0=-0.2)
+    boardrow(PW, 6.6, 1.3, [(0.8, 3.4, 'b4')], proud=0.25, d0=-0.2)
+    boardrow(PW, 8.2, 1.3, [(0.8, 3.4, 'b1')], proud=0.25, d0=-0.2)
+    boardrow(PW, 9.8, 1.3, [(0.8, 3.4, 'b3')], proud=0.25, d0=-0.2)
+    # main entrance from the car park (OSM entrance 663099449): a glazed porch under the canopy over the walk (OSM building=roof 1390953126)
+    x0, x1 = PW.x(3.2), PW.x(-0.6)
+    PW.blk(x0, x1, -0.2, 2.0, 0.0, 3.4, 'door', 'door', back=False, top_role='dark')
+    for xx in (x0 + 0.1, (x0 + x1) / 2, x1 - 0.1): PW.wall(xx - 0.06, xx + 0.06, 0.0, 3.0, 'dark', d=2.02)
+    PW.wall(x0 + 0.03, x1 - 0.03, 2.5, 2.62, 'dark', d=2.02); PW.wall(x0 + 0.03, x1 - 0.03, 3.0, 3.37, 'b4', d=2.02)
+    DOORS.append(('car park entrance (pavilion)', PW, (x0 + x1) / 2, 2.0))
+    fb.box(-58.6, -48.4, 4.4, 4.75, -1.2, 9.0, 'white', bottom=True)
+    C = Face((-58.6, -1.2), (-58.6, 9.0)); downlights(C, 1.2, 9.2, 0.6, 9.6, 4.4, 4)
+    for (u, w) in ((-58.0, -0.6), (-58.0, 8.4)): fb.cyl(u, w, 0.12, 0.0, 4.4, 'dark', 6, top=False)
 
     # ---- main block: north part with a flat roof, south part with the top storey under a sloping roof plane, the leaning prow on Toryska
-    # west wall on the plaza: shops, boards, the entrance frame
-    yshop = 5.2
-    wN, wE0, wE1 = 9.9, 45.9, 54.9                            # entrance frame between wE0 and wE1
-    shopband((5.9, wN), (5.9, wE0), 0, yshop, (-1, 0)); shopband((5.9, wE1), (5.9, 73.5), 0, yshop, (-1, 0))
-    fb.face([(5.9, yshop, wN), (5.9, yshop, 73.5), (5.9, MB_TOP, prow_w(MB_TOP)), (5.9, MB_TOP, wN)], [(wN / 6, yshop / 6), (73.5 / 6, yshop / 6), (prow_w(MB_TOP) / 6, MB_TOP / 6), (wN / 6, MB_TOP / 6)], 'panel', (-1, 0, 0))
-    fb.face([(5.9, 0, wE0), (5.9, 0, wE1), (5.9, yshop, wE1), (5.9, yshop, wE0)], [(0, 0)] * 4, 'glass', (-1, 0, 0))
-    boardrow((5.9, wN), (5.9, 73.5), 14.9, 1.7, (-1, 0), [(1.0, 6.0, 'b5'), (7.0, 12.0, 'b4'), (13.0, 18.5, 'b1'), (19.5, 25.0, 'b2'), (26.0, 31.5, 'b3'),
-                                                          (32.5, 38.0, 'b6'), (39.0, 44.5, 'b4'), (45.5, 51.0, 'b1'), (52.0, 55.0, 'b2')])
+    yshop = 5.0
+    M = Face((5.9, 73.5), (5.9, 9.9))                                         # west wall on the plaza, x = 73.5 - w
+    M.wall(0.0, 4.5, 0.0, yshop, 'dark')
+    shoprow(M, 4.5, 7.5, yshop, 'S', dep=2.0, seed=5)
+    shoprow(M, 7.5, 17.7, yshop, 'SS', seed=6)
+    M.wall(17.7, 18.6, 0.0, yshop, 'dark'); M.wall(27.6, 28.5, 0.0, yshop, 'dark')
+    shoprow(M, 28.5, 48.5, yshop, 'SSSS', seed=7)
+    shoprow(M, 48.5, 63.6, yshop, 'SSS', seed=8)
+    # the main entrance (OSM entrance 547030773): a lit porch with glass doors in the tall frame, a deep canopy with downlights
+    M.pocket(18.6, 27.6, 0.0, 4.3, 2.2, 'door', 'frame', 'ceil'); M.flat(18.6, 27.6, -2.2, 0.0, 0.04, 'floor', True)
+    M.wall(18.6, 27.6, 4.3, yshop, 'dark')
+    for k in range(4): xx = 18.6 + 0.08 + k * (9.0 - 0.16) / 3; M.wall(xx - 0.07, xx + 0.07, 0.04, 4.3, 'dark', d=-2.18)
+    for k in range(3): xx = 18.6 + (k + 0.5) * 3.0; M.wall(xx - 0.04, xx + 0.04, 0.04, 2.6, 'dark', d=-2.17)
+    M.wall(18.6, 27.6, 2.6, 2.72, 'dark', d=-2.17)
+    for k in range(3): DOORS.append(('main entrance (plaza)', M, 18.6 + (k + 0.5) * 3.0, -2.2))
+    M.proud(17.9, 28.3, 4.3, 4.62, 3.2, 'dark', top_role='frame')
+    downlights(M, 18.6, 27.6, 1.4, 2.9, 4.3, 5)
+    pts = [(5.9, yshop, 9.9), (5.9, yshop, 73.5), (5.9, MB_TOP, prow_w(MB_TOP)), (5.9, MB_TOP, 9.9)]
+    fb.face(pts, [(p[2] / 6, p[1] / 6) for p in pts], 'panel', (-1, 0, 0))
+    # a glazed canopy along the shop fronts (as in "OC Galeria.jpg"), with downlights
+    for (xa, xb) in ((7.5, 17.7), (28.5, 63.6)):
+        M.proud(xa, xb, yshop, yshop + 0.22, 1.8, 'dark', top_role='glass', bottom=True)
+        downlights(M, xa, xb, 0.4, 1.4, yshop, int((xb - xa) / 5.0))
+    boardrow(M, 14.9, 1.7, [(1.0, 6.0, 'b5'), (7.0, 12.0, 'b4'), (13.0, 18.5, 'b1'), (19.5, 25.0, 'b2'), (26.0, 31.5, 'b3'),
+                            (32.5, 38.0, 'b6'), (39.0, 44.5, 'b4'), (45.5, 51.0, 'b1'), (52.0, 55.0, 'b2')])
     with fb.detail(2):                                       # wall vents and spot lights (r1: small grilles in rows)
         for w in np.arange(13.0, 70.0, 7.2):
-            if wE0 - 2 < w < wE1 + 2: continue
-            fb.box(5.5, 5.9, 8.0, 8.6, w - 0.9, w + 0.9, 'louvre')
-    # the tall entrance frame with stacked boards over glass doors
-    with fb.at(0, 0, 0):
-        F0, F1, d = wE0 - 0.9, wE1 + 0.9, 1.3
-        fb.prism(rect(5.9 - d, 5.9, F0, F0 + 0.9), 0, 14.6, 'frame', top='frame')
-        fb.prism(rect(5.9 - d, 5.9, F1 - 0.9, F1), 0, 14.6, 'frame', top='frame')
-        fb.prism(rect(5.9 - d, 5.9, F0, F1), 13.7, 14.6, 'frame', top='frame', bottom='frame')
-        fb.prism(rect(5.9 - d, 5.9, F0, F1), 4.3, 4.6, 'dark', top='dark', bottom='dark')          # canopy over the doors
-        specs = []
-        for r, y in enumerate((5.0, 6.6, 8.2, 9.8, 11.4)):
-            for c in range(3):
-                specs.append((y, 1.0 + c * 2.4, 3.2 + c * 2.4, BOARDS[(r * 3 + c * 2) % 6]))
-        for (y, s0, s1, role) in specs:
-            boardrow((5.9, wE0), (5.9, wE1), y, 1.35, (-1, 0), [(s0, s1, role)], proud=0.15)
-        letters('GALERIA', (5.9 - d, 13.82, (F0 + F1) / 2), (0, 0, 1), (0, 1, 0), (-1, 0, 0), 0.62, gap=0.03)      # on the lintel
-    # north part: flat roof at MB_TOP; its north wall rises over the parking house and the roof deck
-    MBn = ccw([(5.9, -17.0), (61.4, -17.0), (61.4, 6.5), (east_u(6.5), 6.5), (east_u(25.0), 25.0), (5.9, 25.0)])
-    wall((5.9, -17.0), (54.9, -17.0), PH_ROOF, MB_TOP, 'panel', (0, -1))
-    wall((54.9, -17.0), (61.4, -17.0), GF, MB_TOP, 'panel', (0, -1))
-    # loading bay: the dock wall facing east, three doors with seals, a canopy, the yard
-    wall((61.4, -16.6), (61.4, 6.5), 0, MB_TOP, 'panel', (1, 0))
-    wall((61.4, 6.5), (east_u(6.5), 6.5), 0, MB_TOP, 'panel', (0, -1))
+            if 43.9 < w < 60.8: continue
+            fb.box(5.5, 5.9, 8.0, 8.6, w - 0.9, w + 0.9, 'louvre', bottom=True)
+    screen(M, M.x(60.4), M.x(56.6), 8.4, 11.2, seed=3)                       # the big screen right of the entrance (r3)
+    # the tall entrance frame with stacked boards and "GALERIA" on the lintel
+    wE0, wE1 = 45.9, 54.9
+    F0, F1, d = wE0 - 0.9, wE1 + 0.9, 1.3
+    fb.prism(rect(5.9 - d, 5.9, F0, F0 + 0.9), 0, 14.6, 'frame', top='frame')
+    fb.prism(rect(5.9 - d, 5.9, F1 - 0.9, F1), 0, 14.6, 'frame', top='frame')
+    fb.prism(rect(5.9 - d, 5.9, F0, F1), 13.7, 14.6, 'frame', top='frame', bottom='frame')
+    for wl in (F0 + 0.45, F1 - 0.45):                                         # lit strips on the posts (plain, no words)
+        P1 = Face((5.9 - d, wl + 0.12), (5.9 - d, wl - 0.12)); P1.wall(0.0, 0.24, 0.6, 12.8, 'lamp', d=0.02)
+    E1 = Face((5.9, wE1), (5.9, wE0))
+    for r, y in enumerate((5.0, 6.6, 8.2, 9.8, 11.4)):
+        for c_ in range(3): boardrow(E1, y, 1.35, [(1.0 + c_ * 2.4, 3.2 + c_ * 2.4, BOARDS[(r * 3 + c_ * 2) % 6])], proud=0.15)
+    letters('GALERIA', (5.9 - d, 13.82, (F0 + F1) / 2), (0, 0, 1), (0, 1, 0), (-1, 0, 0), 0.62, gap=0.03)      # on the lintel
+    # north part: flat roof at MB_TOP, its walls; the loading bay faces east
+    D = Face((61.4, -17.0), (61.4, 6.5))                                      # x = w + 17
+    D.wall(0.0, 23.5, 0.0, MB_TOP, 'panel')
     with fb.detail(1):
-        for w in (-11.5, -5.0, 1.5):
-            fb.box(61.4, 61.55, 1.2, 4.8, w - 1.6, w + 1.6, 'shutter')
-            fb.box(61.4, 61.9, 1.0, 5.0, w - 1.85, w - 1.6, 'rubber'); fb.box(61.4, 61.9, 1.0, 5.0, w + 1.6, w + 1.85, 'rubber'); fb.box(61.4, 61.9, 4.8, 5.05, w - 1.85, w + 1.85, 'rubber')
-            fb.box(61.4, 63.2, 0.0, 1.2, w - 1.7, w + 1.7, 'conc')
+        for w in (-11.5, -5.0):
+            x = D.x(w)
+            D.proud(x - 1.6, x + 1.6, 1.2, 4.8, 0.15, 'shutter', bottom=True)
+            D.proud(x - 1.85, x - 1.6, 1.0, 5.0, 0.5, 'rubber', bottom=True); D.proud(x + 1.6, x + 1.85, 1.0, 5.0, 0.5, 'rubber', bottom=True)
+            D.proud(x - 1.6, x + 1.6, 4.8, 5.05, 0.5, 'rubber', bottom=True)
+            D.proud(x - 1.7, x + 1.7, 0.0, 1.2, 1.8, 'conc', bottom=False)
+    # the side entrance from Brectanova (OSM entrance 1815769908): glass doors in a porch, a lit plate over them
+    x0, x1 = D.x(0.0), D.x(3.2)
+    D.pocket(x0, x1, 0.0, 3.0, 0.5, 'door', 'frame', 'ceil'); D.flat(x0, x1, -0.5, 0.0, 0.04, 'floor', True)
+    for xx in (x0 + 0.06, (x0 + x1) / 2, x1 - 0.06): D.wall(xx - 0.05, xx + 0.05, 0.04, 3.0, 'dark', d=-0.48)
+    D.proud(x0 - 0.2, x1 + 0.2, 3.3, 4.1, 0.2, 'b4', 'dark')
+    DOORS.append(('side entrance (Brectanova)', D, (x0 + x1) / 2, -0.5))
     fb.box(61.4, 67.8, 5.6, 5.9, -16.2, 6.2, 'dark', bottom=True)
+    C = Face((61.4, -16.2), (67.8, -16.2)); downlights(C, 0.5, 6.0, -22.0, -0.4, 5.6, 3)
+    Face((61.4, 6.5), (east_u(6.5), 6.5)).wall(0.0, east_u(6.5) - 61.4, 0.0, MB_TOP, 'panel')
+    EA = Face((east_u(6.5), 6.5), (east_u(25.0), 25.0)); EA.wall(0.0, EA.L, 0.0, MB_TOP, 'panel')
     slab(rect(61.6, 89.2, -16.4, 6.3), 0.06, 'asph', skirt=0.0)
     with fb.detail(2):                                       # a lorry backed up to the middle door
         tw, tl = 1.25, 13.0
         fb.box(63.5, 63.5 + tl, 1.15, 4.0, -5.0 - tw, -5.0 + tw, 'white', bottom=True)
-        fb.box(63.5 + tl + 0.3, 63.5 + tl + 2.4, 0.9, 3.4, -5.0 - tw, -5.0 + tw, 'b1')
-        fb.box(63.5 + tl + 2.0, 63.5 + tl + 2.45, 2.0, 3.0, -5.0 - tw + 0.15, -5.0 + tw - 0.15, 'carglass')
+        fb.box(63.5 + tl + 0.3, 63.5 + tl + 2.4, 0.9, 3.4, -5.0 - tw, -5.0 + tw, 'b1', bottom=True)
+        fb.box(63.5 + tl + 2.0, 63.5 + tl + 2.45, 2.0, 3.0, -5.0 - tw + 0.15, -5.0 + tw - 0.15, 'carglass', bottom=True)
         for uu in (65.0, 66.3, 73.0, 77.2, 78.6):
-            fb.box(uu - 0.5, uu + 0.5, 0.06, 1.05, -5.0 - tw, -5.0 + tw, 'rubber')
-    # north part's roof, plant and roof lights
-    fb.cap(offset(MBn, -0.3), MB_TOP - 0.6, 'roof')
-    fb.walls(offset(MBn, -0.3)[::-1], MB_TOP - 0.6, MB_TOP, 'panel')
-    fb.band(offset(MBn, -0.3), MBn, MB_TOP, MB_TOP + 0.001, 'panel', front=False, bottom=False)
-    wall((east_u(6.5), 6.5), (east_u(25.0), 25.0), 0, MB_TOP, 'panel', (1, 0))
+            fb.box(uu - 0.5, uu + 0.5, 0.06, 1.15, -5.0 - tw, -5.0 + tw, 'rubber')
+    MNrun = [(5.9, 25.0), (5.9, -17.0), (61.4, -17.0), (61.4, 6.5), (east_u(6.5), 6.5), (east_u(25.0), 25.0)]
+    I = parapet_run(MNrun, MB_TOP - 0.6, MB_TOP, 'panel', end_w=25.0)
+    fb.cap(ccw(I), MB_TOP - 0.6, 'roof')
     with fb.detail(2):
         for (u0, u1, w0, w1, h, r) in ((14, 22, -12, -6, 2.6, 'metal'), (24, 30, -12, -7, 2.2, 'metal'), (36, 46, -2, 3, 2.8, 'metal'), (49, 56, 12, 17, 2.4, 'metal'), (68, 76, 12, 18, 2.0, 'grey')):
             fb.box(u0, u1, MB_TOP - 0.6, MB_TOP - 0.6 + h, w0, w1, r)
-        for k in range(4):
-            fb.cyl(16 + k * 2.3, -3.8, 0.85, MB_TOP - 0.6 + 2.0, MB_TOP - 0.6 + 2.15, 'dark', 10)
         fb.box(14.5, 24.5, MB_TOP - 0.6, MB_TOP + 1.55, -5.0, -2.6, 'metal')
+        for k in range(4):
+            fb.cyl(16 + k * 2.3, -3.8, 0.85, MB_TOP + 1.55, MB_TOP + 1.7, 'dark', 10)
         fb.beam((30.0, MB_TOP + 0.6, -9.5), (49.0, MB_TOP + 0.6, 14.5), 1.0, 1.0, 'metal')
-    with fb.detail(1):                                       # two glazed ridge roof lights over the mall streets
+    with fb.detail(1):                                       # a glazed ridge roof light over the mall street
         for (u0, u1, wc) in ((10.0, 58.0, 8.0),):
             for sgn in (1, -1):
                 fb.face([(u0, MB_TOP - 0.6, wc + sgn * 1.6), (u1, MB_TOP - 0.6, wc + sgn * 1.6), (u1, MB_TOP + 0.6, wc), (u0, MB_TOP + 0.6, wc)], [(0, 0), (u1 - u0, 0), (u1 - u0, 1), (0, 1)], 'glass', (0, 0.8, sgn))
             for uu in (u0, u1):
                 fb.face([(uu, MB_TOP - 0.6, wc - 1.6), (uu, MB_TOP - 0.6, wc + 1.6), (uu, MB_TOP + 0.6, wc)], [(0, 0)] * 3, 'dark', (1 if uu == u1 else -1, 0, 0))
-    # south part: east wall, sloping roof plane, top roof, north end wall of the top storey, the prow
-    eA, eB = east_u(25.0), east_u(73.5)
+    # south part: the wall w = 25 under the top storey's north end (from the ground), east wall, sloping roof plane, top roof, the prow
+    ur = 5.9 + EAVE_IN
+    northw = [(5.9, 0.0, 25.0), (east_u(25.0), 0.0, 25.0), (east_u(25.0), TOP, 25.0), (ur, TOP, 25.0), (5.9, MB_TOP, 25.0)]
+    fb.face(northw, [(p[0] / 6, p[1] / 6) for p in northw], 'panel', (0, 0, -1))
     pts = [(east_u(25.0), 0, 25.0), (east_u(73.5), 0, 73.5), (east_u(73.5), 5.0, 73.5), (east_u(prow_w(MB_TOP)), MB_TOP, prow_w(MB_TOP)), (east_u(25.0), MB_TOP, 25.0)]
     fb.face([(p[0], p[1], p[2]) for p in pts], [(p[2] / 6, p[1] / 6) for p in pts], 'panel', (1, 0, 0.06))
     pts = [(east_u(25.0), MB_TOP, 25.0), (east_u(prow_w(MB_TOP)), MB_TOP, prow_w(MB_TOP)), (east_u(prow_w(TOP)), TOP, prow_w(TOP)), (east_u(25.0), TOP, 25.0)]
     fb.face(pts, [(p[2] / 6, p[1] / 6) for p in pts], 'panel', (1, 0, 0.06))
-    ur = 5.9 + EAVE_IN
     slope = [(5.9, MB_TOP, 25.0), (5.9, MB_TOP, prow_w(MB_TOP)), (ur, TOP, prow_w(TOP)), (ur, TOP, 25.0)]
     fb.face(slope, [(p[2] / 4, p[1] / 4) for p in slope], 'wedge', (-1, 1, 0))
     topr = [(ur, TOP, 25.0), (ur, TOP, prow_w(TOP)), (east_u(prow_w(TOP)), TOP, prow_w(TOP)), (east_u(25.0), TOP, 25.0)]
     fb.face(topr, [(p[0], p[2]) for p in topr], 'roof', (0, 1, 0))
-    northw = [(5.9, MB_TOP, 25.0), (ur, TOP, 25.0), (east_u(25.0), TOP, 25.0), (east_u(25.0), MB_TOP - 0.6, 25.0), (5.9, MB_TOP - 0.6, 25.0)]
-    fb.face(northw, [(p[0] / 6, p[1] / 6) for p in northw], 'panel', (0, 0, -1))
-    # coping round the top roof
-    with fb.detail(1):
+    with fb.detail(1):                                       # coping round the top roof
         rim = ccw([(ur, 25.0), (east_u(25.0), 25.0), (east_u(prow_w(TOP)), prow_w(TOP)), (ur, prow_w(TOP))])
         fb.band(offset(rim, -0.35), rim, TOP, TOP + 0.55, 'white', inner=True, bottom=False)
-    # prow: the leaning south wall from 5 m to the top, ribbed panels; shops under it with a fascia and awnings
-    # the prow: ribbed light blue cladding from 5 m to the parapet, the smooth upper face of the top storey above it (cut by the sloping plane);
-    # a white block over the shops at the south-west corner, vertical ribs on the lower part (LOD0)
+    # the prow: ribbed light blue cladding from 5 m to the parapet, the smooth upper face of the top storey above it; fins on the lower part (LOD0)
     Lp = math.hypot(MB_TOP - 5.0, prow_w(MB_TOP) - 73.5)
     pr = [(5.9, 5.0, 73.5), (east_u(73.5), 5.0, 73.5), (east_u(prow_w(MB_TOP)), MB_TOP, prow_w(MB_TOP)), (5.9, MB_TOP, prow_w(MB_TOP))]
     fb.face(pr, [(p[0] / 4, p[1] / 4) for p in pr], 'rib', (0, 0.2, 1))
     pr2 = [(5.9, MB_TOP, prow_w(MB_TOP)), (east_u(prow_w(MB_TOP)), MB_TOP, prow_w(MB_TOP)), (east_u(prow_w(TOP)), TOP, prow_w(TOP)), (ur, TOP, prow_w(TOP))]
     fb.face(pr2, [(p[0] / 4, p[1] / 4) for p in pr2], 'wedge', (0, 0.2, 1))
     with fb.detail(1):
-        y0, y1, d = 5.0, MB_TOP - 0.1, 0.14                 # fins 0.12 wide, 0.14 proud, every 1.2 m, leaning with the wall
+        y0, y1, dd = 5.4, MB_TOP - 0.3, 0.14                # fins 0.12 wide, 0.14 proud, every 1.2 m, leaning with the wall, closed at both ends
         for u in np.arange(14.0, east_u(73.5) - 1.0, 1.2):
             u0, u1 = u - 0.06, u + 0.06; w0, w1 = prow_w(y0), prow_w(y1)
-            fb.face([(u0, y0, w0 + d), (u1, y0, w0 + d), (u1, y1, w1 + d), (u0, y1, w1 + d)], [(0, 0)] * 4, 'rib', (0, 0.2, 1))
-            fb.face([(u0, y0, w0), (u0, y0, w0 + d), (u0, y1, w1 + d), (u0, y1, w1)], [(0, 0)] * 4, 'rib', (-1, 0, 0))
-            fb.face([(u1, y0, w0 + d), (u1, y0, w0), (u1, y1, w1), (u1, y1, w1 + d)], [(0, 0)] * 4, 'rib', (1, 0, 0))
+            fb.face([(u0, y0, w0 + dd), (u1, y0, w0 + dd), (u1, y1, w1 + dd), (u0, y1, w1 + dd)], [(0, 0)] * 4, 'rib', (0, 0.2, 1))
+            fb.face([(u0, y0, w0), (u0, y0, w0 + dd), (u0, y1, w1 + dd), (u0, y1, w1)], [(0, 0)] * 4, 'rib', (-1, 0, 0))
+            fb.face([(u1, y0, w0 + dd), (u1, y0, w0), (u1, y1, w1), (u1, y1, w1 + dd)], [(0, 0)] * 4, 'rib', (1, 0, 0))
+            fb.face([(u0, y0, w0), (u1, y0, w0), (u1, y0, w0 + dd), (u0, y0, w0 + dd)], [(0, 0)] * 4, 'rib', (0, -1, 0))
+            fb.face([(u0, y1, w1), (u1, y1, w1), (u1, y1, w1 + dd), (u0, y1, w1 + dd)], [(0, 0)] * 4, 'rib', (0, 1, 0))
     fb.box(5.5, 12.5, 4.4, MB_TOP + 0.3, 66.0, prow_w(MB_TOP + 0.3) + 0.3, 'white', bottom=True)
     with fb.detail(1):                                       # the glazed strip on the west face next to the white block
-        fb.box(5.6, 5.9, 4.8, MB_TOP - 1.2, 61.0, 65.6, 'glass')
-    shopband((5.9, 73.5), (east_u(73.5), 73.5), 0, 4.4, (0, 1))
-    with fb.detail(2):                                       # coloured awnings in front of the shops
-        for k in range(10):
-            u0 = 8.0 + k * 7.2
-            if u0 + 6.4 > east_u(73.5) - 1: break
-            role = ['b2', 'b4', 'b5', 'b1', 'b3', 'b4', 'b2', 'b6', 'b4', 'b1'][k]
-            fb.face([(u0, 4.3, 73.5), (u0 + 6.4, 4.3, 73.5), (u0 + 6.4, 3.4, 74.9), (u0, 3.4, 74.9)], [(0, 0)] * 4, role, (0, 1, 0.8))
-            fb.face([(u0, 3.4, 74.9), (u0 + 6.4, 3.4, 74.9), (u0 + 6.4, 3.0, 74.9), (u0, 3.0, 74.9)], [(0, 0)] * 4, role, (0, 0, 1))
+        fb.box(5.6, 5.9, 5.2, MB_TOP - 1.2, 61.0, 65.6, 'glass', bottom=True)
+    # the shops on Toryska under the prow: lit windows, three doors where the steps from the street walk come up (OSM steps 579032357-579032362)
+    T = Face((east_u(73.5), 73.5), (5.9, 73.5))                               # x = east_u(73.5) - u
+    shoprow(T, 0.0, T.L, 4.25, 'SSDSSSSDSSSSDS', seed=9, name='Toryska shop')
+    T.wall(0.0, T.L, 4.25, 5.0, 'dark')
+    with fb.detail(2):                                       # coloured awnings in front of the shop windows
+        step = T.L / 14; cols = ['b2', 'b4', 'b5', 'b1', 'b3', 'b4', 'b2', 'b6', 'b4', 'b1', 'b5', 'b3']
+        for k in range(12):
+            xa, xb = k * step + 0.4, (k + 1) * step - 0.4
+            if xb > T.x(13.0): break
+            awning(T, xa, xb, cols[k])
     # the white blade at the south-east corner, leaning with the prow
     bu = east_u(73.5) + 0.2
     blade = [(bu, 2.0, 72.6), (bu + 1.4, 2.0, 72.6), (bu + 1.4, TOP + 1.4, prow_w(TOP + 1.4) + 0.9), (bu, TOP + 1.4, prow_w(TOP + 1.4) + 0.9)]
@@ -511,10 +664,11 @@ def build_mall():
     letters('GALERIA', (5.9 + EAVE_IN * 0.22, MB_TOP + (TOP - MB_TOP) * 0.22, 47.0), st, su, sn, 4.4)
     letters('GALERIA', (47.0, MB_TOP + 2.2, 25.0), (-1, 0, 0), (0, 1, 0), (0, 0, -1), 4.2)
     with fb.detail(2):                                       # an LED screen at the plaza corner (r3) and plant on the top roof
-        fb.box(5.3, 5.9, 7.5, 11.0, 66.0, 70.8, 'screen')
+        fb.box(5.3, 5.9, 7.5, 11.0, 66.0, 70.8, 'screen', bottom=True)
+        for (wa, wb, ya, yb, r_) in ((66.1, 68.6, 7.6, 10.9, 'b6'), (68.7, 70.7, 9.3, 10.9, 'b2'), (68.7, 70.7, 7.6, 9.2, 'b1')):
+            Face((5.28, wb), (5.28, wa)).wall(0.0, wb - wa, ya, yb, r_)
         fb.box(30, 42, TOP, TOP + 2.8, 40, 48, 'metal'); fb.box(50, 56, TOP, TOP + 2.2, 52, 60, 'metal'); fb.box(62, 74, TOP, TOP + 1.6, 34, 38, 'grey')
         for k in range(3): fb.cyl(66 + k * 2.6, 44.0, 1.0, TOP, TOP + 1.9, 'grey', 10)
-    # roofs of the low parts round the hall corner (the GH parapet covers the gap to the main block)
     # ---- the plaza: paving, fountain basin, planters with small trees and lawns
     PL = ccw([(-48.6, 9.9), (5.9, 9.9), (5.9, 73.5), (-6.0, 73.5), (-6.0, 45.0), (-48.6, 45.0)])
     slab(PL, 0.06, 'pave', skirt=1.5)
@@ -523,11 +677,11 @@ def build_mall():
     slab(LAWN, 0.04, 'grass', skirt=1.5)
     for (u, w, s) in ((-40, 55, 1), (-28, 64, 2), (-16, 52, 3), (-36, 68, 4), (-20, 70, 5)):
         with fb.detail(2): tree(u, w, 0.04, 8.0, 2.6, s)
-    # fountain basin (OSM 576434098): a rim 0.45 m high, the water 0.15 below it
+    # fountain basin (OSM 576434098): a rim 0.45 m high, the water 0.17 below it
     with exact():
         FB_ = rect(-38.8, -4.9, 16.4, 33.8)
         fb.prism(FB_, 0.06, 0.5, 'grey', top=None)
-        fb.walls(offset(FB_, -0.4)[::-1], 0.25, 0.5, 'grey')
+        fb.walls(offset(FB_, -0.4)[::-1], 0.33, 0.5, 'grey')
         fb.band(offset(FB_, -0.4), FB_, 0.5, 0.5001, 'grey', front=False, bottom=False)
         fb.cap(offset(FB_, -0.4), 0.33, 'water')
     with fb.detail(2):
@@ -634,6 +788,11 @@ if WHICH == 'mall':
         'north': (G(-60, 40, -230), G(20, 8, -20), 30),             # the side the Terasa plot sees
         'aerial': (G(-170, 160, 170), G(10, 0, -10), 36),
         'game': ((-266.0, 16, -497.0), G(10, 10, 0), 50),          # from the Terasa tower start pose: city (-1696, 193) minus ORIGIN, 564 m NNW
+        'entrance': (G(-16, 1.7, 42), G(5.9, 3.6, 50.4), 28),      # S0008 08: the main entrance from the plaza, at eye height
+        'porch': (G(-76, 1.7, 16), G(-49, 3.0, 2.0), 30),          # the car park entrance of the glass pavilion
+        'side': (G(82, 1.7, -3), G(61.4, 3.0, 1.6), 30),           # the side entrance on Brectanova by the loading bay
+        'street': (G(26, 1.7, 90), G(44, 3.2, 73.5), 26),          # the shops on Toryska from the far pavement
+        'above': (G(10, 230, 60), G(10, 0, -8), 30),
     }
 else:
     VIEWS = {
@@ -641,5 +800,45 @@ else:
         'aerial': (G(-210, 90, 120), G(-126, 0, 44), 34),
         'game': ((-266.0, 16, -497.0), G(-126, 6, 44), 50),
     }
-fk.assemble('galeria' if WHICH == 'mall' else 'galerialot', fb, os.path.join(OUT, 'galeria.glb' if WHICH == 'mall' else 'galerialot.glb'), argv,
-            size=2048 if WHICH == 'mall' else 1024, tiles=tiles, views=VIEWS)
+only = opt('--views', None)
+if only: VIEWS = {k: v for k, v in VIEWS.items() if k in only.split(',')}
+if WHICH == 'mall':
+    # LOD detail levels: 1 LOD0 only (goods in the shops, mullions, blades), 2 LOD0 and LOD1 (the shop rooms), 4 LOD2 only (a lit plate on the
+    # shop front line instead of the rooms). The closed-shell check (S0008 02) runs on every LOD; the ground closes the shells at 8 cm (the paving).
+    # S0008 08: drop the far-LOD shoprow stand-ins (lod == 4) during the AO bake; facadekit joins the non-AO tiling faces into `o` before baking,
+    # so those flat glass plates across every shop opening would otherwise seal the LOD0 shop pockets to AO = 0 (pitch black by day).
+    def bake_alone(o, img, kind, **kw):
+        if kind != 'AO': return lib.bake(o, img, kind, **kw)
+        orig = o.data; copy = orig.copy()
+        bm = bmesh.new(); bm.from_mesh(copy); lay = bm.faces.layers.int.get('lod')
+        if lay is not None: bmesh.ops.delete(bm, geom=[f for f in bm.faces if f[lay] == 4], context='FACES')
+        bm.to_mesh(copy); bm.free(); o.data = copy
+        try: return lib.bake(o, img, kind, **kw)
+        finally:
+            o.data = orig; bpy.data.meshes.remove(copy)
+    fk.bake = bake_alone
+    objs = fk.assemble('galeria', fb, os.path.join(OUT, 'galeria.glb'), argv, size=2048, tiles=tiles, views=VIEWS, lods=((1, 4), (1, 2)), drop0=(4,),
+                       planar=(0.2, 0.2), shell=dict(ground=0.08, limit=int(opt('--limit', 40)),
+                                                     where=lambda x, y, z: 'u %.1f, y %.1f, w %.1f' % (x * c - z * s, y, x * s + z * c)))
+else:
+    objs = fk.assemble('galerialot', fb, os.path.join(OUT, 'galerialot.glb'), argv, size=1024, tiles=tiles, views=VIEWS)
+
+if FULL and opt('--previews', None):                         # the same views at night: emission on, sky dark
+    from lib import render_view
+    sc = bpy.context.scene; bg = sc.world.node_tree.nodes['Background']
+    for l in list(bg.inputs['Color'].links): sc.world.node_tree.links.remove(l)
+    bg.inputs['Color'].default_value = (0.010, 0.016, 0.035, 1); bpy.data.objects['sun'].data.energy = 0.06
+    for m in bpy.data.materials:
+        if m.name.startswith('galeria') and m.use_nodes and 'Principled BSDF' in m.node_tree.nodes:
+            b = m.node_tree.nodes['Principled BSDF']; b.inputs['Emission Strength'].default_value = 1.0 if b.inputs['Emission Color'].is_linked else 0.0
+    for i, o in enumerate(objs): o.hide_render = i > 0
+    name = 'galeria' if WHICH == 'mall' else 'galerialot'
+    for v in VIEWS: render_view(os.path.join(opt('--previews', None), f'{name}-{v}-night.png'), *VIEWS[v])
+
+if WHICH == 'mall':                                          # for the game: doors in the city frame (people walk to them)
+    def city(u, w):
+        with fb.at(0, 0, 0, TH): x, _, z = fb._g(u, 0.0, w)
+        return (round(x + ORIGIN[0], 1), round(z + ORIGIN[1], 1))
+    for (nm, F, x, d) in DOORS:
+        p, q = F.p(x, d), F.p(x, max(d, 0.0) + 1.5)
+        log('door', nm, 'leaf', city(*p), 'in front', city(*q), 'facing', tuple(round(v, 3) for v in (F.n[0] * c + F.n[1] * s, -F.n[0] * s + F.n[1] * c)))
