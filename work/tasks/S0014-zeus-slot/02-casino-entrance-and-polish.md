@@ -20,7 +20,7 @@ The slot itself gets proper game feel, all of our own making (no assets, sounds,
 **Blocked by:** 01, and S0008 03 (the casino model; merged into this branch)
 
 **Type:** improve
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] `zeus` opens the slot only in the free camera on Juzna trieda within about 100 m of the casino door; elsewhere it does nothing (no hint)
 - [ ] Door animation in and out, smooth, the doors of the model open (or a matching door pair placed on them), no camera through walls
