@@ -134,6 +134,12 @@
       "bytes": 1348224
     },
     {
+      "id": "urban-mall",
+      "type": "gltf",
+      "url": "assets/levels/kosice/urban-mall.glb",
+      "bytes": 648200
+    },
+    {
       "id": "osloboditelov",
       "type": "gltf",
       "url": "assets/levels/kosice/osloboditelov.glb",
