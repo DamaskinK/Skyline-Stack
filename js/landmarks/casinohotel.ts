@@ -9,6 +9,13 @@ export const ORIGIN = { x: 209.4, z: 374.0 };
 const HEIGHT: Record<string, number> = { 'casino-hotel': 11.3, 'casino-hotel-tower': 46, 'casino-canopy': 3.4 };
 const LOD_DIST = [0, 220, 600];
 
+/** The casino door on Hlavna (S0014 02), city frame, from scripts/blender/casino-hotel.py (`portal(w, 31.0, ...)`): the middle of the door on the shop wall
+ * (the shop floor stands 1.2 m back from the glass facade above), the wall's outward normal, and the size of the opening inside the portal frame. */
+export const DOOR = { x: 181.544, z: 381.086, nx: -0.89539, nz: 0.44528, half: 2.15, y0: 0.09, y1: 2.6, front: 0.42 };
+/** Clipping planes (world frame) that cut the doorway out of the model while the camera walks in (js/casino-entry.ts moves them). They clip only their
+ * intersection; at rest one plane faces everything, so nothing is cut. Set on the materials when the model is built, so moving them never recompiles a shader. */
+export const DOOR_CLIP: THREE.Plane[] = Array.from({ length: 6 }, () => new THREE.Plane(new THREE.Vector3(0, 1, 0), 1e6));
+
 /** OSM ways replaced by the model in the far city and the corridor: the low part, the tower part and the entrance canopy. Kept: 48286993 (car park) and 556758956 (black glass building). */
 export const FAR_IDS = [27037739, 578219579, 722982064];
 
@@ -26,6 +33,7 @@ export function buildCasinoHotel(assets: LevelAssets | undefined, model: (src: T
   const glb = (assets as Record<string, THREE.Object3D | undefined> | undefined)?.casinohotel;
   if (!glb) return root;
   const g = new THREE.Group(); g.name = 'casinohotel'; g.position.set(ORIGIN.x, 0, ORIGIN.z);
-  const lod = model(glb, 'casinohotel', LOD_DIST); g.add(lod); g.userData.tris = lod.userData.tris; root.add(g);
+  const lod = model(glb, 'casinohotel', LOD_DIST); g.add(lod);
+  lod.traverse((o) => { if (o instanceof THREE.Mesh) for (const m of Array.isArray(o.material) ? o.material : [o.material]) { m.clippingPlanes = DOOR_CLIP; m.clipIntersection = true; } }); g.userData.tris = lod.userData.tris; root.add(g);
   return root;
 }

@@ -1,6 +1,6 @@
 // S0014 01: the rules of the "Thunder of Zeus" slot (js/core/zeus-slot.ts): fill, pay anywhere, tumble, multiplier orbs, free spins, payouts, the seeded random.
 import { describe, expect, it } from 'vitest';
-import { BETS, COLS, FREE_SPINS, MAX_WIN_X, MIN_CLUSTER, PAYTABLE, ROWS, START_BALANCE, ZeusSlot, cloneGrid, evaluate, mulberry32, payFactor, tumble, type Cell, type SpinResult } from '../../js/core/zeus-slot.js';
+import { BETS, BIG_WIN_X, COLS, EPIC_WIN_X, FREE_SPINS, MAX_WIN_X, MEGA_WIN_X, MIN_CLUSTER, PAYTABLE, ROWS, START_BALANCE, ZeusSlot, cloneGrid, evaluate, mulberry32, payFactor, scatterCells, spinSummary, tumble, winTier, type Cell, type SpinResult } from '../../js/core/zeus-slot.js';
 
 const gridOf = (f: (c: number, r: number) => Cell): Cell[][] => Array.from({ length: COLS }, (_, c) => Array.from({ length: ROWS }, (_, r) => f(c, r)));
 const plain = (c: number, r: number): Cell => ({ s: (['drop', 'lozenge', 'oval', 'star'] as const)[(c + r * 2) % 4] });   // no symbol reaches 8
@@ -131,4 +131,35 @@ describe('free spins', () => {
 
 describe('grid helpers', () => {
   it('cloneGrid copies cells', () => { const g = gridOf(plain), c = cloneGrid(g); c[0][0].s = 'bolt'; expect(g[0][0].s).not.toBe('bolt'); });
+  it('scatterCells finds every temple on a board', () => {
+    const g = gridOf(plain);
+    g[0][1] = { s: 'temple' }; g[3][4] = { s: 'temple' }; g[5][0] = { s: 'temple' };
+    expect(scatterCells(g)).toEqual([[0, 1], [3, 4], [5, 0]]);
+  });
+});
+
+describe('win tiers and spin summary (S0014 02)', () => {
+  it('classifies big, mega and epic wins strictly above 20x, 50x and 100x the bet', () => {
+    expect(winTier(0, 10)).toBe('none');
+    expect(winTier(100, 0)).toBe('none');
+    expect(winTier(BIG_WIN_X * 10, 10)).toBe('none');
+    expect(winTier(BIG_WIN_X * 10 + 1, 10)).toBe('big');
+    expect(winTier(MEGA_WIN_X * 10, 10)).toBe('big');
+    expect(winTier(MEGA_WIN_X * 10 + 1, 10)).toBe('mega');
+    expect(winTier(EPIC_WIN_X * 10, 10)).toBe('mega');
+    expect(winTier(EPIC_WIN_X * 10 + 1, 10)).toBe('epic');
+  });
+  it('summarises every winning cluster, multiplier sum, total and no-win spins', () => {
+    const rs = run(11, 400);
+    const lose = rs.find((r) => r.total === 0)!;
+    const loseSum = spinSummary(lose);
+    expect(loseSum.noWin).toBe(true); expect(loseSum.wins).toEqual([]); expect(loseSum.total).toBe(0); expect(loseSum.tier).toBe('none');
+    const winMult = rs.find((r) => r.total > 0 && r.mult > 1 && r.steps.length > 2)!;
+    const ws = spinSummary(winMult);
+    expect(ws.noWin).toBe(false);
+    expect(ws.wins.length).toBeGreaterThanOrEqual(2);
+    expect(ws.wins.reduce((a, w) => a + w.pay, 0)).toBe(winMult.base);
+    expect(ws.mult).toBe(winMult.mult);
+    expect(ws.total).toBe(winMult.total);
+  });
 });

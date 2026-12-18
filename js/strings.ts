@@ -54,11 +54,17 @@ export const UI: Record<string, string> = {
   'free.hintTouch': 'One finger looks · two fingers move, pinch to fly', 'free.back': 'Back to the game',
   'hud.camera': 'Change camera', 'hud.pause': 'Pause', 'hud.lives': 'Lives',
 
-  // the hidden slot (S0014 01), opened by typing a secret word; play coins only
+  // the hidden slot (S0014 01-02), opened by typing a secret word near the casino in free camera; play coins only
   'zeus.title': 'Thunder of Zeus', 'zeus.close': 'Close', 'zeus.balance': 'Coins', 'zeus.bet': 'Bet', 'zeus.win': 'Win', 'zeus.spin': 'Spin', 'zeus.freeSpin': 'Free spin',
   'zeus.refill': 'Refill 1000 coins', 'zeus.betDown': 'Lower the bet', 'zeus.betUp': 'Raise the bet', 'zeus.mult': 'Storm',
   'zeus.note': 'Play coins only. No real money.', 'zeus.rules': '8 or more of a kind pay anywhere. 4 temples give free spins.',
   'zeus.broke': 'Out of coins',
+  'zeus.fast': 'Fast', 'zeus.fastAria': 'Toggle fast spin',
+  'zeus.noWin': 'No win', 'zeus.tapSkip': 'Tap or click to skip',
+  'zeus.bigWin': 'BIG WIN', 'zeus.megaWin': 'MEGA WIN', 'zeus.epicWin': 'EPIC WIN',
+  'zeus.freeIntroSub': 'Multipliers stack across every spin',
+  'zeus.freeEndTitle': 'Free spins complete',
+  'zeus.multSum': 'Multiplier', 'zeus.total': 'Total',
 };
 
 export const S = {
@@ -344,9 +350,10 @@ export const S = {
   },
   zeus: {
     freeLeft: (n: number): string => `Free spins left: ${n}`, freeWon: (n: number): string => `Round win: ${n}`,
-    freeStart: (n: number): string => `${n} free spins`, freeMore: (n: number): string => `+${n} free spins`,
-    freeEnd: (n: number): string => `Free spins won ${n}`, resume: (n: number): string => `${n} free spins waiting`,
+    freeStart: (n: number): string => `${n} FREE SPINS`, freeMore: (n: number): string => `+${n} FREE SPINS`,
+    freeEnd: (n: number): string => `Total won: ${n}`, resume: (n: number): string => `${n} free spins waiting`,
     multTag: (m: number): string => `x${m}`, bigWin: (n: number): string => `Win ${n}`,
+    symNames: { drop: 'Aqua', lozenge: 'Emerald', oval: 'Amber', star: 'Coral', amphora: 'Amphora', wreath: 'Wreath', lyre: 'Lyre', owl: 'Owl', helmet: 'Helmet', bolt: 'Bolt' } as Record<string, string>,
   },
   banner: {
     lightning: 'Lightning incoming', goldenNext: 'Golden block next', anchorGained: '+1 anchor', gust: 'Sandstorm gust incoming',

@@ -25,12 +25,13 @@ import { Corridor } from './corridor.js';
 import { Stills } from './plot-stills.js';
 import { setDistrictTowersVisible } from './district-towers.js';
 import { FreeCam } from './freecam.js';
+import { CasinoTrip } from './casino-entry.js';
 import { installZeus } from './zeus-slot-ui.js';
 import { applyPostQuality, resizePost, renderFrame, post } from './post.js';
 
 // Handles the browser checks reach through window.
 declare global {
-  interface Window { __music: unknown; __sfx: unknown; __game: unknown; __CFG: unknown; __scene: unknown; __post: unknown; __menu: unknown; __freecam: unknown }
+  interface Window { __music: unknown; __sfx: unknown; __game: unknown; __CFG: unknown; __scene: unknown; __post: unknown; __menu: unknown; __freecam: unknown; __casino: unknown; __zeus: unknown }
 }
 
 const BOOT_HINTS = S.bootHints;
@@ -52,6 +53,7 @@ onSettings((k) => { if (k === 'quality' || k === 'custom' || k === 'gfx') { appl
 window.__post = post;
 window.__menu = menuWorld;
 window.__freecam = FreeCam;
+window.__casino = CasinoTrip;
 
 const $flash = document.getElementById('flash') as HTMLElement, $vig = document.getElementById('vignette') as HTMLElement;   // both live in index.html
 const camPos = new THREE.Vector3(30, 20, 40), camLook = new THREE.Vector3(0, 10, 0);
@@ -81,6 +83,7 @@ function render(rdt: number) {
   const T = game.tower, bv = game.blockView, b = bv ? game.block : null, playing = game.state === 'play' && T;
   game.syncTower(rdt);
   FreeCam.guard(game);
+  if (!FreeCam.active && CasinoTrip.state !== 'off') CasinoTrip.abort();
   const flying = !!game.intro, fin = !!game.finale;
   hideBuilt(flying); setFlightShadow(flying || fin || FreeCam.active);   // the free camera and finale see far, like a flight: the wide shadow box
   const n = T ? T.n : 0, ph = shownWeather((flying || fin) ? phaseAt(0) : game.state === 'menu' ? game.weather : game.run ? game.run.wx : game.weather);

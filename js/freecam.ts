@@ -4,7 +4,7 @@
 // FREECAM.easeOut seconds. The game's own frame loop (js/main.ts) calls `update` and `apply` once per frame.
 import * as THREE from 'three';
 import { FREECAM as F } from './config.js';
-import { clampFree, moveFree, lookDir, yawPitchOf, clampPitch, freeObstacles, type FreeObstacle, type V3 } from './core/freecam.js';
+import { clampFree, FREE_LIMITS, moveFree, lookDir, yawPitchOf, clampPitch, freeObstacles, type FreeObstacle, type V3 } from './core/freecam.js';
 import type { Game } from './game.js';
 import type { Plan } from './core/placement.js';
 
@@ -20,6 +20,14 @@ const focus = new THREE.Vector3();
 const touches = new Map<number, { x: number; y: number }>();
 let lastMid: { x: number; y: number } | null = null, lastSpread = 0, touchMove = { fwd: 0, right: 0 };
 let mouseLook = false, lastX = 0, lastY = 0;
+/** A scripted camera (S0014 02, the way into the casino): while set it gives the pose every frame and the keys, mouse and touch do nothing; null hands back. */
+export type FreeDriver = (dt: number) => { pos: THREE.Vector3; quat: THREE.Quaternion } | null;
+let driver: FreeDriver | null = null;
+const fwdV = new THREE.Vector3();
+function resetInput(): void {
+  for (const k of Object.keys(keys) as (keyof typeof keys)[]) (keys as Record<string, number | boolean>)[k] = k === 'fast' ? false : 0;
+  touches.clear(); lastMid = null; touchMove = { fwd: 0, right: 0 }; mouseLook = false; wheel = 0; vel.set(0, 0, 0);
+}
 
 function obstaclesOfScene(scene: THREE.Object3D): FreeObstacle[] {
   const plan = scene.getObjectByName('near-ring')?.userData.plan as (Plan & { osm?: { buildings: { h?: number; lv?: number }[] } }) | undefined;
@@ -35,9 +43,17 @@ export const FreeCam = {
   get active(): boolean { return phase !== 'off'; },
   get flying(): boolean { return phase === 'on'; },
   get phase(): Phase { return phase; },
+  /** True while a scripted camera drives the view. */
+  get driven(): boolean { return driver !== null; },
+  /** Hand the flying camera to a script (only while flying); it gives the pose until it returns null. */
+  drive(fn: FreeDriver): boolean { if (phase !== 'on' || driver) return false; resetInput(); body.classList.remove('looking'); driver = fn; return true; },
+  /** The flying pose (position and orientation) the script starts from and comes back to. */
+  view(): { pos: THREE.Vector3; quat: THREE.Quaternion } { euler.set(pitch, -yaw, 0); return { pos: pos.clone(), quat: new THREE.Quaternion().setFromEuler(euler) }; },
   focus,
   /** Free-flying state for the browser checks. */
-  info() { return { phase, pos: pos.toArray(), yaw, pitch, obstacles: obstacles.length }; },
+  info() { return { phase, pos: pos.toArray(), yaw, pitch, obstacles: obstacles.length, driven: driver !== null }; },
+  /** Whether a point is inside a building or landmark hull (the limits of the free camera, with a floor of 0.5 m): for scripted ways. */
+  blocked(p: V3): boolean { const q = clampFree(p, obstacles, { ...FREE_LIMITS, minH: 0.5 }); return Math.hypot(q[0] - p[0], q[2] - p[2]) > 0.05; },
   /** Whether the free camera can be entered now: only in a running game, not during a flight or a loader, not behind a menu screen. */
   can(g: Game, screenOpen: boolean): boolean { const loader = document.getElementById('plotLoader'); return g.state === 'play' && !g.paused && !g.intro && !screenOpen && !(loader && !loader.hidden); },
   enter(g: Game, camera: THREE.PerspectiveCamera, scene: THREE.Object3D): void {
@@ -54,17 +70,17 @@ export const FreeCam = {
   },
   /** Start the way back to the game camera; the game resumes when it has arrived. */
   exit(): void {
-    if (phase !== 'on') return;
+    if (phase !== 'on' || driver) return;
     phase = 'out'; outT = 0; for (const k of Object.keys(keys) as (keyof typeof keys)[]) (keys as Record<string, number | boolean>)[k] = k === 'fast' ? false : 0;
     touches.clear(); lastMid = null; touchMove = { fwd: 0, right: 0 }; mouseLook = false;
     body.classList.remove('freecam');
   },
   /** The game left its run (menu, restart, a flight): drop out of the free camera at once. */
   guard(g: Game): void {
-    if (phase !== 'off' && (g.state !== 'play' || g.intro)) { phase = 'off'; body.classList.remove('freecam'); g.paused = false; }
+    if (phase !== 'off' && (g.state !== 'play' || g.intro)) { phase = 'off'; driver = null; body.classList.remove('freecam'); g.paused = false; }
   },
   update(dt: number): void {
-    if (phase !== 'on') return;
+    if (phase !== 'on' || driver) return;
     const k = keyVector(), v = moveFree(yaw, pitch, { fwd: Math.max(-1, Math.min(1, k.fwd)), right: Math.max(-1, Math.min(1, k.right)), up: k.up, fast: keys.fast });
     // the speed follows the keys smoothly (no jerk), same for the same frame times
     const a = 1 - Math.exp(-F.accel * dt); vel.x += (v[0] - vel.x) * a; vel.y += (v[1] - vel.y) * a; vel.z += (v[2] - vel.z) * a;
@@ -76,6 +92,16 @@ export const FreeCam = {
   apply(camera: THREE.PerspectiveCamera, dt: number, gameFocus: THREE.Vector3): void {
     if (phase === 'off') return;
     gamePos.copy(camera.position); gameQuat.copy(camera.quaternion);
+    if (phase === 'on' && driver) {
+      const p = driver(dt);
+      if (p) {
+        camera.position.copy(p.pos); camera.quaternion.copy(p.quat); camera.updateMatrixWorld();
+        const d = fwdV.set(0, 0, -1).applyQuaternion(p.quat), t = d.y < -0.02 ? Math.min(140, Math.max(25, -p.pos.y / d.y)) : 140;
+        focus.set(p.pos.x + d.x * t, Math.max(0, p.pos.y + d.y * t), p.pos.z + d.z * t);
+        return;
+      }
+      driver = null;   // the script is over: the flight goes on from the pose it started at
+    }
     euler.set(pitch, -yaw, 0); freeQuat.setFromEuler(euler);
     const d = lookDir(yaw, pitch);
     // ground point in view: where the ray meets y = 0, at most 140 m ahead, at least 25 m
@@ -92,7 +118,7 @@ export const FreeCam = {
 
 // ── input ──
 window.addEventListener('keydown', (e) => {
-  if (phase !== 'on') return;
+  if (phase !== 'on' || driver) return;
   if (e.key === 'Shift') { keys.fast = true; return; }
   const k = KEYMAP[e.code]; if (!k || e.ctrlKey || e.metaKey) return;
   if (k !== 'fast') (keys as Record<string, number | boolean>)[k] = 1;
@@ -106,13 +132,13 @@ window.addEventListener('blur', () => { for (const k of Object.keys(keys) as (ke
 const canvas = document.getElementById('c') as HTMLElement;
 const look = (dx: number, dy: number, k: number): void => { yaw += dx * k; pitch = clampPitch(pitch - dy * k); };
 canvas.addEventListener('pointerdown', (e) => {
-  if (phase !== 'on') return;
+  if (phase !== 'on' || driver) return;
   canvas.setPointerCapture(e.pointerId);
   if (e.pointerType === 'mouse') { mouseLook = true; lastX = e.clientX; lastY = e.clientY; body.classList.add('looking'); return; }
   touches.set(e.pointerId, { x: e.clientX, y: e.clientY }); lastMid = null;
 });
 canvas.addEventListener('pointermove', (e) => {
-  if (phase !== 'on') return;
+  if (phase !== 'on' || driver) return;
   if (e.pointerType === 'mouse') { if (mouseLook) { look(e.clientX - lastX, e.clientY - lastY, F.lookMouse); lastX = e.clientX; lastY = e.clientY; } return; }
   const t = touches.get(e.pointerId); if (!t) return;
   const dx = e.clientX - t.x, dy = e.clientY - t.y; t.x = e.clientX; t.y = e.clientY;
@@ -129,4 +155,4 @@ canvas.addEventListener('pointermove', (e) => {
 for (const ev of ['pointerup', 'pointercancel']) canvas.addEventListener(ev, (e) => {
   const pe = e as PointerEvent; mouseLook = false; body.classList.remove('looking'); touches.delete(pe.pointerId); lastMid = null;
 });
-canvas.addEventListener('wheel', (e) => { if (phase !== 'on') return; e.preventDefault(); const dir = lookDir(yaw, pitch), m = -Math.sign(e.deltaY) * F.wheel; const p = clampFree([pos.x + dir[0] * m, pos.y + dir[1] * m, pos.z + dir[2] * m], obstacles); pos.set(p[0], p[1], p[2]); }, { passive: false });
+canvas.addEventListener('wheel', (e) => { if (phase !== 'on' || driver) return; e.preventDefault(); const dir = lookDir(yaw, pitch), m = -Math.sign(e.deltaY) * F.wheel; const p = clampFree([pos.x + dir[0] * m, pos.y + dir[1] * m, pos.z + dir[2] * m], obstacles); pos.set(p[0], p[1], p[2]); }, { passive: false });

@@ -7,6 +7,7 @@ export const COLS = 6, ROWS = 5;
 export const MIN_CLUSTER = 8;
 export const FREE_SPINS = 10, RETRIGGER_SPINS = 5, SCATTERS_NEEDED = 4;
 export const MAX_WIN_X = 5000;   // a spin never pays more than this many bets
+export const BIG_WIN_X = 20, MEGA_WIN_X = 50, EPIC_WIN_X = 100;
 export const START_BALANCE = 1000;
 export const BETS = [5, 10, 20, 50, 100] as const;
 export const MAX_STEPS = 60;
@@ -68,6 +69,31 @@ export interface SpinResult {
   balanceAfterCost: number; balance: number;
   freeLeft: number;      // free spins still to play after this spin
   freeTotal: number;     // free spins: everything won in the round so far (this spin included)
+}
+
+/** Celebration tier of a spin's win relative to the bet (S0014 02): over 20x, 50x, 100x. */
+export type WinTier = 'none' | 'big' | 'mega' | 'epic';
+export function winTier(total: number, bet: number): WinTier {
+  if (bet <= 0 || total <= 0) return 'none';
+  const x = total / bet;
+  return x > EPIC_WIN_X ? 'epic' : x > MEGA_WIN_X ? 'mega' : x > BIG_WIN_X ? 'big' : 'none';
+}
+
+export interface WinLine { sym: PaySym; count: number; pay: number }
+export interface SpinSummary { wins: WinLine[]; base: number; mult: number; total: number; tier: WinTier; scatters: number; awarded: number; noWin: boolean }
+
+/** What won on a spin (every winning cluster across all tumble steps), the multiplier sum, the total and whether anything won. */
+export function spinSummary(r: SpinResult): SpinSummary {
+  const wins: WinLine[] = [];
+  for (const st of r.steps) for (const w of st.wins) wins.push({ sym: w.sym, count: w.count, pay: w.pay });
+  return { wins, base: r.base, mult: r.mult, total: r.total, tier: winTier(r.total, r.bet), scatters: r.scatters, awarded: r.awarded, noWin: r.total <= 0 };
+}
+
+/** Coordinates [col, row] of every temple scatter symbol on a board. */
+export function scatterCells(grid: Cell[][]): [number, number][] {
+  const out: [number, number][] = [];
+  for (let c = 0; c < grid.length; c++) for (let r = 0; r < grid[c].length; r++) if (grid[c][r].s === 'temple') out.push([c, r]);
+  return out;
 }
 
 export function cloneGrid(g: Cell[][]): Cell[][] { return g.map((col) => col.map((c) => ({ ...c }))); }
