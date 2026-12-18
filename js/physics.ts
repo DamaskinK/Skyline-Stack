@@ -1,6 +1,7 @@
 // Game physics: wind, crane swing, tower sway and the stability rule.
 // Everything is deterministic: the same time, height and player input always give the same result.
 import { CFG, phaseAt } from './config.js';
+import { capLean, swingAmps } from './core/wind-cap.js';
 import type { Block, BlockKind, CollapseInfo, Difficulty, FlyResult, Hook, Pose, StaticPose, TowerFloor, Vec2, Wind, WeatherCycle } from './types.js';
 
 // Smooth, seeded gusts, so the player can read the trend and wait for a lull.
@@ -22,10 +23,9 @@ export function windLean(wind: Wind, m: number): Vec2 {
 // The hook swings as a pendulum. It gets wider and faster with height; from floor 15 it also swings in depth.
 export function hookAt(t: number, n: number, wind: Wind, m: number, bx: number, bz: number, diff: Difficulty): Hook {
   const k = Math.min(1, n / 60);
-  const Ax = CFG.W * (0.55 + 0.95 * k) * diff.swingAmp;
-  const T = (2.4 - 1.1 * k) / diff.swingSpeed, w = 2 * Math.PI / T;
-  const zA = n >= 15 ? CFG.W * (0.15 + 0.35 * Math.min(1, (n - 15) / 40)) * diff.swingAmp : 0, wz = w / 1.37;
-  const sh = windLean(wind, m);
+  const { x: Ax, z: zA } = swingAmps(n, diff);
+  const T = (2.4 - 1.1 * k) / diff.swingSpeed, w = 2 * Math.PI / T, wz = w / 1.37;
+  const sh = capLean(windLean(wind, m), n, diff);       // S0011 01: never out of reach of the perfect window
   return {
     x: bx + Ax * Math.sin(w * t) + sh.x, z: bz + zA * Math.sin(wz * t + 0.5) + sh.z,
     vx: Ax * w * Math.cos(w * t), vz: zA * wz * Math.cos(wz * t + 0.5),
