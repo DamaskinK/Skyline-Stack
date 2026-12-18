@@ -5,7 +5,7 @@ import { CFG, DIFFICULTY, BTYPES, ENDLESS_COLORS, WEATHER, WEATHER_PROFILES, pha
 import { Run, CALM_WIND } from './core/run.js';
 import { scene, traffic } from './world.js';
 import { BUILDING_TYPES, buildingTypeById } from './building-types.js';
-import { makeBlockMesh, makeFoundation, makeRoof, makeCrown } from './entities.js';
+import { makeBlockMesh, makeFoundation, makeRoof, makeCrown, preloadCrane } from './entities.js';
 import { FX, People, strikeBolt } from './fx.js';
 import { Sfx } from './audio.js';
 import { Music } from './music.js';
@@ -22,7 +22,7 @@ import { applyLevelAssets, level } from './level-scene.js';
 import { Christmas } from './christmas.js';
 import { preloadWinter } from './vegetation.js';
 // S0013 03: what the look of a level needs besides its own files (the Christmas theme and the winter trees) loads before the scene is built, never during play.
-const prepareLook = (): Promise<unknown> => Promise.all([Christmas.prepare(), preloadWinter().catch(() => undefined)]);
+const prepareLook = (): Promise<unknown> => Promise.all([Christmas.prepare(), preloadWinter().catch(() => undefined), preloadCrane().catch(() => undefined)]);
 import type { Block, District, DifficultyId, Difficulty, Hook, Level, Plot, PlotResult, RunEvent, RunResult, Vec3, Wind, Weather, WeatherCycle, DistrictTotals, LevelAssets, OsmExtract } from './types.js';
 import type { Tower } from './physics.js';
 import type { Flight, ShotInfo } from './core/flight-path.js';

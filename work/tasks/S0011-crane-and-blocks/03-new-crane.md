@@ -6,14 +6,14 @@ cab, counterweights, trolley and hook block, original design, no maker's brand. 
 **Blocked by:** None (can start immediately)
 
 **Type:** new
-**Status:** claimed
+**Status:** done
 **Model:** opus for the model (`skyline-modeler`), then `skyline-builder` wires it in
 
-- [ ] Blender script in the pipeline, three LODs, at most 15k triangles at LOD0, lit cab and warning lights at night
-- [ ] The jib, trolley and hook line up with the game's hook position at every height and swing
-- [ ] Christmas theme still adds its decorations to the crane, or the new crane gets its own
-- [ ] Shots from the game camera, close and far, day and night, before and after, looked at; budget of the plan kept
-- [ ] `npm test` green, `check.mjs all` PASS High and Low
+- [x] Blender script in the pipeline, three LODs, at most 15k triangles at LOD0, lit cab and warning lights at night
+- [x] The jib, trolley and hook line up with the game's hook position at every height and swing
+- [x] Christmas theme still adds its decorations to the crane, or the new crane gets its own
+- [x] Shots from the game camera, close and far, day and night, before and after, looked at; budget of the plan kept
+- [x] `npm test` green, `check.mjs all` PASS High and Low
 
 ## Comments
 
@@ -77,3 +77,12 @@ Both the GLB LOD0 sum (`9,268`) and the fully assembled 10-floor crane (`14,868`
 - Gameplay cameras: `crane-game0.png`, `crane-game1.png`, `crane-game2.png`, `crane-game0-night.png`, `crane-game2-night.png`
 - LOD verification: `crane-lods-sheet.png` (side-by-side LOD0 / LOD1 / LOD2), `crane-lod0.png`, `crane-lod1.png`, `crane-lod2.png`
 - Christmas mode: `crane-xmas-day.png`, `crane-xmas-night.png`
+
+### Wiring
+
+- Wired `assets/models/crane.glb` into `js/entities.ts` (`preloadCrane`, `buildCraneRig`, `updateCrane`) and preloaded it in `prepareLook()` (`js/game.ts`) so it is ready before the boot loader hides and works on Kosice, Newtown, and the live menu.
+- Implemented the full 8-piece node contract (`crane_base`, instanced `crane_mast` up to 120 × 3.0 m sections stacked down from `jibY - 4.4`, fixed `crane_collar`, yaw-slewed `crane_top`, `crane_beacons`, `crane_trolley`, `crane_hook`, and toggleable `crane_xmas` driven by `xmasOn()`).
+- Cloned `crane_atlas` into `glowMats` + `stretchFog` (driving night cab windows, jib floodlights, and Christmas bulbs/star) and cloned `crane_beacon` with `stretchFog` driven independently by `atm.night` pulse in `updateCrane`.
+- Swaps between `LOD0`, `LOD1`, and `LOD2` by quality preset and distance with zero allocations; removes procedural fallback meshes once loaded (net -3 draw calls standard, -2 Christmas).
+- Hoist ropes connect trolley sheaves `(±0.30, -0.75, 0)` to `crane_hook.matrixWorld`-transformed sheaves `(±0.20, +0.40, 0)` with `rotation.order = 'YXZ'`, `ry = yaw`, so cables never twist; 4 block slings hang from the transformed forged hook throat `(0, -0.70, 0)`.
+- Visually verified all in-game shots in `work/tasks/S0011-crane-and-blocks/shots/03/game-{day,close,far,night,highfloor,xmas-day,xmas-night}.png`.
