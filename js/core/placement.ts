@@ -524,7 +524,8 @@ export function trimCorners(osm: OsmExtract, pts: number[]): OsmExtract {
   }) };
 }
 
-export function planNearRing(osm00: OsmExtract, opts: { towers?: Circle[]; landmarks?: Ring[]; modelParks?: Ring[]; paved?: Ring[]; trims?: number[]; woods?: Ring[]; hide?: Set<string> | null } = {}): Plan {
+export function planNearRing(osm000: OsmExtract, opts: { towers?: Circle[]; landmarks?: Ring[]; modelParks?: Ring[]; paved?: Ring[]; trims?: number[]; woods?: Ring[]; hide?: Set<string> | null; lots?: Ring[] } = {}): Plan {
+  const osm00: OsmExtract = opts.lots?.length ? { ...osm000, parking: [...(osm000.parking ?? []), ...opts.lots.map((p) => ({ p, pk: 'surface' }))] } : osm000;      // S0008 07: car parks a landmark model leaves to the plan
   const osm0 = carvePassages(trimCorners(stopBays(evenWidths(osm00)), opts.trims || [])).osm, towers = opts.towers || [], lms = opts.landmarks || [], kept = keptBuildings(osm0, towers, lms), pad = planPad(osm0, kept, towers, lms);
   const osm = clipNetwork(trimNetwork(osm0, towers, pad, opts.paved || []), kept, towers, lms), site = { ...makeSite(osm, kept, towers, lms, opts.modelParks || [], opts.paved || [], opts.woods || []), pad };
   const plan: Plan = {
@@ -638,7 +639,7 @@ export function planNearRing(osm00: OsmExtract, opts: { towers?: Circle[]; landm
   // ── street lights and parked cars along the streets ──
   // S0007 05: on a road-plan plot every parked car stands in a bay of the plan (lot bays in the car parks, kerb bays beside the streets), placed before the lamps
   if (roads) {
-    const pk = planParking(osm, roads, { free: (ring, x, z) => bbIn(x, z, 8) && !clearPlaza(x, z) && !hits(site, { kind: 'carStreet', x, z, ring }).length });
+    const pk = planParking(osm, roads, { free: (ring, x, z) => bbIn(x, z, 8) && !clearPlaza(x, z) && !hits(site, { kind: 'carStreet', x, z, ring }).length, far: opts.lots });
     roads.bays = pk.bays; roads.carParks = pk.carParks;
     // a bay has its own asphalt: a hedge lump of a park edge it covers goes (stalls along an aisle beside a park, kerb bays on a verge)
     const bayRings = pk.bays.map((b) => ({ x: b.x, z: b.z, r: boxRing(b.x, b.z, b.w / 2 + 0.3, b.l / 2 + 0.3, b.rot) }));

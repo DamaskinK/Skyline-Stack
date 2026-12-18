@@ -515,11 +515,10 @@ def build_mall():
         fb.box(30, 42, TOP, TOP + 2.8, 40, 48, 'metal'); fb.box(50, 56, TOP, TOP + 2.2, 52, 60, 'metal'); fb.box(62, 74, TOP, TOP + 1.6, 34, 38, 'grey')
         for k in range(3): fb.cyl(66 + k * 2.6, 44.0, 1.0, TOP, TOP + 1.9, 'grey', 10)
     # roofs of the low parts round the hall corner (the GH parapet covers the gap to the main block)
-    # ---- the plaza: paving, fountain basin, planters with small trees, lawns and the walk to the car park
+    # ---- the plaza: paving, fountain basin, planters with small trees and lawns
     PL = ccw([(-48.6, 9.9), (5.9, 9.9), (5.9, 73.5), (-6.0, 73.5), (-6.0, 45.0), (-48.6, 45.0)])
     slab(PL, 0.06, 'pave', skirt=1.5)
-    WALK = ccw([(-87.0, 12.0), (-48.6, 9.9), (-48.6, 26.0), (-87.0, 24.0)])
-    slab(WALK, 0.06, 'pave', skirt=1.5)
+    # (S0008 07: no walk over Toryska to the car park any more: the street, its crossing and the car park entrance are the game's road plan)
     LAWN = ccw([(-48.6, 45.0), (-6.0, 45.0), (-6.0, 73.5), (-48.6, 73.5)])
     slab(LAWN, 0.04, 'grass', skirt=1.5)
     for (u, w, s) in ((-40, 55, 1), (-28, 64, 2), (-16, 52, 3), (-36, 68, 4), (-20, 70, 5)):
@@ -535,25 +534,29 @@ def build_mall():
         for (u, w) in ((2.8, 15.0), (2.8, 23.0), (2.8, 31.0), (2.8, 39.0), (-2.0, 58.0), (-2.0, 66.0)):
             fb.box(u - 0.6, u + 0.6, 0.06, 0.95, w - 0.6, w + 0.6, 'rubber')
             tree(u, w, 0.95, 3.2, 0.9, int(w))
-        for (u, w) in ((-44.0, 40.0), (-24.0, 40.0), (-10.0, 30.0), (-70.0, 18.0)):
+        for (u, w) in ((-44.0, 40.0), (-24.0, 40.0), (-10.0, 30.0)):
             lamp_post(u, w, 0.06, 6.0, 1)
 
 # ================================================================== the surface car park south-west of the mall, and the sign pylon
 def build_lot():
-    U0, NM, W0, NS = -165.5, 5, 27.0, 14
-    lot = ccw([(U0 - 3.0, W0 - 6.0), (U0 + 16 * NM + 3.0, W0 - 6.0), (U0 + 16 * NM + 3.0, W0 + 2.5 * NS + 6.0), (U0 - 3.0, W0 + 2.5 * NS + 6.0)])
-    slab(lot, 0.08, 'lot', skirt=2.5, uvf=stall_uv(U0, W0))
-    # kerbs round it, grass verges with trees on the north side (OSM grass 590411309 / 590411310)
-    fb.band(offset(lot, 0.0), offset(lot, 0.3), 0.08, 0.22, 'conc', bottom=False)
+    """S0008 07: the asphalt, the bay lines, the aisles and the parked and moving cars of the car park belong to the game (the road plan of the Terasa plot,
+    js/core/parking.ts, on the OSM parking aisles). The model keeps what stands on the ground: the planting islands with their trees and lamps (one lamp on each
+    island, none in the aisles), the grass verges on the north side and the sign pylon. The islands are listed for the game in js/core/landmark-sites.ts
+    (GALERIA_ISLANDS, the same numbers): no bay and no car on them."""
+    U0, NM, W0 = -165.5, 5, 27.0
+    # grass verges with trees on the north side (OSM grass 590411309 / 590411310)
     for (u0, u1, w0, w1) in ((-149.5, -111.4, 11.2, 15.4), (-106.3, -91.9, 10.5, 15.2)):
         slab(rect(u0, u1, w0, w1), 0.12, 'grass', skirt=1.0)
         with fb.detail(2):
             for k in range(int((u1 - u0) // 9) + 1): tree(u0 + 3 + k * 9, (w0 + w1) / 2, 0.12, 7.5, 2.4, k + 30)
-    cars = parking(U0, NM, W0, NS, 0.08, 0.78, islands=(4, 10), seed=11)
-    place_cars(cars, 0.08)
-    for m in range(NM + 1):
-        for w in (W0 + 8.0, W0 + 26.0):
-            lamp_post(U0 + 16 * m, w, 0.08, 10.0)
+    # planting islands across the two stall rows between neighbouring aisles (stall 4 and 10 of each 16 m module): a 16 cm kerb, grass, a tree, a lamp
+    for m in range(NM):
+        ua = U0 + 16 * m
+        for k in (4, 10):
+            wc = W0 + 1.25 + 2.5 * k
+            fb.prism(rect(ua + 3.4, ua + 12.6, wc - 0.9, wc + 0.9), 0.0, 0.16, 'conc', top='grass')
+            with fb.detail(2): tree(ua + 8.0, wc, 0.16, 7.5, 2.3, 11 + k + 7 * m)
+            lamp_post(ua + 4.4, wc, 0.16, 10.0)
     # sign pylon on the corner by the Trieda SNP / Toryska junction (OSM advertising node 8097821638)
     pu, pw = -170.2, 73.1
     slab(rect(pu - 4.0, pu + 4.0, pw - 4.0, pw + 4.0), 0.1, 'grass', skirt=1.0)
@@ -619,7 +622,7 @@ if FULL:
         tiles['glass'] = dict(paths=fk.curtain_texture(WORK, 'glass', 1024, 8, 2, 1.6, 3.2, 0x667f8c, 0x738d99, 0x2f343a, mid=2.4, seed=4, lit=0.75, var=0.05,
                                                        dark_p=0.03, light_p=0.04, rough=(0.06, 0.12), metal=0.6, mull_m=0.06))
         tiles['panel'] = dict(paths=fk.panel_texture(WORK, 'panel', 512, 6.0, 1.5, 0.75, 0xa9afb5, 0xa0a6ad, joint=0x7c838a, joint_m=0.012, seed=9, rough=0.45, metal=0.2, var=0.02), ao=True)
-    tiles['lot'] = dict(paths=lot_texture(WORK, 'lot', 1024), ao=True, density=0.12)
+    if WHICH == 'mall': tiles['lot'] = dict(paths=lot_texture(WORK, 'lot', 1024), ao=True, density=0.12)      # (S0008 07: the surface car park has no baked stalls any more)
 
 c, s = math.cos(TH), math.sin(TH)
 def G(u, y, w): return (u * c + w * s, y, -u * s + w * c)                # (u, y, w) -> GLB frame (x east, y, z south)
