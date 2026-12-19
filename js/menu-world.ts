@@ -43,8 +43,21 @@ async function loadBoxes(plotId: string): Promise<Box[]> {
     return out;
   } catch { boxes = []; return []; }
 }
+const XMAS_RESUME_KEY = 'skyline_xmas_resume';
+function resumeTarget(): { idx: number; resuming: boolean } {
+  try {
+    const raw = sessionStorage.getItem(XMAS_RESUME_KEY);
+    if (!raw) return { idx: 0, resuming: false };
+    const r = JSON.parse(raw) as { city?: unknown; plot?: unknown } | null;
+    const i = r?.city === CITY && typeof r.plot === 'string' ? MENU_ORDER.indexOf(r.plot) : -1;
+    return { idx: i >= 0 ? i : 0, resuming: true };
+  } catch { return { idx: 0, resuming: false }; }
+}
 const veil = (on: boolean): void => { $veil.classList.toggle('slow', true); $veil.classList.toggle('on', on); };
 const prefetch = (i: number): void => { loadPlotExtract(CITY, MENU_ORDER[i % MENU_ORDER.length]).catch(() => {}); };
+const prefetchRest = (skipIdx: number): void => {
+  for (let k = 0; k < MENU_ORDER.length; k++) if (k !== skipIdx) prefetch(k);
+};
 
 // Everything a scene needs on the GPU before the camera may fly through it. Three.js uploads a mesh's buffers and textures and links its
 // shader at the first frame the mesh is inside the view, not before: `compile` only links programs. A flight over a city then
@@ -84,10 +97,10 @@ function swapTo(i: number): Promise<void> {
     await game.loadPlot(CITY, pid);
     counts.lastBuildMs = performance.now() - t0;
     await loadBoxes(pid);
-    if (!cached) await compile();
+    if (!cached) await compile(1);
     else counts.lastCompileMs = 0;
     pt = 0; owns = true; counts.swaps++;
-    await frames(cached ? 1 : 3);           // drawn under the black, so the first visible frame is already warm
+    await frames(cached ? 1 : 2);           // drawn under the black, so the first visible frame is already warm
     Stills.request(pid); await frames(cached ? 1 : 2);   // the picture of this plot for the loader between plots
     veil(false); await wait(FADE_MS);
     if (!cached) prefetch(i + 1);
@@ -106,49 +119,36 @@ export const menuWorld = {
   get failed(): boolean { return failed; },
   get ready(): boolean { return ready; },
   get stats() { return { ...counts, boot: counts.boot, plot: MENU_ORDER[idx], shot: shot().name, busy: !!swapping, t: pt }; },
-  // Preloads, builds, and warms ALL Kosice menu plots behind the boot loader so menu location swaps never stall.
+  // Builds and warms only the opening Kosice plot (or the resumed plot after a Christmas reload) behind #boot so startup
+  // stays fast; the remaining extracts prefetch in the background and other plots build on first swap under the black veil.
   // `setP(0..1)` drives the bar. If it cannot be built the pixel panorama (#menuBg) is the fallback.
   async boot(g: Game, setP: (p: number) => void): Promise<void> {
     game = g; $veil = document.getElementById('veil') as HTMLElement;
     const run = (async () => {
       try {
-        idx = 0; setP(0.03);
+        const { idx: startIdx, resuming } = resumeTarget();
+        idx = startIdx; const pid = MENU_ORDER[idx]; setP(0.04);
         const t0 = performance.now(); let tApply = 0;
-        const allExtracts = Promise.all(MENU_ORDER.map((pid) => loadPlotExtract(CITY, pid).catch(() => null)));
+        const firstExtract = loadPlotExtract(CITY, pid).catch(() => null);
         if (held) return;
         await game.loadPlot(
           CITY,
-          MENU_ORDER[0],
-          (p) => setP(0.03 + p * 0.25),
-          async () => { await allExtracts; tApply = performance.now(); counts.boot.fetchMs = tApply - t0; },
+          pid,
+          (p) => setP(0.04 + p * 0.62),
+          async () => { await firstExtract; tApply = performance.now(); counts.boot.fetchMs = tApply - t0; },
         );
         counts.boot.applyMs = performance.now() - tApply;
         if (held) return;
-        await loadBoxes(MENU_ORDER[0]);
-        setP(0.35); await compile(3); counts.boot.compileMs = counts.lastCompileMs;
-        const tPre = performance.now(), span = 0.56 / Math.max(1, MENU_ORDER.length - 1);
-        for (let k = 1; k < MENU_ORDER.length; k++) {
-          if (held) return;
-          const pid = MENU_ORDER[k];
-          setP(0.4 + (k - 1) * span);
-          await wait(0);                      // yield so the boot progress bar repaints smoothly between plots
-          if (held) return;
-          await game.loadPlot(CITY, pid);
-          if (held) return;
-          await loadBoxes(pid);
-          await compile(1);
-          setP(0.4 + k * span);
-        }
-        counts.boot.preloadMs = performance.now() - tPre;
+        await loadBoxes(pid);
+        setP(0.76); await compile(2); counts.boot.compileMs = counts.lastCompileMs;
+        counts.boot.preloadMs = 0;
         if (held) return;
-        // Restore plot 0 from cache and capture its opening still.
-        await game.loadPlot(CITY, MENU_ORDER[0]);
+        setP(0.95); Stills.request(pid); await frames(1);
         if (held) return;
-        await loadBoxes(MENU_ORDER[0]);
-        await frames(2); Stills.request(MENU_ORDER[0]); await frames(1);
         setP(1); counts.boot.totalMs = performance.now() - t0;
         console.info('menu boot', JSON.stringify(counts.boot));
         owns = true; ready = true; wasMenu = true;
+        if (!resuming) setTimeout(() => { if (!held) prefetchRest(idx); }, 0);
       } catch (e) {
         failed = true; console.warn('menu scene failed, using the picture', e);
         document.body.classList.add('menu-bg');

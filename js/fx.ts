@@ -13,6 +13,8 @@ import { puffTex, starTex, canvas2d, toTex } from './textures.js';
 import { settings } from './settings.js';
 import { inSite, type SiteOutline } from './core/site-outline.js';
 import { footY, type WalkHeight } from './core/walk-height.js';
+import { flipLaneLat, LANE_OFFSET, laneJitter, PLAZA_LANE_OFFSET, steerWalker } from './core/walker-steer.js';
+import type { SteerNeighbor } from './core/walker-steer.js';
 import { styleFor, skinFor, dressForCold } from './people/styles.js';
 import { buildFigure, makeFigureMaterial } from './people/figure.js';
 import type { Outfit } from './people/styles.js';
@@ -367,6 +369,14 @@ function place2(P: { folk: { p: THREE.Group }[] }, spot: { x: number; z: number;
   p.position.set(spot.x, 0.05, spot.z); p.rotation.set(spot.tilt || 0, spot.rot, 0); P.folk.push({ p }); return p;
 }
 const _right = new THREE.Vector3(), _p = new THREE.Vector3(), _q = [0, 0, 0, 1];
+const _steerBuf: SteerNeighbor[] = [];
+const NEIGHBOR_R2 = 3.5 * 3.5;
+const turnToward = (p: THREE.Group, w: Walker, dx: number, dz: number, fx: number, fz: number, dt: number): void => {
+  const yaw = Math.hypot(dx, dz) > 1e-4 ? Math.atan2(dx, dz) : Math.atan2(fx, fz);
+  if (!w.yawInit) { p.rotation.y = yaw; w.yawInit = true; return; }
+  const dy = Math.atan2(Math.sin(yaw - p.rotation.y), Math.cos(yaw - p.rotation.y));
+  p.rotation.y += dy * Math.min(1, dt * 8);
+};
 const scanCars = (x: number, z: number, r: number, visit: (c: { fx: number; fz: number; mx: number; mz: number; hx: number; hz: number; v: number }) => void): void => { roadTraffic()?.scan(x, z, r, visit); };      // the cars as the walkers at a zebra see them (S0007 03: the road-plan cars too)
 const U_TURN = 0.8;      // s: a cyclist at the end of a bike lane turns round on the spot (S0006 21)
 type Spot = { x: number; z: number; rot: number; y?: number; mate?: boolean; sq?: boolean };
@@ -374,6 +384,7 @@ interface Flyer { p: THREE.Group; target: THREE.Object3D; s: number; right: THRE
 interface Walker {
   p: THREE.Group; dog: THREE.Mesh | null; kind: 'street' | 'plaza' | 'cross'; a: number; r: number; sp: number; ph: number; rt: number; road: number; pos: number; off: number; v: number;
   s?: number; d?: number;                  // place and direction along the route, set when the walker first uses one
+  lat?: number; vx?: number; vz?: number; yawInit?: boolean;   // smooth lateral steering state, last world velocity, and yaw initialization flag
   cw?: CrossWalker; who?: number;          // S0006 36: a walker of the zebras (js/core/crossings.ts, S0013 02: one person per crossing, a new one each time it comes on) and the person it shows
 }
 interface Cyclist { g: THREE.Group; rider: THREE.Group; r: Route & { d: number; loop?: boolean }; s: number; dir: 1 | -1; turn: number; v: number; ph: number; wf: THREE.Mesh; wr: THREE.Mesh; crank: THREE.Mesh; legs: THREE.Mesh[]; arms: THREE.Mesh[] }
@@ -538,6 +549,24 @@ export const People = {
     const ws = this.walkers.filter((w) => w.cw); this.pool = ws.length && this.zebras.length ? newWalkerPool(this.zebras, ws.length, this.crossSeed) : null;
     ws.forEach((w, k) => { if (this.pool) w.cw = this.pool.walkers[k]; else delete w.cw; w.who = 0; });
   },
+  isBlocked(x: number, z: number): boolean {
+    return (this.blockers.length > 0 && inBasin(this.blockers, x, z)) || (this.site !== null && inSite(this.site, x, z));
+  },
+  collectNeighbors(self: Walker, x: number, z: number, out: SteerNeighbor[]) {
+    out.length = 0;
+    for (const o of this.walkers) {
+      if (o === self || !o.p.visible || o.cw) continue;
+      const ox = o.p.position.x, oz = o.p.position.z;
+      if ((ox - x) * (ox - x) + (oz - z) * (oz - z) > NEIGHBOR_R2) continue;
+      out.push({ x: ox, z: oz, vx: o.vx ?? 0, vz: o.vz ?? 0 });
+    }
+    for (const f of this.folk) {
+      if (!f.p.visible) continue;
+      const fx = f.p.position.x, fz = f.p.position.z;
+      if ((fx - x) * (fx - x) + (fz - z) * (fz - z) > NEIGHBOR_R2) continue;
+      out.push({ x: fx, z: fz, isStatic: true });
+    }
+  },
   /** A hook of the soaks (js/debug.ts): called in the step a zebra walker leaves the kerb. */
   onKerbLeft: null as ((w: CrossWalker) => void) | null,
   update(dt: number, wind: Wind, raining: boolean) {
@@ -569,8 +598,10 @@ export const People = {
     });
     this.updateLife(dt, raining);
     if (!roadTraffic() && dt > 0) this.stepCrossers(dt);       // (on a plot with road traffic they step with it: traffic.onRoadTick)
+    const blocked = (x: number, z: number): boolean => this.isBlocked(x, z);
     for (const w of this.walkers) {
       w.ph += dt * 8;
+      let animK = 1;
       if (w.cw) {
         const cw = w.cw; w.p.visible = cw.state !== 'gone'; if (!w.p.visible) continue;
         const q = walkerAt(cw, _q), yaw = Math.atan2(q[2], q[3]);
@@ -582,50 +613,75 @@ export const People = {
         if (cw.state === 'walk') { const dy = Math.atan2(Math.sin(yaw - w.p.rotation.y), Math.cos(yaw - w.p.rotation.y)); w.p.rotation.y += dy * Math.min(1, dt * 10); }       // turns at a corner of its way in a few frames
         if (cw.state === 'wait') this.waiting++;
       } else if (w.kind === 'plaza') {
-        // Yield angular speed if another visible plaza walker is close ahead (keep walkers separated on the ring).
-        const wx = Math.cos(w.a) * w.r, wz = Math.sin(w.a) * w.r, dirX = -Math.sin(w.a) * Math.sign(w.sp), dirZ = Math.cos(w.a) * Math.sign(w.sp);
-        let speedK = 1;
-        for (const o of this.walkers) {
-          if (o === w || !o.p.visible || o.cw) continue;
-          const dx = o.p.position.x - wx, dz = o.p.position.z - wz, fwd = dx * dirX + dz * dirZ, lat = Math.abs(dx * -dirZ + dz * dirX);
-          if (fwd > 0 && fwd < 0.9 && lat < 0.75) { speedK = fwd < 0.6 ? 0 : (fwd - 0.6) / 0.3; break; }
+        // Right-hand radial lanes + smooth radial sidestepping/overtaking (never freezes dead-on).
+        const baseLane = PLAZA_LANE_OFFSET, maxTotal = 1.15;
+        w.lat ??= 0;
+        let sign = Math.sign(w.sp || 1);
+        const plazaPos = (ang: number, sg: number, lat: number): [number, number] => {
+          const rr = Math.max(1, w.r - sg * (baseLane + lat));
+          return [Math.cos(ang) * rr, Math.sin(ang) * rr];
+        };
+        let [prevX, prevZ] = plazaPos(w.a, sign, w.lat);
+        if (blocked(prevX, prevZ)) {
+          for (let k = 0; k < 80 && blocked(prevX, prevZ); k++) { w.a += sign * 0.03; [prevX, prevZ] = plazaPos(w.a, sign, w.lat); }
         }
-        let na = w.a + w.sp * speedK * dt * 0.5;
-        if (this.blockers.length && inBasin(this.blockers, Math.cos(w.a) * w.r, Math.sin(w.a) * w.r)) { for (let k = 0; k < 80 && inBasin(this.blockers, Math.cos(w.a) * w.r, Math.sin(w.a) * w.r); k++) w.a += Math.sign(w.sp) * 0.03; na = w.a; }   // started inside a basin: step out
-        else if (this.blockers.length && inBasin(this.blockers, Math.cos(na) * w.r, Math.sin(na) * w.r) && !inBasin(this.blockers, Math.cos(w.a) * w.r, Math.sin(w.a) * w.r)) w.sp = -w.sp;   // never walk into a basin: turn around
-        else w.a = na;
-        w.p.position.set(Math.cos(w.a) * w.r, Math.abs(Math.sin(w.ph)) * 0.06, Math.sin(w.a) * w.r);
-        w.p.rotation.y = -w.a + (w.sp > 0 ? Math.PI : 0);
+        const bx0 = Math.cos(w.a) * w.r, bz0 = Math.sin(w.a) * w.r;
+        const hx0 = -Math.sin(w.a) * sign, hz0 = Math.cos(w.a) * sign;
+        const nomSpeed = Math.abs(w.sp) * w.r * 0.5;
+        this.collectNeighbors(w, prevX, prevZ, _steerBuf);
+        const sr = steerWalker({ x: prevX, z: prevZ, hx: hx0, hz: hz0, baseLane, lat: w.lat, maxLat: 0.85, maxTotal, speed: nomSpeed, dt, neighbors: _steerBuf, blocked, baseX: bx0, baseZ: bz0 });
+        let na = w.a + w.sp * sr.speedK * dt * 0.5;
+        let nextLat = sr.lat;
+        let [px, pz] = plazaPos(na, sign, nextLat);
+        if (blocked(px, pz) && !blocked(prevX, prevZ)) {
+          const [cx1, cz1] = plazaPos(na, sign, w.lat);
+          if (!blocked(cx1, cz1)) { nextLat = w.lat; px = cx1; pz = cz1; }
+          else { w.sp = -w.sp; sign = -sign; na = w.a; nextLat = flipLaneLat(baseLane, w.lat, 0.85, maxTotal); [px, pz] = plazaPos(na, sign, nextLat); }
+        }
+        w.a = na; w.lat = nextLat;
+        const stepDx = px - prevX, stepDz = pz - prevZ;
+        if (dt > 1e-6) { w.vx = stepDx / dt; w.vz = stepDz / dt; } else { w.vx = hx0 * nomSpeed; w.vz = hz0 * nomSpeed; }
+        w.p.position.set(px, Math.abs(Math.sin(w.ph)) * 0.06, pz);
+        turnToward(w.p, w, stepDx, stepDz, -Math.sin(w.a) * sign, Math.cos(w.a) * sign, dt);
+        animK = Math.max(0.55, sr.speedK);
       } else if (this.routes.length) {
         const r = this.routes[w.rt % this.routes.length];
-        w.s ??= (w.rt * 0.37 % 1) * r.len; w.d ??= w.v > 0 ? 1 : -1;
-        const off = r.off * (w.rt % 2 ? 1 : -1), at = (sv: number, dv: number) => { const [x, z, ux, uz] = along(r, sv); return [x - uz * dv * off, z + ux * dv * off, ux * dv, uz * dv]; };
-        if (this.blockers.length) { for (let k = 0; k < 60; k++) { const q = at(w.s, w.d); if (!inBasin(this.blockers, q[0], q[1])) break; w.s = Math.max(0, Math.min(r.len, w.s + w.d * 0.8)); } }   // started inside a basin: step out
-        const s0 = w.s;
-        const [cx0, cz0, hx0, hz0] = at(w.s, w.d);
-        // Personal-space yielding along footpaths: slow/pause when another visible non-crossing walker is close directly ahead (never push laterally onto roads or bike lanes).
-        let speedK = 1;
-        for (const o of this.walkers) {
-          if (o === w || !o.p.visible || o.cw) continue;
-          const dx = o.p.position.x - cx0, dz = o.p.position.z - cz0;
-          const fwd = dx * hx0 + dz * hz0, lat = Math.abs(dx * -hz0 + dz * hx0);
-          if (fwd > 0.02 && fwd < 0.95 && lat < 0.65) {
-            const k = fwd < 0.68 ? 0 : (fwd - 0.68) / 0.27;
-            if (k < speedK) speedK = k;
-          }
+        w.s ??= (w.rt * 0.37 % 1) * r.len; w.d ??= w.v > 0 ? 1 : -1; w.lat ??= 0;
+        const baseLane = LANE_OFFSET + laneJitter(w.rt);
+        const maxTotal = Math.min(0.88, Math.max(0.75, r.off + 0.38));
+        const atLine = (sv: number, dv: number): [number, number, number, number] => { const [x, z, ux, uz] = along(r, sv); return [x, z, ux * dv, uz * dv]; };
+        const atPos = (sv: number, dv: number, off: number): [number, number, number, number] => { const [x, z, ux, uz] = along(r, sv); const hx = ux * dv, hz = uz * dv; return [x - hz * off, z + hx * off, hx, hz]; };
+        if (this.blockers.length || this.site) { for (let k = 0; k < 60; k++) { const q = atPos(w.s, w.d, baseLane + w.lat); if (!blocked(q[0], q[1])) break; w.s = Math.max(0, Math.min(r.len, w.s + w.d * 0.8)); } }   // started inside a basin: step out
+        const s0 = w.s, d0 = w.d, lat0 = w.lat;
+        const [bx0, bz0, hx0, hz0] = atLine(s0, d0);
+        const prevX = bx0 - hz0 * (baseLane + lat0), prevZ = bz0 + hx0 * (baseLane + lat0);
+        const nomSpeed = Math.abs(w.v) * 0.6;
+        // Right-hand lane discipline + smooth lateral sidestepping/overtaking (never sets speedK = 0 for other walkers).
+        this.collectNeighbors(w, prevX, prevZ, _steerBuf);
+        const sr = steerWalker({ x: prevX, z: prevZ, hx: hx0, hz: hz0, baseLane, lat: lat0, maxLat: 0.85, maxTotal, speed: nomSpeed, dt, neighbors: _steerBuf, blocked, baseX: bx0, baseZ: bz0 });
+        let ns = s0 + d0 * nomSpeed * sr.speedK * dt;
+        let nd = d0, nlat = sr.lat;
+        if (ns > r.len) { ns = r.len; nd = -1; nlat = flipLaneLat(baseLane, nlat, 0.85, maxTotal); }
+        else if (ns < 0) { ns = 0; nd = 1; nlat = flipLaneLat(baseLane, nlat, 0.85, maxTotal); }
+        let [px, pz, tx, tz] = atPos(ns, nd, baseLane + nlat);
+        if (blocked(px, pz) && !blocked(prevX, prevZ)) {
+          const [cx1, cz1, tx1, tz1] = atPos(ns, nd, baseLane + lat0);
+          if (!blocked(cx1, cz1)) { nlat = lat0; px = cx1; pz = cz1; tx = tx1; tz = tz1; }
+          else { ns = s0; nd = -d0; nlat = flipLaneLat(baseLane, lat0, 0.85, maxTotal); [px, pz, tx, tz] = atPos(ns, nd, baseLane + nlat); }
         }
-        w.s += w.d * Math.abs(w.v) * 0.6 * speedK * dt;
-        if (w.s > r.len) { w.s = r.len; w.d = -1; } else if (w.s < 0) { w.s = 0; w.d = 1; }
-        if (this.blockers.length) { const q = at(w.s, w.d), q0 = at(s0, w.d); if (inBasin(this.blockers, q[0], q[1]) && !inBasin(this.blockers, q0[0], q0[1])) { w.s = s0; w.d = -w.d; } }
         // S0006 01: at the zebra of a signalled arm a walker waits until the cars of that arm have red (and enough of it is left)
-        if (this.signals && w.s !== s0) { const q = at(w.s, w.d), q0 = at(s0, w.d); if (walkerHold(this.signals.lights, this.signals.time(), q0[0], q0[1], q[0], q[1])) { w.s = s0; this.waiting++; } }
-        const [px, pz, tx, tz] = at(w.s, w.d);
-        w.p.position.set(px, footY(this.heights, px, pz, 0.06) + (speedK > 0.15 ? Math.abs(Math.sin(w.ph)) * 0.06 : 0), pz);
-        w.p.rotation.y = Math.atan2(tx, tz);
+        let held = false;
+        if (this.signals && ns !== s0 && walkerHold(this.signals.lights, this.signals.time(), prevX, prevZ, px, pz)) { ns = s0; nd = d0; nlat = lat0; px = prevX; pz = prevZ; tx = hx0; tz = hz0; held = true; this.waiting++; }
+        w.s = ns; w.d = nd; w.lat = nlat;
+        const stepDx = px - prevX, stepDz = pz - prevZ;
+        if (held) { w.vx = 0; w.vz = 0; } else if (dt > 1e-6) { w.vx = stepDx / dt; w.vz = stepDz / dt; } else { w.vx = tx * nomSpeed; w.vz = tz * nomSpeed; }
+        w.p.position.set(px, footY(this.heights, px, pz, 0.06) + (!held && sr.speedK > 0.15 ? Math.abs(Math.sin(w.ph)) * 0.06 : 0), pz);
+        turnToward(w.p, w, held ? 0 : stepDx, held ? 0 : stepDz, tx, tz, dt);
+        animK = held ? 0.2 : Math.max(0.55, sr.speedK);
         if (w.dog) {      // the dog follows its walker (S0006 21: it catches up with the new heading when the walker turns round at the end of a route, it does not jump)
           const dq = along(r, Math.max(0, Math.min(r.len, w.s - w.d * 1.1))), gx = dq[0], gz = dq[1];       // S0006 36: on the line of the route, 1.1 m behind (a walker turning round at the end must not leave its dog on the carriageway)
           if (!w.dog.userData.seen) { w.dog.position.set(gx, footY(this.heights, gx, gz), gz); w.dog.userData.seen = true; } else { const k = Math.min(1, dt * 7); w.dog.position.x += (gx - w.dog.position.x) * k; w.dog.position.z += (gz - w.dog.position.z) * k; }
-          w.dog.position.y = footY(this.heights, w.dog.position.x, w.dog.position.z) + (speedK > 0.15 ? Math.abs(Math.sin(w.ph * 1.3)) * 0.04 : 0); w.dog.rotation.y = Math.atan2(tx, tz); w.dog.visible = true;
+          w.dog.position.y = footY(this.heights, w.dog.position.x, w.dog.position.z) + (!held && sr.speedK > 0.15 ? Math.abs(Math.sin(w.ph * 1.3)) * 0.04 : 0); w.dog.rotation.y = Math.atan2(tx, tz); w.dog.visible = true;
         }
       } else {
         w.pos += w.v * dt; if (w.pos > 120) w.pos -= 240; if (w.pos < -120) w.pos += 240;
@@ -634,7 +690,7 @@ export const People = {
         else { w.p.position.set(base, 0.05, w.pos); w.p.rotation.y = w.v > 0 ? 0 : Math.PI; }
         w.p.position.y += Math.abs(Math.sin(w.ph)) * 0.06;
       }
-      const u = w.p.userData.u; u.uPhase.value = w.ph; u.uAmp.value = w.p.userData.baseAmp * (w.cw && (w.cw.state !== 'walk' || w.cw.held) ? 0.12 : 0.6); u.uRaise.value = raining ? 1 : 0;
+      const u = w.p.userData.u; u.uPhase.value = w.ph; u.uAmp.value = w.p.userData.baseAmp * (w.cw && (w.cw.state !== 'walk' || w.cw.held) ? 0.12 : 0.6 * animK); u.uRaise.value = raining ? 1 : 0;
       w.p.userData.umbrella.visible = raining;
       if (!w.cw) { const show = crowdKeep >= 1 || ((w.rt * 7 + 3) % 10) / 10 < crowdKeep; w.p.visible = show; if (w.dog && !show) w.dog.visible = false; }   // S0006 13: fewer walkers in bad weather
     }

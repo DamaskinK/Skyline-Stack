@@ -307,9 +307,13 @@ export function createUI(game: Game): GameUi {
       const subHook = story.beginFlight(cityId, plot.id, flight.shots);
       const done = (): void => { if (!game.intro) return; game.intro = null; Corridor.release(); $('#introPoi').classList.remove('on'); story.endFlight(); Stills.request(plot.id); resolve(); };   // the last frame of the flight is the still of the plot for the next loader
       const poiBar = $('#introPoi');
-      // the lower bar names the point of interest the camera is passing (the same hook will carry the story lines of ticket 08)
+      // the lower bar names the street or point of interest the camera is passing (the same hook carries the story lines of ticket 08)
       const onShot = (shot: ShotInfo, index: number): void => {
-        const name = shot.kind === 'reveal' ? S.poiNames[shot.id] : '';
+        const name = shot.kind === 'reveal'
+          ? S.poiNames[shot.id]
+          : shot.kind === 'route'
+            ? (S.poiNames[shot.id] ?? (shot.id !== 'route' ? shot.id : ''))
+            : '';
         poiBar.textContent = name ?? ''; poiBar.classList.toggle('on', !!name);
         subHook?.(shot, index);
       };
@@ -329,7 +333,8 @@ export function createUI(game: Game): GameUi {
     const pid = plotId || (plots ? plots[plots.length - 1].id : null);
     await menuWorld.hold(true);   // the menu stops cycling; a swap in progress finishes first
     const reuse = !!pid && menuWorld.takeScene(level, pid);   // the menu already built this plot: no second load
-    const came = cameraNow();                                  // where the flight starts (the menu camera, in the frame of the plot on screen)
+    // when starting from the live menu / district map, play this plot's own scenic local approach (never fly from whatever random plot the menu happened to be showing)
+    const came = game.state === 'menu' ? { plotId: null, pose: cameraNow().pose } : cameraNow();
     const loader = mode === 'plot' && !!pid;                   // a plot start shows the plot loader, everything else the plain veil
     if (loader) await plotLoaderOn(level, (plots as Plot[]).find((p) => p.id === pid) as Plot); else await veilOn();
     if (pid && !reuse && (game.levelId !== level || game.loadedPlotId !== pid || mode === 'plot')) { if (loader) await loadPlotBehindLoader(level, pid); else await loadPlot(level, pid); }

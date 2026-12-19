@@ -55,8 +55,9 @@ export function chooseStart(prev: Pose | null, offTo: Spot, route: RoutePoint[])
   const first = prev ? Math.hypot(prev.p[0] - route[0].x, prev.p[2] - route[0].z) : Infinity;
   if (prev && first + tail(0) <= F.maxRoute) return { start: prev, route };
   let k = 0; while (k < route.length - 2 && tail(k) > F.maxRoute * 0.85) k++;   // the first waypoint the street is short enough from
-  const a = route[k], b = route[k + 1] ?? route[k];
-  return { start: { p: [a.x, 105, a.z], l: [b.x, 45, b.z] }, route: route.slice(k + 1) };
+  const a = route[k], b = route[k + 1] ?? route[k], rest = route.slice(k + 1);
+  if (a.name && rest.length && !rest[0].name) rest[0] = { ...rest[0], name: a.name };
+  return { start: { p: [a.x, F.cruiseAgl, a.z], l: [b.x, 16, b.z] }, route: rest };
 }
 /** The pose the gameplay camera takes on the empty site of a plot (floor 0), as js/main.ts places it: the camera offset turned by the plot's `camYaw`, the look-at point just over the foundation. */
 export function settlePose(camMode: number, camYaw: number, camScale = 1): Pose {
@@ -119,7 +120,7 @@ function evenly(fine: V3[]): V3[] {
 function trimRoute(route: RoutePoint[], start: Pose, end: Pose): RoutePoint[] {
   const at = (w: RoutePoint): V3 => [w.x, 0, w.z];
   let near = 0, nd = Infinity; route.forEach((w, i) => { const d = hdist(at(w), start.p); if (d < nd) { nd = d; near = i; } });
-  const keep = route.slice(near).filter((w) => hdist(at(w), start.p) > 140 && hdist(at(w), end.p) > 140);
+  const keep = route.slice(near).filter((w) => hdist(at(w), start.p) > 85 && hdist(at(w), end.p) > 85);
   if (keep.length <= F.routePts) return keep;
   const out: RoutePoint[] = [];
   for (let k = 0; k < F.routePts; k++) out.push(keep[Math.round((k + 1) * (keep.length - 1) / (F.routePts + 1))]);
@@ -149,14 +150,20 @@ export function buildFlight(inp: FlightInput): Flight {
     const A = pull(F.pullBack, F.pullUp), target: V3 = route.length ? [route[0].x, 0, route[0].z] : A;
     const gap = hdist(start.p, target) || 1, k = Math.min(F.liftDist, gap * 0.35);
     const lx = start.p[0] + (target[0] - start.p[0]) / gap * k, lz = start.p[2] + (target[2] - start.p[2]) / gap * k;
-    ctrl.push([lx, Math.max(start.p[1] + 30, ground(lx, lz) + F.climbAgl * (route.length ? 1 : 0.6)) + extra, lz]); kinds.push({ kind: 'liftoff', id: 'liftoff' });
+    ctrl.push([lx, Math.max(start.p[1] + 4, ground(lx, lz) + F.climbAgl * (route.length ? 1 : 0.85)) + extra, lz]); kinds.push({ kind: 'liftoff', id: 'liftoff' });
     let cur = 'route';
-    for (const w of route) { if (w.name) cur = w.name; ctrl.push([w.x, ground(w.x, w.z) + F.cruiseAgl + extra, w.z]); kinds.push({ kind: 'route', id: cur }); }
+    for (const w of route) {
+      if (w.name) cur = w.name;
+      // gently dip near POIs so buildings, streets, traffic and stops fill the frame cinematically
+      let agl = F.cruiseAgl;
+      for (const q of pois) if (Math.hypot(w.x - q.x, w.z - q.z) < 220) agl = Math.min(agl, q.up ?? F.revealUp);
+      ctrl.push([w.x, ground(w.x, w.z) + agl + extra, w.z]); kinds.push({ kind: 'route', id: cur });
+    }
     // arriving from the side the final approach does not come from, the camera goes round the site on the shorter side (a bend of at most half a turn), not across it
     const last = ctrl[ctrl.length - 1], sx = end.l[0], sz = end.l[2], th1 = Math.atan2(last[0] - sx, last[2] - sz), th2 = Math.atan2(A[0] - sx, A[2] - sz), dth = wrap(th2 - th1);
     if (Math.abs(dth) > 0.7) for (const f of Math.abs(dth) > 2 ? [1 / 3, 2 / 3] : [0.5]) {
       const th = th1 + dth * f, r = Math.max(F.orbitR, Math.hypot(last[0] - sx, last[2] - sz) * (1 - f) + Math.hypot(A[0] - sx, A[2] - sz) * f), x = sx + Math.sin(th) * r, z = sz + Math.cos(th) * r;
-      ctrl.push([x, Math.max(last[1] * (1 - f) + A[1] * f, ground(x, z) + F.groundMin + 40), z]); kinds.push(route.length ? { kind: 'route', id: cur } : { kind: 'liftoff', id: 'liftoff' });
+      ctrl.push([x, Math.max(last[1] * (1 - f) + A[1] * f, ground(x, z) + F.groundMin + 24 + extra), z]); kinds.push(route.length ? { kind: 'route', id: cur } : { kind: 'liftoff', id: 'liftoff' });
     }
     ctrl.push(A); kinds.push(route.length ? { kind: 'route', id: cur } : { kind: 'liftoff', id: 'liftoff' });
     ctrl.push(pull(F.pullBack * 0.4, F.pullUp * 0.35)); kinds.push({ kind: 'settle', id: 'settle' });
@@ -164,7 +171,7 @@ export function buildFlight(inp: FlightInput): Flight {
     return { ctrl, kinds };
   };
   let plan = make(0), path = smoothPath(evenly(curve(plan.ctrl)));
-  for (let extra = 12; extra <= 60 && boxes.length && curveClearance(path, boxes) < F.clear * 1.15; extra += 12) { plan = make(extra); path = smoothPath(evenly(curve(plan.ctrl))); }
+  for (let extra = 6; extra <= 72 && boxes.length && curveClearance(path, boxes) < F.clear * 1.15; extra += 6) { plan = make(extra); path = smoothPath(evenly(curve(plan.ctrl))); }
   const { ctrl, kinds } = plan, L = path.length - 1;
   const ctrlS = ctrl.map((c) => { let bi = 0, bd = Infinity; path.forEach((q, i) => { const d = Math.hypot(q[0] - c[0], q[1] - c[1], q[2] - c[2]); if (d < bd) { bd = d; bi = i; } }); return bi; });   // arclength (m) of each control point
   // The speed over time is a quintic ease in and out (F.easeIn, F.easeOut seconds), so the camera starts and ends at rest with a continuous acceleration; the distance flown is the integral of it,
@@ -233,6 +240,8 @@ export function buildFlight(inp: FlightInput): Flight {
   const subsets = (list: Poi[], n: number): Poi[][] => (n === 0 ? [[]] : list.flatMap((q, i) => subsets([...list.slice(0, i), ...list.slice(i + 1)], n - 1).map((r) => [q, ...r])));   // ordered picks of n points
   let best = look([]), used: Poi[] = [];
   outer: for (let n = Math.min(F.maxPois, pois.length); n >= 1; n--) {
+    const naturalOrder = pois.slice(0, n), nat = look(naturalOrder);
+    if (nat.resid < F.residOk * 0.5) { best = nat; used = naturalOrder; break outer; }
     let pick: { r: ReturnType<typeof look>; c: Poi[] } | null = null;
     for (const c of subsets(pois, n)) { const r = look(c); if (r.resid < F.residOk && (!pick || r.resid < pick.r.resid)) pick = { r, c }; }
     if (pick) { best = pick.r; used = pick.c; break outer; }

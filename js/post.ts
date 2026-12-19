@@ -11,7 +11,7 @@ import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 import { TAAPass } from './taa.js';
 import { fadeStep } from './core/fade.js';
-import { renderer, scene, camera, atm, maxPixelRatio, renderCsm } from './world.js';
+import { renderer, scene, camera, atm, renderCsm } from './world.js';
 import { settings, gfx } from './settings.js';
 import type { AaId } from './core/gfx.js';
 import type { Grade, QualityId } from './types.js';
@@ -139,7 +139,7 @@ function applyGrade(): void {
 }
 
 // Rebuilds the chain when the preset or the anti-aliasing mode changed; a change of render scale only resizes it.
-export function applyPostQuality() { const a = gfx().aa, key = `${settings.quality}/${a}`; if (mode !== key) { mode = key; build(settings.quality, a); slow = 0; fast = 0; lastT = 0; } else resizePost(); }
+export function applyPostQuality() { const a = gfx().aa, key = `${settings.quality}/${a}`; if (mode !== key) { mode = key; build(settings.quality, a); } else resizePost(); }
 function fxaaSize(): void { if (aa && 'uniforms' in aa) { const pr = renderer.getPixelRatio(); aa.uniforms.resolution.value.set(1 / (size.x * pr), 1 / (size.y * pr)); } }
 export function resizePost() {
   if (!composer) return;
@@ -163,21 +163,7 @@ function tuneFrame() {
   u.saturation.value = g.saturation * (1 + 0.08 * d);
   (bloom as UnrealBloomPass).strength = 0.42 + 0.28 * atm.night; (bloom as UnrealBloomPass).threshold = 0.88 - 0.12 * atm.night;
 }
-// Dynamic resolution: if frames keep missing 60 fps, step the render scale down (to 1.0 at the lowest); after a long
-// stretch of comfortable frames step it back up, waiting longer each time it had to come down again.
-let slow = 0, fast = 0, lastT = 0, holdUp = 4;
-function tuneResolution() {
-  const now = performance.now(), dt = now - lastT; lastT = now;
-  if (settings.quality === 'low' && !settings.custom || dt > 250 || dt <= 0) { slow = 0; fast = 0; return; }   // tab hidden, loading hitch: ignore
-  const pr = renderer.getPixelRatio(), cap = maxPixelRatio();
-  if (dt > 21) { slow++; fast = 0; } else if (dt < 12.5) { fast += dt; slow = 0; } else { slow = Math.max(0, slow - 1); }
-  let next = pr;
-  if (slow >= 8 && pr > 1) { next = Math.max(1, pr - 0.25); holdUp = Math.min(30, holdUp * 2); }
-  else if (fast > holdUp * 1000 && pr < cap) next = Math.min(cap, pr + 0.25);
-  if (next !== pr) { slow = 0; fast = 0; renderer.setPixelRatio(next); resizePost(); }
-}
 export function renderFrame() {
-  tuneResolution();
   renderer.info.reset();
   renderCsm();
   tuneFrame();
