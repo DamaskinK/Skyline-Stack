@@ -428,7 +428,7 @@ export function updateCrane(cx: number, cz: number, jibY: number, hx: number, hy
     const q = settings.quality;
     rig.mast.castShadow = q !== 'low';
     const dist = Math.hypot(camera.position.x - mx, camera.position.y - jibY, camera.position.z - mz);
-    const wantLod = q === 'low' ? (dist > 60 ? 2 : 1) : q === 'medium' ? (dist > 80 ? 2 : 1) : (dist > 110 ? 2 : dist > 48 ? 1 : 0);
+    const wantLod = q === 'low' ? 2 : q === 'medium' ? (dist > 80 ? 2 : 1) : (dist > 110 ? 2 : dist > 48 ? 1 : 0);
     if (wantLod !== rig.lod) {
       rig.lod = wantLod;
       rig.base.geometry = rig.geos.crane_base[wantLod];
