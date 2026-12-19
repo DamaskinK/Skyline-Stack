@@ -29,6 +29,7 @@ import type { ArrowSignal } from './core/signal-heads.js';
 import type { Light } from './core/street-detail.js';
 import type { Placed, Kind } from './core/placement.js';
 import { flightShadowDist, type Gfx } from './core/gfx.js';
+import { CSM_MAP_SIZE, isCsmActive, csmCascades, snapShadowCamera, setCsmEnabled, aimCsm, renderCsmPasses, csmInfo } from './csm.js';
 import type { District, Grade, GridXZ, Landmark, Plot, QualityId, Weather } from './types.js';
 import { facade, roofTex, shopTex, billboardTex, pavingTex, grassTex, sidewalkTex, puffTex, storeyUV, canvas2d, toTex } from './textures.js';
 
@@ -59,10 +60,14 @@ let levelFar = 6000;
 export function setLevelFar(far: number): void { levelFar = far; applyQuality(); }
 export function applyQuality(): void {
   const g = gfx();
+  const csm = isCsmActive(settings.quality, g.shadowSize);
   renderer.setPixelRatio(maxPixelRatio(g));
   sun.castShadow = g.shadowSize > 0;
   sun.shadow.radius = g.shadowSize > 0 ? 2 : 1;
-  if (g.shadowSize > 0 && sun.shadow.mapSize.x !== g.shadowSize) { sun.shadow.mapSize.set(g.shadowSize, g.shadowSize); sun.shadow.map?.dispose(); sun.shadow.map = null; }
+  const wantSize = csm ? CSM_MAP_SIZE : g.shadowSize;
+  if (wantSize > 0 && sun.shadow.mapSize.x !== wantSize) { sun.shadow.mapSize.set(wantSize, wantSize); sun.shadow.map?.dispose(); sun.shadow.map = null; }
+  setCsmEnabled(csm);
+  boxHalf = 0;   // re-sync sun shadow frustum & biases on next aimSun()
   const far = Math.min(levelFar, g.draw);
   if (camera.far !== far) { camera.far = far; camera.updateProjectionMatrix(); }
   sky.scale.setScalar(Math.min(1, far * 0.95 / SKY_R));   // the sky dome must stay inside the far plane
@@ -660,25 +665,32 @@ function updateEnvIntensity(v: number): void {
 // while the camera follows the tower.
 let flightShadow = false;
 export function setFlightShadow(on: boolean): void { flightShadow = on; }
-const sunAt = new THREE.Vector3(), sunX = new THREE.Vector3(), sunY = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 let boxHalf = 0;
 export function aimSun(focus: THREE.Vector3): void {
-  const g = gfx(), half = flightShadow ? flightShadowDist(g) : g.shadowDist;
+  const g = gfx();
+  if (isCsmActive(settings.quality, g.shadowSize)) {
+    const cfg = csmCascades(g, flightShadow);
+    const half = cfg.half0;
+    if (half !== boxHalf) {
+      boxHalf = half; const c = sun.shadow.camera;
+      Object.assign(c, { left: -half, right: half, top: half, bottom: -half, near: 1, far: cfg.far0 }); c.updateProjectionMatrix();
+      sun.shadow.bias = cfg.bias0; sun.shadow.normalBias = cfg.normalBias0;
+    }
+    snapShadowCamera(sun, focus, atm.sunDir, half, cfg.dist0, CSM_MAP_SIZE);
+    aimCsm(focus, atm.sunDir, cfg, flightShadow);
+    return;
+  }
+  const half = flightShadow ? flightShadowDist(g) : g.shadowDist;
   if (half !== boxHalf) {   // depth range: the light stands `dist` back along the sun direction; buildings stand up to ~150 m above the focus
     boxHalf = half; const dist = half + 100, c = sun.shadow.camera;
     Object.assign(c, { left: -half, right: half, top: half, bottom: -half, near: 1, far: dist + half + 40 }); c.updateProjectionMatrix();
-    sun.shadow.bias = -0.0004 * 150 / c.far;
+    sun.shadow.bias = -0.0004 * 150 / c.far; sun.shadow.normalBias = 0.045;
   }
-  sunAt.copy(focus);
-  if (g.shadowSize > 0) {
-    const texel = (2 * half) / g.shadowSize;
-    sunX.crossVectors(UP, atm.sunDir).normalize(); sunY.crossVectors(atm.sunDir, sunX);   // the shadow camera's own right and up axes
-    const px = sunAt.dot(sunX), py = sunAt.dot(sunY);
-    sunAt.addScaledVector(sunX, Math.round(px / texel) * texel - px).addScaledVector(sunY, Math.round(py / texel) * texel - py);
-  }
-  sun.position.copy(sunAt).addScaledVector(atm.sunDir, half + 100); sun.target.position.copy(sunAt);
-  sun.updateMatrixWorld(); sun.target.updateMatrixWorld();
+  snapShadowCamera(sun, focus, atm.sunDir, half, half + 100, g.shadowSize);
 }
+/** Renders Cascade 1 (mid) and Cascade 2 (far) shadow maps on High quality (fast no-op when CSM is off). Called by post.ts right after renderer.info.reset(). */
+export function renderCsm(cam: THREE.Camera = camera): void { renderCsmPasses(renderer, scene, cam); }
+export { csmInfo };
 
 // ── time of day ──
 // Look of the light by "m", the hours of sun left before it sets (or since it rose): 0 = on the horizon. The hour

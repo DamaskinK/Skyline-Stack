@@ -2,6 +2,7 @@
 // falls. Imported first by main.ts: the patch below must be in place before any material compiles. No game rules here.
 import * as THREE from 'three';
 import { WEATHER } from './config.js';
+import { patchCsm } from './csm.js';
 import type { Weather, WeatherCycle, WeatherKind } from './types.js';
 
 // ---- the surface patch: every standard or Lambert material gets snow and wet-ground terms in its fragment shader ----
@@ -49,8 +50,8 @@ Object.defineProperty(THREE.Material.prototype, 'onBeforeCompile', {
     let w = patched.get(this);
     if (!w) {
       const own = (this as unknown as { _own?: (s: unknown, r: unknown) => void })._own;
-      const fn = function (this: THREE.Material, s: never, r: never) { own?.call(this, s, r); if (!this.userData?.noSnow) patch(s, !!this.userData?.snowDust); };
-      fn.toString = () => `${own ? own.toString() : ''}#${this.userData?.noSnow ? 'no-snow' : this.userData?.snowDust ? 'weather-dust' : 'weather-surface'}`;   // the default program cache key is this text: keep materials with different own code apart
+      const fn = function (this: THREE.Material, s: never, r: never) { own?.call(this, s, r); if (!this.userData?.noSnow) patch(s, !!this.userData?.snowDust); patchCsm(s, U.uInvView); };
+      fn.toString = () => `${own ? own.toString() : ''}#${this.userData?.noSnow ? 'no-snow' : this.userData?.snowDust ? 'weather-dust' : 'weather-surface'}#csm`;   // the default program cache key is this text: keep materials with different own code apart
       w = fn as (s: unknown, r: unknown) => void; patched.set(this, w);
     }
     return w as (s: never, r: never) => void;
@@ -77,6 +78,9 @@ export function consumeWorldSnap(): boolean { const s = snapWorldNext; snapWorld
 export const forcedWeather = (): WeatherKind | null => forced;
 /** The weather the game shows now: the debug pick or the run's. */
 export const shownWeather = (ph: WeatherCycle): WeatherCycle => (forced ? { ...WEATHER[forced], idx: ph.idx, mult: ph.mult } : ph);
+
+/** Syncs the shared inverse-view uniform to an arbitrary camera (used by debug.ts offscreen snaps so weather & CSM reconstruct world space for that camera). */
+export function syncInvView(camera: THREE.Camera): void { U.uInvView.value.copy(camera.matrixWorld); }
 
 /** Per frame: blend rain, snow, wet ground and snow cover toward the weather `ph` (a few seconds for precip; ~10-12 s for ground drying and snow melt). */
 export function updateLook(dt: number, ph: Weather, camera: THREE.Camera, instant = false): WeatherLook {

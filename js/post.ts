@@ -9,8 +9,9 @@ import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
+import { TAAPass } from './taa.js';
 import { fadeStep } from './core/fade.js';
-import { renderer, scene, camera, atm, maxPixelRatio } from './world.js';
+import { renderer, scene, camera, atm, maxPixelRatio, renderCsm } from './world.js';
 import { settings, gfx } from './settings.js';
 import type { AaId } from './core/gfx.js';
 import type { Grade, QualityId } from './types.js';
@@ -41,11 +42,20 @@ const GradeShader = {
     }`,
 };
 
-let aa: ShaderPass | SMAAPass | null = null, composer: EffectComposer | null = null, gtao: GTAOPass | null = null, bloom: UnrealBloomPass | null = null, grade: ShaderPass | null = null, mode = '';
+let aa: ShaderPass | SMAAPass | null = null, taa: TAAPass | null = null, composer: EffectComposer | null = null, gtao: GTAOPass | null = null, bloom: UnrealBloomPass | null = null, grade: ShaderPass | null = null, mode = '';
 const size = new THREE.Vector2();
+const savedProjInv = new THREE.Matrix4();
 
-// The anti-aliasing mode closes the chain: FXAA and SMAA are a last full-screen pass, MSAA x4 is a multisampled render target (WebGL2) and is followed by SMAA
-// (S0010 01): the multisampling cleans the geometry edges, SMAA the thin lines and the edges the post passes (AO, bloom, grade) leave.
+function makeDepthTex(w: number, h: number): THREE.DepthTexture {
+  const dt = new THREE.DepthTexture(Math.max(1, Math.floor(w)), Math.max(1, Math.floor(h)), THREE.UnsignedIntType);
+  dt.format = THREE.DepthFormat;
+  dt.minFilter = THREE.NearestFilter;
+  dt.magFilter = THREE.NearestFilter;
+  return dt;
+}
+
+// The anti-aliasing mode closes the chain: FXAA and SMAA are a last full-screen pass; on High + msaa4 we run motion-clamped depth-reprojected
+// TAA followed by SMAA (with independent depth textures on both non-MSAA composer ping-pong targets, since WebGL2 forbids DepthTexture on MSAA targets).
 function addAa(mode: AaId): void {
   if (!composer) return;
   if (mode === 'fxaa') { const fxaa = new ShaderPass(FXAAShader); aa = fxaa; composer.addPass(fxaa); fxaaSize(); }
@@ -54,11 +64,18 @@ function addAa(mode: AaId): void {
 function build(q: QualityId, aaMode: AaId): void {
   composer?.passes.forEach((p) => p.dispose?.()); composer?.dispose(); gtao?.dispose?.();
   composer?.renderTarget1?.dispose?.();
-  composer = null; gtao = null; bloom = null; grade = null; aa = null;
+  composer = null; gtao = null; bloom = null; grade = null; taa = null; aa = null;
   renderer.getSize(size);
-  const target = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: aaMode === 'msaa4' ? 4 : 0 });
+  const useTaa = q === 'high' && aaMode === 'msaa4';
+  const target = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: !useTaa && aaMode === 'msaa4' ? 4 : 0 });
   composer = new EffectComposer(renderer, target);
-  composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(size.x, size.y);
+  const pr = renderer.getPixelRatio();
+  composer.setPixelRatio(pr); composer.setSize(size.x, size.y);
+  if (useTaa) {
+    // Independent DepthTexture per ping-pong RT (cloning shares .source and breaks resize; odd pass swaps alternate which RT RenderPass writes into)
+    composer.renderTarget1.depthTexture = makeDepthTex(composer.renderTarget1.width, composer.renderTarget1.height);
+    composer.renderTarget2.depthTexture = makeDepthTex(composer.renderTarget2.width, composer.renderTarget2.height);
+  }
   composer.addPass(new RenderPass(scene, camera));
   if (q === 'low') {                       // no AO, bloom or grade on a phone: tone mapping, then the anti-aliasing
     composer.addPass(new OutputPass());
@@ -73,7 +90,7 @@ function build(q: QualityId, aaMode: AaId): void {
     // AO is soft by nature: compute it at half resolution (a quarter of the pixels)
     const gtaoSetSize = gtao.setSize.bind(gtao);
     gtao.setSize = (w, h) => gtaoSetSize(Math.max(1, w >> 1), Math.max(1, h >> 1));
-    gtao.setSize(size.x * renderer.getPixelRatio(), size.y * renderer.getPixelRatio());
+    gtao.setSize(size.x * pr, size.y * pr);
     // GTAO's normal/depth pass draws sprites and depthWrite:false meshes as solid squares, and puts stipple blotches on thin crane trusses and moving pedestrians
     const hide = (o: THREE.Object3D & { isSprite?: boolean; material?: THREE.Material | THREE.Material[] }) =>
       o.isSprite || THIN_AO_HIDE.has(o.name) || !!o.userData?.noAo || (o.material && !Array.isArray(o.material) && o.material.transparent && o.material.depthWrite === false);
@@ -86,9 +103,18 @@ function build(q: QualityId, aaMode: AaId): void {
   }
   bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.42, 0.45, 0.88);
   composer.addPass(bloom);
-  composer.addPass(new OutputPass());
+  const outputPass = new OutputPass();
+  outputPass.material.depthTest = false;
+  outputPass.material.depthWrite = false;
+  composer.addPass(outputPass);
   grade = new ShaderPass(GradeShader);
+  grade.material.depthTest = false;
+  grade.material.depthWrite = false;
   composer.addPass(grade);
+  if (useTaa) {
+    taa = new TAAPass(size.x * pr, size.y * pr);
+    composer.addPass(taa);
+  }
   addAa(aaMode);
   applyGrade();
 }
@@ -150,5 +176,29 @@ function tuneResolution() {
   else if (fast > holdUp * 1000 && pr < cap) next = Math.min(cap, pr + 0.25);
   if (next !== pr) { slow = 0; fast = 0; renderer.setPixelRatio(next); resizePost(); }
 }
-export function renderFrame() { tuneResolution(); renderer.info.reset(); tuneFrame(); if (composer) composer.render(); else renderer.render(scene, camera); }
-export const post = { get gtao() { return gtao; }, get passes() { return composer ? composer.passes.map((p) => p.constructor.name) : []; } };
+export function renderFrame() {
+  tuneResolution();
+  renderer.info.reset();
+  renderCsm();
+  tuneFrame();
+  if (!composer) { renderer.render(scene, camera); return; }
+  if (!taa || !taa.enabled) { composer.render(); return; }
+  camera.updateMatrixWorld();
+  const rtW = Math.max(1, Math.floor(composer.readBuffer.width));
+  const rtH = Math.max(1, Math.floor(composer.readBuffer.height));
+  const [jx, jy] = taa.beginFrame(camera, composer.readBuffer.depthTexture);
+  const pe = camera.projectionMatrix.elements;
+  const origP8 = pe[8], origP9 = pe[9];
+  savedProjInv.copy(camera.projectionMatrixInverse);
+  pe[8] = origP8 + (2 * jx) / rtW;
+  pe[9] = origP9 + (2 * jy) / rtH;
+  camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+  try {
+    composer.render();
+  } finally {
+    pe[8] = origP8;
+    pe[9] = origP9;
+    camera.projectionMatrixInverse.copy(savedProjInv);
+  }
+}
+export const post = { get gtao() { return gtao; }, get taa() { return taa; }, get passes() { return composer ? composer.passes.map((p) => p.constructor.name) : []; } };

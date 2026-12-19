@@ -1,7 +1,8 @@
 // Hooks for the browser check scripts (tests/browser). Nothing here runs unless a script calls it.
 import { ParkedCars, setLodViewer } from './cars.js';
 import * as THREE from 'three';
-import { aimSun, auditProcedural, updateWorld, traffic, roadTraffic, busSpots, carFleetInfo } from './world.js';
+import { aimSun, renderCsm, csmInfo, auditProcedural, updateWorld, traffic, roadTraffic, busSpots, carFleetInfo } from './world.js';
+import { syncInvView } from './weather-look.js';
 import { PHASES } from './config.js';
 import { windClock } from './vegetation.js';
 import { auditScene, auditMiddle, auditGround, geometryAudit, countGeo } from './placement-audit.js';
@@ -49,8 +50,11 @@ export function installDebug({ renderer, scene, camera, loadPlot = null }: Debug
     cam.position.set(...pos); cam.lookAt(...look); cam.updateMatrixWorld();
     aimSun(focus.set(...sunFocus));
     setLodViewer(cam.position); ParkedCars.latest?.refresh(cam.position, true); traffic.update(0);       // the cars choose their LOD for this pose, not for the game camera
+    renderCsm(cam);
+    syncInvView(cam);
     const rt = target(w, h), px = new Uint8Array(w * h * 4);
     renderer.setRenderTarget(rt); renderer.render(scene, cam); renderer.setRenderTarget(null);
+    syncInvView(camera);
     renderer.readRenderTargetPixels(rt, 0, 0, w, h, px);
     lastLod1 = { moving: carFleetInfo()?.nearestLod1 ?? 1e9, parked: Math.sqrt(ParkedCars.latest?.fleet.nearestLod1 ?? 1e18) };
     setLodViewer(null); ParkedCars.latest?.refresh(camera.position, true);
@@ -414,5 +418,5 @@ const trafficRun = (seconds = 60, frames: number[] = [1 / 30], seed = 20260524, 
 const poseCam = (pos: V3, look: V3) => { camera.position.set(...pos); camera.lookAt(...look); camera.updateMatrixWorld(); };
 // S0006 43: stop cyclist i on the spot (v = 0) and return where it stands and where it looks, so a shot can be framed round the bike
 const cyclistStop = (i = 0) => { People.setDistrictLife(5); const c = People.cyclists[i]; if (!c) return null; for (const o of People.cyclists) o.v = 0; People.update(1 / 30, { x: 0, z: 0, speed: 0 }, false); return { x: c.g.position.x, y: c.g.position.y, z: c.g.position.z, yaw: c.g.rotation.y, n: People.cyclists.length }; };
-window.__debug = { scene, camera, christmas: Christmas.info, christmasOn: xmasOn, christmasClear: Christmas.audit, setSleighAngle, sleighInfo, cyclistStop, poseCam, stepOnce, trafficRun, trafficAudit, trafficSoak, siteInfo, siteSoak, walkSoak, farCity, detailSpots, setHour, snap, flicker, info, loadPlot, placementAudit, landmarkHulls, trafficStats, signalInfo, vehicleSpots: () => traffic.spots(), houseSpots, houseStats, hideModules, busSpots, stopInfo, carInfo: () => ({ lastLod1, fleet: carFleetInfo(), parked: ParkedCars.latest?.spots() ?? [] }) };   // loadPlot(n): build the scene of Kosice plot n (0-4) around the tower
+window.__debug = { scene, camera, csm: csmInfo, renderCsm, christmas: Christmas.info, christmasOn: xmasOn, christmasClear: Christmas.audit, setSleighAngle, sleighInfo, cyclistStop, poseCam, stepOnce, trafficRun, trafficAudit, trafficSoak, siteInfo, siteSoak, walkSoak, farCity, detailSpots, setHour, snap, flicker, info, loadPlot, placementAudit, landmarkHulls, trafficStats, signalInfo, vehicleSpots: () => traffic.spots(), houseSpots, houseStats, hideModules, busSpots, stopInfo, carInfo: () => ({ lastLod1, fleet: carFleetInfo(), parked: ParkedCars.latest?.spots() ?? [] }) };   // loadPlot(n): build the scene of Kosice plot n (0-4) around the tower
 }

@@ -209,7 +209,7 @@ const handleMat = new THREE.MeshStandardMaterial({ color: 0x333333 });
 export function makePerson(withUmbrella: boolean, extra: PersonExtra | null = null) {
   const g = new THREE.Group();
   const { geo, scale } = dress(extra), mat = makeFigureMaterial();
-  const body = new THREE.Mesh(geo, mat); body.castShadow = true; body.userData.noAo = true; body.scale.setScalar(scale); g.add(body);
+  const body = new THREE.Mesh(geo, mat); body.castShadow = true; body.userData.noAo = true; body.userData.smallShadow = true; body.scale.setScalar(scale); g.add(body);
   const um = new THREE.Group();
   const canopy = new THREE.Mesh(umbrellaGeo, umbrellaMats[Math.floor(Math.random() * umbrellaMats.length)]); canopy.position.x = 0.22;
   um.add(canopy, new THREE.Mesh(handleGeo, handleMat)); um.visible = withUmbrella; g.add(um);
@@ -305,7 +305,7 @@ function dog() {
     for (const x of [-0.07, 0.07]) for (const z of [-0.18, 0.18]) P.push([new THREE.BoxGeometry(0.06, 0.24, 0.06).translate(x, 0.12, z), c]);
     dogGeo = mergeCol(P);
   }
-  const m = new THREE.Mesh(dogGeo, bikeMat); m.castShadow = true; m.scale.setScalar(1.3); scene.add(m); return m;
+  const m = new THREE.Mesh(dogGeo, bikeMat); m.castShadow = true; m.userData.smallShadow = true; m.scale.setScalar(1.3); scene.add(m); return m;
 }
 interface Blocker { p: number[]; x0: number; x1: number; z0: number; z1: number }
 interface Route { p: number[]; cum: number[]; len: number }
@@ -450,7 +450,7 @@ export const People = {
     const routes = L.bikeRoutes.map((r) => ({ ...polyRoute(r.p), d: r.d, loop: r.loop })).filter((r) => r.len > 20 && r.d < 150).sort((a, b) => a.d - b.d);
     const nb = xmasOn() ? 0 : lifeCount('bikes', n);
     for (let i = 0; routes.length && i < nb; i++) {
-      const r = routes[i % routes.length], g = new THREE.Group(), bike = new THREE.Mesh(bikeGeo(rnd(BIKE_COLORS)), bikeMat); bike.castShadow = true; g.add(bike);
+      const r = routes[i % routes.length], g = new THREE.Group(), bike = new THREE.Mesh(bikeGeo(rnd(BIKE_COLORS)), bikeMat); bike.castShadow = true; bike.userData.smallShadow = true; g.add(bike);
       const wf = new THREE.Mesh(wheelGeo(), bikeMat), wr = new THREE.Mesh(wheelGeo(), bikeMat), crank = new THREE.Mesh(crankGeo(), bikeMat);
       wf.position.set(0, BIKE_R, 0.46); wr.position.set(0, BIKE_R, -0.46); crank.position.set(...BB); g.add(wf, wr, crank);
       const rider = makePerson(false, { noRobe: true, ride: true }), pivot = new THREE.Group(); rider.scale.setScalar(1); rider.position.set(0, -0.58, 0); rider.userData.body.castShadow = true;
