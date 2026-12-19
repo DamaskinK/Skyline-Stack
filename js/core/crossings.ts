@@ -140,7 +140,12 @@ export function carVsZebra(c: Crossing, car: CarNear): { inside: boolean; gap: n
     } else for (let k = 0; k < car.n && !inside; k++) inside = onZebra(c, car.dx[k], car.dz[k], BODY_MARGIN + (car.half ?? 0));
   }
   const rx0 = 2 * car.mx - car.fx, rz0 = 2 * car.mz - car.fz, n = Math.min(16, Math.ceil(Math.hypot(car.fx - rx0, car.fz - rz0) / 1.5));
-  for (let k = 0; k <= n && !inside && !car.dx; k++) { const u = n ? k / n : 0; inside = onZebra(c, car.fx + (rx0 - car.fx) * u, car.fz + (rz0 - car.fz) * u, 0.3); }
+  for (let k = 0; k <= n && !inside && !car.dx; k++) {
+    const u = n ? k / n : 0, px = car.fx + (rx0 - car.fx) * u, pz = car.fz + (rz0 - car.fz) * u;
+    const gt = k === 0 && car.v <= CAR_STOP_V ? STOP_BODY_MARGIN : BODY_MARGIN;
+    const dx = px - c.x, dz = pz - c.z;
+    inside = Math.abs(dx * c.tx + dz * c.tz) <= ZEBRA_HALF_DEPTH + gt && Math.abs(dx * c.ux + dz * c.uz) <= c.half + EDGE_MARGIN + 0.3;
+  }
   return { inside, gap: rayGap(c, car.fx, car.fz, car.hx, car.hz) };
 }
 /** Metres along the heading (hx, hz) from the point (fx, fz) to where the ray enters the stripes of crossing `c` (grown 0.3 m along the street and RAY_SIDE m across it, the body half width and the bend of a turn);

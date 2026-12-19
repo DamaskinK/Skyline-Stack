@@ -3,6 +3,7 @@
 // The nozzles are the same as that script's: three clusters (centre jet, ring of 6, ring of 12), two single jets between them and a row of small arcs along each long side.
 import * as THREE from 'three';
 import { glowMats } from '../world.js';
+import { windClock } from '../vegetation.js';
 
 const WL = 0.40;
 interface Jet { x: number; z: number; h: number; r: number; ph: number }
@@ -28,12 +29,14 @@ export function fountainJets(): THREE.Group {
   const arc = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 10, 0.035, 5, false);
   const cm = new THREE.InstancedMesh(col, mat, jets.length), am = new THREE.InstancedMesh(arc, mat, arcs.length), m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
   for (const im of [cm, am]) { im.castShadow = false; im.receiveShadow = false; im.frustumCulled = false; im.renderOrder = 3; g.add(im); }
+  let last = -1;
   const update = (t: number): void => {
+    if (t === last) return; last = t;
     jets.forEach((j, i) => { const k = 0.8 + 0.2 * Math.sin(t * 2.3 + j.ph) * Math.cos(t * 0.7 + j.ph * 0.5); m.compose(p.set(j.x, WL, j.z), q.identity(), s.set(j.r, j.h * k, j.r)); cm.setMatrixAt(i, m); });
     arcs.forEach((a, i) => { const k = 0.82 + 0.18 * Math.sin(t * 2.9 + a.ph); q.setFromAxisAngle(up, a.dir); m.compose(p.set(a.x, WL + 0.1, a.z), q, s.set(a.len * (0.9 + 0.1 * k), a.h * 1.4 * k, 1)); am.setMatrixAt(i, m); });
     cm.instanceMatrix.needsUpdate = true; am.instanceMatrix.needsUpdate = true;
   };
   update(0);
-  cm.onBeforeRender = () => update(performance.now() / 1000);       // before the first draw of each frame; idempotent for a given time
+  cm.onBeforeRender = () => update(windClock.frozen ?? performance.now() / 1000);       // before the first draw of each frame; idempotent for a given time
   return g;
 }

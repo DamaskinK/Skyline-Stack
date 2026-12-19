@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 import type { LevelAssets } from '../types.js';
 import { settings } from '../settings.js';
+import { windClock } from '../vegetation.js';
 import { buildFigure } from '../people/figure.js';
 import type { Outfit } from '../people/styles.js';
 import {
@@ -286,7 +287,7 @@ function buildShoppers(low: boolean): THREE.Group {
     geo.attributes.normal.needsUpdate = true;
   };
   update(12);
-  mesh.onBeforeRender = () => update(fixedTime ?? performance.now() / 1000);
+  mesh.onBeforeRender = () => update(fixedTime ?? windClock.frozen ?? performance.now() / 1000);
   const lod = new THREE.LOD(); lod.name = 'galeria-shoppers';
   lod.addLevel(mesh, 0); lod.addLevel(new THREE.Object3D(), low ? 300 : 380);
   const g = new THREE.Group(); g.name = 'galeria-shoppers';

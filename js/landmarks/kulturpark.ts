@@ -12,6 +12,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { LevelAssets } from '../types.js';
 import { settings } from '../settings.js';
+import { windClock } from '../vegetation.js';
 import { buildFigure } from '../people/figure.js';
 import { ballsAt, kidsAt, type Kid } from '../core/court-play.js';
 import { KULTURPARK_CANOPY } from '../core/landmark-sites.js';
@@ -148,7 +149,7 @@ function kidsMesh(): THREE.LOD {
     geo.attributes.position.needsUpdate = true; geo.attributes.normal.needsUpdate = true;
   };
   update(0);
-  mesh.onBeforeRender = () => update(performance.now() / 1000);               // before the first draw of each frame; idempotent for a given time
+  mesh.onBeforeRender = () => update(windClock.frozen ?? performance.now() / 1000);               // before the first draw of each frame; idempotent for a given time
   const lod = new THREE.LOD(); lod.name = 'kulturpark-kids'; lod.addLevel(mesh, 0); lod.addLevel(new THREE.Object3D(), 170);       // far away nobody sees the game
   return lod;
 }

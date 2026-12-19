@@ -4,6 +4,7 @@
 // Lit materials (`tree_lights`, `stall_glow`) glow at night like the other lit things (world.ts reads `xmasLights`); snow on roofs and stalls comes from the weather's surface patch (js/weather-look.ts).
 import * as THREE from 'three';
 import { settings } from './settings.js';
+import { windClock } from './vegetation.js';
 import { loadGltf } from './assets.js';
 import { CHRISTMAS } from './config.js';
 import { spaceOf, areaOf, parseFlag, xmasActive, planMarket, planGarlands, pickBalconies, pickPosts, panelBalconies, spanPose, clearOf, stallRing, rinkRing, hutRing, treeRing, skaterAt } from './core/christmas.js';
@@ -91,7 +92,7 @@ function construct(c: Cur, kit: Kit): THREE.Group {
         const idx = m.skaters.map((s, i) => (s.kind === k ? i : -1)).filter((i) => i >= 0), at = (i: number, t: number): Item => { const p = skaterAt(rk, i, n, t); return item(p.x, GROUND + 0.06, p.z, p.rot, 1, lodR); };
         const ims = addSet(group, kit, `skater_${k}`, idx.map((i) => at(i, 0)));
         let last = -1;
-        const glide = (): void => { const t = performance.now() / 1000; if (t === last) return; last = t; for (const im of ims) { idx.forEach((i, j) => im.setMatrixAt(j, at(i, t).m)); im.instanceMatrix.needsUpdate = true; } };
+        const glide = (): void => { const t = windClock.frozen ?? performance.now() / 1000; if (t === last) return; last = t; for (const im of ims) { idx.forEach((i, j) => im.setMatrixAt(j, at(i, t).m)); im.instanceMatrix.needsUpdate = true; } };
         for (const im of ims) { im.frustumCulled = false; im.onBeforeRender = glide; }
       }
     }

@@ -57,6 +57,16 @@ describe('when a walker may step onto an unsignalled zebra', () => {
     expect(mayCross(c, null, 0, scanOf(car(1, 5)), need)).toBe(false);
   });
   it('a car that has passed the zebra and drives away: yes', () => { expect(mayCross(c, null, 0, scanOf(car(30, 8)), need)).toBe(true); });
+  it('a car stopped just past the zebra with its rear within BODY_MARGIN blocks walkers until it pulls clear', () => {
+    // zebra half-depth 1.7 m; car length 4 m (fx = z, rear = z - 4): rear at +2.2 m (0.5 m past edge) blocks; rear at +3.5 m (1.8 m past edge) clears
+    expect(carVsZebra(c, car(6.2, 0)).inside).toBe(true);
+    expect(mayCross(c, null, 0, scanOf(car(6.2, 0)), need)).toBe(false);
+    expect(carVsZebra(c, car(7.5, 0)).inside).toBe(false);
+    expect(mayCross(c, null, 0, scanOf(car(7.5, 0)), need)).toBe(true);
+    // a car stopped cleanly before the zebra (front 1.3 m before stripes, > STOP_BODY_MARGIN) still lets walkers cross
+    expect(carVsZebra(c, car(-3.0, 0)).inside).toBe(false);
+    expect(mayCross(c, null, 0, scanOf(car(-3.0, 0)), need)).toBe(true);
+  });
   it('S0013 02: a walker asks only a car that can stop on its planned braking, and steps out in front of it once it has watched it LOOK_S', () => {
     const stoppable = scanOf(car(-30, 8)), tooNear = scanOf(car(-12, 8));
     expect(mayAsk(c, stoppable, need)).toBe(true); expect(mayAsk(c, tooNear, need)).toBe(false);
