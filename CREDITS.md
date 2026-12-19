@@ -59,6 +59,7 @@ Every external file used by the game, with its source and licence. Add a row whe
 | Christmas ice rink kit: board ring, straight, corner and gate modules, ice sheet, ticket hut and three skaters, each with a LOD (own work, built by `scripts/blender/christmas-kit.py`; stylised low-poly, vertex colours, no texture) | project | n/a | project | `assets/models/christmas-rink.glb` |
 | Christmas street garlands: light string across a street, star motif, garland pole, balcony garland and lamp-post spiral, each with a LOD (own work, built by `scripts/blender/christmas-kit.py`; vertex colours, no texture) | project | n/a | project | `assets/models/christmas-garlands.glb` |
 | Santa hat for the foreman (a Santa cover over his hard hat, with a LOD; own work, built by `scripts/blender/christmas-kit.py`; vertex colours, no texture) | project | n/a | project | `assets/models/christmas-hat.glb` |
+| Santa's sleigh and 4-reindeer harness team with three LODs and articulated galloping legs (own work, built by `scripts/blender/sleigh.py`; procedural PBR atlas baked in Blender, zero brand marks) | project | n/a | project | `assets/models/sleigh.glb` |
 
 ## Credit lines to show on the credits screen (CC-BY 4.0)
 
