@@ -13,7 +13,7 @@ import { asphaltTester } from './core/path-clip.js';
 import { BODY_W, crossPoint, onZebra, walkerOn, walkerWants, carVsZebra as carVsZebraD } from './core/crossings.js';
 import { StopLife } from './stop-life.js';
 import { Trams } from './trams.js';
-import { Christmas, xmasOn } from './christmas.js';
+import { Christmas, xmasOn, setSleighAngle, sleighInfo } from './christmas.js';
 const JAM_S = 120;       // seconds standing (any reason but a halt or a bay) that make a jam: four signal cycles, a queue that does not clear (S0007 06, as tests/core/road-transit.test.ts)
 const STALL_S = 20;      // seconds standing for no reason that make a stall: not at a red light, a zebra, a halt or in a bay, and not behind or giving way to one that moves or waits for one of those
 import { People } from './fx.js';
@@ -414,5 +414,5 @@ const trafficRun = (seconds = 60, frames: number[] = [1 / 30], seed = 20260524, 
 const poseCam = (pos: V3, look: V3) => { camera.position.set(...pos); camera.lookAt(...look); camera.updateMatrixWorld(); };
 // S0006 43: stop cyclist i on the spot (v = 0) and return where it stands and where it looks, so a shot can be framed round the bike
 const cyclistStop = (i = 0) => { People.setDistrictLife(5); const c = People.cyclists[i]; if (!c) return null; for (const o of People.cyclists) o.v = 0; People.update(1 / 30, { x: 0, z: 0, speed: 0 }, false); return { x: c.g.position.x, y: c.g.position.y, z: c.g.position.z, yaw: c.g.rotation.y, n: People.cyclists.length }; };
-window.__debug = { scene, camera, christmas: Christmas.info, christmasOn: xmasOn, christmasClear: Christmas.audit, cyclistStop, poseCam, stepOnce, trafficRun, trafficAudit, trafficSoak, siteInfo, siteSoak, walkSoak, farCity, detailSpots, setHour, snap, flicker, info, loadPlot, placementAudit, landmarkHulls, trafficStats, signalInfo, vehicleSpots: () => traffic.spots(), houseSpots, houseStats, hideModules, busSpots, stopInfo, carInfo: () => ({ lastLod1, fleet: carFleetInfo(), parked: ParkedCars.latest?.spots() ?? [] }) };   // loadPlot(n): build the scene of Kosice plot n (0-4) around the tower
+window.__debug = { scene, camera, christmas: Christmas.info, christmasOn: xmasOn, christmasClear: Christmas.audit, setSleighAngle, sleighInfo, cyclistStop, poseCam, stepOnce, trafficRun, trafficAudit, trafficSoak, siteInfo, siteSoak, walkSoak, farCity, detailSpots, setHour, snap, flicker, info, loadPlot, placementAudit, landmarkHulls, trafficStats, signalInfo, vehicleSpots: () => traffic.spots(), houseSpots, houseStats, hideModules, busSpots, stopInfo, carInfo: () => ({ lastLod1, fleet: carFleetInfo(), parked: ParkedCars.latest?.spots() ?? [] }) };   // loadPlot(n): build the scene of Kosice plot n (0-4) around the tower
 }

@@ -5,7 +5,7 @@ import { CFG, PHASES, CHRISTMAS, ROAD_TRAMS } from './config.js';
 import { settings, gfx } from './settings.js';
 import { NEWTOWN } from './levels.js';
 import { addTrees, addHedges, addFlowerBeds, winterLights } from './vegetation.js';
-import { xmasLights } from './christmas.js';
+import { xmasLights, updateSleigh } from './christmas.js';
 import { newDrift, stepDrift, puffVelocity, edgeFade, wrapCoord } from './core/cloud-drift.js';
 import { surface } from './surfaces.js';
 import { updateBirds } from './birds.js';
@@ -765,4 +765,5 @@ export function updateWorld(dt: number, ph: Weather, wind: { x: number; z: numbe
   const tl2 = Math.min(fk, 0.35) * flight.from.distanceTo(flight.to);
   trail.position.copy(plane.position); trail.lookAt(flight.to); trail.scale.set(1, 1, tl2);
   balloon.position.set(Math.cos(clock * 0.012) * 140, 70 + Math.sin(clock * 0.05) * 12, Math.sin(clock * 0.012) * 140);
+  updateSleigh(dt, clock, atm.night, camera.position, scene, balloon);
 }

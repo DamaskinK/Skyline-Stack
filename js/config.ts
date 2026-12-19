@@ -231,6 +231,11 @@ export const CHRISTMAS = {
   },
   snow: 0.85,                                                     // S0013 09: snow cover (0..1) the ground, lawns and roofs keep while the theme is on, whatever the weather
   glow: { stall: 1.2, tree: 2.2 },                                // night glow: times the street glow, like the winter trees
+  sleigh: {                                                       // S0012 04: Santa's sleigh replaces the hot-air balloon (clockwise orbit, radius clears tower/crane/buildings)
+    radius: 118, y: 74, bob: 5, speed: 0.085, gallop: 8.5, startAngle: 0.95, bank: 0.08,
+    emissive: 3.0, bellNear: 108, bellReset: 138, bellCooldown: 15, bellVol: 0.65,
+    lod1: 110, lod2: 195,
+  },
   fireworks: { hour: 20.4, bursts: 14, from: 4, every: 5.2, sparks: 120, size: 5.5, gain: 1.9, life: 3.4, speed: 34, rise: 1.1, gravity: 16, distMin: 90, distMax: 330, heightMin: 70, heightMax: 210, seed: 20261231 },   // finale: light of the evening, bursts, first at t seconds, spacing, sparks per burst, point size, brightness, life, spark speed (m/s)
 };
 

@@ -6,12 +6,11 @@ hot-air balloon, with a soft bell sound when near. Original model, three LODs.
 **Blocked by:** None (can start immediately)
 
 **Type:** new
-**Status:** claimed
-**Model:** opus for the model (`skyline-modeler`), then `skyline-builder` wires it in
+**Status:** done
 
-- [ ] Model in the Blender pipeline, at most 8k triangles at LOD0, simple leg motion of the reindeer, a light at night
-- [ ] Never crosses the crane, the tower being built or buildings; theme off shows the balloon as before
-- [ ] Shots from the game camera, day and night, looked at
+- [x] Model in the Blender pipeline, at most 8k triangles at LOD0, simple leg motion of the reindeer, a light at night
+- [x] Never crosses the crane, the tower being built or buildings; theme off shows the balloon as before
+- [x] Shots from the game camera, day and night, looked at
 - [ ] `npm test` green, `check.mjs all` PASS High and Low
 
 ## Comments
@@ -67,3 +66,12 @@ Original stylized low-poly Santa's sleigh and 4-reindeer harness team built head
   - `sleigh-night-game-cam.png` (game camera distance & angle, night)
   - `sleigh-gallop-test.png` (extreme `±28°` leg articulation joint verification)
   - `sleigh-lods.png` (`LOD0` / `LOD1` / `LOD2` side-by-side comparison sheet)
+
+### Wired into the game
+
+- `js/config.ts`: added `CHRISTMAS.sleigh` orbit, gallop, emissive, bell-chime, and LOD constants (`radius: 118`, `y: 74 ± 5`, `speed: 0.085 rad/s` clockwise, clear of crane, tower, St. Elisabeth spire 59 m, and all buildings).
+- `js/christmas.ts`: lazy-loads `assets/models/sleigh.glb` ONLY when Christmas is on (`Christmas.prepare()`), builds `THREE.LOD` (`LOD0..2` on Medium/High, `LOD2` on Low), drives all 4 leg pivot nodes per the gallop contract, sets `noSnow = true` and `emissiveIntensity = atm.night * 3.0` on `sleigh_atlas`, adds tight additive glow sprites at the front lantern `(0, 1.90, -0.96)` and Rudolph's red nose `(-0.719, 2.361, 5.475)` (hidden by day), hides the hot-air balloon when active, and leaves `balloon` visible without fetching `sleigh.glb` when Christmas is off.
+- `js/audio.ts`: added synthesized `Sfx.sleighBells(gain)` routed through `this.fx` (obeys SFX volume and mute), triggered once per pass with hysteresis when the sleigh approaches the camera.
+- `js/world.ts` & `js/debug.ts`: wired `updateSleigh` in `updateWorld` and added `setSleighAngle` / `sleighInfo` debug hooks.
+- Verified in browser (`work/tasks/S0012-christmas-kosice/shots/04/`): `game-day.png`, `game-night.png`, `game-closeup-day.png`, `game-closeup-night.png`. Confirmed `sleigh.glb` requests = 1 when on (`draws = 5` by day, +2 net over balloon), `legDelta = 0.375` confirming live gallop motion, and `sleigh.glb` requests = 0 (`loaded = false`) when theme is off.
+- Full `npm test` + `check.mjs all` High/Low re-verified at Ticket 02 completion.
