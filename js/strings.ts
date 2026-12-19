@@ -81,9 +81,21 @@ export const S = {
     progress: (i: number, n: number): string => `${i} / ${n}`,
   },
 
-  // Christmas Kosice (S0006 14): festive variants of Fero's lines, used while the theme is on (js/christmas.ts `xmasOn`)
+  // Christmas Kosice (S0006 14, S0012 02): festive variants for theme-on normal play and the Christmas Kosice campaign.
+  // DRAFT (S0012 02): prologue, campaignStart, and epilogue are draft English lines awaiting the developer's approval before shipping.
+  // Facts and source URLs are recorded in work/tasks/S0012-christmas-kosice/02-christmas-stories.md.
   xmas: {
     tutorialWelcome: "Ho ho ho, I'm Fero, your foreman, and yes, that is a Santa hat. Welcome to Terasa! I'll show you how to stack a tower. It won't take long.",
+    normalPrologue: [
+      "Ho ho ho! I'm Fero, foreman of the Kosice crew — and yes, the crew talked me into the Santa hat.",
+      'Five snowy plots across the city are waiting for new towers, all the way to St Elisabeth Cathedral.',
+      'Drop each floor straight onto the last. Ready to build in the snow?',
+    ],
+    prologue: [
+      "Ho ho ho, welcome back, builder! I'm Fero — still in the Santa hat, still running the tallest crane in Kosice.",
+      'The whole city is dressed for winter now: snow on the tile roofs, garlands across Hlavna, and a sleigh somewhere above the spire.',
+      'Five plots again, only taller and stricter this time. One flawless run for the second star, 60 percent perfect for the third. Ready for Christmas Kosice?',
+    ],
     start: {
       terasa: ['Merry Christmas from Terasa! Even the panel blocks wear lights tonight. Let us build something warm.'],
       juzna: ['Juzna trieda is all lit up. Fresh snow, wide street, tall plans. Keep the crane steady, builder.'],
@@ -91,11 +103,43 @@ export const S = {
       'hlavna-south': ['Glass towers with Christmas lights, and not one crooked floor. Our tower must sparkle just as bright.'],
       cathedral: ['Cathedral square, the last plot, and the Christmas market is open. St Elisabeth is watching. Make this one a tower to remember.'],
     } as Record<string, string[]>,
+    campaignStart: {
+      terasa: [
+        'We start back on Terasa. Every Advent, Kosice-Zapad hosts Magical Christmas on Terasa right in front of OC Galeria, kicking off from late November to 22 December when the estate tree lights up.',
+        'The neighbours bring music, warm treats, and half the estate out into the snow.',
+        'Give them a taller winter landmark: 18 floors straight up, and watch those star rules.',
+      ],
+      'hlavna-south': [
+        'Back to the business centre south of Hlavna. Did you know Kosice held Christmas markets a full century ago?',
+        'In December 1926 a charity market filled the City Park skating pavilion with handmade crafts, warm food, and an afternoon orchestra, while holiday windows shone along Hlavna.',
+        'Our contract here is 20 floors. Keep every drop crisp over the snow.',
+      ],
+      kulturpark: [
+        'Kulturpark was built as army barracks and reopened as an arts hub when Kosice was European Capital of Culture in 2013.',
+        'All December the city blends Advent concerts, exhibitions, and "Fairytale in the City Park" across its halls and parks.',
+        'Time for 24 floors beside the quiet winter courtyards. No lives lost if you want that second star.',
+      ],
+      juzna: [
+        'Juzna trieda, right across from Aupark and the square. From late November to 30 December, outdoor Christmas markets fill the plaza before Aupark with punch, food stalls, light shows, and St Nicholas on 6 December.',
+        'The winter wind whips straight down the avenue here.',
+        '28 floors, builder. Steady hands and warm gloves.',
+      ],
+      cathedral: [
+        'The grand finale beside St Elisabeth Cathedral. Kosice Fairytale Christmas opens on 1 December at 5 pm, lighting Hlavna Street around the cathedral and the Immaculata.',
+        'Stalls serve lokse, kapustnica, and roasted chestnuts from 1 to 23 December, pause for Christmas, and reopen from 26 to 31 December right into New Year\'s Eve.',
+        '32 floors beneath the spire — our tallest tower yet. Bring Kosice a skyline to ring in the new year.',
+      ],
+    } as Record<string, string[]>,
+    epilogue: [
+      'Five winter towers, taller than the last, glowing from Terasa right down to the cathedral square.',
+      'The market stalls are still steaming, midnight is almost here, and New Year\'s Eve belongs to Kosice.',
+      'Come on up to the roof with the crew — let us watch the fireworks light up the new year.',
+    ],
     endWon: ' Happy holidays from the whole crew!',
     finale: [
       'My granddad laid panels in Terasa. He would have loved this view, with Kosice all lit up for Christmas.',
       'Thank you, builder. The crane is yours whenever you want it. Merry Christmas and a Happy New Year!',
-      'Hush now, and look up. The fireworks are for you.',
+      'Hush now, and look up. The New Year fireworks are for you.',
     ],
   },
 

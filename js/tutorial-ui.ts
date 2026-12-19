@@ -2,12 +2,14 @@
 // object the step is about, and Majster Fero himself (assets/models/foreman.glb) standing on the site. A step that waits for a tap holds the game still; a step that waits
 // for the player's action lets it run. The rules of the tutorial are in the core; nothing here changes the simulation.
 import { xmasOn } from './christmas.js';
+import { inXmasCampaign } from './campaign.js';
 import * as THREE from 'three';
 import { CFG, TUTORIAL, BTYPES } from './config.js';
 import { createDialogue } from './dialogue-ui.js';
 import { Sfx } from './audio.js';
 import { S } from './strings.js';
-import { loadTutorialSeen, saveTutorialSeen } from './settings.js';
+import { loadTutorialSeen, saveTutorialSeen, loadStorySeen, saveStorySeen } from './settings.js';
+import { PROLOGUE_KEY, startKey, markSeen } from './core/story.js';
 import { STEPS, begin, next, skip, onEvent, holds, canContinue, stepOf, isRunning, stored, shouldRun, type TutState, type TutEvent, type Target } from './core/tutorial.js';
 import type { Game } from './game.js';
 import type { RunEvent } from './types.js';
@@ -120,7 +122,13 @@ export function createTutorial(game: Game) {
     if (!nextBtn.hidden && holds(st)) nextBtn.focus({ preventScroll: true });
   }
   function end(fast = false, immediate = false): void {
-    if (st) saveTutorialSeen(stored(st));
+    if (st) {
+      saveTutorialSeen(stored(st));
+      // S0012 02: when Christmas greeting merged into the tutorial, mark prologue + Terasa briefing seen so Fero does not greet again.
+      if (!inXmasCampaign() && xmasOn() && !afterStory && game.plotId === 'terasa') {
+        saveStorySeen(markSeen(markSeen(loadStorySeen(), PROLOGUE_KEY), startKey('terasa')));
+      }
+    }
     run?.setTutorialEase(false);
     session++;
     st = null; run = null; shown = ''; shownStep = ''; ring.classList.remove('on'); tut.classList.remove('hold'); holdGame(false);
@@ -152,11 +160,13 @@ export function createTutorial(game: Game) {
   }, true);
 
   return {
+    /** True when the tutorial is about to run on the current plot (never inside the post-epilogue Christmas campaign). */
+    willRun: (): boolean => !inXmasCampaign() && tutorialAllowed() && shouldRun(loadTutorialSeen(), { mode: game.mode, cityId: game.cityId, plotId: game.plotId }),
     /** Called when a run starts (the HUD shows): begins the tutorial on a first Terasa run. */
     maybeStart(afterStoryPlayed = false): void {
       afterStory = afterStoryPlayed;
       if (st) end(true, true);
-      if (!tutorialAllowed() || !shouldRun(loadTutorialSeen(), { mode: game.mode, cityId: game.cityId, plotId: game.plotId })) return;
+      if (inXmasCampaign() || !tutorialAllowed() || !shouldRun(loadTutorialSeen(), { mode: game.mode, cityId: game.cityId, plotId: game.plotId })) return;
       st = begin(); run = game.run; tut.hidden = false;
       run?.setTutorialEase(true);
       const g = ++session;

@@ -12,7 +12,7 @@ with warm bulbs hang across Hlavna and the main streets of each plot, lit at nig
 - [x] Garlands instanced, clear of trams' wires, lamps and buildings; lit at night; few draw calls
 - [x] Theme off: everything as before
 - [x] Shots day and night, High and Low, looked at; budget of the plan kept
-- [ ] `npm test` green, `check.mjs all` PASS High and Low
+- [x] `npm test` green, `check.mjs all` PASS High and Low
 
 ## Comments
 

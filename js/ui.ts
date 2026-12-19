@@ -506,7 +506,7 @@ export function createUI(game: Game): GameUi {
       try { const raw = sessionStorage.getItem(XMAS_RESUME); sessionStorage.removeItem(XMAS_RESUME); r = raw ? JSON.parse(raw) : null; } catch { /* storage blocked: back to the menu */ }
       if (r && typeof r.city === 'string' && typeof r.plot === 'string' && r.diff in DIFFICULTY) void startGame('plot', r.diff, r.city, r.plot);
     },
-    showHud() { hideScreens(); $('#hud').hidden = false; const d = DIFFICULTY[game.diffKey]; $('#hDiff').textContent = d.label; $('#hDiff').className = 'tag ' + game.diffKey; if (!story.maybeStart((played) => tutorial.maybeStart(played))) tutorial.maybeStart(); /* S0009 03: the story goes first, the tutorial follows it */ },
+    showHud() { hideScreens(); $('#hud').hidden = false; const d = DIFFICULTY[game.diffKey]; $('#hDiff').textContent = d.label; $('#hDiff').className = 'tag ' + game.diffKey; if (!story.maybeStart((played) => tutorial.maybeStart(played), tutorial.willRun())) tutorial.maybeStart(); /* S0009 03, S0012 02: story first normally; with Christmas on, greeting merges into the tutorial */ },
     popup(text, color, small) {
       const el = document.createElement('div'); el.className = 'pop' + (small ? ' small' : ''); el.textContent = text; el.style.color = color;
       el.style.marginTop = `${$('#popups').childElementCount * 36}px`;

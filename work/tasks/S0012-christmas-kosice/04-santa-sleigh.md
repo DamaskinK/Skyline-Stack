@@ -11,7 +11,7 @@ hot-air balloon, with a soft bell sound when near. Original model, three LODs.
 - [x] Model in the Blender pipeline, at most 8k triangles at LOD0, simple leg motion of the reindeer, a light at night
 - [x] Never crosses the crane, the tower being built or buildings; theme off shows the balloon as before
 - [x] Shots from the game camera, day and night, looked at
-- [ ] `npm test` green, `check.mjs all` PASS High and Low
+- [x] `npm test` green, `check.mjs all` PASS High and Low
 
 ## Comments
 

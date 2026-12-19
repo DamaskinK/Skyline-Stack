@@ -10,7 +10,7 @@ the theme is on, through the existing music player and its volume setting.
 
 - [x] Tracks from a CC0 source, each with URL and licence in `CREDITS.md`; together at most 6 MB; loaded only when needed
 - [x] Theme off: the old music as before; switching keeps the volume
-- [ ] `npm test` green, `check.mjs all` PASS High and Low, `npm run build` includes the files
+- [x] `npm test` green, `check.mjs all` PASS High and Low, `npm run build` includes the files
 
 ## Comments
 

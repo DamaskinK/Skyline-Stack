@@ -1,6 +1,7 @@
 // The story with the foreman (S0006 08): start-of-plot dialogue (#story), flight subtitles (#introSub), end-of-plot card (#plotStory),
 // and the sunset finale over Kosice (#finale, rooftop crew, scrolling credits, Music.finale). Pure rules live in js/core/story.ts and js/core/finale-path.ts.
 import { dressFero, xmasOn } from './christmas.js';
+import { inXmasCampaign } from './campaign.js';
 import { Fireworks } from './fireworks.js';
 import * as THREE from 'three';
 import { CFG, DIALOGUE, STORY } from './config.js';
@@ -453,15 +454,17 @@ export function createStory(game: Game) {
 
   return {
     /** Called at showHud: the prologue (first Terasa run) and the briefing of the plot, if unseen. Returns true when a dialogue started: `after` runs when it ends (the tutorial follows it on Terasa). */
-    maybeStart(after: (storyPlayed: boolean) => void): boolean {
+    maybeStart(after: (storyPlayed: boolean) => void, tutorialWillRun = false): boolean {
       if (activeStart) endStart(true, true);
       if (game.mode !== 'plot' || !storyAllowed()) return false;
+      // S0012 02 (one Fero): in normal play with Christmas on, merge Fero's holiday greeting into the tutorial instead of showing two dialogues in a row.
+      if (!inXmasCampaign() && xmasOn() && tutorialWillRun) return false;
       const st = loadStorySeen(), sl = startLine(st, game.cityId, game.plotId);
       const pro = prologueDue(st, game.cityId, game.plotId);
       if (!sl && !pro) return false;
       const keys: string[] = [], lines: string[] = [];
-      if (pro) { keys.push(PROLOGUE_KEY); lines.push(...S.story.prologue); }
-      if (sl) { keys.push(sl.key); lines.push(...(xmasOn() ? S.xmas.start[sl.plot] ?? S.story.start[sl.plot] : S.story.start[sl.plot])); }
+      if (pro) { keys.push(PROLOGUE_KEY); lines.push(...(inXmasCampaign() ? S.xmas.prologue : xmasOn() ? S.xmas.normalPrologue : S.story.prologue)); }
+      if (sl) { keys.push(sl.key); lines.push(...(inXmasCampaign() ? S.xmas.campaignStart[sl.plot] ?? S.story.start[sl.plot] : xmasOn() ? S.xmas.start[sl.plot] ?? S.story.start[sl.plot] : S.story.start[sl.plot])); }
       begin({ keys, lines, mood: pro ? 'happy' : START_MOODS[sl!.plot] ?? 'happy', i: 0, needsPlay: true, skipAll: true, onEnd: () => after(true) });
       return true;
     },
@@ -470,7 +473,7 @@ export function createStory(game: Game) {
     maybeEpilogue(cityId: string, plotId: string, counts: boolean, after: () => void): boolean {
       if (!storyAllowed() || !epilogueDue(loadStorySeen(), cityId, plotId, counts)) return false;
       if (activeStart) endStart(true, true);
-      begin({ keys: [EPILOGUE_KEY], lines: [...S.story.epilogue], mood: 'proud', i: 0, needsPlay: false, skipAll: false, onEnd: after });
+      begin({ keys: [EPILOGUE_KEY], lines: [...(inXmasCampaign() ? S.xmas.epilogue : S.story.epilogue)], mood: 'proud', i: 0, needsPlay: false, skipAll: false, onEnd: after });
       return true;
     },
 
