@@ -379,11 +379,11 @@ function buildCraneRig(root: THREE.Object3D): CraneRig | null {
   const group = new THREE.Group(); group.name = 'tower-crane';
   const mk = (piece: CranePiece, mat: THREE.Material, shadow = true): THREE.Mesh => {
     const m = new THREE.Mesh(geos[piece][0], mat);
-    m.name = piece; m.castShadow = shadow; m.receiveShadow = shadow; group.add(m); return m;
+    m.name = piece; m.castShadow = shadow; m.receiveShadow = false; group.add(m); return m;
   };
   const base = mk('crane_base', atlasMat);
   const mast = new THREE.InstancedMesh(geos.crane_mast[0], atlasMat, CRANE_MAX_MAST);
-  mast.name = 'crane_mast'; mast.castShadow = true; mast.receiveShadow = true; mast.frustumCulled = false; mast.count = 0; group.add(mast);
+  mast.name = 'crane_mast'; mast.castShadow = true; mast.receiveShadow = false; mast.frustumCulled = false; mast.count = 0; group.add(mast);
   const collar = mk('crane_collar', atlasMat);
   const top = mk('crane_top', atlasMat);
   const beacons = mk('crane_beacons', beaconMat, false);
@@ -426,6 +426,7 @@ export function updateCrane(cx: number, cz: number, jibY: number, hx: number, hy
     const cy = Math.cos(yaw), sy = Math.sin(yaw);
     // Distance + quality LOD selection across LOD0 / LOD1 / LOD2
     const q = settings.quality;
+    rig.mast.castShadow = q !== 'low';
     const dist = Math.hypot(camera.position.x - mx, camera.position.y - jibY, camera.position.z - mz);
     const wantLod = q === 'low' ? (dist > 60 ? 2 : 1) : q === 'medium' ? (dist > 80 ? 2 : 1) : (dist > 110 ? 2 : dist > 48 ? 1 : 0);
     if (wantLod !== rig.lod) {

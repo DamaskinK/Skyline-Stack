@@ -240,6 +240,7 @@ kbd { font-family: var(--f-disp); font-size: 9px; color: var(--ink); background:
   #hNextWeather, #hTrend, .bl .lbl, #hDiff { display: none; }
   .bl .chip { gap: 6px; } .mid { font-size: 10px; }
   #hint { max-width: 86vw; font-size: 9px; top: calc(170px + env(safe-area-inset-top, 0px)); }
+  #banner { bottom: calc(218px + env(safe-area-inset-bottom, 0px)); font-size: 9px; }
   .lives .px { --px: 2px; }
   .icon { width: 28px; height: 28px; } .ctl { gap: 6px; } .tl .box { padding: 6px 7px; } .tl .chip { gap: 6px; }   /* four HUD buttons since the free camera (S0006 30) */
   .panel { padding: 30px 16px 18px; }

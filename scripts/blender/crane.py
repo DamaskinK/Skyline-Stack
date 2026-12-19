@@ -143,15 +143,14 @@ def mast_section():
         for sx in (-1, 1):
             for sz in (-1, 1):
                 blk(sx * c - 0.125, sx * c + 0.125, 0.0, 0.06, sz * c - 0.125, sz * c + 0.125, 'paintd')
-    d = 0.075
-    # each face: a strut at the foot and halfway, a zigzag of diagonals (the next section's foot strut closes the top)
+    # each face: foot strut + full-bay N-truss diagonal (all LODs), plus counter-diagonal in LOD0 (distinct thicknesses avoid coplanar joints)
     faces = [((-c, -c), (c, -c)), ((c, -c), (c, c)), ((c, c), (-c, c)), ((-c, c), (-c, -c))]
     for fi, (a, b) in enumerate(faces):
-        bar((a[0], 0.12, a[1]), (b[0], 0.12, b[1]), d, role='paint')
-        with fb.detail(2): bar((a[0], SEC / 2, a[1]), (b[0], SEC / 2, b[1]), 0.06, role='paint')
+        bar((a[0], 0.12, a[1]), (b[0], 0.12, b[1]), 0.080, role='paint')
         p, q = (a, b) if fi % 2 == 0 else (b, a)
-        bar((p[0], 0.14, p[1]), (q[0], SEC / 2, q[1]), d, role='paint')
-        bar((q[0], SEC / 2, q[1]), (p[0], SEC - 0.1, p[1]), d, role='paint')
+        bar((p[0], 0.14, p[1]), (q[0], SEC - 0.1, q[1]), 0.072, role='paint')
+        with fb.detail(1):
+            bar((q[0], 0.14, q[1]), (p[0], SEC - 0.1, p[1]), 0.060, role='paint')
     with fb.detail(1):                                                      # ladder inside, against the north face
         lz = -c + 0.22
         for x in (-0.22, 0.22): bar((x, 0.0, lz), (x, SEC, lz), 0.045, 0.03, 'paintd')
@@ -615,6 +614,11 @@ if FULL:
             o.data.materials.clear()
             o.data.materials.append(bmat)
             for p in o.data.polygons: p.material_index = 0
+        elif o.name.startswith('crane_mast_'):
+            bm = bmesh.new(); bm.from_mesh(o.data)
+            bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.0005)
+            for f in bm.faces: f.smooth = True
+            bm.to_mesh(o.data); bm.free(); o.data.update()
     export_glb(split, GLB)
     piece_tris = {o.name: tri_count(o) for o in split}
     log('final pieces', piece_tris)
