@@ -39,6 +39,7 @@ export function rnd() { seed = (seed * 16807) % 2147483647; return (seed - 1) / 
 export const canvas = document.getElementById('c') as HTMLCanvasElement;
 export const renderer = new THREE.WebGLRenderer({ canvas, antialias: false })   // anti-aliasing is the post chain's job (post.ts: FXAA, SMAA or 4x MSAA on its render target);
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.localClippingEnabled = true;   // S0014 02: the casino door is cut out of its model by clipping planes (js/landmarks/casinohotel.ts)
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
 export const scene = new THREE.Scene();
 scene.fog = new THREE.Fog(PHASES[0].bot, 110, 320);
