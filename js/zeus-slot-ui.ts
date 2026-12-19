@@ -576,6 +576,7 @@ export function installZeus(game: Game): void {
       || (el.tagName === 'INPUT' && !['button', 'checkbox', 'radio', 'range', 'submit'].includes((el as HTMLInputElement).type));
   };
 
+  let typedAt = 0;
   // Capture phase on window, registered before the game's handlers: while entering/inside/exiting the casino no game key gets through
   window.addEventListener('keydown', (e) => {
     const trip = CasinoTrip.state;
@@ -598,11 +599,28 @@ export function installZeus(game: Game): void {
       else e.preventDefault();
       return;
     }
-    if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || e.key.length !== 1 || isText(e.target)) return;
-    typed = (typed + e.key.toLowerCase()).slice(-WORD.length);
+    if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || isText(e.target)) return;
+    // Match latin key (works on QWERTY & Slovak QWERTZ) or physical key code (works on Russian/non-latin keyboard layouts)
+    const raw = e.key.length === 1 ? e.key.toLowerCase() : '';
+    const codeChar = /^Key([A-Z])$/.test(e.code) ? e.code[3].toLowerCase() : '';
+    const ch = (raw >= 'a' && raw <= 'z') ? raw : codeChar;
+    if (!ch) return;
+    const now = performance.now();
+    if (now - typedAt > 1800) typed = '';
+    typedAt = now;
+    const nearCasino = CasinoTrip.can(game);
+    const nextExpected = WORD[typed.length];
+    if (ch === nextExpected) {
+      typed += ch;
+      // While typing `zeus` near the casino door in FreeCam, swallow E/S so the camera does not fly up or back mid-word
+      if (nearCasino && typed.length >= 2) { e.stopImmediatePropagation(); e.preventDefault(); }
+    } else {
+      typed = ch === WORD[0] ? WORD[0] : '';
+    }
     if (typed === WORD) {
       typed = '';
-      if (!CasinoTrip.can(game)) return;   // only works in free camera on Juzna trieda within ~100 m of the casino door; silent elsewhere
+      if (!nearCasino) return;   // only works in free camera on Juzna trieda within ~100 m of the casino door; silent elsewhere
+      e.stopImmediatePropagation(); e.preventDefault();
       Sfx.init();
       CasinoTrip.start({
         onFade: () => openIt(true),

@@ -73,12 +73,23 @@ export function createUI(game: Game): GameUi {
     s.style.animation = 'none'; void s.offsetWidth; s.style.animation = '';
     if (id === 'sScores') renderScores($('#hsTable'), 'kosice');
     if (id === 'sTitle') renderTitleBest();
-    if (id === 'sNew') renderModes();
+    if (id === 'sNew') { if (push) newStep = 'choose'; renderModes(); renderNewStep(); }
     if (id === 'sSettings') { syncSettings(); xmasClose(); }
-    setTimeout(() => ((s.querySelector('[aria-pressed="true"].card-opt, .mi, .btn, button') as HTMLElement | null) || s).focus({ preventScroll: true }), 30);
+    setTimeout(() => {
+      const target = [...s.querySelectorAll<HTMLElement>('[aria-pressed="true"].card-opt, .mi, .btn, button')].find((el) => el.offsetParent !== null);
+      (target || s).focus({ preventScroll: true });
+    }, 30);
   }
   function hideScreens() { for (const s of screens) s.hidden = true; menuBg(false); }
   function back() {
+    if (current()?.id === 'sNew' && isPhoneNew() && newStep !== 'choose') {
+      newStep = 'choose';
+      Sfx.uiBack();
+      renderNewStep();
+      $('#sNew').scrollTop = 0;
+      setTimeout(() => ($('[data-new-mode]') as HTMLElement | null)?.focus({ preventScroll: true }), 30);
+      return;
+    }
     if (stack.length <= 1) return;
     stack.pop(); Sfx.uiBack();
     show(stack[stack.length - 1], false);
@@ -104,8 +115,44 @@ export function createUI(game: Game): GameUi {
   });
   for (const b of $$('.mi, .card-opt, .chip-opt, .seg button, .tabs button')) b.addEventListener('pointerenter', () => { if (document.activeElement !== b) { b.focus({ preventScroll: true }); Sfx.ui(); } });
 
-  // ── new game ──
+  // ── new game (desktop: all sections on one page; phones <= 720px: 2-step mode choice -> Story / Districts or Custom Run + difficulty) ──
+  type NewStep = 'choose' | 'story' | 'custom';
+  const phoneNewMq = window.matchMedia('(max-width: 720px)');
+  const isPhoneNew = (): boolean => phoneNewMq.matches;
+  let newStep: NewStep = 'choose';
+  let pickDistrict = 'kosice';
   let pickDiff = settings.difficulty, pickCustom: CustomConfig = loadCustomConfig();
+  function renderNewStep() {
+    if (!isPhoneNew()) {
+      $('#newStepMode').hidden = true;
+      $('#newCustomWrap').hidden = false;
+      $('#newDistrictWrap').hidden = false;
+      $('#newDiffWrap').hidden = false;
+      $('#newActions').hidden = false;
+      $('#newTitle').textContent = UI['new.title'];
+      return;
+    }
+    const choosing = newStep === 'choose', storyMode = newStep === 'story', customMode = newStep === 'custom';
+    $('#newStepMode').hidden = !choosing;
+    $('#newCustomWrap').hidden = !customMode;
+    $('#newDistrictWrap').hidden = !storyMode;
+    $('#newDiffWrap').hidden = choosing;
+    $('#newActions').hidden = choosing;
+    $('#newTitle').textContent = customMode ? UI['new.customTitle'] : storyMode ? UI['new.storyTitle'] : UI['new.title'];
+    for (const b of $$('[data-new-mode]')) b.setAttribute('aria-pressed', String(b.dataset.newMode === newStep));
+  }
+  phoneNewMq.addEventListener('change', () => { if (current()?.id === 'sNew') renderNewStep(); });
+  for (const b of $$('[data-new-mode]')) {
+    b.onclick = () => {
+      newStep = b.dataset.newMode === 'story' ? 'story' : 'custom';
+      Sfx.init(); Sfx.uiOk();
+      renderModes();
+      renderNewStep();
+      $('#sNew').scrollTop = 0;
+      const focusTarget = newStep === 'story' ? $('#districtCards [data-district]') : $('#customLocs [aria-pressed="true"]');
+      setTimeout(() => (focusTarget as HTMLElement | null)?.focus({ preventScroll: true }), 30);
+    };
+  }
   const locEl = $('#customLocs'), wxEl = $('#customWeather'), tgtEl = $('#customTarget');
   for (const loc of CUSTOM_LOCATIONS) {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'card-opt'; b.dataset.customLoc = loc.id;
@@ -160,11 +207,12 @@ export function createUI(game: Game): GameUi {
     const opened = loadDistrictProgress().cities;
     $('#districtCards').innerHTML += LEVELS.filter((c) => !c.built && opened[c.id]?.opened).map((c) =>
       `<button type="button" class="card-opt" disabled><b>${c.city}</b><span class="sub">${S.districtClosed(c.country)}</span></button>`).join('');
-    for (const b of $$('[data-district]')) b.onclick = () => { Sfx.init(); Sfx.uiOk(); districtMap.render(b.dataset.district); show('sMap'); };
+    for (const b of $$('[data-district]')) b.onclick = () => { pickDistrict = b.dataset.district as string; Sfx.init(); Sfx.uiOk(); districtMap.render(pickDistrict); show('sMap'); };
     for (const b of $$('[data-enter-xmas]')) b.onclick = () => { Sfx.init(); Sfx.uiOk(); switchCampaign('xmas'); };
     for (const b of $$('[data-leave-xmas]')) b.onclick = () => { Sfx.uiOk(); switchCampaign('normal', false); };
   }
   renderModes();
+  renderNewStep();
   // District map (S0002 05). Play loads the scene of the plot and runs it with the plot's rules.
   const districtMap = createDistrictMap({
     onPlay: (cityId, plotId) => startGame('plot', pickDiff, cityId, plotId),
@@ -178,10 +226,19 @@ export function createUI(game: Game): GameUi {
     $('#hud').hidden = true; $('#wxCard').hidden = true;
     const info = districtMap.render(cityId, { focusNext: true });
     const plots = cityProgress(loadDistrictProgress(), cityId).plots;
-    stack = ['sTitle', 'sNew']; show('sMap');
+    newStep = 'story'; stack = ['sTitle', 'sNew']; show('sMap');
     return info;
   }
-  $('#btnStart').onclick = () => startGame('custom', pickDiff, undefined, undefined, pickCustom);
+  $('#btnStart').onclick = () => {
+    if (isPhoneNew() && newStep === 'story') {
+      const openCity = DISTRICT_CITIES.some((c) => c.built && c.id === pickDistrict && (campaign !== 'xmas' || c.id === 'kosice')) ? pickDistrict : 'kosice';
+      Sfx.init(); Sfx.uiOk();
+      districtMap.render(openCity);
+      show('sMap');
+      return;
+    }
+    startGame('custom', pickDiff, undefined, undefined, pickCustom);
+  };
   let starting = false;
   // ── menu scene and transitions ──
   // The veil is a black layer between the 3D scene and the screens: a scene swap happens while it is opaque.
@@ -388,9 +445,9 @@ export function createUI(game: Game): GameUi {
   }
 
   // ── help ──
-  $('#helpBlocks').innerHTML = Object.values(BTYPES).filter((b) => b.hint).map((b) => `<li><span class="swatch" style="background:${hex(b.color)}"></span><b>${b.label}</b>${b.hint}</li>`).join('');
+  $('#helpBlocks').innerHTML = Object.values(BTYPES).filter((b) => b.hint).map((b) => `<li><span class="swatch" style="background:${hex(b.color)}"></span><span class="blk-txt"><b>${b.label}</b>${b.hint}</span></li>`).join('');
   $('#helpTypes').innerHTML = Object.values(BUILDING_TYPES).map((t) => `<li><b>${t.label}</b>${t.hint}</li>`).join('');
-  $('#helpWeather').innerHTML = Object.values(WEATHER).map((p) => `<li>${WX_ICONS[p.name]}<b>${p.name}</b>${p.text}</li>`).join('') + `<li>${UI['help.weatherNote']}</li>`;
+  $('#helpWeather').innerHTML = Object.values(WEATHER).map((p) => `<li class="wx-item">${WX_ICONS[p.name]}<div class="wx-txt"><b>${p.name}</b><span>${p.text}</span></div></li>`).join('') + `<li class="wx-note">${UI['help.weatherNote']}</li>`;
 
   // ── keyboard ──
   window.addEventListener('keydown', (e) => {
@@ -503,12 +560,12 @@ export function createUI(game: Game): GameUi {
   const ui: GameUi = {
     show, toMenu,
     resumeAfterReload() {
-      if (takeGo()) { districtMap.render('kosice'); stack = ['sTitle', 'sNew']; show('sMap'); return; }   // S0012 01: after the switch of the campaign the plot map opens
+      if (takeGo()) { districtMap.render('kosice'); newStep = 'story'; stack = ['sTitle', 'sNew']; show('sMap'); return; }   // S0012 01: after the switch of the campaign the plot map opens
       let r: { city: string; plot: string; diff: DifficultyId } | null = null;
       try { const raw = sessionStorage.getItem(XMAS_RESUME); sessionStorage.removeItem(XMAS_RESUME); r = raw ? JSON.parse(raw) : null; } catch { /* storage blocked: back to the menu */ }
       if (r && typeof r.city === 'string' && typeof r.plot === 'string' && r.diff in DIFFICULTY) void startGame('plot', r.diff, r.city, r.plot);
     },
-    showHud() { hideScreens(); $('#hud').hidden = false; const d = DIFFICULTY[game.diffKey]; $('#hDiff').textContent = d.label; $('#hDiff').className = 'tag ' + game.diffKey; if (!story.maybeStart((played) => tutorial.maybeStart(played), tutorial.willRun())) tutorial.maybeStart(); /* S0009 03, S0012 02: story first normally; with Christmas on, greeting merges into the tutorial */ },
+    showHud() { hideScreens(); $('#hud').hidden = false; const d = DIFFICULTY[game.diffKey]; $('#hDiff').textContent = d.label; $('#hDiff').className = 'tag ' + game.diffKey; if (!story.maybeStart((played) => tutorial.maybeStart(played), tutorial.willRun())) tutorial.maybeStart(false, story.introDue()); /* S0009 03, S0012 02: unified single Fero visit on first Terasa run */ },
     popup(text, color, small) {
       const el = document.createElement('div'); el.className = 'pop' + (small ? ' small' : ''); el.textContent = text; el.style.color = color;
       el.style.marginTop = `${$('#popups').childElementCount * 36}px`;
@@ -590,7 +647,7 @@ export function createUI(game: Game): GameUi {
       const T = game.tower, n = T ? T.n : 0, ph = shownWeather(game.weather), w = game.wind;
       setText('hTarget', game.levelDef ? S.hudTarget(n, game.levelDef.target) : '');
       const pd = game.mode === 'plot' ? game.plotDef : null, rr = game.run as Run;   // a plot run always has its run
-      const narrow = matchMedia('(max-width: 680px)').matches;   // S0009 05: on a phone the lines are short, one rule per line
+      const narrow = matchMedia('(max-width: 720px)').matches;   // S0009 05: on a phone the lines are short, one rule per line
       const perfNow = rr.landings ? Math.round(100 * rr.perfects / rr.landings) : 0;
       setText('hReq', !pd ? '' : [pd.require.maxLivesLost != null ? (narrow ? S.hudLivesShort : S.hudLivesMax)(pd.require.maxLivesLost, rr.diff.lives - rr.lives) : '',
         pd.require.minPerfectShare != null ? (narrow ? S.hudPerfectShort : S.hudPerfect)(Math.round(pd.require.minPerfectShare * 100), perfNow) : ''].filter(Boolean).join(narrow ? '\n' : ' · ') || S.hudNoReq);

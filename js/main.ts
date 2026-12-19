@@ -1,6 +1,6 @@
 // Entry point: wires the game to the interface and runs the frame loop (fixed 120 Hz simulation, free-running render).
 import * as THREE from 'three';
-import { updateLook, shownWeather, installWeatherPicker, stormFlash, setSnowFloor } from './weather-look.js';   // keep this the first game import: it patches the materials before any compiles
+import { updateLook, shownWeather, installWeatherPicker, stormFlash, setSnowFloor, consumeWorldSnap } from './weather-look.js';   // keep this the first game import: it patches the materials before any compiles
 import { xmasOn } from './christmas.js';
 import { updateWinterTrees } from './vegetation.js';
 import { CFG, CHRISTMAS, CROWD_SHARE, MUSIC_STORM, STORY, camOffset, phaseAt } from './config.js';
@@ -38,13 +38,14 @@ const BOOT_HINTS = S.bootHints;
 const game = new Game();
 game.camera = camera;
 installZeus(game);   // S0014 01: the hidden slot; installed first so its capture handler sees the keys before the game's own
+CasinoTrip.bindButton(game);
 game.ui = createUI(game);
 Music.bind(game);
 window.__music = Music;   // director state, log and levels for the browser checks
 window.__sfx = Sfx;
 installWeatherPicker();
 window.__game = game; window.__CFG = CFG; window.__scene = scene;   // handles for automated tests
-installDebug({ renderer, scene, camera, loadPlot: (n, city = 'kosice') => game.loadPlot(city, (DISTRICT_CITIES.find((c) => c.id === city)?.district?.plots[n] as { id: string }).id) });
+installDebug({ renderer, scene, camera, loadPlot: async (n, city = 'kosice') => { await menuWorld.hold(true); return game.loadPlot(city, (DISTRICT_CITIES.find((c) => c.id === city)?.district?.plots[n] as { id: string }).id); } });
 
 applyQuality(); People.applyTraffic(); resize(); applyPostQuality();
 window.addEventListener('resize', () => { resize(); resizePost(); });
@@ -75,6 +76,8 @@ function hideBuilt(on: boolean): void {
 }
 
 let stormMix = 0, stormSent = 0;
+let lastRunRef: typeof game.run = null, lastState = '', lastPlotId: string | undefined = undefined, lastLoadedPlotId: string | null = null, lastFlying = false;
+let visCraneY = NaN, visHookY = NaN;
 function render(rdt: number) {
   clock += rdt;
   // main menu: the live 3D menu (js/menu-world.ts); only if it could not be built the pixel picture stands in and nothing is drawn
@@ -85,6 +88,15 @@ function render(rdt: number) {
   FreeCam.guard(game);
   if (!FreeCam.active && CasinoTrip.state !== 'off') CasinoTrip.abort();
   const flying = !!game.intro, fin = !!game.finale;
+  const runChanged = lastState === ''
+    || game.run !== lastRunRef
+    || (lastState === 'menu' && game.state === 'play')
+    || (lastState !== 'menu' && game.state === 'menu')
+    || game.plotDef?.id !== lastPlotId
+    || game.loadedPlotId !== lastLoadedPlotId
+    || flying !== lastFlying;
+  lastRunRef = game.run; lastState = game.state; lastPlotId = game.plotDef?.id; lastLoadedPlotId = game.loadedPlotId; lastFlying = flying;
+  const wxSnap = runChanged || consumeWorldSnap();
   hideBuilt(flying); setFlightShadow(flying || fin || FreeCam.active);   // the free camera and finale see far, like a flight: the wide shadow box
   const n = T ? T.n : 0, ph = shownWeather((flying || fin) ? phaseAt(0) : game.state === 'menu' ? game.weather : game.run ? game.run.wx : game.weather);
 
@@ -98,14 +110,19 @@ function render(rdt: number) {
     } else { mesh.scale.setScalar(1); mesh.rotation.x *= 0.95; mesh.rotation.z *= 0.95; }
   }
 
-  // crane follows the tower top; in the menu it idles over the demo tower
+  // crane smoothly climbs after each landed floor (visual only; core physics stays deterministic); in the menu it idles over the demo tower
   const cx = T ? T.bx : 0, cz = T ? T.bz : 0;
-  const craneY = (playing || (game.state === 'over' && T)) ? Math.max(game.craneY, T ? T.topY() : 0) : CFG.FOUND_H + CFG.H * 10;
-  const jibY = craneY + CFG.dropGap + CFG.H + CFG.ropeLen;
+  const targetCraneY = (playing || (game.state === 'over' && T)) ? Math.max(game.craneY, T ? T.topY() : 0) : CFG.FOUND_H + CFG.H * 10;
+  const kCrane = 1 - Math.exp(-Math.max(0, rdt) * 11);
+  if (runChanged || targetCraneY < visCraneY - 6 || !Number.isFinite(visCraneY)) visCraneY = targetCraneY;
+  else visCraneY += (targetCraneY - visCraneY) * kCrane;
+  const jibY = visCraneY + CFG.dropGap + CFG.H + CFG.ropeLen;
   const hx = playing && game.hook ? game.hook.x : fin ? cx - 10 : cx + Math.sin(clock * 1.2) * 2;
   const hz = playing && game.hook ? game.hook.z : fin ? cz - 2 : cz;
-  const hy = b && b.state === 'hang' ? b.y + CFG.H / 2 + 1.2 : (playing ? craneY + CFG.dropGap + CFG.H + 1.6 : craneY + 6);
-  updateCrane(cx, cz, jibY, hx, hy, hz, b && b.state === 'hang' ? b : null, b && bv ? bv.mesh : null, clock);
+  const targetHookY = b && b.state === 'hang' ? b.y + CFG.H / 2 + 1.2 : (playing ? targetCraneY + CFG.dropGap + CFG.H + 1.6 : visCraneY + 6);
+  if ((b && b.state === 'hang') || runChanged || !Number.isFinite(visHookY) || targetHookY < visHookY - 6) visHookY = targetHookY;
+  else visHookY += (targetHookY - visHookY) * kCrane;
+  updateCrane(cx, cz, jibY, hx, visHookY, hz, b && b.state === 'hang' ? b : null, b && bv ? bv.mesh : null, clock);
   const top = T && T.n ? T.top() : { x: cx, z: cz };
   const markerOn = !!(playing && b) && Math.max(Math.abs(b.x - top.x), Math.abs(b.z - top.z)) < CFG.W;
   updateMarker(markerOn, b?.x ?? 0, T ? T.topY() + 0.02 : 0, b?.z ?? 0, ph.name === 'Fog' ? 0.45 : 0.22);
@@ -155,17 +172,18 @@ function render(rdt: number) {
   camera.lookAt(camLook);
   camera.updateMatrixWorld();
   FreeCam.update(rdt); FreeCam.apply(camera, rdt, camLook);   // the free camera (S0006 30) replaces the game pose, or blends back to it
+  CasinoTrip.syncButton(game);
   const focus = FreeCam.active ? FreeCam.focus : camLook;
 
   const day = fin ? { hour: xmasOn() ? CHRISTMAS.fireworks.hour : STORY.sunsetHour, grade: game.run?.level?.grade ?? null }
     : !flying && game.state !== 'menu' && game.run ? dayAt(game.run.level, n, game.run.endless) : undefined;
-  updateWorld(rdt, ph, (flying || fin) ? FLIGHT_WIND : game.wind, focus, game.flashV, day);
+  updateWorld(rdt, ph, (flying || fin) ? FLIGHT_WIND : game.wind, focus, game.flashV, day, wxSnap);
   game.flashV = Math.max(0, game.flashV - rdt * 2.5);
   $flash.style.opacity = String(Math.min(0.75, game.flashV * 0.8));
   updateBolt(rdt);
   setSnowFloor(xmasOn() ? CHRISTMAS.snow : 0);   // S0013 09: a white Christmas whatever the weather
-  const look = updateLook(rdt, ph, camera); updateWinterTrees(look.snow); setCrowdShare(CROWD_SHARE[ph.kind] ?? 1);
-  { const goal = MUSIC_STORM[ph.kind] ?? 0; stormMix += Math.max(-rdt * 0.4, Math.min(rdt * 0.4, goal - stormMix)); if (Math.abs(stormMix - stormSent) > 0.01) { stormSent = stormMix; Music.setStorm(stormMix); } }   // the music closes up in storms over a few seconds
+  const look = updateLook(rdt, ph, camera, wxSnap); updateWinterTrees(look.snow); setCrowdShare(CROWD_SHARE[ph.kind] ?? 1);
+  { const goal = MUSIC_STORM[ph.kind] ?? 0; stormMix = wxSnap ? goal : stormMix + Math.max(-rdt * 0.4, Math.min(rdt * 0.4, goal - stormMix)); if (Math.abs(stormMix - stormSent) > 0.01) { stormSent = stormMix; Music.setStorm(stormMix); } }   // the music closes up in storms over a few seconds
   if (game.state === 'play' && !game.paused && stormFlash(rdt, look.lightning)) game.flashV = Math.max(game.flashV, 0.9);
   updateWeather(rdt, look, (flying || fin) ? FLIGHT_WIND : game.wind, focus, game.state !== 'menu' && !flying && !fin, clock);
 

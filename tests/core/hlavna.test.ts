@@ -4,8 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { planNearRing, towerCircles } from '../../js/core/placement.js';
 import type { Plan } from '../../js/core/placement.js';
 import { auditWalkers, geometryAudit, countGeo } from '../../js/core/geometry-audit.js';
-import { clipRoutes, onBikeLane, planHlavna } from '../../js/core/hlavna.js';
-import { pointLine } from '../../js/core/geometry2d.js';
+import { clearLandmarkPinch, clipRoutes, onBikeLane, planHlavna } from '../../js/core/hlavna.js';
+import { boxRing, pointInRing, pointLine, ringBox, ringLine } from '../../js/core/geometry2d.js';
 import { cityById } from '../../js/levels.js';
 import { landmarkRings } from '../../js/core/landmark-sites.js';
 import type { OsmExtract } from '../../js/types.js';
@@ -91,5 +91,37 @@ describe('Hlavna cross-section (cathedral plot)', () => {
     for (const id of ['terasa', 'juzna', 'kulturpark', 'hlavna-south']) expect(planOf(id).oldTracks).toEqual([]);
     const none = planHlavna([{ k: 'path', w: 2, p: [0, 0, 0, 100], bike: 2 }, { k: 'path', w: 2, p: [30, 0, 30, 100], bike: 2 }], []);
     expect(none.tracks).toEqual([]);
+  });
+  it('west Hlavna old track and bike lane stay continuous past St. Elisabeth Cathedral (no cut at the SW tower corner)', () => {
+    // At z = 80..115 along the west side (x < 35), one continuous old track and one continuous cycleway must span the whole cathedral corner
+    const span = (lines: number[][]): number[] => lines
+      .map((p) => { const zs: number[] = []; for (let i = 0; i < p.length; i += 2) if (p[i] < 35 && p[i + 1] >= 70 && p[i + 1] <= 125) zs.push(p[i + 1]); return zs.length ? Math.max(...zs) - Math.min(...zs) : 0; })
+      .sort((a, b) => b - a);
+    expect(span(plan.oldTracks)[0], 'west old track spans past the cathedral corner without breaking').toBeGreaterThan(45);
+    expect(span(plan.bikeLanes.filter((l) => l.cycleway).map((l) => l.p))[0], 'west bike lane spans past the cathedral corner without breaking').toBeGreaterThan(45);
+    // Cycleways must not emit duplicate cobblestone path ribbons underneath them (prevents z-fighting streaks)
+    for (const q of plan.paths) {
+      let onCyc = 0, tot = 0;
+      for (let i = 0; i < q.p.length; i += 2) { tot++; if (plan.bikeLanes.some((b) => b.cycleway && pointLine(q.p[i], q.p[i + 1], b.p) < 0.2)) onCyc++; }
+      expect(onCyc / Math.max(1, tot)).toBeLessThan(0.8);
+    }
+  });
+  it('clearLandmarkPinch: no-op when clear, deflects pinched rail + paired cycleway away from landmark and keeps clear of opposite building', () => {
+    const lm = boxRing(6, 0, 4, 4, 0);
+    const farOsm = { half: 100, roads: [{ k: 'path' as const, w: 2, bike: 2, p: [-10, -40, -10, 40] }], oldRails: [{ p: [-7, -40, -7, 40] }], buildings: [], parks: [], water: [] };
+    expect(clearLandmarkPinch(farOsm, [], [{ r: lm, box: ringBox(lm) }])).toBe(farOsm);
+    const opp = boxRing(-10, 0, 2, 12, 0);
+    const pinched = { half: 100, roads: [{ k: 'path' as const, w: 2, bike: 2, p: [-0.5, -40, -0.5, 40] }], oldRails: [{ p: [2.5, -40, 2.5, 40] }], buildings: [], parks: [], water: [] };
+    const out = clearLandmarkPinch(pinched, [{ r: opp, box: ringBox(opp) }], [{ r: lm, box: ringBox(lm) }]);
+    expect(out).not.toBe(pinched);
+    const r = out.oldRails![0].p, b = out.roads[0].p;
+    for (let i = 0; i < r.length; i += 2) {
+      expect(pointInRing(lm, r[i], r[i + 1])).toBe(false);
+      expect(ringLine([r[i], r[i + 1], r[i] + 1e-4, r[i + 1]], lm, ringBox(lm), 5)).toBeGreaterThan(2.1);
+    }
+    for (let i = 0; i < b.length; i += 2) {
+      expect(pointInRing(lm, b[i], b[i + 1])).toBe(false);
+      expect(pointInRing(opp, b[i], b[i + 1])).toBe(false);
+    }
   });
 });

@@ -3,9 +3,9 @@
 // the bike lane, and the pedestrian area along the house fronts. OpenStreetMap holds the two bike lanes of Hlavna and the named foot streets;
 // the pedestrian lanes are planned from them (`planHlavna`); S0007 09: the old tracks are the disused tram ways OSM has (`clipOldTracks`; `planHlavna` tracks are no longer drawn). Walkers never stand on a bike lane (`clipRoutes`, `onBikeLane`).
 // Frame: metres, x east, z south. Deterministic: no random numbers.
-import { lineOutside, offsetLine, pointLine, pointSeg } from './geometry2d.js';
+import { lineOutside, offsetLine, pointInRing, pointLine, pointSeg, ringBox, ringLine } from './geometry2d.js';
 import type { Box4, Line, Ring } from './geometry2d.js';
-import type { OsmRoad } from '../types.js';
+import type { OsmExtract, OsmRoad } from '../types.js';
 
 /** From the centre line of a bike lane inwards to the centre line of the old track, and outwards to the centre line of the pedestrian lane (m). */
 export const HLAVNA = {
@@ -71,6 +71,171 @@ const carRing = (r: OsmRoad): { r: Ring; box: Box4 } => { const l = offsetLine(r
 export function clipOldTracks(lines: Line[], roads: OsmRoad[], obstacles: { r: Ring; box: Box4 }[], blocks: { r: Ring; box: Box4 }[] = []): Line[] {
   const cars = roads.filter((r) => r.k === 'main' || r.k === 'street' || r.k === 'lane').map(carRing);
   return lines.flatMap((p) => lineOutside(p, [...obstacles, ...cars, ...blocks], 1.6 + 0.4, HLAVNA.minRun));
+}
+
+const PINCH_OLD_CLR = 2.25;   // m: old track centre clearance outside a landmark hull (> clipOldTracks margin 2.0 m)
+const PINCH_BIKE_PAD = 0.35;  // m: bike lane edge clearance outside a landmark or building hull (> clipNetwork margin 0.15 m)
+const PINCH_PAIR_D = 6.0;     // m: a cycleway running beside an old track within this distance deflects with it
+const PINCH_RAMP = 26;        // m: smooth raised-cosine taper length on each side of a pinched stretch
+
+const ringCenter = (r: Ring): [number, number] => {
+  let x = 0, z = 0; const n = r.length / 2 || 1;
+  for (let i = 0; i < r.length; i += 2) { x += r[i]; z += r[i + 1]; }
+  return [x / n, z / n];
+};
+const distObs = (x: number, z: number, o: { r: Ring; box: Box4 }, reach: number): number => {
+  if (x < o.box[0] - reach || x > o.box[2] + reach || z < o.box[1] - reach || z > o.box[3] + reach) return Infinity;
+  if (pointInRing(o.r, x, z)) return -ringLine([x, z, x + 1e-4, z], o.r, o.box, reach);
+  return ringLine([x, z, x + 1e-4, z], o.r, o.box, reach);
+};
+const subdivideLine = (p: Line, step = 2.5): Line => {
+  const out: Line = [];
+  for (let i = 0; i + 3 < p.length; i += 2) {
+    const x0 = p[i], z0 = p[i + 1], x1 = p[i + 2], z1 = p[i + 3], l = Math.hypot(x1 - x0, z1 - z0);
+    const k = Math.max(1, Math.ceil(l / step));
+    for (let s = 0; s < k; s++) out.push(x0 + (x1 - x0) * s / k, z0 + (z1 - z0) * s / k);
+  }
+  if (p.length >= 2) out.push(p[p.length - 2], p[p.length - 1]);
+  return out;
+};
+
+/** Smoothly deflects any disused tram track (`oldRails`) and its paired OSM cycleway (`bike === 2`) around a landmark hull that pinches them
+ *  (e.g. a hand-built landmark model whose corner extends past the OSM footprint), preserving their parallel spacing while keeping clear of
+ *  opposite buildings. Pure and deterministic; returns `osm` unchanged when no landmark pinches an `oldRail` / paired cycleway. */
+export function clearLandmarkPinch(osm: OsmExtract, buildings: { r: Ring; box: Box4 }[], landmarks: { r: Ring; box: Box4 }[]): OsmExtract {
+  if (!landmarks.length || !(osm.oldRails?.length)) return osm;
+  const oldRails = osm.oldRails.map((r) => ({ ...r, p: r.p.slice() }));
+  const roads = osm.roads.map((r) => (r.bike === 2 && (r.k === 'path' || r.k === 'walk') ? { ...r, p: r.p.slice() } : r));
+  let changed = false;
+
+  for (const lm of landmarks) {
+    const [lx, lz] = ringCenter(lm.r);
+    for (let oi = 0; oi < oldRails.length; oi++) {
+      const rp = subdivideLine(oldRails[oi].p, 2.0);
+      const hits: { x: number; z: number; tx: number; tz: number; d: number }[] = [];
+      for (let i = 0; i + 1 < rp.length; i += 2) {
+        const x = rp[i], z = rp[i + 1];
+        const d = distObs(x, z, lm, PINCH_OLD_CLR + 2);
+        if (d >= PINCH_OLD_CLR) continue;
+        const ia = Math.max(0, i - 2), ib = Math.min(rp.length - 2, i + 2);
+        const dx = rp[ib] - rp[ia], dz = rp[ib + 1] - rp[ia + 1], l = Math.hypot(dx, dz) || 1;
+        hits.push({ x, z, tx: dx / l, tz: dz / l, d });
+      }
+      // Also catch paired cycleway points that graze the landmark even if the track itself just clears
+      const pairIdx: number[] = [];
+      roads.forEach((rd, ri) => {
+        if (!(rd.bike === 2 && (rd.k === 'path' || rd.k === 'walk')) || rd.p.length < 4) return;
+        for (let i = 0; i + 1 < rd.p.length; i += 2) {
+          if (pointLine(rd.p[i], rd.p[i + 1], oldRails[oi].p) < PINCH_PAIR_D && distObs(rd.p[i], rd.p[i + 1], lm, rd.w / 2 + PINCH_BIKE_PAD + 2) < rd.w / 2 + PINCH_BIKE_PAD) {
+            pairIdx.push(ri); break;
+          }
+        }
+      });
+      if (!hits.length && !pairIdx.length) continue;
+
+      // Average pinch axis and outward normal pointing away from the landmark centre
+      let ax = 0, az = 0, cx = 0, cz = 0;
+      if (hits.length) {
+        for (const h of hits) { ax += h.tx; az += h.tz; cx += h.x; cz += h.z; }
+        cx /= hits.length; cz /= hits.length;
+      } else {
+        const rd = roads[pairIdx[0]];
+        const sub = subdivideLine(rd.p, 2.0);
+        let n = 0;
+        for (let i = 0; i + 1 < sub.length; i += 2) {
+          if (distObs(sub[i], sub[i + 1], lm, rd.w / 2 + PINCH_BIKE_PAD + 2) < rd.w / 2 + PINCH_BIKE_PAD) {
+            const ia = Math.max(0, i - 2), ib = Math.min(sub.length - 2, i + 2);
+            const dx = sub[ib] - sub[ia], dz = sub[ib + 1] - sub[ia + 1], l = Math.hypot(dx, dz) || 1;
+            ax += dx / l; az += dz / l; cx += sub[i]; cz += sub[i + 1]; n++;
+          }
+        }
+        if (!n) continue;
+        cx /= n; cz /= n;
+      }
+      const al = Math.hypot(ax, az) || 1, tx = ax / al, tz = az / al;
+      let nx = -tz, nz = tx;
+      if ((cx - lx) * nx + (cz - lz) * nz < 0) { nx = -nx; nz = -nz; }
+
+      // Collect all cycleway indices running alongside this old rail in the pinch zone
+      const paired = new Set<number>(pairIdx);
+      roads.forEach((rd, ri) => {
+        if (!(rd.bike === 2 && (rd.k === 'path' || rd.k === 'walk')) || rd.p.length < 4) return;
+        for (let i = 0; i + 1 < rd.p.length; i += 2) {
+          const u = (rd.p[i] - cx) * tx + (rd.p[i + 1] - cz) * tz;
+          if (Math.abs(u) < 20 && pointLine(rd.p[i], rd.p[i + 1], oldRails[oi].p) < PINCH_PAIR_D) { paired.add(ri); break; }
+        }
+      });
+
+      // Find the longitudinal span [u0, u1] and minimum uniform shift along n that clears the landmark for both rail & paired cycleways
+      const evalPts: { x: number; z: number; u: number; reqClr: number }[] = [];
+      for (let i = 0; i + 1 < rp.length; i += 2) {
+        const u = (rp[i] - cx) * tx + (rp[i + 1] - cz) * tz;
+        if (Math.abs(u) <= 30) evalPts.push({ x: rp[i], z: rp[i + 1], u, reqClr: PINCH_OLD_CLR });
+      }
+      for (const ri of paired) {
+        const rd = roads[ri], sub = subdivideLine(rd.p, 2.0);
+        for (let i = 0; i + 1 < sub.length; i += 2) {
+          const u = (sub[i] - cx) * tx + (sub[i + 1] - cz) * tz;
+          if (Math.abs(u) <= 30 && pointLine(sub[i], sub[i + 1], oldRails[oi].p) < PINCH_PAIR_D) {
+            evalPts.push({ x: sub[i], z: sub[i + 1], u, reqClr: rd.w / 2 + PINCH_BIKE_PAD });
+          }
+        }
+      }
+      let u0 = Infinity, u1 = -Infinity, peakShift = 0;
+      for (const pt of evalPts) {
+        if (distObs(pt.x, pt.z, lm, pt.reqClr + 1) >= pt.reqClr) continue;
+        u0 = Math.min(u0, pt.u); u1 = Math.max(u1, pt.u);
+        for (let s = 0.25; s <= 12; s += 0.25) {
+          if (distObs(pt.x + nx * s, pt.z + nz * s, lm, pt.reqClr + 1) >= pt.reqClr) { peakShift = Math.max(peakShift, s); break; }
+        }
+      }
+      if (!isFinite(u0) || peakShift <= 0) continue;
+
+      const bell = (u: number): number => {
+        if (u >= u0 && u <= u1) return peakShift;
+        const d = u < u0 ? u0 - u : u - u1;
+        if (d >= PINCH_RAMP) return 0;
+        return peakShift * 0.5 * (1 + Math.cos(Math.PI * d / PINCH_RAMP));
+      };
+      const shiftLine = (raw: Line, reqClr: number): Line | null => {
+        const sub = subdivideLine(raw, 2.5);
+        const out: Line = [];
+        for (let i = 0; i + 1 < sub.length; i += 2) {
+          const x = sub[i], z = sub[i + 1], u = (x - cx) * tx + (z - cz) * tz, v = (x - cx) * nx + (z - cz) * nz;
+          const sh = Math.abs(v) < 12 ? bell(u) : 0;
+          const qx = x + nx * sh, qz = z + nz * sh;
+          if (sh > 0 && buildings.some((b) => distObs(qx, qz, b, reqClr) < reqClr)) return null;
+          out.push(qx, qz);
+        }
+        return out;
+      };
+      // Check rail and all paired cycleways stay clear of buildings and the landmark before committing
+      const nextRail = shiftLine(oldRails[oi].p, PINCH_OLD_CLR);
+      if (!nextRail) continue;
+      let railOk = true;
+      for (let i = 0; i + 1 < nextRail.length; i += 2) if (distObs(nextRail[i], nextRail[i + 1], lm, PINCH_OLD_CLR) < PINCH_OLD_CLR - 0.05) { railOk = false; break; }
+      if (!railOk) continue;
+
+      const nextRoads: [number, Line][] = [];
+      let allOk = true;
+      for (const ri of paired) {
+        const rd = roads[ri], nr = shiftLine(rd.p, rd.w / 2 + PINCH_BIKE_PAD);
+        if (!nr) { allOk = false; break; }
+        for (let i = 0; i + 1 < nr.length; i += 2) {
+          const u = (nr[i] - cx) * tx + (nr[i + 1] - cz) * tz;
+          if (Math.abs(u) <= 30 && pointLine(nr[i], nr[i + 1], nextRail) < PINCH_PAIR_D && distObs(nr[i], nr[i + 1], lm, rd.w / 2 + PINCH_BIKE_PAD) < rd.w / 2 + PINCH_BIKE_PAD - 0.05) { allOk = false; break; }
+        }
+        if (!allOk) break;
+        nextRoads.push([ri, nr]);
+      }
+      if (!allOk) continue;
+
+      oldRails[oi].p = nextRail;
+      for (const [ri, nr] of nextRoads) roads[ri].p = nr;
+      changed = true;
+    }
+  }
+  return changed ? { ...osm, roads, oldRails } : osm;
 }
 
 export interface HlavnaPlan { tracks: Line[]; walks: Line[] }

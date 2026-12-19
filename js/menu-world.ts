@@ -10,7 +10,7 @@ import { menuPose, frameRight, menuShot, menuShots, MENU_ORDER, MENU_PATH_SECOND
 import { plotBoxes, lifted } from './core/menu-clear.js';
 import type { Box } from './core/menu-clear.js';
 import { KOSICE_LANDMARKS } from './core/landmark-sites.js';
-import { plotOffset } from './level-scene.js';
+import { plotOffset, hasCachedPlot } from './level-scene.js';
 import { cityById } from './levels.js';
 import { Christmas } from './christmas.js';
 import type { OsmExtract, Plot } from './types.js';
@@ -24,18 +24,24 @@ const frames = (n: number): Promise<void> => new Promise((r) => { const f = (): 
 
 let game: Game, $veil: HTMLElement;
 let ready = false, failed = false, held = false, wasMenu = false, owns = false;
-let idx = 0, showing = 0, pt = 0, swapping: Promise<void> | null = null;
+let idx = 0, showing = 0, pt = 0, swapping: Promise<void> | null = null, booting: Promise<void> | null = null;
 const counts = { swaps: 0, lastBuildMs: 0, lastCompileMs: 0, boot: {} as Record<string, number> };
 
 const shot = () => menuShot(MENU_ORDER[idx], showing);
+const boxesByPlot = new Map<string, Box[]>();
 let boxes: Box[] = [], forced: { shot: number; u: number } | null = null;
 // obstacles of the plot on show: the extract's footprints, the landmark hulls (city frame minus the plot's offset) and the crane
-async function loadBoxes(plotId: string): Promise<void> {
+async function loadBoxes(plotId: string): Promise<Box[]> {
+  const hit = boxesByPlot.get(plotId);
+  if (hit) { boxes = hit; return hit; }
   try {
     const ex = (await loadPlotExtract(CITY, plotId)) as OsmExtract & { buildings: { p: number[]; h?: number; lv?: number }[] };
     const plot = cityById(CITY)?.district?.plots.find((q) => q.id === plotId) as Plot, off = plotOffset(CITY, plot);
-    boxes = plotBoxes(ex.buildings, Object.values(KOSICE_LANDMARKS).map((r) => r.map((v, i) => v - (i % 2 ? off.z : off.x))));
-  } catch { boxes = []; }
+    const out = plotBoxes(ex.buildings, Object.values(KOSICE_LANDMARKS).map((r) => r.map((v, i) => v - (i % 2 ? off.z : off.x))));
+    boxesByPlot.set(plotId, out);
+    boxes = out;
+    return out;
+  } catch { boxes = []; return []; }
 }
 const veil = (on: boolean): void => { $veil.classList.toggle('slow', true); $veil.classList.toggle('on', on); };
 const prefetch = (i: number): void => { loadPlotExtract(CITY, MENU_ORDER[i % MENU_ORDER.length]).catch(() => {}); };
@@ -57,32 +63,34 @@ async function linkPrograms(): Promise<void> {
     if (mats.size) await wait(10);
   }
 }
-async function compile(): Promise<void> {
+async function compile(warmFrames = 3): Promise<void> {
   const t0 = performance.now();
   try { await linkPrograms(); } catch { /* the first frames compile what is left */ }
   const culled: THREE.Object3D[] = [];
   scene.traverse((o) => { if (o.frustumCulled && ((o as THREE.Mesh).isMesh || (o as THREE.Points).isPoints || (o as THREE.Line).isLine)) { culled.push(o); o.frustumCulled = false; } });
-  await frames(3);
+  await frames(warmFrames);
   for (const o of culled) o.frustumCulled = true;
   counts.lastCompileMs = performance.now() - t0;
 }
 
-// Fade out, build plot `i`, compile, fade in. Resolves when the new location is on screen.
+// Fade out, activate pre-built plot `i` (or build & compile on a cache miss), fade in. Resolves when the new location is on screen.
 function swapTo(i: number): Promise<void> {
   if (swapping) return swapping;
   swapping = (async () => {
-    const beforeApply = async (): Promise<void> => { veil(true); await wait(FADE_MS); };
+    const pid = MENU_ORDER[i], cached = hasCachedPlot(CITY, pid) && !Christmas.stale();
+    veil(true); await wait(FADE_MS);
     const t0 = performance.now();
     idx = i; owns = false;
-    await game.loadPlot(CITY, MENU_ORDER[i], undefined, beforeApply);
+    await game.loadPlot(CITY, pid);
     counts.lastBuildMs = performance.now() - t0;
-    await loadBoxes(MENU_ORDER[i]);
-    await compile();
+    await loadBoxes(pid);
+    if (!cached) await compile();
+    else counts.lastCompileMs = 0;
     pt = 0; owns = true; counts.swaps++;
-    await frames(3);                      // drawn under the black, so the first visible frame is already warm
-    Stills.request(MENU_ORDER[i]); await frames(2);   // the picture of this plot for the loader between plots
+    await frames(cached ? 1 : 3);           // drawn under the black, so the first visible frame is already warm
+    Stills.request(pid); await frames(cached ? 1 : 2);   // the picture of this plot for the loader between plots
     veil(false); await wait(FADE_MS);
-    prefetch(i + 1);
+    if (!cached) prefetch(i + 1);
   })().finally(() => { swapping = null; });
   return swapping;
 }
@@ -98,28 +106,61 @@ export const menuWorld = {
   get failed(): boolean { return failed; },
   get ready(): boolean { return ready; },
   get stats() { return { ...counts, boot: counts.boot, plot: MENU_ORDER[idx], shot: shot().name, busy: !!swapping, t: pt }; },
-  // Builds the first location behind the boot loader. `setP(0..1)` drives the bar. If it cannot be built the pixel panorama (#menuBg) is the fallback.
+  // Preloads, builds, and warms ALL Kosice menu plots behind the boot loader so menu location swaps never stall.
+  // `setP(0..1)` drives the bar. If it cannot be built the pixel panorama (#menuBg) is the fallback.
   async boot(g: Game, setP: (p: number) => void): Promise<void> {
     game = g; $veil = document.getElementById('veil') as HTMLElement;
-    try {
-      idx = 0; setP(0.03);
-      const t0 = performance.now(); let tApply = 0;
-      await game.loadPlot(CITY, MENU_ORDER[0], (p) => setP(0.03 + p * 0.72), async () => { tApply = performance.now(); counts.boot.fetchMs = tApply - t0; });
-      counts.boot.applyMs = performance.now() - tApply;
-      setP(0.8); await compile(); counts.boot.compileMs = counts.lastCompileMs; setP(0.95);
-      await frames(3); Stills.request(MENU_ORDER[0]); await frames(2); setP(1); counts.boot.totalMs = performance.now() - t0;
-      console.info('menu boot', JSON.stringify(counts.boot));
-      await loadBoxes(MENU_ORDER[0]);
-      owns = true; ready = true; wasMenu = true; prefetch(1);
-    } catch (e) {
-      failed = true; console.warn('menu scene failed, using the picture', e);
-      document.body.classList.add('menu-bg');
-    }
+    const run = (async () => {
+      try {
+        idx = 0; setP(0.03);
+        const t0 = performance.now(); let tApply = 0;
+        const allExtracts = Promise.all(MENU_ORDER.map((pid) => loadPlotExtract(CITY, pid).catch(() => null)));
+        if (held) return;
+        await game.loadPlot(
+          CITY,
+          MENU_ORDER[0],
+          (p) => setP(0.03 + p * 0.25),
+          async () => { await allExtracts; tApply = performance.now(); counts.boot.fetchMs = tApply - t0; },
+        );
+        counts.boot.applyMs = performance.now() - tApply;
+        if (held) return;
+        await loadBoxes(MENU_ORDER[0]);
+        setP(0.35); await compile(3); counts.boot.compileMs = counts.lastCompileMs;
+        const tPre = performance.now(), span = 0.56 / Math.max(1, MENU_ORDER.length - 1);
+        for (let k = 1; k < MENU_ORDER.length; k++) {
+          if (held) return;
+          const pid = MENU_ORDER[k];
+          setP(0.4 + (k - 1) * span);
+          await wait(0);                      // yield so the boot progress bar repaints smoothly between plots
+          if (held) return;
+          await game.loadPlot(CITY, pid);
+          if (held) return;
+          await loadBoxes(pid);
+          await compile(1);
+          setP(0.4 + k * span);
+        }
+        counts.boot.preloadMs = performance.now() - tPre;
+        if (held) return;
+        // Restore plot 0 from cache and capture its opening still.
+        await game.loadPlot(CITY, MENU_ORDER[0]);
+        if (held) return;
+        await loadBoxes(MENU_ORDER[0]);
+        await frames(2); Stills.request(MENU_ORDER[0]); await frames(1);
+        setP(1); counts.boot.totalMs = performance.now() - t0;
+        console.info('menu boot', JSON.stringify(counts.boot));
+        owns = true; ready = true; wasMenu = true;
+      } catch (e) {
+        failed = true; console.warn('menu scene failed, using the picture', e);
+        document.body.classList.add('menu-bg');
+      }
+    })().finally(() => { booting = null; });
+    booting = run;
+    return run;
   },
   // Compile the shaders of the scene on screen now (a plot that was built for a run, not by the menu).
   warm: compile,
-  // A run starts from the menu: stop cycling. Resolves when a running swap is over, so the scene can be reused or replaced safely.
-  async hold(on: boolean): Promise<void> { held = on; if (on && swapping) await swapping; },
+  // A run starts from the menu: stop cycling. Resolves when a running boot preload or swap is over, so the scene can be reused or replaced safely.
+  async hold(on: boolean): Promise<void> { held = on; if (on) { if (booting) await booting; if (swapping) await swapping; } },
   // True when the loaded scene is the one the menu built for this plot and nothing has changed it since.
   takeScene(city: string, plotId: string): boolean { return ready && owns && !swapping && !Christmas.stale() && city === CITY && game.levelId === CITY && game.loadedPlotId === plotId; },
   update(rdt: number): void {

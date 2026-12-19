@@ -267,15 +267,17 @@ export const STORY = {
 // City detail along the flight routes (S0006 31, js/corridor.ts, pure parts in js/core/corridor.ts). The corridor follows the camera path of a flight from its start until it
 // enters the near ring: `half` metres each side, cut into chunks of `chunk` metres along the path. A chunk shows its detail while the camera is within `show[quality]` metres of it
 // (it stays on until `hyst` further out); beyond that, and after the flight, the far city of js/far-city.ts shows the same buildings. Built before the flight, behind the loader.
+// `outerScale` extends permanent near-ring-quality detail around every plot (radius = osm.half * outerScale, skipped on Low so Low adds 0 draw calls).
 export const CORRIDOR = {
-  half: 150, chunk: 100, step: 20, maxLen: 1400,       // metres: either side of the path, length of a chunk, spacing of the path points kept, longest corridor built
-  show: { high: 560, medium: 460, low: 340 } as Record<string, number>, hyst: 80,
+  half: 280, chunk: 100, step: 20, maxLen: 2400,       // metres: either side of the path, length of a chunk, spacing of the path points kept, longest corridor built
+  show: { high: 780, medium: 560, low: 360 } as Record<string, number>, hyst: 80,
+  outerScale: { high: 2.1, medium: 1.75, low: 0 } as Record<string, number>,
   // road classes of js/far-land.ts LINE kinds (motorway, primary, secondary, tertiary, street, tram): carriageway width, sidewalk width each side, centre dashes (m painted, m bare, see dashOn and dashOff)
   roadW: [15, 11, 9, 7.5, 6, 3.2], walkW: [0, 2.4, 2.2, 2, 1.8, 0], dashOn: 3, dashOff: 6,
   kerbW: 0.22, kerbH: 0.14, markW: 0.14, junction: 1.1,   // kerb stripe, painted line width, how far (x the other road's half width) a kerb or marking stays off another road
-  cell: 8, lawnCell: 2, lawnRun: 16, lawnBelow: 0.3,    // ground grids of a chunk (m): earth everywhere, the lawn on top in finer cells and runs of at most lawnRun metres; lawn where the land cover is green or the built-up density (js/far-city.ts urbanAt) is under lawnBelow
+  cell: 10, lawnCell: 2, lawnRun: 20, lawnBelow: 0.3,   // ground grids (m): earth everywhere, lawn on top in finer cells and runs of at most lawnRun metres; shared lattice between outer ring and flight corridor
   lampEvery: 34, treeEvery: 15,                         // metres between street lights and between street trees along a street (a tertiary street or wider carries them)
-  maxTris: { high: 420000, medium: 300000, low: 160000 } as Record<string, number>,
+  maxTris: { high: 900000, medium: 600000, low: 260000 } as Record<string, number>,
 };
 
 // ── the road simulation (S0007: js/core/road-traffic.ts, js/core/road-transit.ts; S0007 07 review: its balance numbers live here) ──

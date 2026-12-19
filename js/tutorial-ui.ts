@@ -5,7 +5,7 @@ import { xmasOn } from './christmas.js';
 import { inXmasCampaign } from './campaign.js';
 import * as THREE from 'three';
 import { CFG, TUTORIAL, BTYPES } from './config.js';
-import { createDialogue } from './dialogue-ui.js';
+import { createDialogue, type Mood } from './dialogue-ui.js';
 import { Sfx } from './audio.js';
 import { S } from './strings.js';
 import { loadTutorialSeen, saveTutorialSeen, loadStorySeen, saveStorySeen } from './settings.js';
@@ -17,11 +17,11 @@ import type { RunEvent } from './types.js';
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
 const HUD_TARGETS: Partial<Record<Target, () => Element | null>> = {
   combo: () => $('hCombo'), wind: () => document.querySelector('.hud.bl'), residents: () => $('hPop').parentElement, lives: () => $('hLives'),
-  stability: () => $('stabBar').parentElement, slowmo: () => $('focusBar').parentElement, anchor: () => $('anchorBtn'), next: () => $('hNext').parentElement,   // the right-hand panel
+  stability: () => $('stabBar').parentElement, slowmo: () => $('focusBar').parentElement, anchor: () => $('anchorBtn'), steady: () => $('steadyBtn'), next: () => $('hNext').parentElement,   // the right-hand panel
 };
 
 /** Steps about the right-hand HUD panel: on a phone the text box moves to the top so it does not cover what it points at. */
-const PANEL_TARGETS: Target[] = ['stability', 'slowmo', 'anchor', 'next'];
+const PANEL_TARGETS: Target[] = ['stability', 'slowmo', 'anchor', 'steady', 'next'];
 
 /** The tutorial is off for browser automation (Playwright and friends set navigator.webdriver) unless the page is opened with ?tutorial=1; ?tutorial=0 turns it off for anyone. */
 export function tutorialAllowed(): boolean {
@@ -31,12 +31,15 @@ export function tutorialAllowed(): boolean {
   return !navigator.webdriver;
 }
 
+export interface StoryIntro { keys: string[]; lines: string[]; mood: Mood }
+
 export function createTutorial(game: Game) {
   let st: TutState | null = null;          // null: no tutorial is running
   let run: Game['run'] = null;                 // the run it belongs to: a new run (restart, menu) ends it without marking it seen
   let afterStory = false;                    // the story just introduced Fero: the welcome step skips the introduction
+  let intro: StoryIntro | null = null, introIdx = 0, introKeys: string[] = [];   // story prologue + Terasa briefing folded into the same Fero visit
   let shown = '', shownStep = '', heldByMe = false, session = 0;
-  const tut = $('tut'), ring = $('tutRing'), line = $('tutLine'), box = $('tutBox'), tapEl = $('tutTap'), nextBtn = $<HTMLButtonElement>('tutNext'), skipBtn = $('tutSkip');
+  const tut = $('tut'), ring = $('tutRing'), line = $('tutLine'), box = $('tutBox'), progEl = $('tutProg'), tapEl = $('tutTap'), nextBtn = $<HTMLButtonElement>('tutNext'), skipBtn = $('tutSkip');
   $('tutName').textContent = S.tutorial.name; skipBtn.textContent = S.tutorial.skip;
 
   // ── the dialogue: the live foreman and the typing text (js/dialogue-ui.ts) ──
@@ -86,6 +89,22 @@ export function createTutorial(game: Game) {
     if (on && !game.paused) { game.paused = true; heldByMe = true; game.keys.focus = false; }
     else if (!on && heldByMe) { game.paused = false; heldByMe = false; }
   }
+  function markIntroSeen(): void {
+    if (!introKeys.length) return;
+    saveStorySeen(introKeys.reduce((acc, k) => markSeen(acc, k), loadStorySeen()));
+    introKeys = [];
+  }
+  function renderIntro(): void {
+    if (!st || !intro) return;
+    progEl.hidden = true; progEl.textContent = '';
+    nextBtn.hidden = true; nextBtn.textContent = S.story.next;
+    skipBtn.hidden = false; skipBtn.textContent = S.story.skipEpilogue;
+    tapEl.textContent = '';
+    tut.classList.toggle('hold', true);
+    holdGame(true); box.classList.remove('up'); ring.classList.remove('on');
+    dlg.say(intro.lines[introIdx], { clip: 'talk', mood: intro.mood, point: null, onDone: () => lineDone() });
+    box.classList.toggle('typing', dlg.typing());
+  }
   function render(): void {
     const s = st, d = s && stepOf(s);
     if (!s || !d) return;
@@ -94,9 +113,9 @@ export function createTutorial(game: Game) {
     if (d.id === 'nextblock') text += ' ' + S.tutorial.kinds(Object.values(BTYPES).map((t) => t.label));
     const stuck = !holds(s) && canContinue(s);
     if (stuck) text += ' ' + S.tutorial.stuck;
-    $('tutProg').textContent = S.tutorial.progress(s.step + 1, total);
+    progEl.hidden = false; progEl.textContent = S.tutorial.progress(s.step + 1, total);
     nextBtn.hidden = !canContinue(s); nextBtn.textContent = last ? S.tutorial.go : holds(s) ? S.tutorial.next : S.tutorial.cont;
-    tut.classList.toggle('hold', holds(s)); skipBtn.hidden = last;
+    tut.classList.toggle('hold', holds(s)); skipBtn.hidden = last; skipBtn.textContent = S.tutorial.skip;
     holdGame(holds(s)); box.classList.toggle('up', PANEL_TARGETS.includes(d.target));
     // the same step re-rendered because "Continue" appeared: keep what is typed, only the text grows; a new step starts a fresh line
     const key = `${s.step}`;
@@ -124,19 +143,34 @@ export function createTutorial(game: Game) {
   function end(fast = false, immediate = false): void {
     if (st) {
       saveTutorialSeen(stored(st));
-      // S0012 02: when Christmas greeting merged into the tutorial, mark prologue + Terasa briefing seen so Fero does not greet again.
-      if (!inXmasCampaign() && xmasOn() && !afterStory && game.plotId === 'terasa') {
-        saveStorySeen(markSeen(markSeen(loadStorySeen(), PROLOGUE_KEY), startKey('terasa')));
+      if (stored(st).done) {
+        markIntroSeen();
+        // S0012 02: when Christmas greeting merged into the tutorial, mark prologue + Terasa briefing seen so Fero does not greet again.
+        if (!inXmasCampaign() && xmasOn() && !afterStory && game.plotId === TUTORIAL.plotId) {
+          saveStorySeen(markSeen(markSeen(loadStorySeen(), PROLOGUE_KEY), startKey(TUTORIAL.plotId)));
+        }
       }
     }
     run?.setTutorialEase(false);
     session++;
-    st = null; run = null; shown = ''; shownStep = ''; ring.classList.remove('on'); tut.classList.remove('hold'); holdGame(false);
+    st = null; run = null; intro = null; introIdx = 0; introKeys = []; shown = ''; shownStep = ''; progEl.hidden = false; skipBtn.textContent = S.tutorial.skip; ring.classList.remove('on'); tut.classList.remove('hold'); holdGame(false);
     if (immediate) { tut.hidden = true; dlg.close(); return; }
     const g = session;
     void dlg.exit(fast).then(() => { if (!st && session === g) tut.hidden = true; });
   }
-  function advance(): void { if (!st) return; const was = st.step; st = next(st); Sfx.ui(); if (!isRunning(st)) { end(false); return; } if (st.step !== was) render(); }
+  function advance(): void {
+    if (!st) return;
+    if (intro) {
+      Sfx.ui();
+      introIdx++;
+      if (introIdx < intro.lines.length) { renderIntro(); return; }
+      markIntroSeen();
+      intro = null; introIdx = 0; afterStory = true;
+      render();
+      return;
+    }
+    const was = st.step; st = next(st); Sfx.ui(); if (!isRunning(st)) { end(false); return; } if (st.step !== was) render();
+  }
   function doSkip(): void { if (!st) return; st = skip(st); Sfx.uiBack(); end(true); }
 
   tut.addEventListener('click', (e) => {
@@ -162,16 +196,18 @@ export function createTutorial(game: Game) {
   return {
     /** True when the tutorial is about to run on the current plot (never inside the post-epilogue Christmas campaign). */
     willRun: (): boolean => !inXmasCampaign() && tutorialAllowed() && shouldRun(loadTutorialSeen(), { mode: game.mode, cityId: game.cityId, plotId: game.plotId }),
-    /** Called when a run starts (the HUD shows): begins the tutorial on a first Terasa run. */
-    maybeStart(afterStoryPlayed = false): void {
+    /** Called when a run starts (the HUD shows): begins the tutorial on a first Terasa run, optionally leading with the unseen story intro in the same Fero visit. */
+    maybeStart(afterStoryPlayed = false, storyIntro: StoryIntro | null = null): void {
       afterStory = afterStoryPlayed;
       if (st) end(true, true);
       if (inXmasCampaign() || !tutorialAllowed() || !shouldRun(loadTutorialSeen(), { mode: game.mode, cityId: game.cityId, plotId: game.plotId })) return;
+      const useIntro = !afterStoryPlayed && !xmasOn() && !!storyIntro && storyIntro.lines.length > 0;
+      intro = useIntro ? storyIntro : null; introIdx = 0; introKeys = useIntro ? [...storyIntro!.keys] : [];
       st = begin(); run = game.run; tut.hidden = false;
       run?.setTutorialEase(true);
       const g = ++session;
       tut.classList.toggle('hold', holds(st)); holdGame(holds(st));
-      void dlg.enter().then(() => { if (st && session === g) render(); });
+      void dlg.enter().then(() => { if (st && session === g) { if (intro) renderIntro(); else render(); } });
     },
     /** Every run event, from Game.handle. */
     event(ev: RunEvent): void {
@@ -196,7 +232,7 @@ export function createTutorial(game: Game) {
       if (st && (game.state !== 'play' || game.run !== run)) { end(true, true); return; }   // the run was left or restarted: close immediately
       if (!st && dlg.isOpen() && game.state !== 'play') { tut.hidden = true; dlg.close(); return; }
       dlg.update(rdt);
-      const d = st && stepOf(st); if (d && !dlg.entering()) drawRing(d.target);
+      const d = st && stepOf(st); if (d && !intro && !dlg.entering()) drawRing(d.target);
     },
     /** Settings: play it again; the next first-run check finds it unseen. */
     replay(): void { saveTutorialSeen({ v: 1, done: false }); },

@@ -9,10 +9,12 @@ import type { ArrowSignal, Head } from './core/signal-heads.js';
 import { arrowLit } from './core/signals.js';
 import { settings } from './settings.js';
 import type { Detail, Light } from './core/street-detail.js';
+import { platformRing } from './core/placement.js';
 import type { Plan } from './core/placement.js';
+import { pointInRing, pointLine } from './core/geometry2d.js';
 import { aniso } from './aniso.js';
 
-const MARK = new THREE.Color(0xf2efe6), KERB = new THREE.Color(0xa9a69e), KERB_TOP = new THREE.Color(0xb7b4ab);
+const MARK = new THREE.Color(0xf2efe6), BUS_MARK = new THREE.Color(0xe4b838), KERB = new THREE.Color(0xa9a69e), KERB_TOP = new THREE.Color(0xb7b4ab);
 const UP = [0, 1, 0];
 const uv0 = (): [number, number] => [0, 0];
 const furnitureMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, flatShading: true });
@@ -31,10 +33,14 @@ function bar(b: Builder, x0: number, z0: number, x1: number, z1: number, w: numb
   quad(P(x1, z1, -1, y0), P(x1, z1, -1, y1), P(x1, z1, 1, y1), P(x1, z1, 1, y0), [ux, 0, uz], side);
 }
 // A flat painted rectangle: centre, direction (unit), half length along it, half width across.
-function paint(b: Builder, cx: number, cz: number, tx: number, tz: number, hl: number, hw: number, y: number): void {
+function paint(b: Builder, cx: number, cz: number, tx: number, tz: number, hl: number, hw: number, y: number, color: THREE.Color = MARK): void {
   const nx = -tz * hw, nz = tx * hw, ax = tx * hl, az = tz * hl;
   const A = [cx - ax + nx, y, cz - az + nz], B = [cx - ax - nx, y, cz - az - nz], C = [cx + ax - nx, y, cz + az - nz], D = [cx + ax + nx, y, cz + az + nz];
-  b.tri(A, B, C, UP, uv0, MARK); b.tri(A, C, D, UP, uv0, MARK);
+  b.tri(A, B, C, UP, uv0, color); b.tri(A, C, D, UP, uv0, color);
+}
+function paintSeg(b: Builder, x0: number, z0: number, x1: number, z1: number, hw: number, y: number, color: THREE.Color): void {
+  const dx = x1 - x0, dz = z1 - z0, l = Math.hypot(dx, dz); if (l < 1e-3) return;
+  paint(b, (x0 + x1) / 2, (z0 + z1) / 2, dx / l, dz / l, l / 2 + hw * 0.5, hw, y, color);
 }
 const cyl = (r0: number, r1: number, h: number, y: number, seg = 8): THREE.BufferGeometry => new THREE.CylinderGeometry(r0, r1, h, seg).translate(0, y, 0);
 const box = (w: number, h: number, d: number, x: number, y: number, z: number): THREE.BufferGeometry => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
@@ -75,9 +81,14 @@ export interface DetailHandle { lights: LightsHandle | null; counts: Record<stri
 
 export function buildStreetDetail(plan: Plan, group: THREE.Group): DetailHandle {
   const d: Detail = plan.detail, counts: Record<string, number> = {};
-  // kerbs
+  // kerbs (never render a kerb piece whose body cuts across a zebra's painted stripes)
+  const zBoxes = d.zebras.map((z) => ({ x: z.x, z: z.z, tx: Math.sin(z.rot), tz: Math.cos(z.rot), hw: z.w / 2 + 0.12, hd: 1.65 }));
+  const onZebra = (x: number, z: number): boolean => zBoxes.some((b) => { const dx = x - b.x, dz = z - b.z; return Math.abs(dx * b.tx + dz * b.tz) < b.hd && Math.abs(-dx * b.tz + dz * b.tx) < b.hw; });
   const kerb = new Builder();
-  for (const [x0, z0, x1, z1] of d.kerbs) bar(kerb, x0, z0, x1, z1, 0.18, 0.02, 0.15, KERB_TOP, KERB);
+  for (const [x0, z0, x1, z1] of d.kerbs) {
+    if (zBoxes.length && (onZebra((x0 + x1) / 2, (z0 + z1) / 2) || onZebra(x0 + (x1 - x0) * 0.25, z0 + (z1 - z0) * 0.25) || onZebra(x0 + (x1 - x0) * 0.75, z0 + (z1 - z0) * 0.75))) continue;
+    bar(kerb, x0, z0, x1, z1, 0.18, 0.02, 0.15, KERB_TOP, KERB);
+  }
   const km = mesh(kerb, furnitureMat, group, true); if (km) km.name = 'kerbs';
   // paint
   const mark = new Builder();
@@ -85,8 +96,99 @@ export function buildStreetDetail(plan: Plan, group: THREE.Group): DetailHandle 
     const tx = Math.sin(z.rot), tz = Math.cos(z.rot), nx = -tz, nz = tx, n = Math.floor(z.w / 1.0);
     for (let i = 0; i < n; i++) { const o = (i - (n - 1) / 2) * 1.0; paint(mark, z.x + nx * o, z.z + nz * o, tx, tz, 1.5, 0.25, LAYER.mark); }
   }
+  // Continue zebra stripes cleanly across flush-adjacent paved tram tracks where OSM marks rail crossings in line with the road zebra (e.g. Aupark <-> Casino bus road).
+  const osmCrossings = plan.osm.crossings ?? [];
+  if (d.zebras.length && osmCrossings.length && plan.tramLines.length) {
+    const pavedBeds = plan.tramBeds.filter((b) => b.paved);
+    const platRings = plan.platforms.map((q) => platformRing(plan.tramLines[q.line], q.s, q.side, q.off ?? 2.75, q.w ?? 2.2, q.r || 7));
+    const carRoads = plan.osm.roads.filter((r) => r.k === 'main' || r.k === 'street' || r.k === 'lane');
+    const kerbPts = d.kerbs.map(([x0, z0, x1, z1]) => [(x0 + x1) / 2, (z0 + z1) / 2] as [number, number]);
+    const nearPaved = (x: number, z: number): boolean => pavedBeds.some((b) => pointLine(x, z, b.p) < 2.2);
+    const onPlat = (x: number, z: number): boolean => platRings.some((r) => pointInRing(r, x, z));
+    const extPainted: [number, number][] = [];
+    for (const z of d.zebras) {
+      const tx = Math.sin(z.rot), tz = Math.cos(z.rot), nx = -tz, nz = tx, n = Math.floor(z.w / 1.0);
+      const oStart = ((n - 1) / 2) * 1.0 + 1.0;
+      for (const sg of [-1, 1] as const) {
+        const hits = osmCrossings.map((c) => {
+          const dx = c.p[0] - z.x, dz = c.p[1] - z.z;
+          return { p: c.p, along: dx * tx + dz * tz, across: (dx * nx + dz * nz) * sg };
+        }).filter((h) => Math.abs(h.along) < 1.5 && h.across > z.w / 2 + 0.5 && h.across < z.w / 2 + 7.5 && plan.tramLines.some((r) => pointLine(h.p[0], h.p[1], r.p) < 1.2))
+          .sort((a, b) => a.across - b.across);
+        if (!hits.length || hits[0].across - z.w / 2 > 2.4 || !nearPaved(hits[0].p[0], hits[0].p[1])) continue;
+        // Skip if a raised kerb sits between the carriageway edge and the first tram track (a curbed median, not a flush transit mall).
+        const gapMidX = z.x + nx * sg * (z.w / 2 + 0.5), gapMidZ = z.z + nz * sg * (z.w / 2 + 0.5);
+        if (kerbPts.some(([kx, kz]) => Math.hypot(kx - gapMidX, kz - gapMidZ) < 1.0)) continue;
+        let far = hits[0].across;
+        for (let i = 1; i < hits.length; i++) if (hits[i].across - far < 4.2) far = hits[i].across;
+        for (let o = oStart; o <= far + 1.25; o += 1.0) {
+          const sx = z.x + nx * sg * o, sz = z.z + nz * sg * o;
+          if (onPlat(sx, sz) || onPlat(sx + tx * 1.45, sz + tz * 1.45) || onPlat(sx - tx * 1.45, sz - tz * 1.45)) continue;
+          if (carRoads.some((r) => pointLine(z.x, z.z, r.p) > r.w / 2 + 0.5 && pointLine(sx, sz, r.p) < r.w / 2 - 0.1)) continue;
+          if (d.zebras.some((q) => q !== z && Math.hypot(q.x - sx, q.z - sz) < q.w / 2 + 1.2)) continue;
+          if (extPainted.some(([px, pz]) => Math.hypot(px - sx, pz - sz) < 0.85)) continue;
+          paint(mark, sx, sz, tx, tz, 1.5, 0.25, LAYER.mark);
+          extPainted.push([sx, sz]);
+        }
+      }
+    }
+  }
   for (const s of d.stopLines) { const tx = Math.sin(s.rot), tz = Math.cos(s.rot); paint(mark, s.x + tz * s.w / 2, s.z - tx * s.w / 2, -tz, tx, s.w / 2, 0.2, LAYER.mark); }
   for (const [x0, z0, x1, z1] of d.dashes) { const l = Math.hypot(x1 - x0, z1 - z0) || 1; paint(mark, (x0 + x1) / 2, (z0 + z1) / 2, (x1 - x0) / l, (z1 - z0) / l, l / 2, 0.07, LAYER.mark); }
+  // Slovak yellow zigzag bus-stop bay markings (V 11a) alongside bus stops on bus-lane / bus-only streets (merged into street-paint, 0 extra draw calls).
+  if (plan.busStops.length) {
+    const busRoads = plan.osm.roads.filter((r) => (r.k === 'main' || r.k === 'street') && r.p.length >= 4 && !!(r.tg?.['bus:lanes'] || r.tg?.['bus:lanes:forward'] || r.tg?.['bus:lanes:backward'] || r.tg?.busway));
+    for (const bs of plan.busStops) {
+      let best: { r: (typeof busRoads)[number]; d: number; s: number; side: number; cum: number[] } | null = null;
+      for (const r of busRoads) {
+        const cum = [0];
+        for (let i = 0; i + 3 < r.p.length; i += 2) cum.push(cum[cum.length - 1] + Math.hypot(r.p[i + 2] - r.p[i], r.p[i + 3] - r.p[i + 1]));
+        for (let i = 0; i + 3 < r.p.length; i += 2) {
+          const ax = r.p[i], az = r.p[i + 1], dx = r.p[i + 2] - ax, dz = r.p[i + 3] - az, l2 = dx * dx + dz * dz; if (l2 < 1e-6) continue;
+          const u = Math.max(0, Math.min(1, ((bs.x - ax) * dx + (bs.z - az) * dz) / l2)), qx = ax + dx * u, qz = az + dz * u, dd = Math.hypot(bs.x - qx, bs.z - qz);
+          if (!best || dd < best.d) {
+            const l = Math.sqrt(l2), nx = -dz / l, nz = dx / l, side = (bs.x - qx) * nx + (bs.z - qz) * nz >= 0 ? 1 : -1;
+            best = { r, d: dd, s: cum[i / 2] + u * l, side, cum };
+          }
+        }
+      }
+      if (!best || best.d > best.r.w / 2 + 4.5) continue;
+      const { r, s: s0, side, cum } = best, total = cum[cum.length - 1], dir = r.ow === -1 ? -1 : 1;
+      let a = Math.max(0.8, s0 - (dir > 0 ? 12.0 : 5.5)), b = Math.min(total - 0.8, s0 + (dir > 0 ? 5.5 : 12.0));
+      const projOnR = (px: number, pz: number): { d: number; s: number } => {
+        let md = 1e9, ms = 0;
+        for (let i = 0; i + 3 < r.p.length; i += 2) {
+          const ax = r.p[i], az = r.p[i + 1], dx = r.p[i + 2] - ax, dz = r.p[i + 3] - az, l2 = dx * dx + dz * dz; if (l2 < 1e-6) continue;
+          const u = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / l2)), dd = Math.hypot(px - ax - dx * u, pz - az - dz * u);
+          if (dd < md) { md = dd; ms = cum[i / 2] + u * Math.sqrt(l2); }
+        }
+        return { d: md, s: ms };
+      };
+      for (const z of d.zebras) { const q = projOnR(z.x, z.z); if (q.d < r.w / 2 + 1.5) { if (q.s > s0) b = Math.min(b, q.s - 2.4); else a = Math.max(a, q.s + 2.4); } }
+      for (const sl of d.stopLines) { const q = projOnR(sl.x, sl.z); if (q.d < r.w / 2 + 1.5) { if (q.s > s0) b = Math.min(b, q.s - 2.0); else a = Math.max(a, q.s + 2.0); } }
+      if (b - a < 8.0) continue;
+      const ptAt = (s: number, off: number): [number, number] => {
+        let k = 1; while (k < cum.length - 1 && cum[k] < s) k++;
+        const ax = r.p[2 * k - 2], az = r.p[2 * k - 1], bx = r.p[2 * k], bz = r.p[2 * k + 1], segL = cum[k] - cum[k - 1] || 1;
+        const f = Math.max(0, Math.min(1, (s - cum[k - 1]) / segL)), nx = -(bz - az) / segL, nz = (bx - ax) / segL;
+        return [ax + (bx - ax) * f + nx * off, az + (bz - az) * f + nz * off];
+      };
+      const o1 = side * (r.w / 2 - 0.34), o0 = side * Math.max(0.35, r.w / 2 - 2.3), hw = 0.065;
+      const nZig = Math.max(4, Math.round((b - a) / 2.2) * 2), step = (b - a) / nZig;
+      for (let i = 0; i < nZig; i++) {
+        const sA = a + i * step, sB = a + (i + 1) * step;
+        const [x1a, z1a] = ptAt(sA, o1), [x1b, z1b] = ptAt(sB, o1);
+        const [x0a, z0a] = ptAt(sA, o0), [x0b, z0b] = ptAt(sB, o0);
+        paintSeg(mark, x1a, z1a, x1b, z1b, hw, LAYER.mark, BUS_MARK);
+        paintSeg(mark, x0a, z0a, x0b, z0b, hw, LAYER.mark, BUS_MARK);
+        const [za, zb] = i % 2 === 0 ? [[x1a, z1a], [x0b, z0b]] : [[x0a, z0a], [x1b, z1b]];
+        paintSeg(mark, za[0], za[1], zb[0], zb[1], hw, LAYER.mark, BUS_MARK);
+      }
+      const [e0a, e0b] = [ptAt(a, o0), ptAt(a, o1)], [e1a, e1b] = [ptAt(b, o0), ptAt(b, o1)];
+      paintSeg(mark, e0a[0], e0a[1], e0b[0], e0b[1], hw, LAYER.mark, BUS_MARK);
+      paintSeg(mark, e1a[0], e1a[1], e1b[0], e1b[1], hw, LAYER.mark, BUS_MARK);
+    }
+  }
   const pm = mesh(mark, layerMat(null, 'mark', { vertexColors: true, roughness: 0.85 }), group); if (pm) pm.name = 'street-paint';
   // manholes and gully drains: instanced slabs a few cm above the carriageway
   const o = new THREE.Object3D();

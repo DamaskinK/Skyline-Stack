@@ -4,7 +4,7 @@ import { dressFero, xmasOn } from './christmas.js';
 import { inXmasCampaign } from './campaign.js';
 import { Fireworks } from './fireworks.js';
 import * as THREE from 'three';
-import { CFG, DIALOGUE, STORY } from './config.js';
+import { CFG, DIALOGUE, STORY, TUTORIAL } from './config.js';
 import { createDialogue, type Mood } from './dialogue-ui.js';
 import { Sfx } from './audio.js';
 import { Music } from './music.js';
@@ -452,20 +452,30 @@ export function createStory(game: Game) {
   finBox.addEventListener('click', () => { if (finActive) finishFinLine(); });
   finSkip.addEventListener('click', () => { if (finActive) { Sfx.ui(); closeFinale(true); } });
 
+  function buildIntro(): { keys: string[]; lines: string[]; mood: Mood } | null {
+    if (game.mode !== 'plot' || !storyAllowed()) return null;
+    const st = loadStorySeen(), sl = startLine(st, game.cityId, game.plotId);
+    const pro = prologueDue(st, game.cityId, game.plotId);
+    if (!sl && !pro) return null;
+    const keys: string[] = [], lines: string[] = [];
+    if (pro) { keys.push(PROLOGUE_KEY); lines.push(...(inXmasCampaign() ? S.xmas.prologue : xmasOn() ? S.xmas.normalPrologue : S.story.prologue)); }
+    if (sl) { keys.push(sl.key); lines.push(...(inXmasCampaign() ? S.xmas.campaignStart[sl.plot] ?? S.story.start[sl.plot] : xmasOn() ? S.xmas.start[sl.plot] ?? S.story.start[sl.plot] : S.story.start[sl.plot])); }
+    return { keys, lines, mood: pro ? 'happy' : START_MOODS[sl!.plot] ?? 'happy' };
+  }
+
   return {
+    /** Story intro lines/keys due for this plot start (prologue + briefing), without opening #story — so the tutorial can deliver both in one seamless Fero visit. */
+    introDue: buildIntro,
+
     /** Called at showHud: the prologue (first Terasa run) and the briefing of the plot, if unseen. Returns true when a dialogue started: `after` runs when it ends (the tutorial follows it on Terasa). */
     maybeStart(after: (storyPlayed: boolean) => void, tutorialWillRun = false): boolean {
       if (activeStart) endStart(true, true);
       if (game.mode !== 'plot' || !storyAllowed()) return false;
-      // S0012 02 (one Fero): in normal play with Christmas on, merge Fero's holiday greeting into the tutorial instead of showing two dialogues in a row.
-      if (!inXmasCampaign() && xmasOn() && tutorialWillRun) return false;
-      const st = loadStorySeen(), sl = startLine(st, game.cityId, game.plotId);
-      const pro = prologueDue(st, game.cityId, game.plotId);
-      if (!sl && !pro) return false;
-      const keys: string[] = [], lines: string[] = [];
-      if (pro) { keys.push(PROLOGUE_KEY); lines.push(...(inXmasCampaign() ? S.xmas.prologue : xmasOn() ? S.xmas.normalPrologue : S.story.prologue)); }
-      if (sl) { keys.push(sl.key); lines.push(...(inXmasCampaign() ? S.xmas.campaignStart[sl.plot] ?? S.story.start[sl.plot] : xmasOn() ? S.xmas.start[sl.plot] ?? S.story.start[sl.plot] : S.story.start[sl.plot])); }
-      begin({ keys, lines, mood: pro ? 'happy' : START_MOODS[sl!.plot] ?? 'happy', i: 0, needsPlay: true, skipAll: true, onEnd: () => after(true) });
+      // One Fero on the first Terasa run (S0012 02 Christmas, and unified normal Story + Tutorial): let the tutorial deliver both without walking Fero out and back in.
+      if (!inXmasCampaign() && tutorialWillRun && game.cityId === TUTORIAL.cityId && game.plotId === TUTORIAL.plotId) return false;
+      const intro = buildIntro();
+      if (!intro) return false;
+      begin({ keys: intro.keys, lines: intro.lines, mood: intro.mood, i: 0, needsPlay: true, skipAll: true, onEnd: () => after(true) });
       return true;
     },
 

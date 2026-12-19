@@ -73,6 +73,7 @@ function addSet(group: THREE.Group, kit: Kit, name: string, items: Item[], shado
 }
 
 interface Cur { near: THREE.Object3D; plan: Plan | null; plotId: string | null; group: THREE.Group | null; market: MarketPlan | null; garlands: GarlandPlan | null }
+export type XmasState = Cur | null;
 let cur: Cur | null = null;
 const GROUND = 0.06;      // paving height of the ground plan (js/core/layers.ts, walk layer)
 
@@ -142,6 +143,9 @@ export const Christmas = {
     cur = near && plan ? { near, plan, plotId, group: null, market: null, garlands: null } : null;
     if (cur) build(cur);
   },
+  /** Snapshot/restore the active plot's Christmas state for cached plot swaps (js/level-scene.ts). */
+  save: (): XmasState => cur,
+  restore(c: XmasState): void { cur = c; },
   /** The market of the scene on screen (null when the theme is off or the plot has none): js/fx.ts sends visitors to its stalls. */
   market: (): MarketPlan | null => (cur?.group ? cur.market : null),
   /** For checks: every stall, the tree, the rink and the hut against the plan (houses, landmarks, objects, routes, lanes, tracks, the build site) and each other; `bad` counts the ones that are not clear. */

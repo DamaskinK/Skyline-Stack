@@ -35,8 +35,8 @@ describe('tutorial step machine', () => {
   });
   it('the right-hand panel is explained after the wind, one step each, every one with a ring on its HUD element', () => {
     const ids = STEPS.map((x) => x.id), w = ids.indexOf('wind');
-    expect(ids.slice(w + 1, w + 5)).toEqual(['stability', 'slowmo', 'anchor', 'nextblock']);
-    for (const id of ['stability', 'slowmo', 'anchor', 'nextblock'] as const) { const d = STEPS[ids.indexOf(id)]; expect(d.wait).toBe('tap'); expect(d.target).not.toBe('none'); }
+    expect(ids.slice(w + 1, w + 6)).toEqual(['stability', 'slowmo', 'anchor', 'steady', 'nextblock']);
+    for (const id of ['stability', 'slowmo', 'anchor', 'steady', 'nextblock'] as const) { const d = STEPS[ids.indexOf(id)]; expect(d.wait).toBe('tap'); expect(d.target).not.toBe('none'); }
   });
   it('luck steps show Continue after their drops so nobody is blocked for ever', () => {
     let s = at('perfect');
@@ -47,7 +47,7 @@ describe('tutorial step machine', () => {
   });
   it('the tap steps run through to done and then stay done', () => {
     let s = at('wind');
-    for (const id of ['stability', 'slowmo', 'anchor', 'nextblock', 'population', 'lives', 'done']) { s = next(s); expect(stepOf(s)?.id).toBe(id); expect(holds(s)).toBe(true); }
+    for (const id of ['stability', 'slowmo', 'anchor', 'steady', 'nextblock', 'population', 'lives', 'done']) { s = next(s); expect(stepOf(s)?.id).toBe(id); expect(holds(s)).toBe(true); }
     s = next(s); expect(s.phase).toBe('done'); expect(stepOf(s)).toBeNull(); expect(next(s)).toBe(s);
     expect(onEvent(s, drop)).toBe(s);
   });

@@ -51,8 +51,8 @@ export function buildFigure(o: Outfit, skin: number, rnd: Rnd = Math.random): TH
   if (o.vest) {
     const v = col(o.vest, rnd);
     add(box(0.32, 0.32, 0.19, 0, 0.82, 0), v);
-    add(box(0.05, 0.32, 0.2, 0, 0.82, 0), o.vestTrim ?? 0xd9a73a);   // embroidered front edge
-    add(box(0.33, 0.04, 0.2, 0, 0.67, 0), o.vestTrim ?? 0xd9a73a);   // hem band
+    add(box(0.05, 0.32, 0.204, 0, 0.82, 0), o.vestTrim ?? 0xd9a73a);   // embroidered front edge
+    add(box(0.334, 0.04, 0.212, 0, 0.67, 0), o.vestTrim ?? 0xd9a73a);   // hem band
   }
   if (o.tie) add(box(0.045, 0.22, 0.01, 0, 0.88, 0.1 + (coat !== 'none' ? 0.012 : 0)), o.tie);
   const scarf = o.scarf ? col(o.scarf, rnd) : null;
@@ -88,8 +88,8 @@ export function buildFigure(o: Outfit, skin: number, rnd: Rnd = Math.random): TH
     const hs = o.hairStyle || 'short';
     if (hs !== 'none') {
       cap(0.138, 1.19, hair, 0.5);
-      add(box(0.27, 0.16, 0.06, 0, 1.17, -0.1), hair);                   // back of the head
-      if (hs === 'long') add(box(0.27, 0.3, 0.07, 0, 1.03, -0.11), hair);
+      add(box(0.21, 0.16, 0.06, 0, 1.17, -0.095), hair);                 // back of the head (kept inside the head/hard-hat radius)
+      if (hs === 'long') add(box(0.25, 0.3, 0.07, 0, 1.03, -0.11), hair);
       if (hs === 'bun') add(new THREE.SphereGeometry(0.06, 6, 4).translate(0, 1.33, -0.07), hair);
     }
     if (o.hat === 'beanie') { const c = col(o.hatCol ?? 0xe74c3c, rnd); cap(0.15, 1.2, c, 0.55); add(new THREE.SphereGeometry(0.04, 5, 4).translate(0, 1.34, 0), c); }

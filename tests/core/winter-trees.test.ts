@@ -18,7 +18,14 @@ describe('winter trees', () => {
   it('uses the lod far away and on Low', () => {
     expect(winterUsesLod(10, 10, false)).toBe(false); expect(winterUsesLod(200, 0, false)).toBe(true); expect(winterUsesLod(10, 10, true)).toBe(true);
   });
-  it('swaps with hysteresis', () => {
-    expect(winterShown(0.15, false)).toBe(false); expect(winterShown(0.15, true)).toBe(true); expect(winterShown(0.25, false)).toBe(true); expect(winterShown(0.05, true)).toBe(false);
+  it('swaps with hysteresis only in Christmas mode', () => {
+    expect(winterShown(0.15, false, true)).toBe(false);
+    expect(winterShown(0.15, true, true)).toBe(true);
+    expect(winterShown(0.25, false, true)).toBe(true);
+    expect(winterShown(0.05, true, true)).toBe(false);
+    expect(winterShown(0.25, false, false)).toBe(false);
+    expect(winterShown(1.0, false, false)).toBe(false);
+    expect(winterShown(0.85, true, false)).toBe(false);
+    expect(winterShown(1.0, false)).toBe(false);
   });
 });

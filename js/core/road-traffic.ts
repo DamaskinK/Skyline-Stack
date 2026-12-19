@@ -218,7 +218,7 @@ export function buildNet(plan: RoadPlan, half: number, lights: Light[], rails: n
   links.forEach((q, k) => {
     if (q.A < 0 || q.B < 0) return;
     let short = false;
-    for (const d of [1, -1]) { if (!countOf(k, d)) continue; const [a, b] = ends(k, d, false); if ((b - a) * d < MIN_LINK) short = true; }
+    for (const d of [1, -1]) { if (!countOf(k, d) && !countOf(k, d, 'bus')) continue; const [a, b] = ends(k, d, false); if ((b - a) * d < MIN_LINK) short = true; }
     if (short) { q.internal = true; uf[find(q.A)] = find(q.B); }
   });
   const comp = J.map((_, i) => find(i));
@@ -261,37 +261,40 @@ export function buildNet(plan: RoadPlan, half: number, lights: Light[], rails: n
   links.forEach((q, k) => {
     if (q.A < 0 && q.B < 0 && Math.abs(q.sB - q.sA) < STUB_MIN && !lotWays.has(q.cw)) return;       // S0007 06: a street that only touches the plot edge (both ends at the edge) is not driven: its run-ons would lie over the street it touches
     for (const d of [1, -1]) {
-      const n = countOf(k, d); if (!n) continue;
+      const n = countOf(k, d), nb = q.internal ? 0 : Math.min(1, countOf(k, d, 'bus'));
+      if (!n && !nb) continue;
       let [s0, s1] = ends(k, d, q.internal);
       if (lotWays.has(q.cw) && (q.A < 0) !== (q.B < 0) && (s1 - s0) * d < 2) { const f = q.A < 0 ? q.sA : q.sB, g = f + (q.A < 0 ? 2 : -2); [s0, s1] = d * (g - f) > 0 ? [f, g] : [g, f]; }      // S0007 05: a short way out of a car park keeps 2 m of lane at the car park
       if ((s1 - s0) * d < 0.2) continue;
-      const g: Group = { lanes: [], from: d > 0 ? q.A : q.B, to: d > 0 ? q.B : q.A, internal: q.internal, link: k, d }; groups.push(g);
+      const from = d > 0 ? q.A : q.B, to = d > 0 ? q.B : q.A;
+      const g: Group | null = n ? { lanes: [], from, to, internal: q.internal, link: k, d } : null;
+      if (g) groups.push(g);
       const steps = Math.max(1, Math.ceil(Math.abs(s1 - s0))), ss: number[] = []; for (let i = 0; i <= steps; i++) ss.push(s0 + (s1 - s0) * i / steps);
-      // the bus lane of this stretch (S0007 04): its own group, only buses take it; never on the short inner stretches of a junction
-      const nb = q.internal ? 0 : Math.min(1, countOf(k, d, 'bus')), gb: Group | null = nb ? { ...g, lanes: [], bus: true } : null;
+      // the bus lane of this stretch (S0007 04): its own group, only buses take it (also on bus-only streets with n === 0); never on the short inner stretches of a junction
+      const gb: Group | null = nb ? { lanes: [], from, to, internal: q.internal, link: k, d, bus: true } : null;
       for (let kk = 0; kk < n + nb; kk++) {
-        const bus = kk === n, G = bus ? gb as Group : g;
+        const bus = kk === n, G = (bus ? gb : g) as Group;
         if (bus) groups.push(G);
         const raw = ss.map((s) => { const l = lanesAt(q.cw, s, d, bus ? 'bus' : 'general'); return l[bus ? 0 : Math.min(kk, l.length - 1)]; }), off = raw.slice();
         if (raw.some((o) => Math.abs(o - raw[0]) > 0.05)) for (let i = 0; i < raw.length; i++) { let sum = 0, c = 0; for (let j = Math.max(0, i - 10); j <= Math.min(raw.length - 1, i + 10); j++) { sum += raw[j]; c++; } off[i] = sum / c; }       // a 20 m box filter: a step becomes a ramp
         let p: number[] = []; ss.forEach((s, i) => { const [x, z] = cwPoint(q.cw, s, off[i]); p.push(x, z); }); p = dedupe(p);
         if (p.length < 4) continue;
-        const ln: LaneG = { p, cw: q.cw, d, k: bus ? 0 : kk, n: bus ? 1 : n, from: g.from, to: g.to, group: groups.indexOf(G), internal: q.internal, src: false, sink: false, dead: false, extTo: 0, extFrom: 0, sig: null, rank: cws[q.cw].k === 'main' ? 2 : cws[q.cw].k === 'lane' ? 0 : 1, ...(bus ? { bus } : {}) };
+        const ln: LaneG = { p, cw: q.cw, d, k: bus ? 0 : kk, n: bus ? 1 : n, from: G.from, to: G.to, group: groups.indexOf(G), internal: q.internal, src: false, sink: false, dead: false, extTo: 0, extFrom: 0, sig: null, rank: cws[q.cw].k === 'main' ? 2 : cws[q.cw].k === 'lane' ? 0 : 1, ...(bus ? { bus } : {}) };
         // the free ends: at the plot edge a straight run-on out into the fog (a source or a sink), inside the plot a dead end
-        if (g.from < 0) {
+        if (G.from < 0) {
           const x = p[0], z = p[1], tl = Math.hypot(p[2] - x, p[3] - z), tx = (p[2] - x) / tl, tz = (p[3] - z) / tl;
           let L = EXT_MIN; while (L < EXT_MAX && Math.hypot(x - tx * L, z - tz * L) < R_OUT) L += 5;
           if (lotEnd(plan, q.cw, x, z)) { /* S0007 05: a car park with life */ } else if (!edgeAt(x, z) || Math.hypot(x - tx * L, z - tz * L) < Math.hypot(x, z)) ln.dead = true;
           else { const [cx, cz] = cwPoint(q.cw, ss[0], 0), out = edgeRun(q.cw, ss[0], cx, cz, -tx, -tz, x, z), pre: number[] = []; runEnds.push({ x: cx, z: cz, ox: -tx, oz: -tz }); for (let i = out.length - 2; i >= 0; i -= 2) pre.push(out[i], out[i + 1]); ln.p = p = [...pre, ...p]; ln.src = true; ln.extTo = cumOf(p)[pre.length / 2]; }
         }
-        if (g.to < 0) {
+        if (G.to < 0) {
           const m = p.length, x = p[m - 2], z = p[m - 1], tl = Math.hypot(x - p[m - 4], z - p[m - 3]), tx = (x - p[m - 4]) / tl, tz = (z - p[m - 3]) / tl;
           let L = EXT_MIN; while (L < EXT_MAX && Math.hypot(x + tx * L, z + tz * L) < R_OUT) L += 5;
           if (lotEnd(plan, q.cw, x, z)) { /* S0007 05: a car park with life */ } else if (!edgeAt(x, z) || Math.hypot(x + tx * L, z + tz * L) < Math.hypot(x, z)) ln.dead = true;
           else { const [cx, cz] = cwPoint(q.cw, ss[ss.length - 1], 0), c0 = cumOf(p); runEnds.push({ x: cx, z: cz, ox: tx, oz: tz }); ln.extFrom = c0[c0.length - 1]; p.push(...edgeRun(q.cw, ss[ss.length - 1], cx, cz, tx, tz, x, z)); ln.sink = true; }
         }
-        if (g.to >= 0 && !q.internal && J[g.to].signal) {
-          const ai = armOf(g.to, q.cw, d > 0 ? wrap(q.cw, q.sB) : q.sA, d > 0 ? -1 : 1), a = ai >= 0 ? J[g.to].arms[ai] : null, j = J[g.to];
+        if (G.to >= 0 && !q.internal && J[G.to].signal) {
+          const ai = armOf(G.to, q.cw, d > 0 ? wrap(q.cw, q.sB) : q.sA, d > 0 ? -1 : 1), a = ai >= 0 ? J[G.to].arms[ai] : null, j = J[G.to];
           const light = a && a.stop !== undefined ? lights.find((l) => Math.abs(l.x - j.x) < 0.5 && Math.abs(l.z - j.z) < 0.5) : undefined;
           if (a && light) ln.sig = { light, group: a.group };
         }
@@ -1040,9 +1043,18 @@ export class RoadTraffic {
   /** S0007 08: car v, at the inner stop line mk of move M at time at, finds it red and would stand there across a move that has green meanwhile (a car started late in its green
    *  held up a left turn at Terasa through the whole green of that one, cycle after cycle). One that has waited a whole cycle goes all the same: a bus gets to that line only from the first seconds of its green. */
   private standsAcross(v: Veh, M: Seg, mk: Seg['marks'][number], at: number): boolean {
+    if (lightState(mk.light, mk.group, at) === 0) return false;
+    let queued = 0;
+    for (const o of this.holders[M.id]) {
+      if (o === v || (o.seg === M.id && o.s + o.fwd >= mk.s)) continue;
+      const dO = o.seg === M.id ? mk.s - (o.s + o.fwd) : (this.net.segs[o.seg].len - o.s - o.fwd) + mk.s;
+      if (lightState(mk.light, mk.group, this.time + reach(o, dO)) !== 0) queued += o.len + FOLLOW.s0;
+    }
+    const back = mk.s - STOP_GAP - queued - v.len;
     for (let u = 0; u < PHASE.period && lightState(mk.light, mk.group, at + u) !== 0; u += 1) for (const c of M.conflicts) {
-      if (c.merge || c.a0 > mk.s || c.a1 + 0.5 < mk.s - STOP_GAP - v.len) continue;
-      const Lo = this.net.segs[this.net.segs[c.m].from]; if (Lo.sig && this.sigState(Lo, at + u) === 0) return true;
+      const Q = this.net.segs[c.m];
+      if (c.merge || c.a0 > mk.s || c.a1 + (Q.only === 2 ? 1.5 : 0.5) < back) continue;
+      const Lo = this.net.segs[Q.from]; if (this.sigState(Lo, at + u) === 0 && (Lo.sig || Q.only === 2)) return true;
     }
     return false;
   }

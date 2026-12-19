@@ -4,6 +4,7 @@
 // within 6 m of the tower, where the crane hook works. Fence panels are instanced; machines are single meshes (Low takes LOD1).
 // Workers are not placed here: `group.userData.spots` lists where they stand and walk (world metres, origin = tower), for the people code.
 import * as THREE from 'three';
+import { camOffset } from './config.js';
 import { glowMats, GROUND_Y } from './world.js';
 import { settings } from './settings.js';
 import { SiteLife } from './site-life.js';
@@ -24,7 +25,7 @@ const rigOf = (o: THREE.Object3D): { at?: number[]; rest?: number[]; pins?: Reco
   try { return JSON.parse((o.userData.rig as string) || '{}'); } catch { return {}; }
 };
 
-export function buildConstructionSite(kit: Kit, near: THREE.Object3D | null): THREE.Group | null {
+export function buildConstructionSite(kit: Kit, near: THREE.Object3D | null, camYawDeg = 0): THREE.Group | null {
   const src = kit.sitekit as THREE.Object3D | undefined;
   const g = new THREE.Group(); g.name = 'construction-site';
   if (!src || new URLSearchParams(location.search).get('site') === 'off') return null;      // ?site=off: the bare plaza, as before
@@ -119,14 +120,24 @@ export function buildConstructionSite(kit: Kit, near: THREE.Object3D | null): TH
     if (Math.hypot(nx, nz) < 5.8 || blocked(b.min.x, b.min.z, b.max.x, b.max.z)) return false;
     return !taken.some((t) => b.max.x > t[0] - 0.25 && b.min.x < t[2] + 0.25 && b.max.z > t[1] - 0.25 && b.min.z < t[3] + 0.25);
   };
-  const inside = (name: string, x: number, z: number, ry = 0, parent?: THREE.Object3D, y = W, ok?: (x: number, z: number, ry: number) => boolean): THREE.Object3D | null => {
+  // Camera-0 sightline exclusion wedge so tall props (silo, light tower, stacked cabin) never block the tower or hanging block on any plot.
+  const [cam0X, , cam0Z] = camOffset(0, camYawDeg);
+  const cam0L = Math.hypot(cam0X, cam0Z) || 1, cux = cam0X / cam0L, cuz = cam0Z / cam0L;
+  const blocksCam0 = (b: THREE.Box3, pad = 4.5): boolean => {
+    const cx = (b.min.x + b.max.x) / 2, cz = (b.min.z + b.max.z) / 2;
+    const r = Math.hypot((b.max.x - b.min.x) / 2, (b.max.z - b.min.z) / 2);
+    const along = cx * cux + cz * cuz, perp = Math.abs(cx * -cuz + cz * cux);
+    return along > 0 && perp < pad + r;
+  };
+  const inside = (name: string, x: number, z: number, ry = 0, parent?: THREE.Object3D, y = W, ok?: (x: number, z: number, ry: number, bb: THREE.Box3) => boolean, extras: [number, number, number][] = []): THREE.Object3D | null => {
     if (parent) return put(name, x, y, z, ry, parent);
-    for (const [vx, vz, vr] of [[x, z, ry], [-x, z, -ry], [x, -z, Math.PI - ry], [-x, -z, Math.PI + ry]]) {
+    const tries: [number, number, number][] = [[x, z, ry], [-x, z, -ry], [x, -z, Math.PI - ry], [-x, -z, Math.PI + ry], ...extras];
+    for (const [vx, vz, vr] of tries) {
       for (let k = 0; k <= 8; k++) {                                              // not there: half a metre toward the tower at a time, up to 4 m
         const px = vx - Math.sign(vx) * Math.min(Math.abs(vx), k * 0.5), pz = vz - Math.sign(vz) * Math.min(Math.abs(vz), k * 0.5);
         const q = put(name, px, y, pz, vr, g); if (!q) return null;
         const bb = new THREE.Box3().setFromObject(q);
-        if (!fits(bb) || (ok && !ok(px, pz, vr))) { g.remove(q); continue; }
+        if (!fits(bb) || (ok && !ok(px, pz, vr, bb))) { g.remove(q); continue; }
         taken.push([bb.min.x, bb.min.z, bb.max.x, bb.max.z]); (props[name] ??= []).push({ x: px, z: pz, ry: vr, box: [bb.min.x, bb.min.z, bb.max.x, bb.max.z] });
         return q;
       }
@@ -136,7 +147,7 @@ export function buildConstructionSite(kit: Kit, near: THREE.Object3D | null): TH
   g.updateMatrixWorld(true);
   // cabins in a corner: an office with a second one on top and its stair, a changing room behind, toilets, the light tower by the fence
   // the workers walk along the stair side of the office (local +z, 3 m out): that strip must lie inside the outline
-  const strip = (px: number, pz: number, r: number): boolean => [[0.2, 3.1], [-3.1, 3.1], [-3.4, 1.6]].every(([dx, dz]) => { const x = px + dx * Math.cos(r) + dz * Math.sin(r), z = pz - dx * Math.sin(r) + dz * Math.cos(r); return x > o.x0 + 1.2 && x < o.x1 - 1.2 && z > o.z0 + 1.2 && z < o.z1 - 1.2; });
+  const strip = (px: number, pz: number, r: number, bb: THREE.Box3): boolean => !blocksCam0(bb, 4.0) && [[0.2, 3.1], [-3.1, 3.1], [-3.4, 1.6]].every(([dx, dz]) => { const x = px + dx * Math.cos(r) + dz * Math.sin(r), z = pz - dx * Math.sin(r) + dz * Math.cos(r); return x > o.x0 + 1.2 && x < o.x1 - 1.2 && z > o.z0 + 1.2 && z < o.z1 - 1.2; });
   const cab = inside('cabin_a', -10.6, 9.2, 0, undefined, W, strip);
   if (cab) { put('cabin_a', cab.position.x, W + 2.61, cab.position.z, cab.rotation.y); put('cabin_stair', cab.position.x, W, cab.position.z, cab.rotation.y); }
   // excavator in a quarter, its bucket toward the pit by the tower; mixer truck along a fence, rebar and cages next to it; lorry with bricks, pallets beside it
@@ -174,8 +185,9 @@ export function buildConstructionSite(kit: Kit, near: THREE.Object3D | null): TH
   inside('rebar', -9.0, -7.6, Math.PI / 2); inside('rebar_cage', -9.0, -5.5, Math.PI / 2 + 0.03); inside('rebar_cage', -9.2, -4.35, Math.PI / 2 - 0.02);
   inside('pallet_bricks', 7.0, 7.5, 0.1); inside('pallet_bricks', 8.4, 7.6, -0.05); inside('pallet_blocks', 7.1, 9.0); inside('pallet_bags', 8.5, 9.1, 0.05);
   inside('toilet', -4.4, 13.6, Math.PI / 2); inside('toilet', -4.4, 12.35, Math.PI / 2);
-  inside('light_tower', -8.0, 13.2, Math.PI);
-  inside('silo', 12.5, -5.2); inside('skip', 5.6, -13.4);
+  inside('light_tower', -8.0, 13.2, Math.PI, undefined, W, (_x, _z, _r, bb) => !blocksCam0(bb, 3.5));
+  inside('silo', 12.5, -5.2, 0, undefined, W, (_x, _z, _r, bb) => !blocksCam0(bb, 5.0), [[-12.5, -11.5, 0], [-12.5, 11.5, 0], [12.5, 11.5, 0], [12.5, -11.5, 0], [-6.5, -12.5, 0], [6.5, 12.5, 0]]);
+  inside('skip', 5.6, -13.4);
   inside('pallet_stack', 12.8, 7.6, 0.3); inside('barrow', 6.3, 6.3, 2.2);
   inside('cone', 6.3, -6.4); inside('cone', -6.4, 6.5); inside('cone', 6.6, 6.9);
   for (const [name, list] of inst) {

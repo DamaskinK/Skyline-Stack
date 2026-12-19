@@ -16,7 +16,7 @@ interface Hooks { onFade?: () => void; onInside?: () => void; onOut?: () => void
 const HALL = { w: 14, d: 12, h: 3.4, back: 0.6 };   // the hall behind the door: width, depth, height; its front wall stands this far behind the shop wall
 const FADE_AT = 0.5;                                  // seconds before the end of the walk at which the slot starts to fade in
 
-let group: THREE.Group | null = null, leaves: THREE.Object3D[] = [];
+let group: THREE.Group | null = null, leaves: THREE.Object3D[] = [], enterBtn: HTMLButtonElement | null = null;
 let state: TripState = 'off', t = 0, total = 0, glideT = 1, hooks: Hooks = {}, faded = false, lastOpen = 0;
 let ctrl: V3[] = [];
 const q0 = new THREE.Quaternion(), p0 = new THREE.Vector3(), pose = { pos: new THREE.Vector3(), quat: new THREE.Quaternion() };
@@ -223,6 +223,25 @@ export const CasinoTrip = {
   back(): void { if (state === 'in' || state === 'inside') { state = 'out'; faded = false; } },
   /** Emergency reset if the run ends unexpectedly while inside the casino. */
   abort(): void { if (state !== 'off') finish(); },
+  /** Wire the mobile/touch FreeCam entrance button to trigger the exact same glide + slot entry as typing `zeus`. */
+  bindButton(game: Game): void {
+    enterBtn = document.getElementById('btnCasinoEnter') as HTMLButtonElement | null;
+    if (!enterBtn) return;
+    enterBtn.onclick = () => {
+      if (!CasinoTrip.can(game)) return;
+      enterBtn!.hidden = true;
+      for (const key of ['z', 'e', 'u', 's']) {
+        window.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+      }
+    };
+  },
+  /** Keep the FreeCam entrance button strictly hidden unless flying on Juzna within CASINO_REACH of the door. */
+  syncButton(game: Game): void {
+    if (!enterBtn) enterBtn = document.getElementById('btnCasinoEnter') as HTMLButtonElement | null;
+    if (!enterBtn) return;
+    const show = CasinoTrip.can(game);
+    if (enterBtn.hidden === show) enterBtn.hidden = !show;
+  },
   /** For the browser checks. */
   info() { return { state, t, total, glideT, open: lastOpen, ctrl, door: this.door() }; },
 };

@@ -82,14 +82,14 @@ function furniture(glb: THREE.Object3D, model: Model): THREE.Group | null {
     const m = cache.get(node);
     if (!m) return;
     mat = mat ?? (Array.isArray(m.material) ? m.material[0] : m.material);
-    const g = m.geometry.clone(); g.applyMatrix4(new THREE.Matrix4().makeRotationY(rot).setPosition(x, 0, z)); geos.push(g);
+    const g = m.geometry.clone(); g.applyMatrix4(new THREE.Matrix4().makeRotationY(rot).setPosition(x - ORIGIN.x, 0, z - ORIGIN.z)); geos.push(g);
   };
   SEATS.forEach(([x, z], i) => { if (inCanopy(x, z, 2)) return; put(['kp_pyramid_a', 'kp_pyramid_b', 'kp_pyramid_c', 'kp_pyramid_b', 'kp_pyramid_a', 'kp_pyramid_c'][i % 6], x, z, TH + (i * 2.399) % 6.28); });
   const c = Math.cos(CANOPY.rot), s = Math.sin(CANOPY.rot);
   for (const u of UNDER) put(u.node, CANOPY.x + u.x * c + u.z * s, CANOPY.z - u.x * s + u.z * c, CANOPY.rot + u.rot);
   if (!geos.length || !mat) return null;
   const mesh = new THREE.Mesh(mergeGeometries(geos, false), mat); mesh.name = 'kulturpark-furniture'; mesh.castShadow = true; mesh.receiveShadow = true;
-  const g = new THREE.Group(); g.name = 'kulturpark-furniture'; g.add(mesh); g.userData.tris = geos.reduce((a, q) => a + (q.index ? q.index.count : q.attributes.position.count) / 3, 0);
+  const g = new THREE.Group(); g.name = 'kulturpark-furniture'; g.position.set(ORIGIN.x, 0, ORIGIN.z); g.add(mesh); g.userData.tris = geos.reduce((a, q) => a + (q.index ? q.index.count : q.attributes.position.count) / 3, 0);
   return g;
 }
 

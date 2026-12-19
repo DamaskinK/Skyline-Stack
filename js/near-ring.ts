@@ -489,7 +489,17 @@ export function buildNearRing(osm0: OsmExtract, kit: LevelAssets = {}, hide: Set
   mesh(bays, layerMat(null, 'mark', { color: 0xe6e3d8, roughness: 0.8 }), group);
   const cobble = tile(sidewalkTex); cobble.wrapS = cobble.wrapT = THREE.RepeatWrapping;
   group.userData.paved = pavedField(plan);      // S0006 21: squares and pedestrian zones are cobble edge to edge, never earth; earth is for the yards and wasteland far from any footway
-  mesh(urban, earthMaterial(layerMat(tile(groundTex), 'urban', { color: 0xffffff, roughness: 1 }), { mask: group.userData.paved as Uint8Array, size: PAVED.size, half: osm.half, cobble, tint: new THREE.Color(0x9b968c) }), group);
+  // Match paved squares' cobblestone relief & roughness to path/plaza ribbons (2 m per repeat in world space: 6 / 12 == 1.5 / 3) so footways blend seamlessly across squares
+  const urbanMat = earthMaterial(layerMat(tile(groundTex), 'urban', { color: 0xffffff, roughness: 1, ...surface('cobble', 6, 1.1) }), { mask: group.userData.paved as Uint8Array, size: PAVED.size, half: osm.half, cobble, tint: new THREE.Color(0x9b968c) });
+  const prevUrbanCompile = urbanMat.onBeforeCompile;
+  urbanMat.onBeforeCompile = (sh, r) => {
+    prevUrbanCompile.call(urbanMat, sh, r);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\nroughnessFactor = mix(1.0, roughnessFactor, texture2D(uPaved, vEw / (2.0 * uPavedHalf) + 0.5).r);`)
+      .replace('#include <normal_fragment_maps>', `vec3 _un0 = normal;\n#include <normal_fragment_maps>\nnormal = normalize(mix(_un0, normal, texture2D(uPaved, vEw / (2.0 * uPavedHalf) + 0.5).r));`);
+  };
+  urbanMat.customProgramCacheKey = () => 'urban-paved-cobble';
+  mesh(urban, urbanMat, group);
   // S0006 04: the lawn (grass texture, relief, mowed strips) and what grows on it, from the seeded ground plan (js/core/ground-plan.ts)
   const ground = planGround(plan, GROUND[settings.quality]);
   group.userData.ground = ground;

@@ -8,7 +8,10 @@ export const UI: Record<string, string> = {
   'title.foot': 'Enter to choose · arrow keys to move · Esc to go back',
   'menu.play': 'Play', 'menu.scores': 'High scores', 'menu.settings': 'Settings', 'menu.help': 'How to play',
 
-  'new.title': 'New Game', 'new.custom': 'Custom run', 'new.location': 'Location', 'new.weather': 'Weather', 'new.floors': 'Floors', 'new.districts': 'Districts', 'new.difficulty': 'Difficulty', 'new.start': 'Start game',
+  'new.title': 'New Game', 'new.storyTitle': 'Story / Districts', 'new.customTitle': 'Custom Run', 'new.modePick': 'Choose a mode',
+  'new.modeStory': 'Story / Districts', 'new.modeStorySub': 'Campaign across Kosice, Christmas Kosice and Newtown. Pick a city and difficulty next.',
+  'new.modeCustom': 'Custom Run', 'new.modeCustomSub': 'Pick your own location, weather, floor count and difficulty.',
+  'new.custom': 'Custom run', 'new.location': 'Location', 'new.weather': 'Weather', 'new.floors': 'Floors', 'new.districts': 'Districts', 'new.difficulty': 'Difficulty', 'new.start': 'Start game',
   'diff.easy': 'Easy', 'diff.normal': 'Normal', 'diff.hard': 'Hard',
 
   'set.title': 'Settings', 'set.difficulty': 'Default difficulty', 'set.music': 'Music', 'set.sfx': 'Sound effects',
@@ -52,7 +55,7 @@ export const UI: Record<string, string> = {
   'hud.slowmo': 'Slow-mo', 'hud.slowmoKey': '[Shift]', 'hud.anchor': 'Anchor', 'hud.anchorKey': '[A]', 'hud.steady': 'Steady', 'hud.steadyKey': '[S]', 'hud.next': 'Next',
   'hud.hint': 'Tap or press Space when the block is over the tower',
   'hud.free': 'Free camera (F)', 'free.hint': 'Drag to look · W A S D to fly · Q E down and up · Shift faster · F or Esc to return',
-  'free.hintTouch': 'One finger looks · two fingers move, pinch to fly', 'free.back': 'Back to the game',
+  'free.hintTouch': 'One finger looks · two fingers move, pinch to fly', 'free.back': 'Back to the game', 'free.enterCasino': 'Enter Casino',
   'hud.camera': 'Change camera', 'hud.pause': 'Pause', 'hud.lives': 'Lives',
 
   // the hidden slot (S0014 01-02), opened by typing a secret word near the casino in free camera; play coins only
@@ -84,6 +87,7 @@ export const S = {
       stability: 'This bar is the Stability of your tower. Off-centre blocks and wind drain it. Keep it full, or the tower will topple.',
       slowmo: 'Slow-mo calms the whole crane for a moment. Hold Shift, or the button on a phone, to line up a tricky drop. The bar shows how much is left.',
       anchor: 'The Anchor holds the tower still for a moment. Press A when it sways badly. You only carry a few, so use them well.',
+      steady: 'Land 5 perfects in a row to charge Steady. Then press S, or tap this button on a phone, to calm the crane swing for 8 seconds.',
       nextblock: 'Here is the next block. It comes in kinds, and each one acts differently. The panel names it, so know it before it arrives.',
       population: 'Every floor brings new residents. Reach the goal and the next plots open up.',
       lives: 'Miss the tower, or topple a few floors, and you lose a life. These hearts show how many are left, so take care.',

@@ -5,6 +5,79 @@ import type { Box4 } from './geometry2d.js';
 export interface Pt { x: number; z: number }
 /** The path of the flight on the ground, thinned out: `pts` is a flat [x, z, ...] list, `cum` the distance along the path of each point. */
 export interface Corridor { pts: number[]; cum: number[]; length: number; half: number; chunk: number }
+/** Permanent outer-detail ring around a plot: circular skirt of `radius` m around `(cx, cz)`, strictly outside the near-ring extract `ext`. */
+export interface OuterRing { cx: number; cz: number; radius: number; ext: Box4 }
+
+/** True when (x, z) lies inside the outer-detail circle and strictly outside the near-ring extract box. */
+export const inOuterRing = (r: OuterRing, x: number, z: number): boolean =>
+  !(x > r.ext[0] && x < r.ext[2] && z > r.ext[1] && z < r.ext[3]) &&
+  (x - r.cx) * (x - r.cx) + (z - r.cz) * (z - r.cz) <= r.radius * r.radius;
+
+/** True when (x, z) lies inside the outer-detail circle (including the near-ring interior). */
+export const inOuterCircle = (r: OuterRing, x: number, z: number): boolean =>
+  (x - r.cx) * (x - r.cx) + (z - r.cz) * (z - r.cz) <= r.radius * r.radius;
+
+export const outerRingBox = (r: OuterRing): Box4 => [r.cx - r.radius, r.cz - r.radius, r.cx + r.radius, r.cz + r.radius];
+
+/**
+ * Subtracts exclusion box `ext` from axis-aligned quad `[x0, z0, x1, z1]`, returning 0..4 sub-quads strictly outside `ext`
+ * so outer-ring / corridor ground meets `near-ring` flush with zero overhang and zero z-fighting.
+ */
+export function clipBoxOutside(x0: number, z0: number, x1: number, z1: number, ext: Box4): Box4[] {
+  if (x1 <= ext[0] || x0 >= ext[2] || z1 <= ext[1] || z0 >= ext[3]) return [[x0, z0, x1, z1]];
+  const out: Box4[] = [], EPS = 0.05;
+  if (x0 < ext[0] - EPS) out.push([x0, z0, ext[0], z1]);
+  if (x1 > ext[2] + EPS) out.push([ext[2], z0, x1, z1]);
+  const mx0 = Math.max(x0, ext[0]), mx1 = Math.min(x1, ext[2]);
+  if (mx1 - mx0 > EPS) {
+    if (z0 < ext[1] - EPS) out.push([mx0, z0, mx1, ext[1]]);
+    if (z1 > ext[3] + EPS) out.push([mx0, ext[3], mx1, z1]);
+  }
+  return out;
+}
+
+/**
+ * Splits a polyline cleanly at the boundary of circle `(cx, cz, radius)` using exact segment-circle intersections.
+ * Returns sub-polylines strictly inside (`inside`) and strictly outside (`outside`) the circle, meeting at the boundary with zero gap or overlap.
+ */
+export function splitByCircle(raw: readonly number[], cx: number, cz: number, radius: number, minLen = 2): { inside: number[][]; outside: number[][] } {
+  const inside: number[][] = [], outside: number[][] = [], r2 = radius * radius;
+  if (raw.length < 4) return { inside, outside };
+  let curIn: number[] | null = null, curOut: number[] | null = null;
+  const lenOf = (p: number[]): number => { let l = 0; for (let i = 2; i < p.length; i += 2) l += Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]); return l; };
+  const flushIn = (): void => { if (curIn && curIn.length >= 4 && lenOf(curIn) >= minLen) inside.push(curIn); curIn = null; };
+  const flushOut = (): void => { if (curOut && curOut.length >= 4 && lenOf(curOut) >= minLen) outside.push(curOut); curOut = null; };
+  const pushSeg = (ax: number, az: number, bx: number, bz: number): void => {
+    const mx = (ax + bx) / 2 - cx, mz = (az + bz) / 2 - cz;
+    if (mx * mx + mz * mz <= r2) {
+      flushOut();
+      if (!curIn) curIn = [ax, az, bx, bz]; else curIn.push(bx, bz);
+    } else {
+      flushIn();
+      if (!curOut) curOut = [ax, az, bx, bz]; else curOut.push(bx, bz);
+    }
+  };
+  for (let i = 0; i + 3 < raw.length; i += 2) {
+    const ax = raw[i], az = raw[i + 1], bx = raw[i + 2], bz = raw[i + 3];
+    const dx = bx - ax, dz = bz - az, fx = ax - cx, fz = az - cz;
+    const a = dx * dx + dz * dz;
+    if (a < 1e-10) continue;
+    const b = 2 * (fx * dx + fz * dz), c = fx * fx + fz * fz - r2, disc = b * b - 4 * a * c;
+    const ts: number[] = [0];
+    if (disc > 0) {
+      const sd = Math.sqrt(disc), t1 = (-b - sd) / (2 * a), t2 = (-b + sd) / (2 * a);
+      if (t1 > 1e-6 && t1 < 1 - 1e-6) ts.push(t1);
+      if (t2 > 1e-6 && t2 < 1 - 1e-6 && t2 - t1 > 1e-6) ts.push(t2);
+    }
+    ts.push(1);
+    for (let k = 0; k + 1 < ts.length; k++) {
+      const t0 = ts[k], t1 = ts[k + 1];
+      pushSeg(ax + dx * t0, az + dz * t0, ax + dx * t1, az + dz * t1);
+    }
+  }
+  flushIn(); flushOut();
+  return { inside, outside };
+}
 
 /**
  * The corridor of a camera path (one point per metre or so): the path is followed from its start for at most `maxLen` metres, points are kept `step` metres apart. Where the path

@@ -170,7 +170,9 @@ await phone.addInitScript(() => {
 });
 await openAndWaitBoot(phone);
 await phone.click('[data-go="sNew"]');
-await phone.waitForSelector('#sNew:not([hidden])');
+await phone.waitForSelector('#newStepMode:not([hidden])');
+await phone.click('[data-new-mode="custom"]');
+await phone.waitForSelector('#newCustomWrap:not([hidden])');
 await phone.waitForTimeout(300);
 
 await phone.click('[data-custom-loc="kulturpark"]');

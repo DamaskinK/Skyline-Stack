@@ -5,6 +5,7 @@ import { settings } from './settings.js';
 import { WINTER_TREES } from './config.js';
 import { loadGltf } from './assets.js';
 import { winterVariant, winterUsesLod, winterShown } from './core/winter-trees.js';
+import { xmasOn } from './christmas.js';
 
 const windTime = { value: 0 };
 export function swayMaterial<M extends THREE.Material>(mat: M, amp = 0.02): M {
@@ -68,6 +69,7 @@ export type TreeSpec = [number, number, number, number];
 export function addTrees(group: THREE.Object3D, trees: TreeSpec[], baseY: number): void {
   const entry: TreeSet = { greens: [], winter: [], mats: [], built: false, spots: [] };
   const mat = swayMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true }));
+  mat.userData.snowDust = true;
   const o = new THREE.Object3D(), c = new THREE.Color();
   for (let t = 0; t < 3; t++) {
     const list = trees.filter((q) => q[3] === t); if (!list.length) continue;
@@ -82,14 +84,16 @@ export function addTrees(group: THREE.Object3D, trees: TreeSpec[], baseY: number
   }
   if (entry.greens.length) {
     sets.push(entry); entry.group = group;
-    if (parts) { buildWinter(entry, group); for (const g of entry.greens) g.visible = !winterOn; }   // the winter meshes are ready before the first snow: nothing is built when the snow comes
+    if (xmasOn() && parts) { buildWinter(entry, group); for (const g of entry.greens) g.visible = !winterOn; }   // Christmas mode: winter meshes are ready before the first frame
   }
 }
 // Hedge lumps [x, z, rotation, scale]: dark-green rounded blobs in rows.
 export function addHedges(group: THREE.Object3D, list: [number, number, number, number][], baseY: number): void {
   if (!list.length) return;
   const g = merge([[new THREE.IcosahedronGeometry(0.62, 1).scale(1.35, 0.95, 1), 0x2f7a3a, true]]);
-  const im = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true }), list.length);
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true });
+  mat.userData.snowDust = true;
+  const im = new THREE.InstancedMesh(g, mat, list.length);
   const o = new THREE.Object3D(), c = new THREE.Color();
   list.forEach(([x, z, r, s], i) => {
     o.position.set(x, baseY + 0.45 * s, z); o.rotation.y = r; o.scale.setScalar(s); o.updateMatrix(); im.setMatrixAt(i, o.matrix);
@@ -116,8 +120,9 @@ export function addFlowerBeds(group: THREE.Object3D, beds: [number, number, numb
   if (planned) soil.userData.placed = 'bed'; else { soil.name = 'gl-bed'; soil.userData.gl = bloom.userData.gl = true; } bloom.name = 'flower-blooms'; soil.receiveShadow = true; bloom.castShadow = false; bloom.receiveShadow = true; group.add(soil, bloom);
 }
 
-// ---- Winter trees (S0006 53): in snow the green trees swap for bare, snowy and festive ones at the same places ----
-// The GLB loads on the first snow; the instanced winter meshes of a set are built once, when the swap first shows, and the green and winter
+// ---- Winter trees (S0006 53): in Christmas mode the green trees swap for bare, snowy and festive ones at the same places ----
+// Outside Christmas mode the green trees stay in place and receive the natural snow dusting from weather-look.ts.
+// The instanced winter meshes of a set are built once, when the swap first shows, and the green and winter
 // meshes only toggle `visible` afterwards. Lights of the festive spruces glow like the other lit materials (world.ts sets `winterLights`).
 interface TreeSet { greens: THREE.InstancedMesh[]; winter: THREE.InstancedMesh[]; mats: THREE.Material[]; built: boolean; spots: [number, number, THREE.Matrix4][]; group?: THREE.Object3D }
 const sets: TreeSet[] = [];
@@ -128,8 +133,12 @@ let parts: Map<string, WinterPart[]> | null = null, loading = false;
 let barkMat: THREE.MeshStandardMaterial | null = null, lightMat: THREE.MeshStandardMaterial | null = null;
 
 let winterP: Promise<void> | null = null;
-/** S0013 03: the winter trees are loaded while a level loads (js/game.ts), never in the middle of play; a failed load can be tried again. */
-export function preloadWinter(): Promise<void> { loadWinter(); return winterP as Promise<void>; }
+/** S0013 03: in Christmas mode the winter trees are loaded while a level loads (js/game.ts), never in the middle of play; a failed load can be tried again. */
+export function preloadWinter(): Promise<void> {
+  if (!xmasOn()) return Promise.resolve();
+  loadWinter();
+  return winterP ?? Promise.resolve();
+}
 function loadWinter(): void {
   if (loading) return; loading = true;
   winterP = loadGltf('assets/models/winter-trees.glb').then((g) => {
@@ -160,11 +169,11 @@ function buildWinter(set: TreeSet, group: THREE.Object3D): void {
     im.castShadow = !part.lights; im.receiveShadow = !part.lights; im.onBeforeRender = tick; im.userData.tree = true; im.visible = winterOn; group.add(im); set.winter.push(im);
   }
 }
-/** Per frame: show the winter trees while the snow cover is up (`snow` = weather-look's blended cover), the green ones otherwise. */
+/** Per frame: in Christmas mode show the winter trees while the snow cover is up (`snow` = weather-look's blended cover); otherwise keep the green ones (dusted by weather-look.ts). */
 export function updateWinterTrees(snow: number): void {
-  const on = winterShown(snow, winterOn);
+  const on = winterShown(snow, winterOn, xmasOn());
   if (!on && !winterOn) return;
-  if (pruneAt-- <= 0) { pruneAt = 120; for (let i = sets.length - 1; i >= 0; i--) { let o: THREE.Object3D | null = sets[i].greens[0]; while (o?.parent) o = o.parent; if (!(o as THREE.Scene | null)?.isScene) sets.splice(i, 1); } }
+  if (pruneAt-- <= 0) { pruneAt = 120; for (let i = sets.length - 1; i >= 0; i--) { let o: THREE.Object3D | null = sets[i].greens[0]; while (o?.parent) o = o.parent; if (!(o as THREE.Scene | null)?.isScene && !o?.userData?.keepTrees) sets.splice(i, 1); } }
   if (on && !parts) return;   // still loading: the green trees stay a moment longer
   winterOn = on;
   for (const s of sets) {

@@ -75,10 +75,15 @@ export function loadLevelAssets(level: string, onProgress: (fraction: number) =>
 }
 
 // Same loader for any manifest file, e.g. the shared audio list (assets/audio/manifest.json).
+const manifestCache = new Map<string, Promise<{ assets?: AssetEntry[] }>>();
 export async function loadManifest(url: string, onProgress: (fraction: number) => void = () => {}, label = url, onLate: ((id: string, value: AssetValue) => void) | null = null): Promise<LoadResult> {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`No asset list for ${label} (HTTP ${res.status})`);
-  const manifest = (await res.json()) as { assets?: AssetEntry[] };
+  let mp = manifestCache.get(url);
+  if (!mp) {
+    mp = fetch(url).then((res) => { if (!res.ok) throw new Error(`No asset list for ${label} (HTTP ${res.status})`); return res.json() as Promise<{ assets?: AssetEntry[] }>; });
+    mp.catch(() => manifestCache.delete(url));
+    manifestCache.set(url, mp);
+  }
+  const manifest = await mp;
   const all = manifest.assets || [];
   const list = onLate ? all.filter((a) => a.type !== 'audio') : all;   // with onLate, audio is not waited for
   const total = list.reduce((s, a) => s + (a.bytes || 1), 0) || 1;

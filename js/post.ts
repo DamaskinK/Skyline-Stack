@@ -15,6 +15,9 @@ import { settings, gfx } from './settings.js';
 import type { AaId } from './core/gfx.js';
 import type { Grade, QualityId } from './types.js';
 
+// Thin lattice crane parts (half-res AO produces dark stipple blotches on diagonal struts against bright sky/snow)
+const THIN_AO_HIDE = new Set(['crane_mast', 'crane_top', 'crane_beacons', 'crane_xmas']);
+
 // Grade in display space, after tone mapping: lift / gain tint, contrast, saturation, vignette.
 export type FullGrade = { lift: number[]; gain: number[]; contrast: number; saturation: number; vignette: number };
 export const DEFAULT_GRADE: FullGrade = { lift: [0, 0, 0], gain: [1, 1, 1], contrast: 1.06, saturation: 1.08, vignette: 0.22 };
@@ -64,14 +67,16 @@ function build(q: QualityId, aaMode: AaId): void {
   }
   if (q === 'high') {
     gtao = new GTAOPass(scene, camera, size.x, size.y);
-    gtao.updateGtaoMaterial({ radius: 1.5, distanceExponent: 1.5, thickness: 2, scale: 1.5, samples: 12, distanceFallOff: 1 });   // stronger contact shadows under eaves, trees and benches
-    gtao.blendIntensity = 1.0;
+    gtao.updateGtaoMaterial({ radius: 1.15, distanceExponent: 1.8, thickness: 1.5, scale: 1.2, samples: 16, distanceFallOff: 1.0 });
+    gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2.0, normalPhi: 3.0, radius: 4, radiusExponent: 1.5, rings: 2, samples: 16 });
+    gtao.blendIntensity = 0.85;
     // AO is soft by nature: compute it at half resolution (a quarter of the pixels)
     const gtaoSetSize = gtao.setSize.bind(gtao);
     gtao.setSize = (w, h) => gtaoSetSize(Math.max(1, w >> 1), Math.max(1, h >> 1));
     gtao.setSize(size.x * renderer.getPixelRatio(), size.y * renderer.getPixelRatio());
-    // GTAO's normal/depth pass draws sprites and depthWrite:false meshes (dust, rings, glass) as solid squares: hide them there
-    const hide = (o: THREE.Object3D & { isSprite?: boolean; material?: THREE.Material | THREE.Material[] }) => o.isSprite || (o.material && !Array.isArray(o.material) && o.material.transparent && o.material.depthWrite === false);
+    // GTAO's normal/depth pass draws sprites and depthWrite:false meshes as solid squares, and puts stipple blotches on thin crane trusses and moving pedestrians
+    const hide = (o: THREE.Object3D & { isSprite?: boolean; material?: THREE.Material | THREE.Material[] }) =>
+      o.isSprite || THIN_AO_HIDE.has(o.name) || !!o.userData?.noAo || (o.material && !Array.isArray(o.material) && o.material.transparent && o.material.depthWrite === false);
     const baseOverride = gtao.overrideVisibility.bind(gtao);
     gtao.overrideVisibility = function () {
       baseOverride();
@@ -79,7 +84,7 @@ function build(q: QualityId, aaMode: AaId): void {
     };
     composer.addPass(gtao);
   }
-  bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.55, 0.45, 0.82);
+  bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.42, 0.45, 0.88);
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
   grade = new ShaderPass(GradeShader);
@@ -110,7 +115,15 @@ function applyGrade(): void {
 // Rebuilds the chain when the preset or the anti-aliasing mode changed; a change of render scale only resizes it.
 export function applyPostQuality() { const a = gfx().aa, key = `${settings.quality}/${a}`; if (mode !== key) { mode = key; build(settings.quality, a); slow = 0; fast = 0; lastT = 0; } else resizePost(); }
 function fxaaSize(): void { if (aa && 'uniforms' in aa) { const pr = renderer.getPixelRatio(); aa.uniforms.resolution.value.set(1 / (size.x * pr), 1 / (size.y * pr)); } }
-export function resizePost() { if (!composer) return; renderer.getSize(size); composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(size.x, size.y); fxaaSize(); }
+export function resizePost() {
+  if (!composer) return;
+  renderer.getSize(size);
+  const pr = renderer.getPixelRatio();
+  composer.setPixelRatio(pr);
+  composer.setSize(size.x, size.y);
+  if (aa instanceof SMAAPass) aa.setSize(Math.max(1, Math.floor(size.x * pr)), Math.max(1, Math.floor(size.y * pr)));
+  fxaaSize();
+}
 // renderer.info counts the whole frame (all passes), not only the last full-screen pass
 renderer.info.autoReset = false;
 // Each frame: the level's grade, warmed by the sunset glow, and bloom that takes the lit windows up as night comes.
@@ -122,7 +135,7 @@ function tuneFrame() {
   const g = currentGrade, d = atm.dusk, u = grade.uniforms;
   u.gain.value.set(g.gain[0] * (1 + 0.06 * d), g.gain[1], g.gain[2] * (1 - 0.05 * d));
   u.saturation.value = g.saturation * (1 + 0.08 * d);
-  (bloom as UnrealBloomPass).strength = 0.55 + 0.15 * atm.night; (bloom as UnrealBloomPass).threshold = 0.82 - 0.06 * atm.night;
+  (bloom as UnrealBloomPass).strength = 0.42 + 0.28 * atm.night; (bloom as UnrealBloomPass).threshold = 0.88 - 0.12 * atm.night;
 }
 // Dynamic resolution: if frames keep missing 60 fps, step the render scale down (to 1.0 at the lowest); after a long
 // stretch of comfortable frames step it back up, waiting longer each time it had to come down again.

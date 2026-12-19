@@ -3,14 +3,14 @@
 import { crossPoint, pathLength } from './core/crossings.js';
 import { nearRingSites, modelParkRings, pavedRings, buildingTrims, buildingRoofs, woodRings, squareSpec } from './core/landmark-sites.js';
 import * as THREE from 'three';
-import { CFG, PLOT_CARS, plotView } from './config.js';
+import { CFG, CORRIDOR, PLOT_CARS, plotView } from './config.js';
 import { scene, camera, renderer, setEnvironment, setLevelFar, setNearProcedural, setCarModel, setProcOffset, GROUND_Y } from './world.js';
 import { buildNearRing } from './near-ring.js';
-import { buildMiddleFar, setDem, setRiver } from './far-ring.js';
-import type { DemMeta, Dem2Meta, RiverData } from './far-ring.js';
+import { buildMiddleFar, setDem, setRiver, terrainY, saveMiddleFarState, restoreMiddleFarState, plainMaterial } from './far-ring.js';
+import type { DemMeta, Dem2Meta, RiverData, MiddleFarSnapshot } from './far-ring.js';
 import { setFarCity } from './far-city.js';
 import { setLand } from './far-land.js';
-import { initFacades } from './baked-facades.js';
+import { initFacades, facadesReady } from './baked-facades.js';
 import { setTowerKit, setPlotTowerKits } from './entities.js';
 import { landmarkHide, buildLandmarks, landmarkClear } from './landmarks/index.js';
 import { cityById } from './levels.js';
@@ -18,45 +18,201 @@ import { towerCircles } from './core/placement.js';
 import type { Plan } from './core/placement.js';
 import { tramTracks } from './core/road-transit.js';
 import { bakeWalkHeights } from './walk-height.js';
+import type { WalkHeight } from './core/walk-height.js';
 import { traffic } from './world.js';
+import type { TrafficSnapshot } from './world.js';
 import { People, lifeCount } from './fx.js';
 import { Trams } from './trams.js';
+import { StopLife } from './stop-life.js';
+import type { StopLifeScene } from './stop-life.js';
+import { SiteLife } from './site-life.js';
+import type { SiteLifeScene } from './site-life.js';
 traffic.obstacles = () => Trams.line?.bodies() ?? [];       // S0006 24: the cars wait for the trams (their bodies and the track they sweep next)
 traffic.onRoadStep = (dt) => Trams.line?.sync(dt);       // S0007 04: on a road-plan plot the trams run on the road simulation
 traffic.onRoadTick = (dt) => People.stepCrossers(dt);       // S0007 06: the walkers of the zebras step with the road simulation (same seed, same traffic at any frame rate)
 Trams.onCount = (n) => traffic.setTramCount(n);
 import { setPerchSources } from './birds.js';
 import { buildConstructionSite } from './construction-site.js';
-import { Corridor } from './corridor.js';
-import { Christmas } from './christmas.js';
+import { Corridor, buildOuterRing } from './corridor.js';
+import type { OuterRing } from './core/corridor.js';
+import { Christmas, xmasOn, xmasLights } from './christmas.js';
+import type { XmasState } from './christmas.js';
+import { settings } from './settings.js';
 import type { SiteOutline } from './core/site-outline.js';
-import type { RoadPlan } from './core/road-plan.js';
+import type { Light } from './core/street-detail.js';
 import type { LevelAssets, OsmExtract, Plot, Pt2, Site } from './types.js';
 
-const group = new THREE.Group(); group.name = 'level'; scene.add(group);
+interface CachedPlot {
+  buildTag: string;
+  cityId: string;
+  plotId: string;
+  group: THREE.Group;
+  lmRoot: THREE.Object3D | null;
+  kitRef: LevelAssets;
+  near: THREE.Object3D;
+  siteOutline: SiteOutline | null;
+  walkHeights: WalkHeight;
+  plan: Plan | undefined;
+  parked: unknown;
+  streetLights: { lights: Light[]; update(dt: number): void; time(): number } | null;
+  walkRoutes: unknown;
+  stopLife: StopLifeScene | null;
+  siteLife: SiteLifeScene | null;
+  traffic: TrafficSnapshot;
+  farState: MiddleFarSnapshot;
+  xmas: XmasState;
+  env: THREE.Texture | null;
+  trafficScale: number;
+}
+
+const SITE_FLAG = typeof location !== 'undefined' ? (new URLSearchParams(location.search).get('site') ?? '') : '';
+const buildTag = (): string => `${settings.quality}|${xmasOn() ? 1 : 0}|${SITE_FLAG}`;
+
+let group = new THREE.Group(); group.name = 'level'; scene.add(group);
 export const level: { id: string | null; plotId: string | null; env: THREE.Texture | null } = { id: null, plotId: null, env: null };
 let lmRoot: THREE.Object3D | null = null, kitRef: LevelAssets | null = null;
 /** The assets of the level that is on screen (the flight corridor of js/corridor.ts takes its street lights and roof textures from them). */
 export const levelKit = (): LevelAssets | null => kitRef;
-let pmrem: THREE.PMREMGenerator | null = null, envRT: THREE.WebGLRenderTarget | null = null;
+let pmrem: THREE.PMREMGenerator | null = null, envRT: THREE.WebGLRenderTarget | null = null, envSrc: THREE.Texture | null = null;
+
+// Tracks the last uploaded city-wide shared assets so swapping between plots of the same city skips redundant DEM/river/farCity/land/facade re-parsing.
+let lastCityId: string | null = null;
+let lastHouseFacade: unknown = null;
+let lastDem: unknown = null, lastDemMeta: unknown = null, lastDem2: unknown = null, lastDem2Meta: unknown = null;
+let lastFar: unknown = null, lastRiver: unknown = null, lastLand: unknown = null;
+
+const plotCache = new Map<string, CachedPlot>();
+let cachedCityId: string | null = null, activeCached: CachedPlot | null = null;
+const assetGeosCache = new WeakMap<LevelAssets, Set<THREE.BufferGeometry>>();
+
+function collectAssetGeos(assets: LevelAssets): Set<THREE.BufferGeometry> {
+  let set = assetGeosCache.get(assets);
+  if (set) return set;
+  set = new Set<THREE.BufferGeometry>();
+  for (const v of Object.values(assets)) {
+    if (v && (v as THREE.Object3D).isObject3D) {
+      (v as THREE.Object3D).traverse((o) => {
+        const g = (o as THREE.Mesh).geometry;
+        if (g) set!.add(g);
+      });
+    }
+  }
+  assetGeosCache.set(assets, set);
+  return set;
+}
 
 function fitWidth(obj: THREE.Object3D, width: number): void {
   const size = new THREE.Box3().setFromObject(obj).getSize(new THREE.Vector3());
   obj.scale.setScalar(width / Math.max(size.x, size.z, 1e-3));
 }
 
-// Frees what the old level group holds on the GPU. Cached props (cloned GLTF kit) are simply re-uploaded if used again.
-function disposeGroup(g: THREE.Object3D): void {
+// Frees what an uncached level group holds on the GPU without destroying shared textures, singleton materials, or cached GLTF geometries.
+function disposeGroup(g: THREE.Object3D, keepGeos: Set<THREE.BufferGeometry> | null = null): void {
+  const pm = plainMaterial();
+  const isSharedMat = (m: THREE.Material): boolean =>
+    m === pm || m.customProgramCacheKey?.() === 'baked-facade' || xmasLights.stall.includes(m as THREE.MeshStandardMaterial) || xmasLights.tree.includes(m as THREE.MeshStandardMaterial);
+  const disposedMats = new Set<THREE.Material>();
   g.traverse((o) => {
     const mesh = o as THREE.Mesh;
-    mesh.geometry?.dispose();
+    if (mesh.geometry && !(keepGeos && keepGeos.has(mesh.geometry))) mesh.geometry.dispose();
     if ((o as THREE.InstancedMesh).isInstancedMesh) (o as THREE.InstancedMesh).dispose();
     const mats = mesh.material ? (Array.isArray(mesh.material) ? mesh.material : [mesh.material]) : [];
     for (const m of mats) {
-      for (const v of Object.values(m)) if (v && (v as THREE.Texture).isTexture) (v as THREE.Texture).dispose();
+      if (disposedMats.has(m) || isSharedMat(m)) continue;
+      disposedMats.add(m);
       m.dispose();
     }
   });
+}
+
+function saveActiveSnapshot(): void {
+  if (!activeCached) return;
+  activeCached.traffic = traffic.saveRoad();
+  activeCached.farState = saveMiddleFarState();
+  activeCached.xmas = Christmas.save();
+  activeCached.stopLife = StopLife.scene;
+  activeCached.siteLife = SiteLife.scene;
+}
+
+function detachActive(): void {
+  saveActiveSnapshot();
+  scene.remove(group);
+  traffic.detachRoad();
+  StopLife.scene = null;
+  SiteLife.scene = null;
+  Christmas.restore(null);
+}
+
+/** True when this city plot is already built in memory for the active quality/Christmas mode. */
+export function hasCachedPlot(cityId: string, plotId: string): boolean {
+  const e = plotCache.get(`${cityId}|${plotId}`);
+  return !!e && e.buildTag === buildTag();
+}
+
+/** Disposes every cached plot (called on quality preset change, Christmas toggle, or city switch). */
+export function invalidatePlotCache(): void {
+  if (Corridor.active) Corridor.release();
+  Corridor.reset();
+  const active = activeCached;
+  if (active) {
+    saveActiveSnapshot();
+    traffic.detachRoad();
+    StopLife.scene = null;
+    SiteLife.scene = null;
+    Christmas.restore(null);
+    activeCached = null;
+  }
+  for (const e of plotCache.values()) {
+    e.group.userData.keepTrees = false;
+    e.stopLife?.clear();
+    traffic.disposeRoad(e.traffic);
+    if (e.group.parent) e.group.parent.remove(e.group);
+    disposeGroup(e.group, collectAssetGeos(e.kitRef));
+  }
+  plotCache.clear();
+  cachedCityId = null;
+  group = new THREE.Group(); group.name = 'level'; scene.add(group);
+  lmRoot = null;
+}
+
+function activateCached(entry: CachedPlot): void {
+  if (activeCached === entry && group === entry.group && entry.group.parent === scene) return;
+  if (Corridor.active) Corridor.release();
+  Corridor.reset();
+  if (activeCached) {
+    detachActive();
+  } else {
+    disposeGroup(group, kitRef ? collectAssetGeos(kitRef) : null);
+    scene.remove(group);
+  }
+  group = entry.group;
+  activeCached = entry;
+  if (group.parent !== scene) scene.add(group);
+  lmRoot = entry.lmRoot;
+  kitRef = entry.kitRef;
+  level.id = entry.cityId;
+  level.plotId = entry.plotId;
+  level.env = entry.env;
+  traffic.scale = entry.trafficScale;
+  People.setCity(entry.cityId);
+  setEnvironment(envRT ? envRT.texture : null);
+  setNearProcedural(false);
+  setCarModel(entry.kitRef.cars as THREE.Object3D | undefined);
+  setLevelFar(30000);
+  setProcOffset(0, 0);
+  restoreMiddleFarState(entry.farState);
+  setPerchSources(entry.near.userData.roofs || null, entry.lmRoot || null);
+  People.setSite(entry.siteOutline);
+  traffic.restoreRoad(entry.traffic);
+  People.setRoutes(entry.walkRoutes as Parameters<typeof People.setRoutes>[0]);
+  People.heights = entry.walkHeights;
+  People.signals = entry.streetLights;
+  Trams.use(entry.near.userData.tram);
+  Trams.line?.follow(entry.plan?.roads ? () => traffic.roadTrams() : null);
+  People.setParked(entry.parked as Parameters<typeof People.setParked>[0]);
+  StopLife.scene = entry.stopLife;
+  SiteLife.scene = entry.siteLife;
+  Christmas.restore(entry.xmas);
 }
 
 // Where a plot lies in the frame of its city (origin = the city's site, x east, z south), metres. Newtown sites are already {x, z}.
@@ -76,39 +232,123 @@ function procRoutes(ox: number, oz: number): { p: number[]; off: number }[] {
   return out;
 }
 
+function sameKit(a: LevelAssets, b: LevelAssets): boolean {
+  if (a === b) return true;
+  const ka = Object.keys(a), kb = Object.keys(b);
+  if (ka.length !== kb.length) return false;
+  for (const k of ka) if (a[k] !== b[k]) return false;
+  return true;
+}
+
 export function applyLevelAssets(id: string, assets: LevelAssets, plot: Plot | null = null, plotOsm: OsmExtract | null = null): void {
-  disposeGroup(group); group.clear(); lmRoot = null; kitRef = assets; Corridor.reset();
-  initFacades(assets);
+  const osm = plotOsm || assets.osm;
+  const tag = buildTag();
+  // Fast path: reuse an already-built OSM plot for this city, quality, and Christmas mode without rebuilding or re-uploading anything.
+  if (plot && plotOsm && osm) {
+    const cacheKey = `${id}|${plot.id}`;
+    const hit = plotCache.get(cacheKey);
+    if (hit && hit.buildTag === tag && sameKit(hit.kitRef, assets)) {
+      activateCached(hit);
+      return;
+    }
+    if (cachedCityId !== null && (cachedCityId !== id || (hit && (hit.buildTag !== tag || !sameKit(hit.kitRef, assets))))) {
+      invalidatePlotCache();
+    }
+  } else if (cachedCityId !== null && cachedCityId !== id) {
+    invalidatePlotCache();
+  }
+  if (Corridor.active) Corridor.release();
+  Corridor.reset();
+  if (activeCached) {
+    detachActive();
+    activeCached = null;
+    group = new THREE.Group(); group.name = 'level'; scene.add(group);
+  } else {
+    disposeGroup(group, kitRef ? collectAssetGeos(kitRef) : null);
+    group.clear();
+  }
+  lmRoot = null; kitRef = assets;
+  if (id !== lastCityId) {
+    lastCityId = id;
+    lastHouseFacade = null;
+    lastDem = lastDemMeta = lastDem2 = lastDem2Meta = lastFar = lastRiver = lastLand = null;
+  }
+  if (assets.housefacade !== lastHouseFacade || !facadesReady()) {
+    initFacades(assets);
+    lastHouseFacade = assets.housefacade ?? null;
+  }
   setTowerKit(assets.tower as THREE.Object3D | undefined);
   setPlotTowerKits(assets);
-  level.id = id; level.plotId = plot ? plot.id : null; traffic.scale = (plot && PLOT_CARS[plot.id]) ? PLOT_CARS[plot.id] / lifeCount('cars', 5, 'high') : 1; level.env = assets.sky ?? null; People.setCity(id);       // (scale: the cars this plot carries, S0007 08)
-  envRT?.dispose(); envRT = null;
-  if (assets.sky) {
-    pmrem ??= new THREE.PMREMGenerator(renderer);
-    envRT = pmrem.fromEquirectangular(assets.sky);
+  const trafficScale = (plot && PLOT_CARS[plot.id]) ? PLOT_CARS[plot.id] / lifeCount('cars', 5, 'high') : 1;
+  level.id = id; level.plotId = plot ? plot.id : null; traffic.scale = trafficScale; level.env = assets.sky ?? null; People.setCity(id);       // (scale: the cars this plot carries, S0007 08)
+  if (assets.sky !== envSrc || !envRT) {
+    envRT?.dispose(); envRT = null; envSrc = assets.sky ?? null;
+    if (assets.sky) {
+      pmrem ??= new THREE.PMREMGenerator(renderer);
+      envRT = pmrem.fromEquirectangular(assets.sky);
+    }
   }
   setEnvironment(envRT ? envRT.texture : null);
   // a level with an OpenStreetMap near ring replaces the procedural city around the tower
-  const osm = plotOsm || assets.osm;
   setNearProcedural(!osm);
   setCarModel(assets.cars as THREE.Object3D | undefined);       // S0006 17: the Slovak car fleet (moving traffic; the parked cars are built by the near ring)
   if (!osm) { traffic.cap = 999; People.heights = null; People.setSite(null); People.signals = null; traffic.setLights(null); traffic.setRoadPlan(null, 0); Trams.use(null); People.setParked(null); }
+  let builtEntry: CachedPlot | null = null;
   if (osm) {
     const off = plot && plotOsm ? plotOffset(id, plot) : { x: 0, z: 0 };
     // the finished towers of the other plots that stand inside this extract keep their site free (js/core/placement.ts)
     const city = cityById(id), towers = plot && plotOsm && city?.district ? towerCircles(city.site, city.district.plots, plot.id, osm.half) : [], sites = nearRingSites(id, off);      // (S0008 07: the Galeria car park is the plan's)
     const near = buildNearRing(osm, assets, landmarkHide(id), towers, sites.landmarks, modelParkRings(id, off), { lots: sites.lots, paved: pavedRings(id, off), trims: buildingTrims(id, off), woods: woodRings(id, off), roofs: buildingRoofs(id, off), square: squareSpec(id, off) });
-    setDem(assets.dem as ArrayBuffer | undefined, assets.demMeta as DemMeta | undefined, assets.dem2 as ArrayBuffer | undefined, assets.dem2Meta as Dem2Meta | undefined);
-    setFarCity(assets.far as ArrayBuffer | undefined); setRiver(assets.river as RiverData | undefined); setLand(assets.land as ArrayBuffer | undefined);
+    if (assets.dem !== lastDem || assets.demMeta !== lastDemMeta || assets.dem2 !== lastDem2 || assets.dem2Meta !== lastDem2Meta) {
+      setDem(assets.dem as ArrayBuffer | undefined, assets.demMeta as DemMeta | undefined, assets.dem2 as ArrayBuffer | undefined, assets.dem2Meta as Dem2Meta | undefined);
+      lastDem = assets.dem ?? null; lastDemMeta = assets.demMeta ?? null; lastDem2 = assets.dem2 ?? null; lastDem2Meta = assets.dem2Meta ?? null;
+    }
+    if (assets.far !== lastFar) { setFarCity(assets.far as ArrayBuffer | undefined); lastFar = assets.far ?? null; }
+    if (assets.river !== lastRiver) { setRiver(assets.river as RiverData | undefined); lastRiver = assets.river ?? null; }
+    if (assets.land !== lastLand) { setLand(assets.land as ArrayBuffer | undefined); lastLand = assets.land ?? null; }
     setLevelFar(30000);                           // the outer relief reaches 20 km
-    group.add(near, buildMiddleFar(plotOsm ? { plot: off, inner: osm.half + 35, clear: landmarkClear(id) } : {}));
-    const lm = buildLandmarks(id, assets); if (lm) { lm.position.set(-off.x, 0, -off.z); group.add(lm); lmRoot = lm; }
+    const outerScale = CORRIDOR.outerScale[settings.quality] ?? 0;
+    const outer: OuterRing | null = plotOsm && outerScale > 1
+      ? { cx: off.x, cz: off.z, radius: osm.half * outerScale, ext: [off.x - osm.half, off.z - osm.half, off.x + osm.half, off.z + osm.half] }
+      : null;
+    const farGroup = buildMiddleFar(plotOsm ? { plot: off, inner: osm.half + 35, clear: landmarkClear(id), outer } : {});
+    if (outer) buildOuterRing(assets as Record<string, unknown>);
+    group.add(near, farGroup);
+    const lm = buildLandmarks(id, assets);
+    if (lm) {
+      // Ground every landmark group (including nested wrapper groups like `sturova`) onto the real DEM elevation in the city frame.
+      // Inside the active plot's flat near-ring (< 330 m), terrainY returns exact 0.
+      const groundGroup = (node: THREE.Object3D, ox = 0, oz = 0): void => {
+        for (const c of node.children) {
+          const cx = ox + c.position.x, cz = oz + c.position.z;
+          const hasLodOrMesh = c.children.some((k) => k instanceof THREE.LOD || (k as THREE.Mesh).isMesh);
+          if (!hasLodOrMesh && c.children.length > 0) groundGroup(c, cx, cz);
+          else c.position.y = terrainY(cx, cz);
+        }
+      };
+      groundGroup(lm);
+      lm.position.set(-off.x, 0, -off.z); group.add(lm); lmRoot = lm;
+    }
     setPerchSources(near.userData.roofs || null, lm || null);
-    const site = buildConstructionSite(assets as Record<string, unknown>, near); if (site) group.add(site);
-    People.setSite((site?.userData.outline as SiteOutline | undefined) ?? null);                // only builders inside the hoarding: walkers, cyclists and dog walkers keep out   // S0005 11: fence, cabins, machines round the tower
-    traffic.setLights(near.userData.streetLights || null); const rp = near.userData.plan as Plan | undefined; traffic.setRoadPlan(rp?.roads ?? null, osm.half, rp ? { stops: rp.busStops, tracks: tramTracks(rp) } : undefined, (near.userData.tram as { activeRails?: number[][] } | null)?.activeRails ?? [], plotView(plot)); People.setRoutes(near.userData.walkRoutes); People.heights = bakeWalkHeights([...People.routes, ...People.zebras.map((z) => ({ p: [...crossPoint(z.c, 0), ...crossPoint(z.c, pathLength(z.c))] }))], [near, lm]); People.signals = near.userData.streetLights || null;
+    const site = buildConstructionSite(assets as Record<string, unknown>, near, plot?.camYaw ?? 0); if (site) group.add(site);
+    const siteOutline = (site?.userData.outline as SiteOutline | undefined) ?? null;
+    People.setSite(siteOutline);                // only builders inside the hoarding: walkers, cyclists and dog walkers keep out   // S0005 11: fence, cabins, machines round the tower
+    const streetLights = (near.userData.streetLights as { lights: Light[]; update(dt: number): void; time(): number } | null) || null;
+    traffic.setLights(streetLights); const rp = near.userData.plan as Plan | undefined; traffic.setRoadPlan(rp?.roads ?? null, osm.half, rp ? { stops: rp.busStops, tracks: tramTracks(rp) } : undefined, (near.userData.tram as { activeRails?: number[][] } | null)?.activeRails ?? [], plotView(plot)); People.setRoutes(near.userData.walkRoutes);
+    const walkHeights = bakeWalkHeights([...People.routes, ...People.zebras.map((z) => ({ p: [...crossPoint(z.c, 0), ...crossPoint(z.c, pathLength(z.c))] }))], [near, lm]);
+    People.heights = walkHeights; People.signals = streetLights;
     Trams.use(near.userData.tram); Trams.line?.follow(rp?.roads ? () => traffic.roadTrams() : null); People.setParked(near.userData.parked);
     Christmas.use(near, plot ? plot.id : null);       // S0006 14: market, tree, rink and garlands when the Christmas theme is on
+    if (plot && plotOsm) {
+      group.userData.keepTrees = true;
+      builtEntry = {
+        buildTag: tag, cityId: id, plotId: plot.id, group, lmRoot, kitRef: assets, near,
+        siteOutline, walkHeights, plan: rp, parked: near.userData.parked, streetLights,
+        walkRoutes: near.userData.walkRoutes, stopLife: StopLife.scene, siteLife: SiteLife.scene,
+        traffic: traffic.saveRoad(), farState: saveMiddleFarState(), xmas: Christmas.save(),
+        env: assets.sky ?? null, trafficScale,
+      };
+    }
   } else Christmas.use(null, null);
   // Newtown: the procedural city is the scene; the whole city moves so the plot's site sits at the world origin
   if (!osm) {
@@ -126,6 +366,11 @@ export function applyLevelAssets(id: string, assets: LevelAssets, plot: Plot | n
       b.traverse((o) => { if ((o as THREE.Mesh).isMesh) { o.castShadow = true; o.receiveShadow = true; } });
       group.add(b);
     }
+  }
+  if (builtEntry) {
+    cachedCityId = id;
+    plotCache.set(`${id}|${builtEntry.plotId}`, builtEntry);
+    activeCached = builtEntry;
   }
 }
 

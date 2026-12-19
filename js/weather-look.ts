@@ -10,7 +10,7 @@ const FUNCS = `uniform float uSnow; uniform float uWet; uniform mat4 uInvView;
 float wxH(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float wxN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(wxH(i), wxH(i + vec2(1.0, 0.0)), f.x), mix(wxH(i + vec2(0.0, 1.0)), wxH(i + vec2(1.0, 1.0)), f.x), f.y); }
 void main() {`;
-const COLOR = `float wxPud = 0.0, wxUp = 0.0, wxSn = 0.0;
+const makeColor = (dust: boolean): string => `float wxPud = 0.0, wxUp = 0.0, wxCov = 0.0;
 if (uSnow + uWet > 0.001) {
 #ifdef FLAT_SHADED
   vec3 wxCr = cross(dFdx(vViewPosition), dFdy(vViewPosition));
@@ -19,24 +19,28 @@ if (uSnow + uWet > 0.001) {
   vec3 wxNrm = normalize(vNormal) * (gl_FrontFacing ? 1.0 : -1.0);
 #endif
   float wxD = dot(wxNrm, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz));
-  wxUp = smoothstep(0.6, 0.85, wxD); wxSn = smoothstep(0.15, 0.36, wxD);   // snow also lies on steep pitched tile roofs
+  wxUp = smoothstep(0.6, 0.85, wxD);
   vec3 wxW = (uInvView * vec4(-vViewPosition, 1.0)).xyz;
   float wxn = wxN(wxW.xz * 0.35) * 0.65 + wxN(wxW.xz * 1.3) * 0.35;
+  ${dust
+    ? 'float wxSn = smoothstep(0.34, 0.80, wxD) * (0.68 + 0.32 * wxn); wxCov = clamp(uSnow * 0.96, 0.0, 0.92) * wxSn;'
+    : 'float wxSn = smoothstep(0.15, 0.36, wxD); wxCov = clamp(uSnow * 1.15, 0.0, 0.98) * wxSn;'}   // snow also lies on steep pitched tile roofs; normal foliage gets a lighter dusting
   wxPud = uWet * smoothstep(0.66 - 0.22 * uWet, 0.74 - 0.22 * uWet, wxn) * wxUp;
   diffuseColor.rgb *= 1.0 - 0.2 * uWet * wxUp - 0.25 * wxPud;
   vec3 wxSnowCol = vec3(0.68, 0.72, 0.79) * (0.95 + 0.05 * wxn);
-  diffuseColor.rgb = mix(diffuseColor.rgb, wxSnowCol, clamp(uSnow * 1.15, 0.0, 0.98) * wxSn);
+  diffuseColor.rgb = mix(diffuseColor.rgb, wxSnowCol, wxCov);
 }
 #include <alphamap_fragment>`;
+const COLOR = makeColor(false), COLOR_DUST = makeColor(true);
 const ROUGH = `#include <roughnessmap_fragment>
 roughnessFactor = mix(roughnessFactor, 0.38, wxPud); roughnessFactor *= 1.0 - 0.25 * uWet * wxUp;
-roughnessFactor = mix(roughnessFactor, 0.88, clamp(uSnow * 1.15, 0.0, 0.98) * wxSn);`;
+roughnessFactor = mix(roughnessFactor, 0.88, wxCov);`;
 const patched = new WeakMap<object, (s: unknown, r: unknown) => void>();
-function patch(shader: { fragmentShader: string; uniforms: Record<string, { value: unknown }> }): void {
+function patch(shader: { fragmentShader: string; uniforms: Record<string, { value: unknown }> }, dust: boolean): void {
   const f = shader.fragmentShader;
   if (f.includes('uniform float uSnow') || !f.includes('#include <alphamap_fragment>') || !f.includes('varying vec3 vViewPosition') || !f.includes('void main() {')) return;
   Object.assign(shader.uniforms, U);
-  shader.fragmentShader = f.replace('void main() {', FUNCS).replace('#include <alphamap_fragment>', COLOR).replace('#include <roughnessmap_fragment>', ROUGH);
+  shader.fragmentShader = f.replace('void main() {', FUNCS).replace('#include <alphamap_fragment>', dust ? COLOR_DUST : COLOR).replace('#include <roughnessmap_fragment>', ROUGH);
 }
 // Every material's onBeforeCompile is wrapped, also the ones that set their own: the wrapper runs theirs first, then the patch.
 Object.defineProperty(THREE.Material.prototype, 'onBeforeCompile', {
@@ -45,8 +49,8 @@ Object.defineProperty(THREE.Material.prototype, 'onBeforeCompile', {
     let w = patched.get(this);
     if (!w) {
       const own = (this as unknown as { _own?: (s: unknown, r: unknown) => void })._own;
-      const fn = function (this: THREE.Material, s: never, r: never) { own?.call(this, s, r); if (!this.userData?.noSnow) patch(s); };
-      fn.toString = () => `${own ? own.toString() : ''}#${this.userData?.noSnow ? 'no-snow' : 'weather-surface'}`;   // the default program cache key is this text: keep materials with different own code apart
+      const fn = function (this: THREE.Material, s: never, r: never) { own?.call(this, s, r); if (!this.userData?.noSnow) patch(s, !!this.userData?.snowDust); };
+      fn.toString = () => `${own ? own.toString() : ''}#${this.userData?.noSnow ? 'no-snow' : this.userData?.snowDust ? 'weather-dust' : 'weather-surface'}`;   // the default program cache key is this text: keep materials with different own code apart
       w = fn as (s: unknown, r: unknown) => void; patched.set(this, w);
     }
     return w as (s: never, r: never) => void;
@@ -66,19 +70,33 @@ export function setSnowFloor(v: number): void { snowFloor = v; }
 let forced: WeatherKind | null = null;
 /** Debug: show this weather instead of the run's (null = the run's own). Used by the picker and the check scripts. */
 let snapNext = false;
-export function forceWeather(kind: WeatherKind | null, snap = true): void { forced = kind; snapNext = snap; }   // a forced weather shows at once (no blend) unless snap is false (the picker), so a check script can take its shot
+let snapWorldNext = false;
+export function forceWeather(kind: WeatherKind | null, snap = true): void { forced = kind; snapNext = snap; snapWorldNext = snap; }   // a forced weather shows at once (no blend) unless snap is false (the picker), so a check script can take its shot
+/** Consumes a pending instant-weather snap request for world atmosphere (e.g. from forceWeather(kind, true)). */
+export function consumeWorldSnap(): boolean { const s = snapWorldNext; snapWorldNext = false; return s; }
 export const forcedWeather = (): WeatherKind | null => forced;
 /** The weather the game shows now: the debug pick or the run's. */
 export const shownWeather = (ph: WeatherCycle): WeatherCycle => (forced ? { ...WEATHER[forced], idx: ph.idx, mult: ph.mult } : ph);
 
-/** Per frame: blend rain, snow, wet ground and snow cover toward the weather `ph` (a few seconds for a change; the ground dries and the snow melts slowly). */
+/** Per frame: blend rain, snow, wet ground and snow cover toward the weather `ph` (a few seconds for precip; ~10-12 s for ground drying and snow melt). */
 export function updateLook(dt: number, ph: Weather, camera: THREE.Camera, instant = false): WeatherLook {
   if (snapNext) { instant = true; snapNext = false; }
-  const k = instant ? 1e3 : 1, p = ph.precip ?? 0;
-  look.rainAmt = toward(look.rainAmt, ph.rain ? p : 0, 0.5 * k, 0.5 * k, dt);
-  look.snowAmt = toward(look.snowAmt, ph.snow ? p : 0, 0.5 * k, 0.5 * k, dt);
-  look.wet = toward(look.wet, Math.max(ph.wet ?? 0, 0), 0.12 * k, 0.03 * k, dt);
-  look.snow = Math.max(snowFloor, toward(look.snow, Math.max(ph.snowy ?? 0, snowFloor), 0.06 * k, 0.015 * k, dt));
+  const p = ph.precip ?? 0;
+  const rainGoal = ph.rain ? p : 0;
+  const snowGoal = ph.snow ? p : 0;
+  const wetGoal = Math.max(ph.wet ?? 0, 0);
+  const snowyGoal = Math.max(ph.snowy ?? 0, snowFloor);
+  if (instant) {
+    look.rainAmt = rainGoal;
+    look.snowAmt = snowGoal;
+    look.wet = wetGoal;
+    look.snow = snowyGoal;
+  } else {
+    look.rainAmt = toward(look.rainAmt, rainGoal, 0.45, 0.45, dt);
+    look.snowAmt = toward(look.snowAmt, snowGoal, 0.45, 0.45, dt);
+    look.wet = toward(look.wet, wetGoal, 0.16, 0.10, dt);
+    look.snow = Math.max(snowFloor, toward(look.snow, snowyGoal, 0.12, 0.09, dt));
+  }
   look.lightning = !!ph.lightning; look.kind = ph.kind;
   U.uSnow.value = look.snow; U.uWet.value = look.wet; U.uInvView.value.copy(camera.matrixWorld);
   return look;

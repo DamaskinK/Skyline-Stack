@@ -7,10 +7,10 @@ import { TUTORIAL } from '../config.js';
 import type { Mood } from './foreman-pose.js';
 
 export type { Mood };
-export type StepId = 'welcome' | 'drop' | 'timing' | 'perfect' | 'combo' | 'wind' | 'stability' | 'slowmo' | 'anchor' | 'nextblock' | 'population' | 'lives' | 'done';
+export type StepId = 'welcome' | 'drop' | 'timing' | 'perfect' | 'combo' | 'wind' | 'stability' | 'slowmo' | 'anchor' | 'steady' | 'nextblock' | 'population' | 'lives' | 'done';
 export type Wait = 'tap' | 'land' | 'perfect' | 'combo';
 /** What a step highlights: a world object (the hanging block, the landing marker) or an element of the HUD. */
-export type Target = 'none' | 'foreman' | 'block' | 'marker' | 'combo' | 'wind' | 'stability' | 'slowmo' | 'anchor' | 'next' | 'residents' | 'lives';
+export type Target = 'none' | 'foreman' | 'block' | 'marker' | 'combo' | 'wind' | 'stability' | 'slowmo' | 'anchor' | 'steady' | 'next' | 'residents' | 'lives';
 export type Clip = 'idle' | 'talk' | 'point' | 'wave' | 'cheer' | 'facepalm' | 'walk' | 'think' | 'thumbsup' | 'worried' | 'surprised';
 export interface StepDef { id: StepId; wait: Wait; target: Target; clip: Clip; mood: Mood; patience: number }
 
@@ -24,6 +24,7 @@ export const STEPS: readonly StepDef[] = [
   { id: 'stability', wait: 'tap', target: 'stability', clip: 'point', mood: 'stern', patience: 0 },
   { id: 'slowmo', wait: 'tap', target: 'slowmo', clip: 'talk', mood: 'calm', patience: 0 },
   { id: 'anchor', wait: 'tap', target: 'anchor', clip: 'point', mood: 'proud', patience: 0 },
+  { id: 'steady', wait: 'tap', target: 'steady', clip: 'point', mood: 'proud', patience: 0 },
   { id: 'nextblock', wait: 'tap', target: 'next', clip: 'think', mood: 'thinking', patience: 0 },
   { id: 'population', wait: 'tap', target: 'residents', clip: 'talk', mood: 'proud', patience: 0 },
   { id: 'lives', wait: 'tap', target: 'lives', clip: 'facepalm', mood: 'worried', patience: 0 },

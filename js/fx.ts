@@ -18,7 +18,7 @@ import { buildFigure, makeFigureMaterial } from './people/figure.js';
 import type { Outfit } from './people/styles.js';
 import type { buildStreetLife } from './street-life.js';
 import type { Vec3 } from './types.js';
-import { Christmas } from './christmas.js';
+import { Christmas, xmasOn } from './christmas.js';
 import { visitorAt, type MarketPlan } from './core/christmas.js';
 import { CHRISTMAS } from './config.js';
 
@@ -175,8 +175,8 @@ export function updateBolt(dt: number) {
 // ── people ──
 // Figures live in js/people/: clothing data per city (styles.js) and the low-poly figure with swinging limbs (figure.js).
 let city = 'kosice', cold = false;
-// What a person is for: sitting on a bench, or a cyclist (no robes, they would tangle in the chain).
-interface PersonExtra { sit?: boolean; noRobe?: boolean; ride?: boolean }
+// What a person is for: sitting on a bench, a cyclist (no robes, they would tangle in the chain), or a construction worker (no coat/vest/hat/bag/scarf/bun under the hard hat and hi-vis vest).
+interface PersonExtra { sit?: boolean; noRobe?: boolean; ride?: boolean; worker?: boolean }
 function dress(extra: PersonExtra | null = null) {
   const st = styleFor(city), skins = skinFor(city);
   let o: Outfit = st.outfits[0];
@@ -187,6 +187,11 @@ function dress(extra: PersonExtra | null = null) {
     if (!(extra?.noRobe && o.garment === 'robe')) break;            // riders do not wear robes
   }
   if (cold) o = dressForCold(o, Math.random);
+  if (extra?.worker) {
+    const { vest: _v, vestTrim: _vt, coat: _c, coatCol: _cc, bag: _b, bagCol: _bc, scarf: _sc, tie: _t, hat: _h, hatCol: _hc, headwear: _hw, headCol: _hc2, ...base } = o;
+    void _v; void _vt; void _c; void _cc; void _b; void _bc; void _sc; void _t; void _h; void _hc; void _hw; void _hc2;
+    o = { ...base, coat: 'none', hairStyle: base.hairStyle === 'bun' ? 'short' : base.hairStyle };
+  }
   if (extra?.sit) o = { ...o, sit: true };
   if (extra?.ride) o = { ...o, ride: true };
   return { geo: buildFigure(o, skins[Math.floor(Math.random() * skins.length)]), scale: extra?.ride ? 1 : o.scale ?? 1 };   // a rider is always full size, the arms are posed for it
@@ -204,7 +209,7 @@ const handleMat = new THREE.MeshStandardMaterial({ color: 0x333333 });
 export function makePerson(withUmbrella: boolean, extra: PersonExtra | null = null) {
   const g = new THREE.Group();
   const { geo, scale } = dress(extra), mat = makeFigureMaterial();
-  const body = new THREE.Mesh(geo, mat); body.castShadow = true; body.scale.setScalar(scale); g.add(body);
+  const body = new THREE.Mesh(geo, mat); body.castShadow = true; body.userData.noAo = true; body.scale.setScalar(scale); g.add(body);
   const um = new THREE.Group();
   const canopy = new THREE.Mesh(umbrellaGeo, umbrellaMats[Math.floor(Math.random() * umbrellaMats.length)]); canopy.position.x = 0.22;
   um.add(canopy, new THREE.Mesh(handleGeo, handleMat)); um.visible = withUmbrella; g.add(um);
@@ -340,10 +345,16 @@ const MAX_LIFE: Record<string, Record<LifeKind, number>> = {     // walkers, sea
   high: { walkers: 36, sit: 8, stand: 7, bikes: 7, dogs: 3, cars: 90, parked: 560, trams: ROAD_TRAMS },
 };
 const LIFE_SHARE = [0.3, 0.45, 0.62, 0.78, 0.9, 1];     // share of the maximum at 0..5 finished plots
-// S0006 45: the centre plots (js/core/shopfronts.ts CENTRE_PLOTS) have about twice the people on foot on High; the other presets stay inside their own budget
-const CROWD: Record<string, number> = { low: 1.5, medium: 1.8, high: 2 };
-export function lifeCount(kind: LifeKind, plots: number, quality: string = settings.quality, crowd = false) {
-  const q = (MAX_LIFE[quality] || MAX_LIFE.high)[kind], max = crowd && (kind === 'walkers' || kind === 'sit' || kind === 'stand') ? Math.round(q * (CROWD[quality] ?? 2)) : q, share = LIFE_SHARE[Math.max(0, Math.min(5, Math.round(plots)))];
+// S0006 45: the centre plots (js/core/shopfronts.ts CENTRE_PLOTS) have denser crowds on foot; Južná trieda uses LIVELY (unchanged on Low so Low stays within 265 draw calls).
+const CROWD: Record<string, number> = { low: 1.5, medium: 2.0, high: 2.35 };
+const LIVELY: Record<string, number> = { low: 1, medium: 1.6, high: 1.9 };
+const MAX_ZEBRA_CROSSERS = 9;
+const crowdTier = (L?: Life | null): number => (L?.crowd ? 1 : L?.lively ? 2 : 0);
+export function lifeCount(kind: LifeKind, plots: number, quality: string = settings.quality, crowd: boolean | number = false) {
+  const q = (MAX_LIFE[quality] || MAX_LIFE.high)[kind];
+  const tier = typeof crowd === 'number' ? crowd : crowd ? 1 : 0;
+  const mult = tier === 1 ? (CROWD[quality] ?? 2) : tier === 2 ? (LIVELY[quality] ?? 1) : 1;
+  const max = tier && (kind === 'walkers' || kind === 'sit' || kind === 'stand') ? Math.round(q * mult) : q, share = LIFE_SHARE[Math.max(0, Math.min(5, Math.round(plots)))];
   // S0007 06: the car parks and kerb bays are full from the start, and so are the streets (at a third of the cars the city looked dead): parked and
   // moving cars do not grow with the district. The moving count is the most the road network carries without queues over two minutes (core soak).
   // S0007 08: nor do the trams: a line runs at its headway (the timetable of js/core/road-transit.ts) from the first minute, on every preset
@@ -384,7 +395,7 @@ export const People = {
     let n = 0; const inn = (q: THREE.Vector3) => { if (inSite(o, q.x, q.z)) n++; };
     for (const w of this.walkers) { inn(w.p.position); if (w.dog?.visible) inn(w.dog.position); }
     for (const f of this.folk) inn(f.p.position);
-    for (const c of this.cyclists) inn(c.g.position);
+    if (!xmasOn()) for (const c of this.cyclists) inn(c.g.position);
     return n;
   },
   setRoutes(list: WalkList) {
@@ -427,16 +438,17 @@ export const People = {
       p.position.set(spot.x, (spot.y ?? 0.05) + (sit ? SIT_DROP : 0), spot.z); p.rotation.y = spot.rot; this.folk.push({ p }); return p;
     };
     L.events?.setProgress(n);
-    const nSit = lifeCount('sit', n, undefined, !!L.crowd), sqSit = pick(L.sit.filter((q) => q.sq), nSit), otherSit = pick(L.sit.filter((q) => !q.sq), nSit), seated: Spot[] = [];
+    const tier = crowdTier(L);
+    const nSit = lifeCount('sit', n, undefined, tier), sqSit = pick(L.sit.filter((q) => q.sq), nSit), otherSit = pick(L.sit.filter((q) => !q.sq), nSit), seated: Spot[] = [];
     for (let i = 0; seated.length < nSit && (i < sqSit.length || i < otherSit.length); i++) { if (i < sqSit.length) seated.push(sqSit[i]); if (seated.length < nSit && i < otherSit.length) seated.push(otherSit[i]); }      // S0008 05: the benches of the square get every other seat, though they are far from the tower
     for (const s of seated) place(s, true);
-    for (const s of pick(L.stand, lifeCount('stand', n, undefined, !!L.crowd))) {
+    for (const s of pick(L.stand, lifeCount('stand', n, undefined, tier))) {
       const a = place({ ...s, y: 0.05 }, false); if (s.mate) this.folk[this.folk.length - 1].idle = { rate: 1.1 + Math.random() * 0.5, ph: Math.random() * 6, sip: false };
       if (s.mate) { const q = place({ x: s.x + Math.sin(s.rot) * 0.9, z: s.z + Math.cos(s.rot) * 0.9, rot: s.rot + Math.PI, y: 0.05 }, false); q.rotation.y += (Math.random() - 0.5) * 0.5; this.folk[this.folk.length - 1].idle = { rate: 1.3 + Math.random() * 0.5, ph: Math.random() * 6, sip: false }; }
       void a;
     }
     const routes = L.bikeRoutes.map((r) => ({ ...polyRoute(r.p), d: r.d, loop: r.loop })).filter((r) => r.len > 20 && r.d < 150).sort((a, b) => a.d - b.d);
-    const nb = lifeCount('bikes', n);
+    const nb = xmasOn() ? 0 : lifeCount('bikes', n);
     for (let i = 0; routes.length && i < nb; i++) {
       const r = routes[i % routes.length], g = new THREE.Group(), bike = new THREE.Mesh(bikeGeo(rnd(BIKE_COLORS)), bikeMat); bike.castShadow = true; g.add(bike);
       const wf = new THREE.Mesh(wheelGeo(), bikeMat), wr = new THREE.Mesh(wheelGeo(), bikeMat), crank = new THREE.Mesh(crankGeo(), bikeMat);
@@ -492,8 +504,8 @@ export const People = {
     for (const w of this.walkers) { removePerson(w.p); if (w.dog) scene.remove(w.dog); }
     this.walkers = []; let dogs = 0;
     this.buildLife(); this.applyTraffic();
-    const n = lifeCount('walkers', this.progress, undefined, !!this.life?.crowd);
-    const crossers = this.zebras.length ? Math.min(this.zebras.length * 3, Math.round(n * 0.4)) : 0;      // S0013 02: they come on at every zebra in turn (the pool)
+    const n = lifeCount('walkers', this.progress, undefined, crowdTier(this.life));
+    const crossers = this.zebras.length ? Math.min(this.zebras.length * 3, MAX_ZEBRA_CROSSERS, Math.round(n * 0.4)) : 0;      // S0013 02: cap zebra crossers so extra promenade crowds stay on footpaths and plazas without traffic soak risk
     let ck = 0; this.pool = crossers ? newWalkerPool(this.zebras, crossers, this.crossSeed) : null;
     for (let i = 0; i < n; i++) {
       const p = makePerson(false);
@@ -570,7 +582,15 @@ export const People = {
         if (cw.state === 'walk') { const dy = Math.atan2(Math.sin(yaw - w.p.rotation.y), Math.cos(yaw - w.p.rotation.y)); w.p.rotation.y += dy * Math.min(1, dt * 10); }       // turns at a corner of its way in a few frames
         if (cw.state === 'wait') this.waiting++;
       } else if (w.kind === 'plaza') {
-        let na = w.a + w.sp * dt * 0.5;
+        // Yield angular speed if another visible plaza walker is close ahead (keep walkers separated on the ring).
+        const wx = Math.cos(w.a) * w.r, wz = Math.sin(w.a) * w.r, dirX = -Math.sin(w.a) * Math.sign(w.sp), dirZ = Math.cos(w.a) * Math.sign(w.sp);
+        let speedK = 1;
+        for (const o of this.walkers) {
+          if (o === w || !o.p.visible || o.cw) continue;
+          const dx = o.p.position.x - wx, dz = o.p.position.z - wz, fwd = dx * dirX + dz * dirZ, lat = Math.abs(dx * -dirZ + dz * dirX);
+          if (fwd > 0 && fwd < 0.9 && lat < 0.75) { speedK = fwd < 0.6 ? 0 : (fwd - 0.6) / 0.3; break; }
+        }
+        let na = w.a + w.sp * speedK * dt * 0.5;
         if (this.blockers.length && inBasin(this.blockers, Math.cos(w.a) * w.r, Math.sin(w.a) * w.r)) { for (let k = 0; k < 80 && inBasin(this.blockers, Math.cos(w.a) * w.r, Math.sin(w.a) * w.r); k++) w.a += Math.sign(w.sp) * 0.03; na = w.a; }   // started inside a basin: step out
         else if (this.blockers.length && inBasin(this.blockers, Math.cos(na) * w.r, Math.sin(na) * w.r) && !inBasin(this.blockers, Math.cos(w.a) * w.r, Math.sin(w.a) * w.r)) w.sp = -w.sp;   // never walk into a basin: turn around
         else w.a = na;
@@ -581,18 +601,31 @@ export const People = {
         w.s ??= (w.rt * 0.37 % 1) * r.len; w.d ??= w.v > 0 ? 1 : -1;
         const off = r.off * (w.rt % 2 ? 1 : -1), at = (sv: number, dv: number) => { const [x, z, ux, uz] = along(r, sv); return [x - uz * dv * off, z + ux * dv * off, ux * dv, uz * dv]; };
         if (this.blockers.length) { for (let k = 0; k < 60; k++) { const q = at(w.s, w.d); if (!inBasin(this.blockers, q[0], q[1])) break; w.s = Math.max(0, Math.min(r.len, w.s + w.d * 0.8)); } }   // started inside a basin: step out
-        const s0 = w.s; w.s += w.d * Math.abs(w.v) * 0.6 * dt;
+        const s0 = w.s;
+        const [cx0, cz0, hx0, hz0] = at(w.s, w.d);
+        // Personal-space yielding along footpaths: slow/pause when another visible non-crossing walker is close directly ahead (never push laterally onto roads or bike lanes).
+        let speedK = 1;
+        for (const o of this.walkers) {
+          if (o === w || !o.p.visible || o.cw) continue;
+          const dx = o.p.position.x - cx0, dz = o.p.position.z - cz0;
+          const fwd = dx * hx0 + dz * hz0, lat = Math.abs(dx * -hz0 + dz * hx0);
+          if (fwd > 0.02 && fwd < 0.95 && lat < 0.65) {
+            const k = fwd < 0.68 ? 0 : (fwd - 0.68) / 0.27;
+            if (k < speedK) speedK = k;
+          }
+        }
+        w.s += w.d * Math.abs(w.v) * 0.6 * speedK * dt;
         if (w.s > r.len) { w.s = r.len; w.d = -1; } else if (w.s < 0) { w.s = 0; w.d = 1; }
         if (this.blockers.length) { const q = at(w.s, w.d), q0 = at(s0, w.d); if (inBasin(this.blockers, q[0], q[1]) && !inBasin(this.blockers, q0[0], q0[1])) { w.s = s0; w.d = -w.d; } }
         // S0006 01: at the zebra of a signalled arm a walker waits until the cars of that arm have red (and enough of it is left)
         if (this.signals && w.s !== s0) { const q = at(w.s, w.d), q0 = at(s0, w.d); if (walkerHold(this.signals.lights, this.signals.time(), q0[0], q0[1], q[0], q[1])) { w.s = s0; this.waiting++; } }
         const [px, pz, tx, tz] = at(w.s, w.d);
-        w.p.position.set(px, footY(this.heights, px, pz, 0.06) + Math.abs(Math.sin(w.ph)) * 0.06, pz);
+        w.p.position.set(px, footY(this.heights, px, pz, 0.06) + (speedK > 0.15 ? Math.abs(Math.sin(w.ph)) * 0.06 : 0), pz);
         w.p.rotation.y = Math.atan2(tx, tz);
         if (w.dog) {      // the dog follows its walker (S0006 21: it catches up with the new heading when the walker turns round at the end of a route, it does not jump)
           const dq = along(r, Math.max(0, Math.min(r.len, w.s - w.d * 1.1))), gx = dq[0], gz = dq[1];       // S0006 36: on the line of the route, 1.1 m behind (a walker turning round at the end must not leave its dog on the carriageway)
           if (!w.dog.userData.seen) { w.dog.position.set(gx, footY(this.heights, gx, gz), gz); w.dog.userData.seen = true; } else { const k = Math.min(1, dt * 7); w.dog.position.x += (gx - w.dog.position.x) * k; w.dog.position.z += (gz - w.dog.position.z) * k; }
-          w.dog.position.y = footY(this.heights, w.dog.position.x, w.dog.position.z) + Math.abs(Math.sin(w.ph * 1.3)) * 0.04; w.dog.rotation.y = Math.atan2(tx, tz); w.dog.visible = true;
+          w.dog.position.y = footY(this.heights, w.dog.position.x, w.dog.position.z) + (speedK > 0.15 ? Math.abs(Math.sin(w.ph * 1.3)) * 0.04 : 0); w.dog.rotation.y = Math.atan2(tx, tz); w.dog.visible = true;
         }
       } else {
         w.pos += w.v * dt; if (w.pos > 120) w.pos -= 240; if (w.pos < -120) w.pos += 240;
@@ -633,6 +666,10 @@ export const People = {
         const u = f.p.userData.u; f.idle.ph += dt * f.idle.rate; u.uPhase.value = f.idle.ph;
         if (f.idle.sip) { u.uRaise.value = 2; u.uAmp.value = 0; } else { u.uRaise.value = 0; u.uAmp.value = 0.14; }
       }
+    }
+    if (xmasOn() && this.cyclists.length) {
+      for (const c of this.cyclists) { scene.remove(c.g); c.rider.userData.body.geometry.dispose(); c.rider.userData.body.material.dispose(); }
+      this.cyclists = [];
     }
     for (const c of this.cyclists) {
       // S0006 21: a closed route is ridden round; at the end of an open one the cyclist stops, turns on the spot (U_TURN s) and rides back: nobody shrinks away and appears at the start

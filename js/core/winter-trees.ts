@@ -17,5 +17,5 @@ export function winterVariant(x: number, z: number): WinterName {
 }
 /** True when the far, simpler mesh is used: far from the site, or on Low. */
 export const winterUsesLod = (x: number, z: number, low: boolean): boolean => low || Math.hypot(x, z) > WINTER_TREES.lodDist;
-/** Hysteresis: the swap turns on above `on` and off below `off`, in between it stays as it was. */
-export const winterShown = (snow: number, was: boolean): boolean => (was ? snow > WINTER_TREES.off : snow > WINTER_TREES.on);
+/** Hysteresis: winter trees only show when Christmas mode is on; there the swap turns on above `on` and off below `off`, in between it stays as it was. */
+export const winterShown = (snow: number, was: boolean, xmas = false): boolean => xmas && (was ? snow > WINTER_TREES.off : snow > WINTER_TREES.on);

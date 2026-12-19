@@ -312,8 +312,9 @@ export function makeRoof(pos: THREE.Vector3, typeId: string = 'panel', plotId: s
 
 // ── tower crane: Blender GLB rig (assets/models/crane.glb, S0011 03) with procedural fallback before load ──
 const latMat = (t: THREE.Texture) => stretchFog(new THREE.MeshStandardMaterial({ map: t, transparent: true, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.6 }));
-// the crane stretches its fog distance (craneFog, world.ts) so it fades in fog and snow while the block and the tower top stay clear
+// the crane stretches its fog distance (craneFog, world.ts) and stays clean of blotchy snow patches on thin lattice steel
 const stretchFog = <M extends THREE.Material>(m: M): M => {
+  m.userData.noSnow = true;
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uCraneFog = craneFog;
     sh.vertexShader = sh.vertexShader.replace('void main() {', 'uniform float uCraneFog;\nvoid main() {').replace('#include <fog_vertex>', '#include <fog_vertex>\n#ifdef USE_FOG\n vFogDepth *= uCraneFog;\n#endif');
@@ -334,8 +335,8 @@ const fbApex = new THREE.Mesh(new THREE.ConeGeometry(0.9, 5, 4), latMat(latticeT
 const fbBeacon = new THREE.Mesh(new THREE.SphereGeometry(0.25, 8, 6), new THREE.MeshBasicMaterial({ color: 0xff3030 })); craneFallback.add(fbBeacon);
 const fbTrolley = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.6, 1.6), stretchFog(new THREE.MeshStandardMaterial({ color: 0x333333 }))); craneFallback.add(fbTrolley);
 const fbHookBlock = new THREE.Group();
-const fbHb = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.9, 0.5), new THREE.MeshStandardMaterial({ color: 0xffc21a, roughness: 0.4 }));
-const fbHk = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.09, 6, 12, Math.PI * 1.4), new THREE.MeshStandardMaterial({ color: 0x555555, metalness: 0.7, roughness: 0.3 }));
+const fbHb = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.9, 0.5), new THREE.MeshStandardMaterial({ color: 0xffc21a, roughness: 0.4, userData: { noSnow: true } }));
+const fbHk = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.09, 6, 12, Math.PI * 1.4), new THREE.MeshStandardMaterial({ color: 0x555555, metalness: 0.7, roughness: 0.3, userData: { noSnow: true } }));
 fbHk.position.y = -0.7; fbHk.rotation.z = Math.PI * 0.8; fbHookBlock.add(fbHb, fbHk); scene.add(fbHookBlock);
 for (const m of [fbMast, fbJib, fbCjib, fbWeight, fbCab, fbHb]) m.castShadow = true;
 
@@ -371,9 +372,11 @@ function buildCraneRig(root: THREE.Object3D): CraneRig | null {
   }
   if (!atlasSrc || !beaconSrc) return null;
   const atlasMat = stretchFog(atlasSrc.clone());
+  atlasMat.userData.noSnow = true;
   atlasMat.emissive.set(0xffffff); atlasMat.emissiveIntensity = 0;
   glowMats.push(atlasMat);
   const beaconMat = stretchFog(beaconSrc.clone());
+  beaconMat.userData.noSnow = true;
   beaconMat.emissiveIntensity = 0;
 
   const group = new THREE.Group(); group.name = 'tower-crane';

@@ -133,7 +133,7 @@ const area = (p) => { let a = 0; for (let i = 0, n = p.length / 2; i < n; i++) {
 // road type -> [class, width in metres]
 const ROAD = {
   motorway: ['main', 12], trunk: ['main', 12], primary: ['main', 11], secondary: ['main', 10], tertiary: ['street', 8],
-  unclassified: ['street', 7], residential: ['street', 7], living_street: ['street', 6], service: ['lane', 4.5],
+  unclassified: ['street', 7], residential: ['street', 7], living_street: ['street', 6], busway: ['street', 6], service: ['lane', 4.5],
   pedestrian: ['walk', 6], footway: ['path', 2.5], path: ['path', 2], cycleway: ['path', 2.5], steps: ['path', 2], track: ['path', 3],
 };
 // S0004 13: which buildings get the modern kit (see styleAreas / historicCore above)
@@ -191,6 +191,9 @@ function extract(site, keep, outId) {
   const seen = new Set();
   const out = { id: outId, source: 'OpenStreetMap contributors, ODbL', site, half: keep, frame: 'metres, x east, z south, origin = site', roads: [], rails: [], oldRails: [], stops: [], parking: [], buildings: [], parks: [], water: [], names: [], crossings: [], signals: [], routes: [] };
   const inKeep = (x, z) => Math.abs(x) < keep && Math.abs(z) < keep;
+  // Ways used by route=bus relations: transit-mall stretches tagged highway=pedestrian with bus/psv access become bus-only streets instead of footways.
+  const busRouteWays = new Set();
+  for (const el of raw.elements) if (el.type === 'relation' && el.tags?.route === 'bus') for (const m of el.members || []) if (m.type === 'way' && !/^(platform|stop)/.test(m.role || '')) busRouteWays.add(m.ref);
 
   for (const w of raw.elements) {
     // S0007 01: crossing and signal nodes (a point on the way they belong to): { p, c: crossing=*, m: crossing:markings, r: crossing_ref }, { p, d: traffic_signals:direction }
@@ -232,15 +235,22 @@ function extract(site, keep, outId) {
       if (m && !b.k) b.m = m;
       out.buildings.push(b);
     } else if (t.highway && ROAD[t.highway]) {
-      const [k, w0] = ROAD[t.highway]; const lanes = parseFloat(t.lanes);
+      const busMall = t.highway === 'busway' || (t.highway === 'pedestrian' && (/^(yes|designated)$/.test(t.bus || '') || /^(yes|designated)$/.test(t.psv || '') || busRouteWays.has(w.id)));
+      const [k, w0] = busMall ? ['street', 6] : ROAD[t.highway]; const lanes = parseFloat(t.lanes);
       // one-way: 'yes' runs along the way, '-1' against it; roundabouts and motorway links are one-way by default (S0004 15)
-      const ow = /^(yes|true|1)$/.test(t.oneway) || t.junction === 'roundabout' ? 1 : t.oneway === '-1' ? -1 : 0;
+      const ow = /^(yes|true|1)$/.test(t.oneway) || t.junction === 'roundabout' ? 1 : t.oneway === '-1' ? -1 : (busMall ? 1 : 0);
       const LANE_W = 3.4;                                              // a real city lane is 3.0 - 3.5 m; a carriageway is lanes x lane width (the tag `width` wins)
       const wd = parseFloat(t.width) || (lanes > 0 && k !== 'path' ? (ow && lanes === 1 ? Math.max(6, lanes * LANE_W) : Math.max(w0, lanes * LANE_W)) : w0);
       const r = { k, w: r1(wd), p }; if (t.bridge) r.br = 1; if (t.tunnel) continue; if (t.name) r.n = t.name;
-      if (k !== 'path' && k !== 'walk') { r.id = w.id; const tg = laneTags(t); if (tg) r.tg = tg; }       // S0007 01: the way id (route members) and the lane tags as OSM has them
+      if (k !== 'path' && k !== 'walk') {
+        r.id = w.id; const tg = laneTags(t) || {};
+        if (busMall && !tg['bus:lanes'] && !tg['bus:lanes:forward'] && !tg['bus:lanes:backward'] && !tg['psv:lanes']) {
+          tg.lanes = String(lanes > 0 ? lanes : 1); tg.oneway = ow === -1 ? '-1' : 'yes'; tg['bus:lanes'] = 'designated';
+        }
+        if (Object.keys(tg).length) r.tg = tg;
+      }       // S0007 01: the way id (route members) and the lane tags as OSM has them
       if (ow && (k === 'main' || k === 'street' || k === 'lane' || t.highway === 'cycleway')) r.ow = ow;       // (S0007 09: a one-way cycleway too)
-      if (lanes > 0 && (k === 'main' || k === 'street')) r.ln = lanes;                   // lanes of this way (all directions together)
+      if ((lanes > 0 || busMall) && (k === 'main' || k === 'street')) r.ln = lanes > 0 ? lanes : 1;                   // lanes of this way (all directions together)
       const cyc = Object.keys(t).filter((x) => x.startsWith('cycleway')).map((x) => t[x]).concat(t.bicycle === 'designated' ? ['lane'] : []);
       if (t.highway === 'cycleway') r.bike = 2; else if (cyc.some((v) => v && v !== 'no' && v !== 'none')) r.bike = 1;   // 2: own cycle path, 1: lane on the street
       out.roads.push(r);

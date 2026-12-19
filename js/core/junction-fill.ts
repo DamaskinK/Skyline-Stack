@@ -3,8 +3,8 @@
 //   fillet   between two neighbouring arms whose edges cross (a corner of the junction): the corner of the sidewalk block is rounded off with a curve (radius by street class);
 //   taper    between two neighbouring arms that run on in line with different widths: a wedge from the wide arm's corner to the narrow arm's edge, `TAPER` m along the narrow arm.
 // Each fill is a ring to be laid at the carriageway height, plus the curve its kerb follows. Pure and deterministic. Frame: metres, x east, z south.
-import { lineLength, pointLine, roadLine } from './geometry2d.js';
-import type { Line, Ring } from './geometry2d.js';
+import { lineLength, pointInRing, pointLine, pointSeg, ringArea, ringBox, roadLine } from './geometry2d.js';
+import type { Box4, Line, Ring } from './geometry2d.js';
 import type { OsmRoad } from '../types.js';
 
 export const TAPER = 12;                // m: a width change is spread over at least this much of the narrower street
@@ -13,10 +13,10 @@ export const FILLET_MAX_DEG = 150;      // a gap between two arms wider than thi
 const MIN_GAP_DEG = 20;                 // arms closer than this are the branches of a fork: pointed island, no fillet
 export interface Fill { ring: Ring; kerb: number[][]; purge: number[][]; x: number; z: number; kind: 'fillet' | 'taper'; arms: [number, number] }
 
-interface Arm { ri: number; dx: number; dz: number; w: number; len: number; end: boolean }
+interface Arm { ri: number; dx: number; dz: number; w: number; len: number; end: boolean; line: Line }
 const radius = (w: number): number => (w >= 10 ? 6 : w >= 7 ? 4.5 : 3.2);
 
-/** The point at distance d along a line from its first vertex, and the direction there. */
+/** The point at distance d along a line from its first vertex. */
 function along(p: Line, d: number): [number, number] {
   let x = p[0], z = p[1], left = d;
   for (let i = 2; i + 1 < p.length && left > 1e-6; i += 2) {
@@ -24,6 +24,17 @@ function along(p: Line, d: number): [number, number] {
     if (l >= left) { x += (p[i] - x) * left / l; z += (p[i + 1] - z) * left / l; left = 0; } else { x = p[i]; z = p[i + 1]; left -= l; }
   }
   return [x, z];
+}
+/** Point and unit forward tangent at distance d along a line from its first vertex. */
+function alongAt(p: Line, d: number): [number, number, number, number] {
+  let x = p[0], z = p[1], left = Math.max(0, d), tx = 1, tz = 0;
+  for (let i = 2; i + 1 < p.length; i += 2) {
+    const dx = p[i] - x, dz = p[i + 1] - z, l = Math.hypot(dx, dz);
+    if (l > 1e-6) { tx = dx / l; tz = dz / l; }
+    if (l >= left) return [x + tx * left, z + tz * left, tx, tz];
+    x = p[i]; z = p[i + 1]; left -= l;
+  }
+  return [x, z, tx, tz];
 }
 const rev = (p: Line): Line => { const o: number[] = []; for (let i = p.length - 2; i >= 0; i -= 2) o.push(p[i], p[i + 1]); return o; };
 
@@ -33,7 +44,7 @@ export function junctionFills(roads: OsmRoad[], half = 1e9): Fill[] {
   const addArm = (x: number, z: number, line: Line, ri: number, w: number, end: boolean): void => {
     const [qx, qz] = along(line, 6), l = Math.hypot(qx - x, qz - z); if (l < 1) return;
     const k = key(x, z), o = nodes.get(k) || nodes.set(k, { x, z, arms: [] }).get(k) as { x: number; z: number; arms: Arm[] };
-    o.arms.push({ ri, dx: (qx - x) / l, dz: (qz - z) / l, w, len: lineLength(line), end });
+    o.arms.push({ ri, dx: (qx - x) / l, dz: (qz - z) / l, w, len: lineLength(line), end, line });
   };
   roads.forEach((r, ri) => {
     if (!car(r) || r.p.length < 4) return;
@@ -73,11 +84,29 @@ export function junctionFills(roads: OsmRoad[], half = 1e9): Fill[] {
       }
       if (deg > FILLET_MAX_DEG && deg < 182) {
         if (Math.abs(A.w - B.w) < 0.3) continue;
-        const [, N, uW, uN] = A.w > B.w ? [A, B, [uAx, uAz], [uBx, uBz]] as const : [B, A, [uBx, uBz], [uAx, uAz]] as const;
-        const cWx = nd.x + uW[0], cWz = nd.z + uW[1], cNx = nd.x + uN[0], cNz = nd.z + uN[1], T = Math.min(Math.max(TAPER, TAPER_RATE * Math.hypot(cWx - cNx, cWz - cNz)), N.len * 0.5), qx = nd.x + N.dx * T + uN[0], qz = nd.z + N.dz * T + uN[1];
-        if (Math.hypot(cWx - cNx, cWz - cNz) < 0.15 || T < 3) continue;
-        if (covered((cWx + cNx + qx) / 3, (cWz + cNz + qz) / 3, [A.ri, B.ri])) continue;
-        out.push({ ring: [cWx, cWz, cNx, cNz, qx, qz], kerb: [[cWx, cWz, qx, qz]], purge: [[cNx, cNz, qx, qz]], x: nd.x, z: nd.z, kind: 'taper', arms: [A.ri, B.ri] });
+        // Follow the narrower arm's real rounded centerline so tapers hug curving slip roads instead of shooting off on a straight tangent
+        const [W, N, uW, uN, side] = A.w > B.w ? [A, B, [uAx, uAz], [uBx, uBz], -1] as const : [B, A, [uBx, uBz], [uAx, uAz], 1] as const;
+        const cWx = nd.x + uW[0], cWz = nd.z + uW[1], cNx = nd.x + uN[0], cNz = nd.z + uN[1], stepW = Math.hypot(cWx - cNx, cWz - cNz);
+        const T = Math.min(Math.max(TAPER, TAPER_RATE * stepW), N.len * 0.5);
+        if (stepW < 0.15 || T < 3) continue;
+        const hW = W.w / 2, hN = N.w / 2, K = Math.max(1, Math.ceil(T / 2.5));
+        const outer: [number, number][] = [[cWx, cWz]], inner: [number, number][] = [[cNx, cNz]];
+        for (let k = 1; k <= K; k++) {
+          const f = k / K, [cx, cz, tx, tz] = alongAt(N.line, T * f), nx = -tz * side, nz = tx * side, off = hW + (hN - hW) * f;
+          outer.push([cx + nx * off, cz + nz * off]); inner.push([cx + nx * hN, cz + nz * hN]);
+        }
+        const ring: number[] = [];
+        for (const [x, z] of outer) ring.push(x, z);
+        for (let k = inner.length - 2; k >= 0; k--) ring.push(inner[k][0], inner[k][1]);
+        if (Math.abs(ringArea(ring)) < 0.05) continue;
+        const mid = Math.floor(K / 2);
+        if (covered((outer[mid][0] + inner[mid][0]) / 2, (outer[mid][1] + inner[mid][1]) / 2, [A.ri, B.ri])) continue;
+        const kerb: number[][] = [], purge: number[][] = [];
+        for (let k = 0; k < K; k++) {
+          kerb.push([outer[k][0], outer[k][1], outer[k + 1][0], outer[k + 1][1]]);
+          purge.push([inner[k][0], inner[k][1], inner[k + 1][0], inner[k + 1][1]]);
+        }
+        out.push({ ring, kerb, purge, x: nd.x, z: nd.z, kind: 'taper', arms: [A.ri, B.ri] });
         continue;
       }
       if (deg >= 3 && deg < MIN_GAP_DEG) {
@@ -108,7 +137,69 @@ export function junctionFills(roads: OsmRoad[], half = 1e9): Fill[] {
       out.push({ ring, kerb, purge: [[px, pz, ax, az], [px, pz, bx, bz]], x: nd.x, z: nd.z, kind: 'fillet', arms: [A.ri, B.ri] });
     }
   }
+  // Keep only true exterior asphalt-to-non-asphalt kerbs: drop any fill kerb segment that runs inside another carriageway,
+  // deep inside its own curving arm, strictly inside another fill, or has asphalt on both sides (interior seam of a multi-way junction).
+  filterExteriorKerbs(out, roads);
   return out;
+}
+
+function filterExteriorKerbs(fills: Fill[], roads: OsmRoad[]): void {
+  if (!fills.length) return;
+  const allCars: { ri: number; l: Line; h: number; box: Box4 }[] = [];
+  roads.forEach((r, ri) => {
+    if ((r.k !== 'main' && r.k !== 'street' && r.k !== 'lane') || r.p.length < 4) return;
+    const l = roadLine(r.p, r.w);
+    allCars.push({ ri, l, h: r.w / 2, box: ringBox(l) });
+  });
+  const fillBoxes = fills.map((f) => ringBox(f.ring));
+  const ringEdgeDist = (x: number, z: number, r: Ring): number => {
+    let d = Infinity;
+    for (let i = 0, n = r.length / 2; i < n; i++) { const j = (i + 1) % n; d = Math.min(d, pointSeg(x, z, r[2 * i], r[2 * i + 1], r[2 * j], r[2 * j + 1])); }
+    return d;
+  };
+  const onAsphalt = (x: number, z: number): boolean => {
+    for (const c of allCars) if (x >= c.box[0] - c.h - 0.05 && x <= c.box[2] + c.h + 0.05 && z >= c.box[1] - c.h - 0.05 && z <= c.box[3] + c.h + 0.05 && pointLine(x, z, c.l) < c.h + 0.04) return true;
+    for (let j = 0; j < fills.length; j++) { const b = fillBoxes[j]; if (x >= b[0] && x <= b[2] && z >= b[1] && z <= b[3] && pointInRing(fills[j].ring, x, z)) return true; }
+    return false;
+  };
+  const insideAsphalt = (x: number, z: number, self: number, arms: [number, number]): boolean => {
+    for (const c of allCars) {
+      if (x < c.box[0] - c.h || x > c.box[2] + c.h || z < c.box[1] - c.h || z > c.box[3] + c.h) continue;
+      const margin = arms.includes(c.ri) ? 0.22 : 0.08;
+      if (pointLine(x, z, c.l) < c.h - margin) return true;
+    }
+    for (let j = 0; j < fills.length; j++) {
+      if (j === self) continue;
+      const b = fillBoxes[j];
+      if (x >= b[0] && x <= b[2] && z >= b[1] && z <= b[3] && pointInRing(fills[j].ring, x, z) && ringEdgeDist(x, z, fills[j].ring) > 0.05) return true;
+    }
+    return false;
+  };
+  fills.forEach((f, fi) => {
+    if (!f.kerb.length) return;
+    const pieces: { seg: number[]; keep: boolean; len: number }[] = [];
+    for (const k of f.kerb) {
+      const dx = k[2] - k[0], dz = k[3] - k[1], l = Math.hypot(dx, dz); if (l < 0.05) continue;
+      const n = Math.max(1, Math.ceil(l / 0.8)), nx = -dz / l, nz = dx / l;
+      for (let s = 0; s < n; s++) {
+        const ax = k[0] + dx * s / n, az = k[1] + dz * s / n, bx = k[0] + dx * (s + 1) / n, bz = k[1] + dz * (s + 1) / n;
+        const mx = (ax + bx) / 2, mz = (az + bz) / 2, pl = l / n;
+        const interior = [0.2, 0.5, 0.8].some((t) => insideAsphalt(ax + (bx - ax) * t, az + (bz - az) * t, fi, f.arms))
+          || (onAsphalt(mx + nx * 0.30, mz + nz * 0.30) && onAsphalt(mx - nx * 0.30, mz - nz * 0.30));
+        pieces.push({ seg: [ax, az, bx, bz], keep: !interior, len: pl });
+      }
+    }
+    // Drop tiny disconnected kerb specks (< 0.5 m) left after clipping interior spans
+    const clean: number[][] = [];
+    for (let i = 0; i < pieces.length;) {
+      if (!pieces[i].keep) { i++; continue; }
+      let j = i, runLen = 0;
+      while (j < pieces.length && pieces[j].keep && (j === i || Math.hypot(pieces[j].seg[0] - pieces[j - 1].seg[2], pieces[j].seg[1] - pieces[j - 1].seg[3]) < 0.05)) { runLen += pieces[j].len; j++; }
+      if (runLen >= 0.5) for (let u = i; u < j; u++) clean.push(pieces[u].seg);
+      i = j;
+    }
+    f.kerb = clean;
+  });
 }
 
 /** Narrow divided-street intersection medians crossed by a tram track (e.g., Terasa junction 1 Toryská slivers): bridges the facing inner edges of parallel crossing carriageways

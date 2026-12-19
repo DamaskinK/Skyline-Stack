@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { planNearRing, auditPlan } from '../../js/core/placement.js';
 import { lightState, PHASE } from '../../js/core/street-detail.js';
-import { pointInRing, pointLine } from '../../js/core/geometry2d.js';
+import { junctionFills } from '../../js/core/junction-fill.js';
+import { pointInRing, pointLine, pointSeg, roadLine } from '../../js/core/geometry2d.js';
+import type { OsmRoad } from '../../js/types.js';
 
 const dir = 'assets/levels/kosice/plots/';
 describe('street detail (S0004 03)', () => {
@@ -36,5 +38,46 @@ describe('car-park aisles', () => {
     let paint = 0; for (const m of plan.roads?.markings ?? []) for (let i = 0; i < m.p.length; i += 2) if (onAisle(m.p[i], m.p[i + 1]) && !(plan.osm.roads as { k: string; p: number[]; w: number }[]).some((r) => (r.k === 'main' || r.k === 'street') && pointLine(m.p[i], m.p[i + 1], r.p) < r.w / 2)) paint++;
     expect(aisles.length).toBeGreaterThan(0);
     expect({ kerbs, paint }).toEqual({ kerbs: 0, paint: 0 });
+  });
+});
+
+describe('junction kerbs stay strictly exterior and clear of zebras', () => {
+  const edgeDist = (x: number, z: number, r: number[]): number => {
+    let d = Infinity;
+    for (let i = 0, n = r.length / 2; i < n; i++) { const j = (i + 1) % n; d = Math.min(d, pointSeg(x, z, r[2 * i], r[2 * i + 1], r[2 * j], r[2 * j + 1])); }
+    return d;
+  };
+  it('a taper onto a curving narrow arm hugs the curve instead of cutting straight across the carriageway', () => {
+    const roads: OsmRoad[] = [
+      { k: 'street', w: 10, p: [0, 60, 0, 0] },
+      { k: 'street', w: 6, p: [0, 0, -2, -10, -10, -22, -24, -30] },
+    ];
+    const fills = junctionFills(roads);
+    expect(fills.length).toBeGreaterThan(0);
+    const curve = roadLine(roads[1].p, roads[1].w);
+    for (const f of fills) for (const k of f.kerb) {
+      const mx = (k[0] + k[2]) / 2, mz = (k[1] + k[3]) / 2;
+      expect(pointLine(mx, mz, curve)).toBeGreaterThanOrEqual(roads[1].w / 2 - 0.25);
+    }
+  });
+  const ids = ['terasa', 'juzna', 'kulturpark', 'hlavna-south', 'cathedral'];
+  for (const id of ids) it(`${id}: no junction-fill kerb sits inside a carriageway or another fill, and no kerb slices a zebra`, () => {
+    const osm = JSON.parse(readFileSync(`${dir}${id}.json`, 'utf8')), plan = planNearRing(osm);
+    const fills = junctionFills(plan.osm.roads, plan.osm.half);
+    const cars = plan.osm.roads.map((r, ri) => ({ r, ri, l: roadLine(r.p, r.w) })).filter((o) => (o.r.k === 'main' || o.r.k === 'street' || o.r.k === 'lane') && o.r.p.length >= 4);
+    let inRoad = 0, inOtherFill = 0, inZebra = 0;
+    fills.forEach((f, fi) => {
+      for (const k of f.kerb) {
+        const mx = (k[0] + k[2]) / 2, mz = (k[1] + k[3]) / 2;
+        if (cars.some((c) => pointLine(mx, mz, c.l) < c.r.w / 2 - (f.arms.includes(c.ri) ? 0.23 : 0.09))) inRoad++;
+        if (fills.some((o, oi) => oi !== fi && pointInRing(o.ring, mx, mz) && edgeDist(mx, mz, o.ring) > 0.06)) inOtherFill++;
+      }
+    });
+    const zebras = plan.detail.zebras.map((z) => ({ x: z.x, z: z.z, tx: Math.sin(z.rot), tz: Math.cos(z.rot), hw: z.w / 2 + 0.12 }));
+    for (const k of plan.detail.kerbs) {
+      const mx = (k[0] + k[2]) / 2, mz = (k[1] + k[3]) / 2;
+      if (zebras.some((z) => Math.abs((mx - z.x) * z.tx + (mz - z.z) * z.tz) < 1.65 && Math.abs(-(mx - z.x) * z.tz + (mz - z.z) * z.tx) < z.hw)) inZebra++;
+    }
+    expect({ inRoad, inOtherFill, inZebra }).toEqual({ inRoad: 0, inOtherFill: 0, inZebra: 0 });
   });
 });

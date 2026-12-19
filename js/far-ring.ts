@@ -25,6 +25,8 @@ import { FAR_IDS as urbanFarIds, landmarkFootprints as urbanFootprints } from '.
 import { KOSICE_LANDMARKS } from './core/landmark-sites.js';
 import { circleRing } from './core/geometry2d.js';
 import type { Box4 } from './core/geometry2d.js';
+import { inOuterRing } from './core/corridor.js';
+import type { OuterRing } from './core/corridor.js';
 import type { Pt2 } from './types.js';
 
 const EXT = 6500, TEX = 9000, EXT2 = 20000, TEX2 = 20000, EXT_A = 2200, TEX_A = 4000;                      // terrain radius round the plot (the detailed heightmap covers +-7000 m round the city site; the outer ring runs to 20 km)
@@ -217,7 +219,52 @@ function finishedSiteCircles(): { x: number; z: number; r: number }[] {
 // opts.plot = { x, z }: where the plot (= the origin of the near ring) lies in the city frame, metres (default: the city's site).
 // opts.inner: half-size of the square round the plot that the near ring already fills. opts.clear: [{ x, z, r }] circles (city frame) with hand-built landmarks.
 // S0006 31: the far city of the last build can be made again with a bucket function (js/corridor.ts takes the buildings along a flight out into meshes of their own and swaps them for detailed ones)
-let FAR_STATE: { group: THREE.Group; opts: FarCityOpts } | null = null;
+interface FarState {
+  group: THREE.Group;
+  opts: FarCityOpts;
+  outer: OuterRing | null;
+  outerMembers: { i: number; H: number }[] | null;
+  stashed: THREE.Object3D[] | null;
+}
+let FAR_STATE: FarState | null = null;
+export interface MiddleFarSnapshot { farState: FarState | null; flat: Pt2 | null; plotElev: number }
+export function saveMiddleFarState(): MiddleFarSnapshot { return { farState: FAR_STATE, flat: FLAT, plotElev: PLOT_ELEV }; }
+export function restoreMiddleFarState(s: MiddleFarSnapshot): void { FAR_STATE = s.farState; FLAT = s.flat; PLOT_ELEV = s.plotElev; }
+export const farOuterRing = (): OuterRing | null => FAR_STATE?.outer ?? null;
+export const farExcludeRings = (): number[][] => FAR_STATE?.opts.exclude ?? [];
+/** Consumes the pending outer-ring building list produced by the latest `buildMiddleFar`. */
+export function takeFarOuterContext(): { group: THREE.Group; outer: OuterRing; members: { i: number; H: number }[]; exclude: number[][] } | null {
+  const st = FAR_STATE;
+  if (!st || !st.outer || !st.outerMembers) return null;
+  const members = st.outerMembers;
+  st.outerMembers = null;
+  return { group: st.group, outer: st.outer, members, exclude: st.opts.exclude };
+}
+/** Stashes the base far-city meshes (hidden, kept in place for disposal) and builds bucketed flight-corridor far-city meshes (`city-flight-*`). */
+export function beginCorridorFarCity(bucket: (x: number, z: number) => number): { group: THREE.Group; result: FarCityResult } | null {
+  const st = FAR_STATE, C = farCity(); if (!st || !C) return null;
+  const oldFlight: THREE.Object3D[] = [];
+  st.group.traverse((o) => { if (/^city-flight-/.test(o.name)) oldFlight.push(o); });
+  for (const o of oldFlight) { st.group.remove(o); (o as THREE.Mesh).geometry?.dispose(); }
+  if (!st.stashed) {
+    const base: THREE.Object3D[] = [];
+    for (const c of st.group.children) if (c.name === 'city-facades' || c.name === 'city-plain') { c.visible = false; base.push(c); }
+    st.stashed = base;
+  }
+  const result = buildFarCity(st.group, plainMaterial(), { ...st.opts, bucket, namePrefix: 'city-flight' });
+  return result ? { group: st.group, result } : null;
+}
+/** Removes flight-corridor far-city meshes (`city-flight-*`) and restores the stashed 2-mesh base far city with zero rebuild cost. */
+export function endCorridorFarCity(): void {
+  const st = FAR_STATE; if (!st) return;
+  const drop: THREE.Object3D[] = [];
+  st.group.traverse((o) => { if (/^city-flight-/.test(o.name)) drop.push(o); });
+  for (const o of drop) { st.group.remove(o); (o as THREE.Mesh).geometry?.dispose(); }
+  if (st.stashed) {
+    for (const o of st.stashed) o.visible = true;
+    st.stashed = null;
+  }
+}
 export function rebuildFarCity(bucket: (x: number, z: number) => number): { group: THREE.Group; result: FarCityResult } | null {
   const st = FAR_STATE, C = farCity(); if (!st || !C) return null;
   const drop: THREE.Object3D[] = []; st.group.traverse((o) => { if (/^city-(facades|plain|corridor)/.test(o.name)) drop.push(o); });
@@ -225,9 +272,10 @@ export function rebuildFarCity(bucket: (x: number, z: number) => number): { grou
   const result = buildFarCity(st.group, plainMaterial(), { ...st.opts, bucket });
   return result ? { group: st.group, result } : null;
 }
-export interface MiddleFarOptions { plot?: Pt2; inner?: number; clear?: { x: number; z: number; r: number }[] }
+export interface MiddleFarOptions { plot?: Pt2; inner?: number; clear?: { x: number; z: number; r: number }[]; outer?: OuterRing | null }
 export function buildMiddleFar(opts: MiddleFarOptions = {}): THREE.Group {
   const plot = opts.plot || { x: 0, z: 0 }, inner = opts.inner || 340, clear = [...(opts.clear || []), ...(opts.plot ? finishedSiteCircles() : [])];
+  const outer = opts.outer ?? null;
   FLAT = opts.plot ? plot : null; PLOT_ELEV = elevation(plot.x, plot.z);
   const group = new THREE.Group(); group.name = 'middle-far-ring';
   group.position.set(-plot.x, 0, -plot.z);                                           // city frame -> frame of the plot
@@ -237,11 +285,15 @@ export function buildMiddleFar(opts: MiddleFarOptions = {}): THREE.Group {
   group.userData.rules = { near: nearBox, clear: clear.map((c) => circleRing(c.x, c.z, c.r, 16)), riverX, riverClear: RIVER_CLEAR };
   group.add(terrainMesh(0, EXT_A, 48, 256, 1.8, TEX_A, groundTexture(false, true), 0, 'terrain'), terrainMesh(EXT_A - 100, EXT, 40, 256, 1.0, TEX, groundTexture(false), 0.4, 'terrain-mid'), terrainMesh(EXT - 150, EXT2, 56, 512, 1.5, TEX2, groundTexture(true), 0.7, 'terrain-outer'), ...(riverMesh(nearBox) ? [riverMesh(nearBox) as THREE.Mesh] : []));
   replaceFarBuildings(auparkFarIds); replaceFarBuildings(casinoFarIds); replaceFarBuildings(dargovFarIds); replaceFarBuildings(urbanFarIds);
-  const farOpts: FarCityOpts = { plot, nearBox, clear, terrainY, riverEdge, exclude: [...landmarkFootprints(), ...civicFootprints(KOSICE_LANDMARKS), ...parkFootprints(KOSICE_LANDMARKS), ...auparkFootprints(KOSICE_LANDMARKS), ...casinoFootprints(KOSICE_LANDMARKS), ...dargovFootprints(KOSICE_LANDMARKS), ...urbanFootprints(KOSICE_LANDMARKS)].map((f) => f.ring) };
-  FAR_STATE = { group, opts: farOpts };
+  const farOpts: FarCityOpts = {
+    plot, nearBox, clear, terrainY, riverEdge,
+    exclude: [...landmarkFootprints(), ...civicFootprints(KOSICE_LANDMARKS), ...parkFootprints(KOSICE_LANDMARKS), ...auparkFootprints(KOSICE_LANDMARKS), ...casinoFootprints(KOSICE_LANDMARKS), ...dargovFootprints(KOSICE_LANDMARKS), ...urbanFootprints(KOSICE_LANDMARKS)].map((f) => f.ring),
+    outer: outer ? (x, z) => inOuterRing(outer, x, z) : undefined,
+  };
   const res = buildFarCity(group, plainMaterial(), farOpts);
+  FAR_STATE = { group, opts: farOpts, outer, outerMembers: res?.outerMembers ?? null, stashed: null };
   const tr = buildFarTrees(group, plainMaterial(), { plot, nearBox, clear, terrainY, riverEdge });
-  const { proxies: _p, members: _m, ...resInfo } = res ?? ({} as Partial<NonNullable<typeof res>>); void _p; void _m;     // the meshes stay out of the plain-data summary the checks read
+  const { proxies: _p, members: _m, outerMembers: _o, ...resInfo } = res ?? ({} as Partial<NonNullable<typeof res>>); void _p; void _m; void _o;     // the meshes stay out of the plain-data summary the checks read
   group.userData.count = res?.count || 0; group.userData.city = res && { ...resInfo, trees: tr };
   return group;
 }

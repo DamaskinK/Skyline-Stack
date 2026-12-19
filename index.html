@@ -130,6 +130,7 @@
 </div>
 <!-- ── free camera (S0006 30): hint and return button while the camera flies; the rest of the HUD is hidden (js/freecam.ts, body.freecam) ── -->
 <div id="freeBar">
+  <button type="button" class="btn sm casino-enter" id="btnCasinoEnter" hidden data-t="free.enterCasino"></button>
   <p id="freeHint" data-t="free.hint"></p>
   <p id="freeHintTouch" data-t="free.hintTouch"></p>
   <button type="button" class="btn sm" id="btnFreeBack" data-t="free.back"></button>
@@ -156,31 +157,50 @@
   <div class="foot"><span class="desk" data-t="title.foot"></span></div>
 </section>
 
-<!-- ── new game: custom run, districts, difficulty ── -->
+<!-- ── new game: 2-step flow (mode choice -> story districts or custom run + difficulty) ── -->
 <section class="screen" id="sNew" hidden>
   <div class="panel wide">
-    <header><button type="button" class="back" data-back data-t-aria="common.back"></button><h2 data-t="new.title"></h2></header>
-    <h3 data-t="new.custom"></h3>
-    <div class="custom-box">
-      <div class="custom-grp">
-        <div class="lbl" data-t="new.location"></div>
-        <div class="cards loc-grid" role="group" data-t-aria="new.location" id="customLocs"></div>
+    <header><button type="button" class="back" data-back data-t-aria="common.back"></button><h2 id="newTitle" data-t="new.title"></h2></header>
+    <div id="newStepMode">
+      <h3 data-t="new.modePick"></h3>
+      <div class="cards two mode-grid" role="group" data-t-aria="new.modePick" id="newModeCards">
+        <button type="button" class="card-opt mode-card m-story" data-new-mode="story">
+          <span class="ico" data-icon="star"></span>
+          <span class="mode-copy"><b data-t="new.modeStory"></b><span class="sub" data-t="new.modeStorySub"></span></span>
+        </button>
+        <button type="button" class="card-opt mode-card m-custom" data-new-mode="custom">
+          <span class="ico" data-icon="steady"></span>
+          <span class="mode-copy"><b data-t="new.modeCustom"></b><span class="sub" data-t="new.modeCustomSub"></span></span>
+        </button>
       </div>
-      <div class="custom-grp">
-        <div class="lbl" data-t="new.weather"></div>
-        <div class="chips" role="group" data-t-aria="new.weather" id="customWeather"></div>
-      </div>
-      <div class="custom-grp">
-        <div class="lbl" data-t="new.floors"></div>
-        <div class="chips" role="group" data-t-aria="new.floors" id="customTarget"></div>
-      </div>
-      <p class="note" id="customNote"></p>
     </div>
-    <h3 data-t="new.districts"></h3>
-    <div class="cards two" role="group" data-t-aria="new.districts" id="districtCards"></div>
-    <h3 data-t="new.difficulty"></h3>
-    <div class="cards three" role="group" data-t-aria="new.difficulty" id="diffCards"></div>
-    <div class="actions"><button type="button" class="btn big" id="btnStart" data-t="new.start"></button></div>
+    <div id="newCustomWrap" hidden>
+      <h3 data-t="new.custom"></h3>
+      <div class="custom-box">
+        <div class="custom-grp">
+          <div class="lbl" data-t="new.location"></div>
+          <div class="cards loc-grid" role="group" data-t-aria="new.location" id="customLocs"></div>
+        </div>
+        <div class="custom-grp">
+          <div class="lbl" data-t="new.weather"></div>
+          <div class="chips" role="group" data-t-aria="new.weather" id="customWeather"></div>
+        </div>
+        <div class="custom-grp">
+          <div class="lbl" data-t="new.floors"></div>
+          <div class="chips" role="group" data-t-aria="new.floors" id="customTarget"></div>
+        </div>
+        <p class="note" id="customNote"></p>
+      </div>
+    </div>
+    <div id="newDistrictWrap" hidden>
+      <h3 data-t="new.districts"></h3>
+      <div class="cards two" role="group" data-t-aria="new.districts" id="districtCards"></div>
+    </div>
+    <div id="newDiffWrap" hidden>
+      <h3 data-t="new.difficulty"></h3>
+      <div class="cards three" role="group" data-t-aria="new.difficulty" id="diffCards"></div>
+    </div>
+    <div class="actions" id="newActions" hidden><button type="button" class="btn big" id="btnStart" data-t="new.start"></button></div>
   </div>
 </section>
 
@@ -248,8 +268,10 @@
         <ul class="keys" id="helpBlocks"></ul>
         <h3 data-t="help.types"></h3>
         <ul class="keys" id="helpTypes"></ul>
+      </div>
+      <div class="help-wx">
         <h3 data-t="help.weather"></h3>
-        <ul class="keys" id="helpWeather"></ul>
+        <ul class="keys help-weather" id="helpWeather"></ul>
       </div>
     </div>
   </div>

@@ -103,6 +103,9 @@ function archOver(b: Builder, a: { x: number; z: number; ux: number; uz: number;
 export interface LifeHost { group: THREE.Group; plan: Plan }
 export interface Spot { x: number; z: number; rot: number; y?: number; mate?: boolean; sq?: boolean }
 export interface LifeRoute { p: number[]; len: number; d: number; loop?: boolean }
+// Plots outside the centre that still get lively crowds on Medium and High (without raising plan.centre shopfront/terrace counts or Low draw calls)
+const LIVELY_PLOTS: ReadonlySet<string> = new Set(['kosice/juzna']);
+
 export function buildStreetLife(osm: OsmExtract, kit: LevelAssets, { group, plan }: LifeHost) {
   const basins = plan.site.basins.map((b) => b.r);
   // ── bike lanes: the planned pieces, already cut at houses and water ──
@@ -158,5 +161,5 @@ export function buildStreetLife(osm: OsmExtract, kit: LevelAssets, { group, plan
     im.castShadow = true; im.receiveShadow = true; im.name = 'furniture-' + name; group.add(im);
   }
   instanceKit(kit.bench, benches, 0, group, { lengthFit: 2.0 });
-  return { sit, stand, bikeRoutes, basins, events: life, crowd: plan.centre ? 1 : 0, counts: { benches: benches.length, ...Object.fromEntries(Object.entries(items).map(([k, v]) => [k, v.length])), lanes: plan.bikeLanes.filter((l) => !l.cycleway).length, shops: shopRow.units, terraces: terraces.length, musicians: musicians.length } };
+  return { sit, stand, bikeRoutes, basins, events: life, crowd: plan.centre ? 1 : 0, lively: LIVELY_PLOTS.has(osm.id ?? '') ? 1 : 0, counts: { benches: benches.length, ...Object.fromEntries(Object.entries(items).map(([k, v]) => [k, v.length])), lanes: plan.bikeLanes.filter((l) => !l.cycleway).length, shops: shopRow.units, terraces: terraces.length, musicians: musicians.length } };
 }

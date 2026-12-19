@@ -111,11 +111,17 @@ export interface FarCityOpts {
   facadeColors?: boolean;
   /** S0006 31: a building whose centre this returns a number >= 0 for goes to its own pair of meshes (`proxies`, one per number) instead of the city meshes, so the flight corridor can swap it for the detailed one. */
   bucket?(x: number, z: number): number;
+  /** Permanent outer-detail ring: buildings whose centre this returns true for are returned in `outerMembers` and omitted from the far-city walls/roofs (spires still merge into `city-plain`). */
+  outer?(x: number, z: number): boolean;
+  /** Mesh name prefix (defaults to 'city'; flight corridor uses 'city-flight' so the base city meshes can be stashed and restored with zero rebuild stall). */
+  namePrefix?: string;
 }
 export interface FarCityResult {
   count: number; baked: number; plain: number; tris: number; skipped: Record<string, number>;
   /** the meshes of every bucket (facades and plain walls/roofs), and the buildings in it: index into the far city and wall height (m) */
   proxies: Map<number, THREE.Mesh[]>; members: Map<number, { i: number; H: number }[]>;
+  /** buildings handed off to the plot's permanent outer-detail ring */
+  outerMembers: { i: number; H: number }[];
 }
 
 // roofs and the wall colour of each class (hex); the plaster of an old-town house comes from the palette of the near ring
@@ -133,7 +139,8 @@ export function buildFarCity(group: THREE.Object3D, plain: THREE.Material, o: Fa
   const skip = (k: string): void => { skipped[k] = (skipped[k] || 0) + 1; };
   const bakedMain = facadesReady() ? new FacadeBuilder() : null, bufMain = new Buf();
   interface Cand { i: number; d: number; H: number; key: number }
-  const cands: Cand[] = [], exBox = o.exclude.map((r) => ringBox(r));
+  const cands: Cand[] = [], exBox = o.exclude.map((r) => ringBox(r)), outerMembers: { i: number; H: number }[] = [];
+  let tris = 0;
   for (let i = 0; i < C.n; i++) {
     const cls = C.cls[i], cx = C.cx[i], cz = C.cz[i], a = C.area[i], d = Math.hypot(cx - plot.x, cz - plot.z);
     if (d > R || FAR_MODEL_IDS.has(C.id[i])) continue;
@@ -152,12 +159,20 @@ export function buildFarCity(group: THREE.Object3D, plain: THREE.Material, o: Fa
     for (let e = 0; e < o.exclude.length; e++) { if (boxHit([x0, z0, x1, z1], exBox[e], 2) && ringRing(ringOf(C, i), o.exclude[e]) < 1.5) { hit = true; break; } }                // a hand-built model stands here (js/landmarks/sturova.ts)
     if (hit) { skip('model'); continue; }
     const H = C.h[i] || (C.lv[i] ? C.lv[i] * (cls === 2 ? 2.9 : 3.1) + (cls <= 1 ? 2 : 1) : DEFAULT_H[cls] * (0.85 + 0.3 * hash(cx, cz)));
+    if (o.outer && o.outer(cx, cz)) {
+      outerMembers.push({ i, H });
+      if (hasSpire(cls, C.area[i])) {
+        const ty = o.terrainY(cx, cz), storeys = Math.max(1, Math.round(H / STOREY_H));
+        tris += spire(bufMain, C, i, ty + storeys * STOREY_H, ty);
+      }
+      continue;
+    }
     // which blocks get the baked facades: the near and the tall ones first
     const wantBaked = cls === 1 || cls === 2 || cls === 3 || cls === 4 || cls === 5 || cls === 9 || (cls === 0 && d < 1500) || (cls === 7 && d < 2500);
     cands.push({ i, d, H, key: wantBaked ? d / (H >= 16 ? 1.9 : 1) / (a > 1500 ? 1.4 : 1) : 1e9 });
   }
   const order = cands.map((c) => c.key).filter((k) => k < 1e9).sort((a, b) => a - b), limit = order[Math.min(bakedMax, order.length) - 1] ?? -1;
-  let nb = 0, np = 0, tris = 0;
+  let nb = 0, np = 0;
   const pts: THREE.Vector2[] = [], buckets = new Map<number, { baked: FacadeBuilder | null; buf: Buf }>(), members = new Map<number, { i: number; H: number }[]>();
   for (const cd of cands) {
     const i = cd.i, cls = C.cls[i], s = C.off[i], k = C.np[i], cx = C.cx[i], cz = C.cz[i], H = cd.H, seed = hash(cx * 0.37, cz * 0.91);
@@ -167,22 +182,25 @@ export function buildFarCity(group: THREE.Object3D, plain: THREE.Material, o: Fa
       let b = buckets.get(bk); if (!b) { b = { baked: facadesReady() ? new FacadeBuilder() : null, buf: new Buf() }; buckets.set(bk, b); members.set(bk, []); }
       baked = b.baked; buf = b.buf; members.get(bk)?.push({ i, H });
     }
-    const ty = o.terrainY(cx, cz), y0 = ty - 0.5, top = ty + H;
+    const ty = o.terrainY(cx, cz), y0 = ty - 0.5;
     let ymin = ty; const ys: number[] = [];
     for (let j = 0; j < k; j++) { const y = o.terrainY(C.pts[s + 2 * j], C.pts[s + 2 * j + 1]); ys.push(y); if (y < ymin) ymin = y; }
     const isBaked = baked && cd.key <= limit && cd.key < 1e9;
+    const storeys = Math.max(1, Math.round(H / STOREY_H));
+    // Snap baked building top to whole storeys over terrain centre so 1- and 2-storey hillside facades reach the roof cleanly with no floating gap.
+    const top = isBaked ? ty + storeys * STOREY_H : ty + H;
     const wallC = cls === 0 || cls === 1 ? rgb(OLD_PALETTE[Math.floor(seed * 977) % OLD_PALETTE.length], 0.96 + 0.08 * hash(seed, 3)) : shade(rgb(WALL_HEX[cls]), 0.93 + 0.14 * hash(seed, 5));
     const wallBottom = shade(wallC, 0.82);
     if (isBaked) {
       const style = cls === 1 || cls === 0 || cls === 7 ? 'old' : cls === 2 ? 'panel' : cls === 3 ? 'resi' : cls === 4 || cls === 5 ? 'office' : 'mid';
-      const storeys = Math.max(1, Math.round(H / STOREY_H)), sc = PANEL_SCHEMES[Math.floor(seed * 7) % PANEL_SCHEMES.length];
+      const sc = PANEL_SCHEMES[Math.floor(seed * 7) % PANEL_SCHEMES.length];
       const base = cls === 2 ? sc[0] : cls === 5 ? 0xd9d9d4 : cls === 4 ? 0xdfe3e6 : cls === 3 ? 0xe8e3d6 : cls === 9 ? 0xe2d9c7 : OLD_PALETTE[Math.floor(seed * 977) % OLD_PALETTE.length];
       const plaster = new THREE.Color(base).multiplyScalar(0.94 + 0.12 * hash(cx * 3.1, cz * 1.7)), accent = new THREE.Color(sc[1]);
       for (let j = 0; j < k; j++) {
         const j2 = (j + 1) % k, x0 = C.pts[s + 2 * j], z0 = C.pts[s + 2 * j + 1], x1 = C.pts[s + 2 * j2], z1 = C.pts[s + 2 * j2 + 1], dx = x1 - x0, dz = z1 - z0, l = Math.hypot(dx, dz);
         if (l < 0.8) continue;
         const wy0 = Math.min(y0, Math.min(ys[j], ys[j2]) - 0.4);                              // a wall on a slope reaches down to its lower corner
-        addFacadeWall({ b: baked as FacadeBuilder, ox: x1, oz: z1, tx: -dx / l, tz: -dz / l, nx: dz / l, nz: -dx / l, len: l, y0: wy0, h: top - wy0, storeys, style, pitched: cls <= 1 || cls === 7, loggia: hash(cz, cx + j) > 0.5, end: l < 7, eh: hash(cx + j, cz) > 0.5 ? 1 : 0, q0: Math.floor(hash(cx, cz * 1.3) * 4), plaster, accent, seed: seed * 50 + j, lean: true });
+        addFacadeWall({ b: baked as FacadeBuilder, ox: x1, oz: z1, tx: -dx / l, tz: -dz / l, nx: dz / l, nz: -dx / l, len: l, y0: wy0, h: top - wy0, foundation: ty - wy0, storeys, style, pitched: cls <= 1 || cls === 7, loggia: hash(cz, cx + j) > 0.5, end: l < 7, eh: hash(cx + j, cz) > 0.5 ? 1 : 0, q0: Math.floor(hash(cx, cz * 1.3) * 4), plaster, accent, seed: seed * 50 + j, lean: true });
       }
       nb++;
     } else {
@@ -207,16 +225,17 @@ export function buildFarCity(group: THREE.Object3D, plain: THREE.Material, o: Fa
     }
     if (hasSpire(cls, C.area[i])) tris += spire(buf, C, i, top, ty);
   }
-  const used = bakedMain && !bakedMain.empty ? bakedMain.mesh(group, false, 'city-facades') : null;
+  const pfx = o.namePrefix ?? 'city';
+  const used = bakedMain && !bakedMain.empty ? bakedMain.mesh(group, false, `${pfx}-facades`) : null;
   if (used) used.frustumCulled = false;
-  bufMain.mesh(group, plain, 'city-plain');
+  bufMain.mesh(group, plain, `${pfx}-plain`);
   const proxies = new Map<number, THREE.Mesh[]>();
   for (const [bk, b] of buckets) {
-    const list: THREE.Mesh[] = [], f = b.baked && !b.baked.empty ? b.baked.mesh(group, false, `city-corridor-facades-${bk}`) : null, w = b.buf.mesh(group, plain, `city-corridor-plain-${bk}`);
+    const list: THREE.Mesh[] = [], f = b.baked && !b.baked.empty ? b.baked.mesh(group, false, `${pfx}-corridor-facades-${bk}`) : null, w = b.buf.mesh(group, plain, `${pfx}-corridor-plain-${bk}`);
     for (const m of [f, w]) if (m) { m.frustumCulled = false; list.push(m); }
     proxies.set(bk, list);
   }
-  return { count: nb + np, baked: nb, plain: np, tris: tris + nb * 12, skipped, proxies, members };
+  return { count: nb + np + outerMembers.length, baked: nb, plain: np, tris: tris + nb * 12, skipped, proxies, members, outerMembers };
 }
 
 // hip roof over the oriented box of the footprint (the ridge runs along the long side); returns the triangles added

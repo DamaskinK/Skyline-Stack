@@ -48,12 +48,12 @@ export const camera = new THREE.PerspectiveCamera(50, 1, 0.5, 6000);   // near 0
 export const hemi = new THREE.HemisphereLight(0xdfeeff, 0x4a5a3a, 1.0); scene.add(hemi);
 export const sun = new THREE.DirectionalLight(0xfff3dc, 1.7);
 sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
-sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.03;
+sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.045; sun.shadow.radius = 2;
 scene.add(sun, sun.target);
 
-// Render scale from the graphics settings (percent of the screen's pixel ratio, never above it except below 100: 75% renders under the screen's own ratio).
-// On a Retina screen at full ratio the passes run on 4x the pixels, so post.js lowers the ratio further if frames run slow.
-export function maxPixelRatio(g: Gfx = gfx()): number { const want = g.scale / 100; return want < 1 ? want : Math.min(want, window.devicePixelRatio || 1); }
+// Render scale from the graphics settings: values below 100 render under 1x; values above 100 allow true supersampling up to 2.0 even on 1x monitors.
+// post.ts dynamically steps the ratio back toward 1.0 if frame times run slow.
+export function maxPixelRatio(g: Gfx = gfx()): number { const want = g.scale / 100; return want < 1 ? want : Math.min(2, want); }
 // Draw distance: the camera far plane. A loaded city reaches further (levelFar, the outer relief is 20 km); the setting caps it.
 let levelFar = 6000;
 export function setLevelFar(far: number): void { levelFar = far; applyQuality(); }
@@ -61,6 +61,7 @@ export function applyQuality(): void {
   const g = gfx();
   renderer.setPixelRatio(maxPixelRatio(g));
   sun.castShadow = g.shadowSize > 0;
+  sun.shadow.radius = g.shadowSize > 0 ? 2 : 1;
   if (g.shadowSize > 0 && sun.shadow.mapSize.x !== g.shadowSize) { sun.shadow.mapSize.set(g.shadowSize, g.shadowSize); sun.shadow.map?.dispose(); sun.shadow.map = null; }
   const far = Math.min(levelFar, g.draw);
   if (camera.far !== far) { camera.far = far; camera.updateProjectionMatrix(); }
@@ -457,7 +458,8 @@ for (let i = 0; i < MAX_CARS; i++) {
   if (bus) busSlot[i] = busSlots++;
 }
 // the traffic lights of the street in view (js/street-detail.ts): cars stop at the stop line of an arm that shows red or amber
-let lightsNow: { lights: Light[]; update(dt: number): void; time(): number; reset?(): void; setArrows?(list: ArrowSignal[]): void } | null = null;
+type LightsHandle = { lights: Light[]; update(dt: number): void; time(): number; reset?(): void; setArrows?(list: ArrowSignal[]): void } | null;
+let lightsNow: LightsHandle = null;
 // S0007 03 / 04 / 06: on a plot of a real city the cars, buses and trams drive on the road-plan simulation (js/core/road-traffic.ts), stepped on its fixed step;
 // this side places the models. Buses and trams run their lines on a timetable (js/core/road-transit.ts); the trams are drawn by js/trams.ts from the
 // simulation (slots MAX_CARS and on). The signal heads run on the road simulation's clock.
@@ -477,9 +479,18 @@ const FOG_FAR = 320;      // metres: the fog of every weather has swallowed ever
 const hideCar = (i: number) => { for (const x of [busMesh, busLights]) x.setMatrixAt(i, hideM); };
 /** A bus standing at stop `stop` (index of the plot's bus stops, plan.busStops) with the doors open: where its door is (right side, 3 m behind the front axle), its heading and the dwell clock. */
 export interface BusAtStop { stop: number; x: number; z: number; hx: number; hz: number; t: number; dur: number; art: boolean; key: string }       // (key: the bus's passengers, js/passengers.ts)
+/** Snapshot of the road-plan simulation for a cached plot (js/level-scene.ts). */
+export interface TrafficSnapshot {
+  road: RoadTraffic | null;
+  roadWarm: boolean;
+  roadHalf: number;
+  roadDebug: TrafficDebug | null;
+  roadTrams: number;
+  lights: LightsHandle;
+}
 /** What the browser checks read of the traffic: vehicles that appeared in the camera view, vehicles driving now, vehicles standing now. */
 export interface TrafficStats { popInView: number; active: number; waiting: number }
-export const traffic: { cap: number; scale: number; count: number; want: number; mode: 'grid' | 'osm'; stats: TrafficStats; setLights(h: { lights: Light[]; update(dt: number): void; time(): number } | null): void; setCount(n: number): void; resetSim(seed?: number): void; setRoadPlan(roads: RoadPlan | null, half: number, transit?: TransitInput, rails?: number[][], view?: View): void; setTramCount(n: number): void; roadTrams(): ({ track: number; s: number; v: number } | null)[]; onRoadStep: ((dt: number) => void) | null; onRoadTick: ((dt: number) => void) | null; obstacles: (() => Obstacle[]) | null; dwelling(): BusAtStop[]; spots(): { x: number; z: number; hx: number; hz: number; v: number; bus: boolean; stuck: number; id: number; by: number; r: number; s: number; len: number; age: number; fwd: number; dwell: boolean; parked: boolean; st: string; hb: number }[]; boxes(): Map<number, Rect[]>; warmUp(): void; updateRoutes(dt: number): void; update(dt: number): void } = {
+export const traffic: { cap: number; scale: number; count: number; want: number; mode: 'grid' | 'osm'; stats: TrafficStats; setLights(h: { lights: Light[]; update(dt: number): void; time(): number } | null): void; setCount(n: number): void; resetSim(seed?: number): void; setRoadPlan(roads: RoadPlan | null, half: number, transit?: TransitInput, rails?: number[][], view?: View): void; saveRoad(): TrafficSnapshot; detachRoad(): void; restoreRoad(s: TrafficSnapshot): void; disposeRoad(s: TrafficSnapshot): void; setTramCount(n: number): void; roadTrams(): ({ track: number; s: number; v: number } | null)[]; onRoadStep: ((dt: number) => void) | null; onRoadTick: ((dt: number) => void) | null; obstacles: (() => Obstacle[]) | null; dwelling(): BusAtStop[]; spots(): { x: number; z: number; hx: number; hz: number; v: number; bus: boolean; stuck: number; id: number; by: number; r: number; s: number; len: number; age: number; fwd: number; dwell: boolean; parked: boolean; st: string; hb: number }[]; boxes(): Map<number, Rect[]>; warmUp(): void; updateRoutes(dt: number): void; update(dt: number): void } = {
   cap: 999, scale: 1, count: 34, want: 34, mode: 'grid', stats: { popInView: 0, active: 0, waiting: 0 },
   setLights(h) { lightsNow = h; },
   /** S0006 46: traffic, lights and trams back to their state at plot load (seeded, clocks at 0), for the soaks. */
@@ -491,6 +502,23 @@ export const traffic: { cap: number; scale: number; count: number; want: number;
     road = roads ? new RoadTraffic(roads, roadSpecs, { half, lights: lightsNow?.lights ?? [], seed: TRAFFIC_SEED, transit: transit ? transitOf(roads, transit) : undefined, rails, view }) : null; roadHalf = half; roadWarm = !!road;
     this.stats.popInView = 0; this.setCount(this.want); lightsNow?.setArrows?.(road?.arrows() ?? []);       // (S0007 08: the signal heads show the arrows the cars obey)
     if (road) { road.setTarget(this.count); road.setTramTarget(roadTrams); if (trafficDebugOn()) { roadDebug = makeTrafficDebug(road); carRoot.add(roadDebug.group); } }
+  },
+  saveRoad() {
+    return { road, roadWarm, roadHalf, roadDebug, roadTrams, lights: lightsNow };
+  },
+  detachRoad() {
+    if (roadDebug) carRoot.remove(roadDebug.group);
+    road = null; roadWarm = false; roadHalf = 0; roadDebug = null; lightsNow = null;
+  },
+  restoreRoad(s) {
+    if (roadDebug && roadDebug !== s.roadDebug) carRoot.remove(roadDebug.group);
+    road = s.road; roadWarm = s.roadWarm; roadHalf = s.roadHalf; roadDebug = s.roadDebug; roadTrams = s.roadTrams; lightsNow = s.lights;
+    if (roadDebug && roadDebug.group.parent !== carRoot) carRoot.add(roadDebug.group);
+    this.stats.popInView = 0; this.setCount(this.want);
+    if (road) road.setTramTarget(roadTrams);
+  },
+  disposeRoad(s) {
+    if (s.roadDebug) { if (s.roadDebug.group.parent === carRoot) carRoot.remove(s.roadDebug.group); s.roadDebug.dispose(); }
   },
   /** S0007 04: how many trams run (js/trams.ts draws them from the road simulation). */
   setTramCount(n) { roadTrams = Math.min(ROAD_TRAMS, n); road?.setTramTarget(roadTrams); },
@@ -639,7 +667,7 @@ export function aimSun(focus: THREE.Vector3): void {
   if (half !== boxHalf) {   // depth range: the light stands `dist` back along the sun direction; buildings stand up to ~150 m above the focus
     boxHalf = half; const dist = half + 100, c = sun.shadow.camera;
     Object.assign(c, { left: -half, right: half, top: half, bottom: -half, near: 1, far: dist + half + 40 }); c.updateProjectionMatrix();
-    sun.shadow.bias = -0.0005 * 150 / c.far;
+    sun.shadow.bias = -0.0004 * 150 / c.far;
   }
   sunAt.copy(focus);
   if (g.shadowSize > 0) {
@@ -692,10 +720,19 @@ const WARM_SUN = new THREE.Color(1.0, 0.95, 0.86), WHITE = new THREE.Color(1, 1,
 const wx = { top: new THREE.Color(), bot: new THREE.Color(), cloud: new THREE.Color(), sunCol: new THREE.Color() };
 const tgt = { top: new THREE.Color(), bot: new THREE.Color(), cloud: new THREE.Color(), sunCol: new THREE.Color(), sunI: 1, hemiI: 1, night: 0, dusk: 0 };
 const DAY_NOW: { hour: number; grade: Grade | null } = { hour: 14.5, grade: null };
+const WX_TAU = 3.2;
+let farVis = 1;
+const lerpLog = (cur: number, goal: number, k: number): number => {
+  if (k >= 1) return goal;
+  const a = Math.log(Math.max(1, cur)), b = Math.log(Math.max(1, goal));
+  return Math.exp(a + (b - a) * k);
+};
 
-export function updateWorld(dt: number, ph: Weather, wind: { x: number; z: number }, focus: THREE.Vector3, flash: number, day: { hour: number; grade: Grade | null } = DAY_NOW): void {
+export function updateWorld(dt: number, ph: Weather, wind: { x: number; z: number }, focus: THREE.Vector3, flash: number, day: { hour: number; grade: Grade | null } = DAY_NOW, instant = false): void {
   clock += dt;
-  const k = Math.min(1, dt * 1.2);
+  const cdt = Math.max(0, dt);
+  const k = instant ? 1 : 1 - Math.exp(-cdt / WX_TAU);
+  const kSun = instant ? 1 : 1 - Math.exp(-cdt / (WX_TAU * 1.5));
   timeOfDay(day.hour);
   const o = Math.min(1, Math.max(0, (ph.cover - 0.6) / 0.3));   // how overcast the weather is
   const bright = 1 - 0.85 * base.night;                           // how much daylight is left to be grey
@@ -710,11 +747,22 @@ export function updateWorld(dt: number, ph: Weather, wind: { x: number; z: numbe
   tgt.night = Math.max(base.night, ph.night); tgt.dusk = base.dusk * (1 - 0.5 * o);
   if (ph.kind === 'fog') { const fl = 0.6 + 0.4 * bright; tgt.top.setHex(ph.top).multiplyScalar(fl); tgt.bot.setHex(ph.bot).multiplyScalar(fl); tgt.cloud.setHex(ph.cloud).multiplyScalar(fl); }   // fog is always grey-white, whatever the hour
   atm.top.lerp(tgt.top, k); atm.bot.lerp(tgt.bot, k); atm.sunCol.lerp(tgt.sunCol, k); atm.cloud.lerp(tgt.cloud, k);
-  atm.sunDir.lerp(sunLight, k * 0.5).normalize(); atm.skySun.lerp(sunTrue, k * 0.5).normalize();
+  if (instant) { atm.sunDir.copy(sunLight); atm.skySun.copy(sunTrue); }
+  else { atm.sunDir.lerp(sunLight, kSun).normalize(); atm.skySun.lerp(sunTrue, kSun).normalize(); }
   atm.night += (tgt.night - atm.night) * k; atm.sunI += (tgt.sunI - atm.sunI) * k; atm.hemiI += (tgt.hemiI - atm.hemiI) * k; atm.cover += (ph.cover - atm.cover) * k;
   atm.dusk += (tgt.dusk - atm.dusk) * k; atm.grade = day.grade;
-  const duskFog = 1 - 0.3 * atm.dusk;   // low sun, hazier air
-  atm.fogNear += (ph.fog[0] * duskFog - atm.fogNear) * k; atm.fogFar += (ph.fog[1] * duskFog - atm.fogFar) * k;
+  const duskFog = 1 - 0.3 * tgt.dusk;   // low sun, hazier air
+  const baseFogNear = ph.fog[0] * duskFog, baseFogFar = ph.fog[1] * duskFog;
+  // Compute final target fog first (with realRings clear expansion and comfortable Snow visibility) and damp in log-space so there is never a fog cliff.
+  const fogK = realRings ? Math.min(1, Math.max(0, (ph.fog[1] - 200) / 100)) : 0;
+  let tgtFogNear = baseFogNear * (1 + 1.4 * fogK);
+  let tgtFogFar = baseFogFar * (1 + 4.5 * fogK);
+  if (ph.kind === 'snow') {
+    tgtFogNear = Math.max(tgtFogNear, (realRings ? 95 : 80) * duskFog);
+    tgtFogFar = Math.max(tgtFogFar, (realRings ? 420 : 280) * duskFog);
+  }
+  atm.fogNear = lerpLog(atm.fogNear, tgtFogNear, k);
+  atm.fogFar = lerpLog(atm.fogFar, tgtFogFar, k);
   renderer.toneMappingExposure = 1.05 - 0.1 * atm.night + 0.05 * atm.dusk;
   const u = skyMat.uniforms;
   u.top.value.copy(atm.top); u.bot.value.copy(atm.bot); u.cloudCol.value.copy(atm.cloud); u.sunCol.value.copy(atm.sunCol); u.sunDir.value.copy(atm.skySun);
@@ -722,9 +770,7 @@ export function updateWorld(dt: number, ph: Weather, wind: { x: number; z: numbe
   sky.position.copy(camera.position);
   const fog = scene.fog as THREE.Fog;   // set at the top of this file
   fog.color.copy(atm.bot);
-  // with the real middle and far ring the clear-weather fog is pushed out to ~1.8 km; thick fog and rain keep their short range
-  const fogK = realRings ? Math.min(1, Math.max(0, (atm.fogFar - 200) / 100)) : 0;   // (S0010 02: only clear-ish weather pushes the fog out; rain, snow, storm and fog keep it short so the far city fades)
-  fog.near = atm.fogNear * (1 + 1.4 * fogK); fog.far = atm.fogFar * (1 + 4.5 * fogK);
+  fog.near = atm.fogNear; fog.far = atm.fogFar;
   // warmer, more contrasted sun and a bluer fill: shadows pick up the sky colour instead of just going grey
   sun.color.copy(atm.sunCol).multiply(WARM_SUN); sun.intensity = atm.sunI * 1.15; hemi.intensity = (atm.hemiI + flash * 2.5) * (scene.environment ? 0.5 : 0.9);
   hemi.color.copy(atm.top).lerp(WHITE, 0.65);
@@ -733,10 +779,14 @@ export function updateWorld(dt: number, ph: Weather, wind: { x: number; z: numbe
   cloudMat.color.copy(atm.cloud).lerp(WHITE, 0.8 * (1 - atm.night)); cloudMat.emissive.copy(atm.cloud).lerp(WHITE, 0.5 * (1 - atm.night)).multiplyScalar(0.5 - 0.28 * atm.night);   // self-lit so dusk and rain do not turn the puffs into black blobs
   // hills ignore fog, so fade them into the horizon colour at night and in fog instead of letting them turn into black cut-outs
   hillMat.color.setHex(0x5f8f6e).lerp(atm.bot, Math.min(0.94, 0.5 + 0.42 * atm.night + 0.45 * Math.max(0, 1 - atm.fogFar / 220)));
-  const farVis = Math.min(1, Math.max(0, (atm.fogFar - 150) / 100));   // S0010 02: rain, snow, storm and fog swallow the horizon and the far towers
+  const tgtFarVis = Math.min(1, Math.max(0, (baseFogFar - 150) / 100));   // S0010 02: rain, snow, storm and fog swallow the horizon and the far towers
+  farVis += (tgtFarVis - farVis) * k;
   hillMat.opacity = farVis; hillMat.visible = farVis > 0.02;
   for (const m of farHazeMats) { m.opacity = farVis; m.visible = farVis > 0.02; }
-  craneFog.value = 1 + 4 * Math.min(1, Math.max(0, (260 - atm.fogFar) / 140));   // the crane fades into fog, rain and snow sooner than the tower does
+  const tgtCraneFog = ph.kind === 'fog' || ph.kind === 'sandstorm' ? 1.35
+    : ph.kind === 'snow' ? 1.08
+    : 1 + 0.2 * Math.min(1, Math.max(0, (260 - ph.fog[1]) / 140));
+  craneFog.value += (tgtCraneFog - craneFog.value) * k;   // keep the crane crisp and readable in snow; slightly hazier only in thick fog
   hillMat.emissive.copy(atm.bot).multiplyScalar(0.3 + 0.65 * atm.night);   // self-lit toward the fog colour so they stay visible but soft in the dark
   const glow = Math.min(1.4, atm.night * 1.4); facGlow.value = glow;
   for (const arr of blockMats.values()) arr[0].emissiveIntensity = arr[0].userData.gold ? 0.25 + glow : glow;

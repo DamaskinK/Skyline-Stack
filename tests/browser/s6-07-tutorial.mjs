@@ -213,14 +213,17 @@ i = await info(); ok('stability step rings the bar', i.hold && i.ring && i.prog.
 await measurePoint('stability'); await shot('7-stability', 100);
 await nextTap(); await waitStep(8); await measurePoint('slowmo'); await shot('8-slowmo', 100);
 await nextTap(); await waitStep(9); await measurePoint('anchor'); await shot('9-anchor', 100);
-await nextTap(); await waitStep(10); await page.waitForFunction(() => !document.getElementById('tutNext').hidden, null, { timeout: 20000 }); i = await info(); ok('next-block step names the kinds', /Heavy/.test(i.line) && /Golden/.test(i.line), i.line.slice(-60));
-await measurePoint('next'); await shot('10-nextblock', 100);
-await nextTap(); await waitStep(11); i = await info();
-ok('population step holds and highlights', i.hold && i.ring && i.prog.startsWith('11 /'));
-await measurePoint('residents'); await shot('11-population', 100);
-await nextTap(); await waitStep(12); await measurePoint('lives'); await shot('12-lives', 100);
-await nextTap(); await waitStep(13); await page.waitForFunction(() => !document.getElementById('tutNext').hidden, null, { timeout: 20000 }); i = await info();
-ok('last step has the go button', i.nextLabel.length > 0 && i.prog.startsWith('13 /'), i.nextLabel); await shot('13-done', 100);
+await nextTap(); await waitStep(10); await page.waitForFunction(() => !document.getElementById('tutNext').hidden, null, { timeout: 20000 }); i = await info();
+ok('steady step holds, rings #steadyBtn, and explains charge/key/duration', i.hold && i.ring && i.prog.startsWith('10 /') && /5 perfects/i.test(i.line) && /\bS\b/.test(i.line) && /8 seconds/i.test(i.line), i.line);
+await measurePoint('steady'); await shot('10-steady', 100);
+await nextTap(); await waitStep(11); await page.waitForFunction(() => !document.getElementById('tutNext').hidden, null, { timeout: 20000 }); i = await info(); ok('next-block step names the kinds', /Heavy/.test(i.line) && /Golden/.test(i.line), i.line.slice(-60));
+await measurePoint('next'); await shot('11-nextblock', 100);
+await nextTap(); await waitStep(12); i = await info();
+ok('population step holds and highlights', i.hold && i.ring && i.prog.startsWith('12 /'));
+await measurePoint('residents'); await shot('12-population', 100);
+await nextTap(); await waitStep(13); await measurePoint('lives'); await shot('13-lives', 100);
+await nextTap(); await waitStep(14); await page.waitForFunction(() => !document.getElementById('tutNext').hidden, null, { timeout: 20000 }); i = await info();
+ok('last step has the go button', i.nextLabel.length > 0 && i.prog.startsWith('14 /'), i.nextLabel); await shot('14-done', 100);
 
 // Normal exit walk-out: panel fades first, game resumes immediately, Fero waves then walks out left
 await nextTap();

@@ -21,7 +21,7 @@ import { junctionFills, medianFills } from './junction-fill.js';
 import type { Detail, GivenCrossings } from './street-detail.js';
 import type { OsmBuilding, OsmExtract, OsmPoly, OsmRoad, Site as MapSite } from '../types.js';
 import { fitSiteOutline, PAD_MARGIN } from './site-outline.js';
-import { clipOldTracks, clipRoutes, HLAVNA, onBikeLane, planHlavna, runsWhere } from './hlavna.js';
+import { clearLandmarkPinch, clipOldTracks, clipRoutes, HLAVNA, onBikeLane, planHlavna, runsWhere } from './hlavna.js';
 import { crossPoint, onZebra, pathLength, planCrossWalks } from './crossings.js';
 import type { Crossing } from './crossings.js';
 import { carvePassages, planAlleys } from './passages.js';
@@ -530,7 +530,8 @@ export function trimCorners(osm: OsmExtract, pts: number[]): OsmExtract {
 
 export function planNearRing(osm000: OsmExtract, opts: { towers?: Circle[]; landmarks?: Ring[]; modelParks?: Ring[]; paved?: Ring[]; trims?: number[]; woods?: Ring[]; square?: SquareSpec | null; hide?: Set<string> | null; lots?: Ring[] } = {}): Plan {
   const osm00: OsmExtract = opts.lots?.length ? { ...osm000, parking: [...(osm000.parking ?? []), ...opts.lots.map((p) => ({ p, pk: 'surface' }))] } : osm000;      // S0008 07: car parks a landmark model leaves to the plan
-  const osm0 = carvePassages(trimCorners(stopBays(evenWidths(osm00)), opts.trims || [])).osm, towers = opts.towers || [], lms = opts.landmarks || [], kept = keptBuildings(osm0, towers, lms), pad = planPad(osm0, kept, towers, lms);
+  const osmBase = carvePassages(trimCorners(stopBays(evenWidths(osm00)), opts.trims || [])).osm, towers = opts.towers || [], lms = opts.landmarks || [], kept = keptBuildings(osmBase, towers, lms);
+  const osm0 = clearLandmarkPinch(osmBase, kept.map((i) => obs(osmBase.buildings[i].p)), lms.map(obs)), pad = planPad(osm0, kept, towers, lms);
   const osm = clipNetwork(trimNetwork(osm0, towers, pad, opts.paved || []), kept, towers, lms), site = { ...makeSite(osm, kept, towers, lms, opts.modelParks || [], opts.paved || [], opts.woods || []), pad };
   const plan: Plan = {
     source: { roads: osm0.roads, rails: osm0.rails || [] },
@@ -968,10 +969,10 @@ function applyFills(plan: Plan, bbIn: (x: number, z: number, m?: number) => bool
   }
 }
 
-/** The footways and sidewalks that are drawn, off the asphalt (S0006 38). */
+/** The footways and sidewalks that are drawn, off the asphalt (S0006 38). Cycleways (`bike === 2`) are drawn as red bike lanes, not cobble paths underneath. */
 function planPaths(plan: Plan): void {
   const on = asphaltTester(plan.osm.roads, plan.fills, plan.tramBeds, plan.bedFills), out: { p: Line; w: number }[] = [];
-  for (const r of plan.osm.roads) if (r.k === 'walk' || r.k === 'path') for (const p of clipPath(roadLine(r.p, r.w, false), r.w, on)) out.push({ p, w: r.w });
+  for (const r of plan.osm.roads) if ((r.k === 'walk' || r.k === 'path') && r.bike !== 2) for (const p of clipPath(roadLine(r.p, r.w, false), r.w, on)) out.push({ p, w: r.w });
   for (const w of plan.walks) for (const p of clipPath(w.p, w.w, on)) out.push({ p, w: w.w });
   plan.paths = out;
 }
@@ -1313,13 +1314,35 @@ function planCrossWalkways(plan: Plan): void {
   const on = asphaltTester(plan.osm.roads, plan.fills, plan.tramBeds), site = plan.site;
   const solid = [...site.buildings, ...site.landmarks, ...site.basins, ...site.river, ...(site.modelParks ?? [])].map((o) => ({ r: o.r, box: o.box }));
   const objs = plan.placed.filter((o) => !NOT_ON_PAVEMENT.has(o.kind)).map((o) => ({ r: o.ring, box: ringBox(o.ring) }));
-  const inAny = (list: { r: Ring; box: Box4 }[], x: number, z: number, m: number): boolean => { for (const o of list) if (x > o.box[0] - m && x < o.box[2] + m && z > o.box[1] - m && z < o.box[3] + m && (pointInRing(o.r, x, z) || ringLine(o.r, [x, z, x + 0.01, z], o.box, m) < m)) return true; return false; };
-  const ok = (x: number, z: number): boolean => !on(x, z, -0.1) && onBikeLane(plan.bikeLanes, x, z, 0.8) < 0 && !inAny(solid, x, z, 0.6) && !inAny(objs, x, z, 0.35);
-  const bed = (x: number, z: number): boolean => { for (const b of plan.tramBeds) if (pointLine(x, z, b.p) < 2.4) return true; return false; };
+  const cell = 16, keyOf = (i: number, j: number): number => (i + 2048) * 4096 + (j + 2048);
+  const makeGrid = <T>(list: { item: T; box: Box4 }[], pad: number): ((x: number, z: number) => T[]) => {
+    const map = new Map<number, T[]>();
+    for (const { item, box } of list) {
+      const i0 = Math.floor((box[0] - pad) / cell), i1 = Math.floor((box[2] + pad) / cell);
+      const j0 = Math.floor((box[1] - pad) / cell), j1 = Math.floor((box[3] + pad) / cell);
+      for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+        const k = keyOf(i, j);
+        let a = map.get(k); if (!a) { a = []; map.set(k, a); }
+        a.push(item);
+      }
+    }
+    const empty: T[] = [];
+    return (x: number, z: number): T[] => map.get(keyOf(Math.floor(x / cell), Math.floor(z / cell))) ?? empty;
+  };
+  const solidAt = makeGrid(solid.map((o) => ({ item: o, box: o.box })), 0.6);
+  const objsAt = makeGrid(objs.map((o) => ({ item: o, box: o.box })), 0.35);
+  const bedsAt = makeGrid(plan.tramBeds.map((b) => {
+    let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+    for (let i = 0; i < b.p.length; i += 2) { x0 = Math.min(x0, b.p[i]); x1 = Math.max(x1, b.p[i]); z0 = Math.min(z0, b.p[i + 1]); z1 = Math.max(z1, b.p[i + 1]); }
+    return { item: b, box: [x0, z0, x1, z1] as Box4 };
+  }), 2.4);
+  const inAny = (near: (x: number, z: number) => { r: Ring; box: Box4 }[], x: number, z: number, m: number): boolean => { for (const o of near(x, z)) if (x > o.box[0] - m && x < o.box[2] + m && z > o.box[1] - m && z < o.box[3] + m && (pointInRing(o.r, x, z) || ringLine(o.r, [x, z, x + 0.01, z], o.box, m) < m)) return true; return false; };
+  const ok = (x: number, z: number): boolean => !on(x, z, -0.1) && onBikeLane(plan.bikeLanes, x, z, 0.8) < 0 && !inAny(solidAt, x, z, 0.6) && !inAny(objsAt, x, z, 0.35);
+  const bed = (x: number, z: number): boolean => { for (const b of bedsAt(x, z)) if (pointLine(x, z, b.p) < 2.4) return true; return false; };
   if (!plan.roads) { plan.crossings = planCrossWalks(plan.detail.zebras, ok, bed); return; }
   // S0007 01, a plot drawn from its road plan: the zebras are the OSM ones; two of them over the two halves of a divided road (in line, end to end) are walked as one crossing,
   // and the line may step over a cycleway beyond the waiting place. Nobody waits on a track bed.
-  const over = (x: number, z: number): boolean => !on(x, z, -0.1) && onBikeLane(plan.bikeLanes, x, z, 0.8) >= 0 && !inAny(solid, x, z, 0.6) && !inAny(objs, x, z, 0.35) && !bed(x, z);
+  const over = (x: number, z: number): boolean => !on(x, z, -0.1) && onBikeLane(plan.bikeLanes, x, z, 0.8) >= 0 && !inAny(solidAt, x, z, 0.6) && !inAny(objsAt, x, z, 0.35) && !bed(x, z);
   // where a junction corner rounds the kerb off beside an OSM zebra, the walkers' line runs on over the corner asphalt (up to 2.5 m) to the pavement
   const toKerb = (q: { x: number; z: number; rot: number; w: number; ax?: number; az?: number }) => {
     const tx = Math.sin(q.rot), tz = Math.cos(q.rot), ux = tz, uz = -tx, out = [0, 0];

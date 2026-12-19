@@ -2,6 +2,8 @@
 // real crossings, smooth bike lanes, the real number of lanes) is checked here on small synthetic extracts and on Terasa's real data.
 import { describe, expect, it } from 'vitest';
 import { BIKE_MIN, buildRoadPlan, dashPieces, EDGE_IN, MIN_PIECE, ZEBRA_DEPTH, zebraOverlap } from '../../js/core/road-plan.js';
+import { junctionFills } from '../../js/core/junction-fill.js';
+import { pointInRing, pointSeg, ringBox, segsCross } from '../../js/core/geometry2d.js';
 import { need } from './helpers.js';
 import { planNearRing } from '../../js/core/placement.js';
 import type { Marking, RoadCrossing, RoadPlan } from '../../js/core/road-plan.js';
@@ -375,5 +377,54 @@ describe.each(Object.keys(MIN))('road plan of %s (real OSM data)', (id) => {
       }
     });
     expect(bad).toEqual([]);
+  });
+  it('no marking pierces a zebra, runs inside a corner fillet, or crosses another carriageway marking, and no stop line pierces a zebra', () => {
+    const fillets = junctionFills(osm.roads, osm.half).filter((f) => f.kind === 'fillet').map((f) => ({ r: f.ring, box: ringBox(f.ring) }));
+    const edgeDist = (x: number, z: number, r: number[]): number => {
+      let d = Infinity;
+      for (let i = 0, n = r.length / 2; i < n; i++) { const j = (i + 1) % n; d = Math.min(d, pointSeg(x, z, r[2 * i], r[2 * i + 1], r[2 * j], r[2 * j + 1])); }
+      return d;
+    };
+    let inZebra = 0, inFillet = 0, crosses = 0, stopOnZebra = 0;
+    for (const m of plan.markings) {
+      for (let i = 0; i + 3 < m.p.length; i += 2) {
+        const mx = (m.p[i] + m.p[i + 2]) / 2, mz = (m.p[i + 1] + m.p[i + 3]) / 2;
+        if (zebras.some((z) => Math.abs((mx - z.x) * z.tx + (mz - z.z) * z.tz) < ZEBRA_DEPTH / 2 && Math.abs(-(mx - z.x) * z.tz + (mz - z.z) * z.tx) < z.w / 2)) inZebra++;
+        if (fillets.some((fl) => mx >= fl.box[0] && mx <= fl.box[2] && mz >= fl.box[1] && mz <= fl.box[3] && pointInRing(fl.r, mx, mz) && edgeDist(mx, mz, fl.r) > 0.1)) inFillet++;
+      }
+    }
+    for (let a = 0; a < plan.markings.length; a++) for (let b = a + 1; b < plan.markings.length; b++) {
+      const A = plan.markings[a], B = plan.markings[b];
+      if (A.cw === B.cw) continue;
+      for (let i = 0; i + 3 < A.p.length; i += 2) for (let j = 0; j + 3 < B.p.length; j += 2) {
+        if (segsCross(A.p[i], A.p[i + 1], A.p[i + 2], A.p[i + 3], B.p[j], B.p[j + 1], B.p[j + 2], B.p[j + 3])) crosses++;
+      }
+    }
+    for (const s of plan.stopLines) {
+      const tx = Math.sin(s.rot), tz = Math.cos(s.rot);
+      for (let u = 0; u <= s.w; u += 0.2) {
+        const px = s.x + tz * u, pz = s.z - tx * u;
+        if (zebras.some((z) => Math.abs((px - z.x) * z.tx + (pz - z.z) * z.tz) < ZEBRA_DEPTH / 2 && Math.abs(-(px - z.x) * z.tz + (pz - z.z) * z.tx) < z.w / 2)) { stopOnZebra++; break; }
+      }
+    }
+    expect({ inZebra, inFillet, crosses, stopOnZebra }).toEqual({ inZebra: 0, inFillet: 0, crosses: 0, stopOnZebra: 0 });
+  });
+});
+
+describe('road plan: stop lines never float inside an adjacent junction or over a zebra', () => {
+  it('suppresses a fork arm stop line whose clear distance pushes it into the main junction 26 m ahead', () => {
+    // A main street splits at (-26, 0) into a straight arm and a 20-deg slip arm heading to a signalled crossroads at (0, 0).
+    const plan = buildRoadPlan(extract([
+      { k: 'street', w: 10, p: [-90, 0, -26, 0], ln: 2, tg: { lanes: '2' } },
+      { k: 'street', w: 7, p: [-26, 0, 0, 0], ln: 2, tg: { lanes: '2' } },
+      { k: 'street', w: 7, p: [0, 0, 90, 0], ln: 2, tg: { lanes: '2' } },
+      { k: 'street', w: 6, p: [-26, 0, 0, -9.5], ln: 2, tg: { lanes: '2' } },
+      { k: 'street', w: 7, p: [0, -70, 0, -9.5], ln: 2, tg: { lanes: '2' } },
+      { k: 'street', w: 7, p: [0, -9.5, 0, 0], ln: 2, tg: { lanes: '2' } },
+      { k: 'street', w: 7, p: [0, 0, 0, 70], ln: 2, tg: { lanes: '2' } },
+    ] as OsmRoad[], { signals: [{ p: [-10, 0] }, { p: [0, 12] }] }));
+    // No stop line may be painted inside the (0, 0) main junction box (|x| < 6, |z| < 6)
+    const interior = plan.stopLines.filter((s) => Math.hypot(s.x, s.z) < 6);
+    expect(interior).toEqual([]);
   });
 });

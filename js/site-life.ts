@@ -47,7 +47,7 @@ class Timeline {
   samples(): Pt[] { const out: Pt[] = []; for (const s of this.segs) { const n = Math.max(1, Math.ceil(Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]) / 0.25)); for (let i = 0; i <= n; i++) out.push([s.a[0] + (s.b[0] - s.a[0]) * i / n, s.a[1] + (s.b[1] - s.a[1]) * i / n]); } return out; }
 }
 
-interface Worker { broom?: THREE.Object3D; face?: number; kind: string; g: THREE.Group; tl: Timeline | null; shift: number; load: THREE.Object3D | null; ph: number; sit?: boolean; y0: number; spot?: Pt; tx?: number }
+interface Worker { broom?: THREE.Object3D; face?: number; kind: string; g: THREE.Group; tl: Timeline | null; shift: number; load: THREE.Object3D | null; ph: number; sit?: boolean; y0: number; spot?: Pt; tx?: number; ox?: number; oz?: number }
 
 const broomGeo = ((): THREE.BufferGeometry => { const st = new THREE.CylinderGeometry(0.018, 0.018, 1.3, 5).translate(0, 0.65, 0), hd = new THREE.BoxGeometry(0.4, 0.06, 0.12).translate(0, 0.03, 0); return mergeGeo(st, hd); })();
 function mergeGeo(a: THREE.BufferGeometry, b: THREE.BufferGeometry): THREE.BufferGeometry {
@@ -68,10 +68,46 @@ export function dressWorker(g: THREE.Group, gear: { hardhat: THREE.Object3D | nu
     const c = col ? Array.from({ length: ng.attributes.position.count * 3 }, (_, i) => (col as THREE.BufferAttribute).getComponent(Math.floor(i / 3), i % 3)) : null;
     parts.push({ p: ng.attributes.position.array, n: ng.attributes.normal.array, c, tint, count: ng.attributes.position.count });
   };
-  const bake = (o: THREE.Object3D | null, tint: THREE.Color | null): void => {
-    o?.traverse((m) => { const me = m as THREE.Mesh; if (!me.isMesh) return; const gg = me.geometry.clone(); me.updateMatrixWorld(true); if (me !== o) gg.applyMatrix4(me.matrixWorld); take(gg, tint); });
+  const bake = (o: THREE.Object3D | null, tint: THREE.Color | null, kind: 'vest' | 'hat' | null = null): void => {
+    o?.traverse((m) => {
+      const me = m as THREE.Mesh; if (!me.isMesh) return;
+      const gg = me.geometry.clone(); me.updateMatrixWorld(true); if (me !== o) gg.applyMatrix4(me.matrixWorld);
+      const ng = gg.index ? gg.toNonIndexed() : gg, pos = ng.attributes.position as THREE.BufferAttribute, col = ng.attributes.color as THREE.BufferAttribute | undefined;
+      if (kind === 'vest') {
+        // Expand vest cleanly outside torso (±0.15, ±0.085) and coat (±0.165, ±0.100, top 1.02) so neither vest nor reflective bands ever z-fight.
+        const sx = 1.11, sz = 1.20;
+        for (let i = 0; i < pos.count; i++) {
+          let x = pos.getX(i) * sx, y = pos.getY(i), z = pos.getZ(i) * sz;
+          if (y >= 0.995) y += 0.025;
+          pos.setXYZ(i, x, y, z);
+        }
+        if (col) {
+          // Push reflective silver band triangles (low chroma, neutral grey/silver) an extra 8 mm outward so stripes sit proud of the vest fabric.
+          for (let i = 0; i + 2 < pos.count; i += 3) {
+            const r = col.getX(i), g0 = col.getY(i), b = col.getZ(i);
+            const chroma = Math.max(r, g0, b) - Math.min(r, g0, b);
+            if (chroma < 0.12 && r > 0.35) {
+              for (let k = 0; k < 3; k++) {
+                const vx = pos.getX(i + k), vz = pos.getZ(i + k);
+                const ax = Math.abs(vx), az = Math.abs(vz);
+                pos.setX(i + k, vx + Math.sign(vx) * (ax >= az * 1.1 ? 0.008 : 0.004));
+                pos.setZ(i + k, vz + Math.sign(vz) * (az >= ax * 0.5 ? 0.008 : 0.004));
+              }
+            }
+          }
+        }
+        pos.needsUpdate = true;
+      } else if (kind === 'hat') {
+        // Tiny uniform clearance around head/hair cap (origin y = 1.19) to prevent hair/helmet coplanarity at distance.
+        for (let i = 0; i < pos.count; i++) {
+          pos.setXYZ(i, pos.getX(i) * 1.02, 1.19 + (pos.getY(i) - 1.19) * 1.02, pos.getZ(i) * 1.02);
+        }
+        pos.needsUpdate = true;
+      }
+      take(ng, tint);
+    });
   };
-  take(geo, null); bake(gear.vest, null); bake(gear.hardhat, new THREE.Color(hat));
+  take(geo, null); bake(gear.vest, null, 'vest'); bake(gear.hardhat, new THREE.Color(hat), 'hat');
   let count = 0; for (const q of parts) count += q.count;
   const pos = new Float32Array(count * 3), nor = new Float32Array(count * 3), cl = new Float32Array(count * 3), limb = new Float32Array(count);
   const bodyLimb = geo.attributes.aLimb.array; let off = 0;
@@ -120,8 +156,8 @@ export class SiteLifeScene {
 
   private person(sit: boolean): THREE.Group {
     const gear = this.site.userData.gear as { hardhat: THREE.Object3D | null; vest: THREE.Object3D | null };
-    let g = makePerson(false, { noRobe: true, ...(sit ? { sit: true } : {}) });
-    for (let i = 0; i < 8 && (g.userData.body as THREE.Mesh).scale.x < 0.95; i++) { g.removeFromParent(); (g.userData.body as THREE.Mesh).geometry.dispose(); g = makePerson(false, { noRobe: true, ...(sit ? { sit: true } : {}) }); }   // no children on a site
+    let g = makePerson(false, { noRobe: true, worker: true, ...(sit ? { sit: true } : {}) });
+    for (let i = 0; i < 8 && (g.userData.body as THREE.Mesh).scale.x < 0.95; i++) { g.removeFromParent(); (g.userData.body as THREE.Mesh).geometry.dispose(); g = makePerson(false, { noRobe: true, worker: true, ...(sit ? { sit: true } : {}) }); }   // no children on a site
     dressWorker(g, gear, HAT[Math.floor(Math.random() * HAT.length)]);
     g.userData.worker = true; g.rotation.order = 'YXZ'; this.site.add(g);
     const u = g.userData.u; u.uAmp.value = 0; u.uPhase.value = 0; u.uRaise.value = 0;
@@ -290,6 +326,79 @@ export class SiteLifeScene {
       SiteLife.aimCylinders(this.site, ex.links);
     }
     for (const w of this.workers) this.work(w, t, dt, hanging, hook);
+    this.separateWorkers(dt);
+  }
+
+  /** Pairwise personal-space separation between site workers so they steer around each other instead of overlapping. */
+  private separateWorkers(dt: number): void {
+    const MIN_DIST = 0.92;
+    const ws = this.workers;
+    const n = ws.length;
+    if (n < 2) return;
+    const baseX = ws.map((w) => w.g.position.x), baseZ = ws.map((w) => w.g.position.z);
+    const goalX = ws.map((_, i) => baseX[i] + (ws[i].ox ?? 0) * Math.max(0, 1 - dt * 3));
+    const goalZ = ws.map((_, i) => baseZ[i] + (ws[i].oz ?? 0) * Math.max(0, 1 - dt * 3));
+    // Re-evaluate directly around timeline positions plus smoothed previous offsets so separation stays stable and never drifts.
+    for (let iter = 0; iter < 4; iter++) {
+      for (let i = 0; i < n; i++) {
+        for (let j = i + 1; j < n; j++) {
+          const ai = ws[i], aj = ws[j];
+          if (ai.sit && aj.sit) continue;
+          let dx = goalX[j] - goalX[i], dz = goalZ[j] - goalZ[i];
+          let d = Math.hypot(dx, dz);
+          if (d >= MIN_DIST) continue;
+          if (d < 1e-4) {
+            const ang = (i * 2.39996 + j * 1.1) % (Math.PI * 2);
+            dx = Math.cos(ang); dz = Math.sin(ang); d = 1;
+          } else { dx /= d; dz /= d; }
+          const push = MIN_DIST - Math.hypot(goalX[j] - goalX[i], goalZ[j] - goalZ[i]);
+          if (ai.sit) {
+            const nx = goalX[j] + dx * push, nz = goalZ[j] + dz * push;
+            if (this.free(nx, nz, 0.34)) { goalX[j] = nx; goalZ[j] = nz; }
+          } else if (aj.sit) {
+            const nx = goalX[i] - dx * push, nz = goalZ[i] - dz * push;
+            if (this.free(nx, nz, 0.34)) { goalX[i] = nx; goalZ[i] = nz; }
+          } else {
+            const half = push * 0.5;
+            const nxi = goalX[i] - dx * half, nzi = goalZ[i] - dz * half;
+            const nxj = goalX[j] + dx * half, nzj = goalZ[j] + dz * half;
+            const fi = this.free(nxi, nzi, 0.34), fj = this.free(nxj, nzj, 0.34);
+            if (fi && fj) { goalX[i] = nxi; goalZ[i] = nzi; goalX[j] = nxj; goalZ[j] = nzj; }
+            else if (fi && this.free(goalX[i] - dx * push, goalZ[i] - dz * push, 0.34)) { goalX[i] -= dx * push; goalZ[i] -= dz * push; }
+            else if (fj && this.free(goalX[j] + dx * push, goalZ[j] + dz * push, 0.34)) { goalX[j] += dx * push; goalZ[j] += dz * push; }
+            else {
+              // Blocked radially by a prop or tower ring: sidestep along a perpendicular direction that clears both workers.
+              const px = -dz, pz = dx;
+              for (const s of [1, -1]) {
+                if (this.free(goalX[i] + px * s * half, goalZ[i] + pz * s * half, 0.34) && this.free(goalX[j] - px * s * half, goalZ[j] - pz * s * half, 0.34)) {
+                  goalX[i] += px * s * half; goalZ[i] += pz * s * half; goalX[j] -= px * s * half; goalZ[j] -= pz * s * half;
+                  break;
+                }
+                if (this.free(goalX[i] + px * s * push, goalZ[i] + pz * s * push, 0.34)) {
+                  goalX[i] += px * s * push; goalZ[i] += pz * s * push; break;
+                }
+                if (this.free(goalX[j] - px * s * push, goalZ[j] - pz * s * push, 0.34)) {
+                  goalX[j] -= px * s * push; goalZ[j] -= pz * s * push; break;
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+    const maxOff = 1.1;
+    for (let i = 0; i < n; i++) {
+      const w = ws[i];
+      if (w.sit) continue;
+      let ox = goalX[i] - baseX[i], oz = goalZ[i] - baseZ[i];
+      const ol = Math.hypot(ox, oz);
+      if (ol > maxOff) { ox = ox / ol * maxOff; oz = oz / ol * maxOff; }
+      w.ox = ox; w.oz = oz;
+      if (this.free(baseX[i] + ox, baseZ[i] + oz, 0.32)) {
+        w.g.position.x = baseX[i] + ox;
+        w.g.position.z = baseZ[i] + oz;
+      }
+    }
   }
 
   private work(w: Worker, t: number, dt: number, hanging: boolean, hook: Pt | null): void {

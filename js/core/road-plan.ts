@@ -14,6 +14,7 @@
 // Deterministic: no random numbers.
 import { lineLength, pointInRing, pointLine, pointSeg, ringBox, roadLine } from './geometry2d.js';
 import type { Line, Ring } from './geometry2d.js';
+import { junctionFills } from './junction-fill.js';
 import type { OsmExtract, OsmRoad } from '../types.js';
 import type { Bay, CarPark } from './parking.js';
 
@@ -566,6 +567,10 @@ function trimZebra(c: RoadCrossing, o: RoadCrossing, withNode = false): boolean 
 export const SIGNAL_REACH = 30;      // m beyond the mouth: a signal node or signalled crossing this close on an arm belongs to the junction
 function planSignals(plan: RoadPlan, osm: OsmExtract, paths: Path[]): void {
   const rails = segGrid((osm.rails ?? []).map((r, i) => ({ p: r.p, h: 1.6, owner: i })));
+  const others = segGrid(plan.carriageways.map((c, i) => ({ p: c.p, h: c.w / 2, owner: i })));
+  const service = new Set(plan.carriageways.filter((c) => c.k === 'lane').map((c) => c.id));
+  const zebras = plan.crossings.filter((c) => c.kind === 'zebra');
+  const onZebra = (px: number, pz: number, pad: number): boolean => zebras.some((zb) => { const dx = px - zb.x, dz = pz - zb.z; return Math.abs(dx * zb.tx + dz * zb.tz) < ZEBRA_DEPTH / 2 + pad && Math.abs(-dx * zb.tz + dz * zb.tx) < zb.w / 2 + pad; });
   const sigs = (osm.signals ?? []).map((g) => g.p), onArm = (j: RoadJunction, a: JunctionArm, x: number, z: number): number => {
     const P = paths[a.cw], q = project(P, x, z); if (q.d > a.w / 2 + 1) return -1;
     const along = (q.s - a.s) * a.sign; return along > -1 && along < a.mouth + SIGNAL_REACH ? along : -1;
@@ -607,28 +612,39 @@ function planSignals(plan: RoadPlan, osm: OsmExtract, paths: Path[]): void {
       const z = plan.crossings.filter((c) => c.junction === ji && c.arm === ai && c.kind === 'zebra').map((c) => (c.s - a.s) * a.sign).sort((p, q) => p - q)[0];
       const stop = z !== undefined ? z + ZEBRA_DEPTH / 2 + 1.1 : Math.max(a.mouth, a.clear) + 1;        // (clear: a fork has no mouth, its stop line stands where it leaves the other arm)
       const P = paths[a.cw], c = plan.carriageways[a.cw], s = a.s + a.sign * stop; if (s < 0 || s > P.len) return;
-      a.stop = stop; [a.sx, a.sz] = pointAt(P, s);          // the stop distance (arc) and the point on the centre line where the stop line crosses it
+      const [cx, cz, tx, tz] = pointAt(P, s);
+      a.stop = stop; a.sx = cx; a.sz = cz;          // the stop distance (arc) and the point on the centre line where the stop line crosses it
       // the incoming lanes: the lanes whose traffic runs toward the junction (against the arm)
       const part = c.parts.find((q) => s >= q.s0 - 1e-6 && s <= q.s1 + 1e-6) ?? c.parts[0], inc = part.lanes.filter((l) => l.dir === -a.sign || l.dir === 0);
       if (!inc.length) return;
-      const [cx, cz, tx, tz] = pointAt(P, s), o0 = Math.min(...inc.map((l) => l.off - l.w / 2)), o1 = Math.max(...inc.map((l) => l.off + l.w / 2));
+      // Do not paint a white stop bar inside another junction node, across another carriageway, or on an interior fork link whose stop distance lands inside the next junction.
+      if (plan.junctions.some((k) => k !== j && k.arms.some((b) => {
+        if (b.cw !== a.cw) return false;
+        const d = (b.s - a.s) * a.sign;
+        if (d <= 0.5) return false;
+        if (k.cluster === j.cluster && d < Math.max(25, stop + 10)) return true;
+        return stop >= d - Math.max(b.clear, 2.5);
+      }))) return;
+      if (z === undefined && (onGrid(others, cx, cz, 0.2, (o) => o === a.cw || service.has(o)) || plan.junctions.some((k) => k !== j && Math.hypot(k.x - cx, k.z - cz) < Math.max(4, Math.max(...k.arms.map((b) => b.w)) / 2 + 1)))) return;
+      const o0 = Math.min(...inc.map((l) => l.off - l.w / 2)), o1 = Math.max(...inc.map((l) => l.off + l.w / 2));
       // in the arm's frame (away from the junction) the right normal is the path's right normal times sign
       const lo = a.sign > 0 ? o0 : -o1, hi = a.sign > 0 ? o1 : -o0;            // offsets right of the arm direction
       const ax = tx * a.sign, az = tz * a.sign, rx = -az, rz = ax;
       let inner = Math.max(lo, -c.w / 2 + EDGE_IN), outer = Math.min(hi, c.w / 2 - EDGE_IN);
-      // a track bed in the street (S0007 02): the line keeps to the longest stretch clear of it, none under STOP_MIN
-      const free = (u: number): boolean => !onGrid(rails, cx + rx * u, cz + rz * u, 0.15, () => false);
-      if (rails.segs.length) {
-        let best: [number, number] = [0, 0];
-        for (let u = inner; u <= outer + 1e-6;) {
-          if (!free(u)) { u += 0.05; continue; }
-          let v = u; while (v + 0.05 <= outer + 1e-6 && free(v + 0.05)) v += 0.05;
-          if (v - u > best[1] - best[0]) best = [u, v];
-          u = v + 0.05;
-        }
-        [inner, outer] = best;
-        if (outer - inner < STOP_MIN) return;
+      // Keep stop lines off track beds, crossing carriageways and zebra stripes: keep the longest clear stretch, none under STOP_MIN
+      const free = (u: number): boolean => {
+        const px = cx + rx * u, pz = cz + rz * u;
+        return !onGrid(rails, px, pz, 0.15, () => false) && !onGrid(others, px, pz, 0.15, (o) => o === a.cw || service.has(o)) && !onZebra(px, pz, 0.25);
+      };
+      let best: [number, number] = [0, 0];
+      for (let u = inner; u <= outer + 1e-6;) {
+        if (!free(u)) { u += 0.05; continue; }
+        let v = u; while (v + 0.05 <= outer + 1e-6 && free(v + 0.05)) v += 0.05;
+        if (v - u > best[1] - best[0]) best = [u, v];
+        u = v + 0.05;
       }
+      [inner, outer] = best;
+      if (outer - inner < STOP_MIN) return;
       // the renderer draws a stop line from (x, z) toward the left of rot over w: start at the right-most offset
       plan.stopLines.push({ x: cx + rx * outer, z: cz + rz * outer, rot: Math.atan2(ax, az), w: outer - inner, junction: ji, arm: ai });
     });
@@ -640,6 +656,8 @@ interface Cut { s0: number; s1: number; on: 'lanes' | 1 | -1 }       // an arc s
 function planMarkings(plan: RoadPlan, osm: OsmExtract, paths: Path[], clear: (x: number, z: number) => boolean): void {
   const roads = osm.roads;
   const others = segGrid(plan.carriageways.map((c, i) => ({ p: c.p, h: c.w / 2, owner: i })));
+  const drawnCars = segGrid(roads.flatMap((r, ri) => (isCar(r) && r.p.length >= 4 ? [{ p: roadLine(r.p, r.w), h: r.w / 2, owner: ri }] : [])));
+  const fillets = junctionFills(roads, osm.half).filter((f) => f.kind === 'fillet').map((f) => ({ r: f.ring, box: ringBox(f.ring) }));
   const service = new Set(plan.carriageways.filter((c) => c.k === 'lane').map((c) => c.id));
   const rails = segGrid((osm.rails ?? []).map((r, i) => ({ p: r.p, h: 1.6, owner: i })));
   const zebras = plan.crossings.filter((c) => c.kind === 'zebra');
@@ -653,7 +671,7 @@ function planMarkings(plan: RoadPlan, osm: OsmExtract, paths: Path[], clear: (x:
   }
   plan.carriageways.forEach((c, ci) => {
     if (!(c.k === 'main' || c.k === 'street')) return;
-    const P = paths[ci];
+    const P = paths[ci], ownRoads = new Set(c.roads);
     // the lines: lane boundaries part by part (joined where the next part has the same boundary), edge lines over the whole carriageway
     type Line0 = { kind: Marking['kind']; off: number; s0: number; s1: number; bus?: boolean };
     const lines: Line0[] = [];
@@ -673,6 +691,8 @@ function planMarkings(plan: RoadPlan, osm: OsmExtract, paths: Path[], clear: (x:
         const [x, z] = pointAt(P, s, ln.off);
         if (clear(x, z)) return true;
         if (onGrid(others, x, z, 0.3, (o) => o === ci || (service.has(o) && ln.kind !== 'edge'))) return true;
+        if (onGrid(drawnCars, x, z, 0.2, (ri) => ownRoads.has(ri) || (roads[ri].k === 'lane' && ln.kind !== 'edge'))) return true;
+        for (const fl of fillets) if (x >= fl.box[0] && x <= fl.box[2] && z >= fl.box[1] && z <= fl.box[3] && pointInRing(fl.r, x, z)) return true;
         if (onGrid(rails, x, z, 0.2, () => false)) return true;
         for (const zb of zebras) { const dx = x - zb.x, dz = z - zb.z; if (Math.abs(dx * zb.tx + dz * zb.tz) < ZEBRA_DEPTH / 2 + 0.6 && Math.abs(-dx * zb.tz + dz * zb.tx) < zb.w / 2 + 0.6) return true; }
         return false;

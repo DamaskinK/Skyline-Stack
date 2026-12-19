@@ -104,6 +104,7 @@ const tripState = (page) => page.evaluate(() => window.__casino?.state);
   await page.waitForFunction(() => window.__freecam?.flying, null, { timeout: 5000 });
   await typeZeus(page);
   check(!(await isSlotOpen(page)) && (await tripState(page)) === 'off', 'terasa freecam: typing zeus does nothing');
+  check(await page.evaluate(() => document.getElementById('btnCasinoEnter')?.hidden === true), 'terasa freecam: Enter Casino button hidden');
 
   // Juzna trieda normal play (not in freecam): must do nothing
   await page.keyboard.press('KeyF');
@@ -116,9 +117,11 @@ const tripState = (page) => page.evaluate(() => window.__casino?.state);
   await enterFreeNearDoor(page, 130, 12, 0);
   await typeZeus(page);
   check(!(await isSlotOpen(page)) && (await tripState(page)) === 'off', 'juzna freecam >100 m away: typing zeus does nothing');
+  check(await page.evaluate(() => document.getElementById('btnCasinoEnter')?.hidden === true), 'juzna freecam >100 m away: Enter Casino button hidden');
 
   // Juzna trieda freecam within ~100 m: approach & doors opening frame series!
   await enterFreeNearDoor(page, 26, 4.2, -5);
+  check(await page.evaluate(() => { const b = document.getElementById('btnCasinoEnter'); return !!b && getComputedStyle(b).display === 'none'; }), 'desktop juzna freecam near casino: Enter Casino button stays hidden');
   const startPose = await page.evaluate(() => window.__freecam.info().pos);
   if (!quick) await page.screenshot({ path: `${out}/01-approach-01-start.png` });
 
@@ -308,13 +311,25 @@ const tripState = (page) => page.evaluate(() => window.__casino?.state);
   await ctx.close();
 }
 
-// 3. Phone portrait & landscape fit (touch)
+// 3. Phone portrait & landscape fit (touch) + Enter Casino button gating & tap entry
 if (!quick) {
   for (const [name, vp] of [['phone-portrait', { width: 390, height: 844 }], ['phone-landscape', { width: 844, height: 390 }]]) {
     const { page, ctx } = await openApp(vp, { touch: true, zeusState: { balance: 10000, bet: 10, fast: false } });
     await startPlot(page, 3);
+    // Far away: Enter Casino button must stay hidden
+    await enterFreeNearDoor(page, 130, 12, 0);
+    check(await page.evaluate(() => { const b = document.getElementById('btnCasinoEnter'); return !!b && b.hidden; }), `${name}: Enter Casino button hidden when >100 m away`);
+    // Near door: button appears and tapping it opens the casino glide + slot!
     await enterFreeNearDoor(page, 18, 3, 0);
-    await page.evaluate(() => { for (const k of ['z', 'e', 'u', 's']) window.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true })); });
+    const btnVis = await page.evaluate(() => {
+      const b = document.getElementById('btnCasinoEnter');
+      if (!b) return null;
+      const r = b.getBoundingClientRect();
+      return { hidden: b.hidden, display: getComputedStyle(b).display, text: b.textContent?.trim(), w: r.width, h: r.height };
+    });
+    check(!!btnVis && !btnVis.hidden && btnVis.display !== 'none' && btnVis.w > 0 && btnVis.h >= 40, `${name}: Enter Casino button visible near door (${JSON.stringify(btnVis)})`);
+    if (name === 'phone-portrait') await page.screenshot({ path: `${out}/06-phone-freecam-casino-btn.png` });
+    await page.tap('#btnCasinoEnter');
     await page.waitForFunction(() => window.__zeus?.open && window.__casino?.state === 'inside', null, { timeout: 15000 });
     await page.waitForTimeout(550);
     await page.evaluate(() => window.__zeus.setSeed(14));
