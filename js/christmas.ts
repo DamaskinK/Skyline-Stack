@@ -31,6 +31,7 @@ function loadKit(): Promise<Kit> {
   return kitP ??= Promise.all(URLS.map((u) => loadGltf(u))).then((gs) => {
     stallMat = new THREE.MeshStandardMaterial({ color: 0xffd59a, emissive: 0xffa850, emissiveIntensity: 0, roughness: 0.7 });
     treeMat = new THREE.MeshStandardMaterial({ color: 0xffc477, emissive: 0xffb45a, emissiveIntensity: 0, roughness: 0.6 });
+    stallMat.userData.noSnow = true; treeMat.userData.noSnow = true;
     xmasLights.stall.push(stallMat); xmasLights.tree.push(treeMat);
     const kit: Kit = new Map(), own = new Map<string, THREE.Material>();
     for (const g of gs) {
@@ -42,7 +43,7 @@ function loadKit(): Promise<Kit> {
         let mat: THREE.Material;
         if (src.name === 'tree_lights') mat = treeMat!;
         else if (src.name === 'stall_glow') mat = stallMat!;
-        else { mat = own.get(src.name) ?? own.set(src.name, src.clone()).get(src.name)!; }
+        else { mat = own.get(src.name) ?? own.set(src.name, Object.assign(src.clone(), { userData: { ...src.userData, noSnow: true } })).get(src.name)!; }
         (kit.get(top.name) ?? kit.set(top.name, []).get(top.name)!).push({ geo: mesh.geometry.clone().applyMatrix4(mesh.matrixWorld), mat, glow: mat === stallMat || mat === treeMat });
       });
     }
@@ -98,10 +99,14 @@ function construct(c: Cur, kit: Kit): THREE.Group {
     }
     if (m.hut) addSet(group, kit, 'ticket_hut', [item(m.hut.x, GROUND, m.hut.z, m.hut.rot, 1, far(m.hut.x, m.hut.z))]);
   }
-  // garlands across the streets: between house walls, else between poles at the kerbs
-  const roads = plan.osm.roads.filter((r) => r.k === 'main' || r.k === 'street').map((r) => ({ p: r.p, w: r.w }));
+  // garlands across the streets and Hlavna pedestrian promenade: between house walls, wall-to-pole, or between kerb poles
+  const roads = [
+    ...plan.hlavnaWalks.map((p) => ({ p, w: 6 })),
+    ...plan.osm.roads.filter((r) => r.k === 'main' || r.k === 'street' || (r.k === 'walk' && r.w >= 4)).map((r) => ({ p: r.p, w: r.w })),
+  ];
   const rails = plan.tramBeds.map((b) => b.p);
-  const g = c.garlands = planGarlands(roads, walls, space, rails, q);
+  const avoid: [number, number][] = [...plan.lamps.map((l): [number, number] => [l[0], l[2]]), ...plan.poles.map((p): [number, number] => [p[0], p[1]])];
+  const g = c.garlands = planGarlands(roads, walls, space, rails, q, avoid, plan.site.landmarks);
   const H = CHRISTMAS.garlands.height;
   addSet(group, kit, 'garland_span', g.spans.map((s) => { const p = spanPose(s); return item(s.x0, H, s.z0, p.rot, p.scale, far(s.x0, s.z0)); }), false);
   addSet(group, kit, 'garland_star', g.spans.filter((_, i) => i % CHRISTMAS.garlands.starEvery === 0).map((s) => item((s.x0 + s.x1) / 2, H - CHRISTMAS.garlands.hang, (s.z0 + s.z1) / 2, 0, 1, far(s.x0, s.z0))), false);

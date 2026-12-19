@@ -10,27 +10,33 @@ const FUNCS = `uniform float uSnow; uniform float uWet; uniform mat4 uInvView;
 float wxH(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float wxN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(wxH(i), wxH(i + vec2(1.0, 0.0)), f.x), mix(wxH(i + vec2(0.0, 1.0)), wxH(i + vec2(1.0, 1.0)), f.x), f.y); }
 void main() {`;
-const COLOR = `#include <color_fragment>
-float wxPud = 0.0, wxUp = 0.0, wxSn = 0.0;
-#ifndef FLAT_SHADED
+const COLOR = `float wxPud = 0.0, wxUp = 0.0, wxSn = 0.0;
 if (uSnow + uWet > 0.001) {
-  float wxD = dot(normalize(vNormal), normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz));
-  wxUp = smoothstep(0.6, 0.85, wxD); wxSn = smoothstep(0.4, 0.75, wxD);   // snow also lies on pitched roofs
+#ifdef FLAT_SHADED
+  vec3 wxCr = cross(dFdx(vViewPosition), dFdy(vViewPosition));
+  vec3 wxNrm = length(wxCr) > 1e-6 ? normalize(wxCr) : vec3(0.0, 1.0, 0.0);
+#else
+  vec3 wxNrm = normalize(vNormal) * (gl_FrontFacing ? 1.0 : -1.0);
+#endif
+  float wxD = dot(wxNrm, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz));
+  wxUp = smoothstep(0.6, 0.85, wxD); wxSn = smoothstep(0.15, 0.36, wxD);   // snow also lies on steep pitched tile roofs
   vec3 wxW = (uInvView * vec4(-vViewPosition, 1.0)).xyz;
   float wxn = wxN(wxW.xz * 0.35) * 0.65 + wxN(wxW.xz * 1.3) * 0.35;
   wxPud = uWet * smoothstep(0.66 - 0.22 * uWet, 0.74 - 0.22 * uWet, wxn) * wxUp;
   diffuseColor.rgb *= 1.0 - 0.2 * uWet * wxUp - 0.25 * wxPud;
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.93, 0.98), uSnow * wxSn * 0.88);
+  vec3 wxSnowCol = vec3(0.68, 0.72, 0.79) * (0.95 + 0.05 * wxn);
+  diffuseColor.rgb = mix(diffuseColor.rgb, wxSnowCol, clamp(uSnow * 1.15, 0.0, 0.98) * wxSn);
 }
-#endif`;
+#include <alphamap_fragment>`;
 const ROUGH = `#include <roughnessmap_fragment>
-roughnessFactor = mix(roughnessFactor, 0.38, wxPud); roughnessFactor *= 1.0 - 0.25 * uWet * wxUp;`;
+roughnessFactor = mix(roughnessFactor, 0.38, wxPud); roughnessFactor *= 1.0 - 0.25 * uWet * wxUp;
+roughnessFactor = mix(roughnessFactor, 0.88, clamp(uSnow * 1.15, 0.0, 0.98) * wxSn);`;
 const patched = new WeakMap<object, (s: unknown, r: unknown) => void>();
 function patch(shader: { fragmentShader: string; uniforms: Record<string, { value: unknown }> }): void {
   const f = shader.fragmentShader;
-  if (f.includes('uniform float uSnow') || !f.includes('#include <color_fragment>') || !f.includes('varying vec3 vViewPosition') || !f.includes('void main() {')) return;
+  if (f.includes('uniform float uSnow') || !f.includes('#include <alphamap_fragment>') || !f.includes('varying vec3 vViewPosition') || !f.includes('void main() {')) return;
   Object.assign(shader.uniforms, U);
-  shader.fragmentShader = f.replace('void main() {', FUNCS).replace('#include <color_fragment>', COLOR).replace('#include <roughnessmap_fragment>', ROUGH);
+  shader.fragmentShader = f.replace('void main() {', FUNCS).replace('#include <alphamap_fragment>', COLOR).replace('#include <roughnessmap_fragment>', ROUGH);
 }
 // Every material's onBeforeCompile is wrapped, also the ones that set their own: the wrapper runs theirs first, then the patch.
 Object.defineProperty(THREE.Material.prototype, 'onBeforeCompile', {
@@ -39,8 +45,8 @@ Object.defineProperty(THREE.Material.prototype, 'onBeforeCompile', {
     let w = patched.get(this);
     if (!w) {
       const own = (this as unknown as { _own?: (s: unknown, r: unknown) => void })._own;
-      const fn = function (this: THREE.Material, s: never, r: never) { own?.call(this, s, r); patch(s); };
-      fn.toString = () => `${own ? own.toString() : ''}#weather-surface`;   // the default program cache key is this text: keep materials with different own code apart
+      const fn = function (this: THREE.Material, s: never, r: never) { own?.call(this, s, r); if (!this.userData?.noSnow) patch(s); };
+      fn.toString = () => `${own ? own.toString() : ''}#${this.userData?.noSnow ? 'no-snow' : 'weather-surface'}`;   // the default program cache key is this text: keep materials with different own code apart
       w = fn as (s: unknown, r: unknown) => void; patched.set(this, w);
     }
     return w as (s: never, r: never) => void;
