@@ -2,11 +2,13 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CFG } from './config.js';
-import { scene, blockMats, glowMats, craneFog } from './world.js';
+import { scene, camera, atm, blockMats, glowMats, craneFog } from './world.js';
+import { loadGltf } from './assets.js';
+import { xmasOn } from './christmas.js';
 import { BUILDING_TYPES } from './building-types.js';
 import type { BuildingType, Vec3 } from './types.js';
 import { setCraneHint } from './birds.js';
-import { facade, roofTex, lobbyTexture, latticeTex, canvas2d, toTex } from './textures.js';
+import { facade, roofTex, specialRoofTex, lobbyTexture, latticeTex, canvas2d, toTex } from './textures.js';
 import { roomGlass } from './house-kit.js';
 import { settings } from './settings.js';
 import { PLOT_KIT_IDS, floorNodeName, kitMaterialKind } from './core/tower-kits.js';
@@ -132,15 +134,34 @@ const boxGeo = new THREE.BoxGeometry(CFG.W * 0.985, CFG.H * 0.985, CFG.D * 0.985
 const warnGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(CFG.W * 1.04, CFG.H * 1.02, CFG.D * 1.04));
 const warnMat = new THREE.LineBasicMaterial({ color: 0xff3344 });
 const topMat = new THREE.MeshStandardMaterial({ map: roofTex, roughness: 1 });
+const specialRoofMats = new Map<string, THREE.MeshStandardMaterial>();
+function specialRoofMat(kind: 'light' | 'heavy' | 'bouncy'): THREE.MeshStandardMaterial {
+  const hit = specialRoofMats.get(kind); if (hit) return hit;
+  const t = specialRoofTex(kind);
+  const m = new THREE.MeshStandardMaterial({
+    map: t.map, bumpMap: t.bump, bumpScale: kind === 'heavy' ? 0.04 : 0.025,
+    roughness: kind === 'bouncy' ? 0.42 : kind === 'light' ? 0.5 : 0.58,
+    metalness: kind === 'heavy' ? 0.34 : kind === 'light' ? 0.08 : 0.04,
+  });
+  specialRoofMats.set(kind, m);
+  return m;
+}
 
 // materials are shared per colour and facade variant
 function blockMaterial(hex: number, variant: number, gold: boolean, style: string) {
   const key = `${hex}-${variant}-${gold}-${style}`;
   const hit = blockMats.get(key); if (hit) return hit;
   const fa = facade(hex, variant, { gold, style });
-  const side = new THREE.MeshStandardMaterial({ map: fa.map, emissiveMap: fa.emis, emissive: 0xffffff, emissiveIntensity: 0, roughness: gold ? 0.3 : 0.75, metalness: gold ? 0.6 : 0 });
+  const isHeavy = style === 'heavy', isBouncy = style === 'bouncy', isLight = style === 'light';
+  const side = new THREE.MeshStandardMaterial({
+    map: fa.map, emissiveMap: fa.emis, emissive: 0xffffff, emissiveIntensity: 0,
+    bumpMap: fa.bump, bumpScale: isHeavy ? 0.045 : isBouncy ? 0.035 : isLight ? 0.015 : 0,
+    roughness: gold ? 0.3 : isBouncy ? 0.36 : isLight ? 0.45 : isHeavy ? 0.56 : 0.75,
+    metalness: gold ? 0.6 : isHeavy ? 0.34 : isLight ? 0.08 : isBouncy ? 0.04 : 0,
+  });
   side.userData.gold = gold;
-  const arr = [side, side, topMat, topMat, side, side];
+  const top = (isHeavy || isLight || isBouncy) ? specialRoofMat(style as 'light' | 'heavy' | 'bouncy') : topMat;
+  const arr = [side, side, top, top, side, side];
   blockMats.set(key, arr); return arr;
 }
 // Relief of a prefab panel floor, shared by every floor: window sills and lintels, a loggia slab with its railing under the
@@ -289,7 +310,7 @@ export function makeRoof(pos: THREE.Vector3, typeId: string = 'panel', plotId: s
   const g = makeCrown(typeId, plotId); g.position.copy(pos); scene.add(g); return g;
 }
 
-// ── tower crane: lattice mast, jib, counter-jib, cab, trolley, cable, hook and slings ──
+// ── tower crane: Blender GLB rig (assets/models/crane.glb, S0011 03) with procedural fallback before load ──
 const latMat = (t: THREE.Texture) => stretchFog(new THREE.MeshStandardMaterial({ map: t, transparent: true, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.6 }));
 // the crane stretches its fog distance (craneFog, world.ts) so it fades in fog and snow while the block and the tower top stay clear
 const stretchFog = <M extends THREE.Material>(m: M): M => {
@@ -300,41 +321,182 @@ const stretchFog = <M extends THREE.Material>(m: M): M => {
   m.customProgramCacheKey = () => 'crane-fog';
   return m;
 };
-const crane = new THREE.Group(); scene.add(crane);
+const craneFallback = new THREE.Group(); scene.add(craneFallback);
 const mastTex = latticeTex(), jibTex = latticeTex();
-const mast = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1, 1.4).translate(0, 0.5, 0), latMat(mastTex)); crane.add(mast);
+const fbMast = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1, 1.4).translate(0, 0.5, 0), latMat(mastTex)); craneFallback.add(fbMast);
 const JIB_L = 30;
-const jib = new THREE.Mesh(new THREE.BoxGeometry(JIB_L, 1.2, 1.2), latMat(jibTex)); jibTex.repeat.set(JIB_L / 1.2, 1); crane.add(jib);
+const fbJib = new THREE.Mesh(new THREE.BoxGeometry(JIB_L, 1.2, 1.2), latMat(jibTex)); jibTex.repeat.set(JIB_L / 1.2, 1); craneFallback.add(fbJib);
 const cjibTex = latticeTex(); cjibTex.repeat.set(10, 1);
-const cjib = new THREE.Mesh(new THREE.BoxGeometry(10, 1, 1), latMat(cjibTex)); crane.add(cjib);
-const weight = new THREE.Mesh(new THREE.BoxGeometry(2.4, 2.2, 1.8), stretchFog(new THREE.MeshStandardMaterial({ color: 0x9a9a9a, roughness: 1 }))); crane.add(weight);
-const cab = new THREE.Mesh(new THREE.BoxGeometry(2, 1.8, 1.8), stretchFog(new THREE.MeshStandardMaterial({ color: 0xffc21a, roughness: 0.5 }))); crane.add(cab);
-const apex = new THREE.Mesh(new THREE.ConeGeometry(0.9, 5, 4), latMat(latticeTex())); crane.add(apex);
-const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.25, 8, 6), new THREE.MeshBasicMaterial({ color: 0xff3030 })); crane.add(beacon);
-const trolley = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.6, 1.6), stretchFog(new THREE.MeshStandardMaterial({ color: 0x333333 }))); crane.add(trolley);
-const hookBlock = new THREE.Group();
-const hb = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.9, 0.5), new THREE.MeshStandardMaterial({ color: 0xffc21a, roughness: 0.4 }));
-const hk = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.09, 6, 12, Math.PI * 1.4), new THREE.MeshStandardMaterial({ color: 0x555555, metalness: 0.7, roughness: 0.3 }));
-hk.position.y = -0.7; hk.rotation.z = Math.PI * 0.8; hookBlock.add(hb, hk); scene.add(hookBlock);
-for (const m of [mast, jib, cjib, weight, cab, hb]) m.castShadow = true;
+const fbCjib = new THREE.Mesh(new THREE.BoxGeometry(10, 1, 1), latMat(cjibTex)); craneFallback.add(fbCjib);
+const fbWeight = new THREE.Mesh(new THREE.BoxGeometry(2.4, 2.2, 1.8), stretchFog(new THREE.MeshStandardMaterial({ color: 0x9a9a9a, roughness: 1 }))); craneFallback.add(fbWeight);
+const fbCab = new THREE.Mesh(new THREE.BoxGeometry(2, 1.8, 1.8), stretchFog(new THREE.MeshStandardMaterial({ color: 0xffc21a, roughness: 0.5 }))); craneFallback.add(fbCab);
+const fbApex = new THREE.Mesh(new THREE.ConeGeometry(0.9, 5, 4), latMat(latticeTex())); craneFallback.add(fbApex);
+const fbBeacon = new THREE.Mesh(new THREE.SphereGeometry(0.25, 8, 6), new THREE.MeshBasicMaterial({ color: 0xff3030 })); craneFallback.add(fbBeacon);
+const fbTrolley = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.6, 1.6), stretchFog(new THREE.MeshStandardMaterial({ color: 0x333333 }))); craneFallback.add(fbTrolley);
+const fbHookBlock = new THREE.Group();
+const fbHb = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.9, 0.5), new THREE.MeshStandardMaterial({ color: 0xffc21a, roughness: 0.4 }));
+const fbHk = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.09, 6, 12, Math.PI * 1.4), new THREE.MeshStandardMaterial({ color: 0x555555, metalness: 0.7, roughness: 0.3 }));
+fbHk.position.y = -0.7; fbHk.rotation.z = Math.PI * 0.8; fbHookBlock.add(fbHb, fbHk); scene.add(fbHookBlock);
+for (const m of [fbMast, fbJib, fbCjib, fbWeight, fbCab, fbHb]) m.castShadow = true;
+
+const CRANE_PIECES = ['crane_base', 'crane_mast', 'crane_collar', 'crane_top', 'crane_beacons', 'crane_trolley', 'crane_hook', 'crane_xmas'] as const;
+type CranePiece = (typeof CRANE_PIECES)[number];
+const CRANE_MAX_MAST = 120, CRANE_MAST_TOP = -4.4, CRANE_MAST_SEC = 3.0;
+interface CraneRig {
+  group: THREE.Group;
+  geos: Record<CranePiece, THREE.BufferGeometry[]>;
+  base: THREE.Mesh; mast: THREE.InstancedMesh; collar: THREE.Mesh; top: THREE.Mesh;
+  beacons: THREE.Mesh; trolley: THREE.Mesh; hook: THREE.Mesh; xmas: THREE.Mesh;
+  beaconMat: THREE.MeshStandardMaterial;
+  lod: number;
+}
+let craneRig: CraneRig | null = null;
+let craneLoadP: Promise<void> | null = null;
+
+function buildCraneRig(root: THREE.Object3D): CraneRig | null {
+  let atlasSrc: THREE.MeshStandardMaterial | null = null;
+  let beaconSrc: THREE.MeshStandardMaterial | null = null;
+  const geos = {} as Record<CranePiece, THREE.BufferGeometry[]>;
+  for (const name of CRANE_PIECES) {
+    const lods: THREE.BufferGeometry[] = [];
+    for (let l = 0; l < 3; l++) {
+      const node = root.getObjectByName(`${name}_LOD${l}`) as THREE.Mesh | undefined;
+      if (!node || !node.isMesh) return null;
+      lods.push(node.geometry);
+      const mat = (Array.isArray(node.material) ? node.material[0] : node.material) as THREE.MeshStandardMaterial;
+      if (mat?.name === 'crane_beacon') beaconSrc ??= mat;
+      else if (mat) atlasSrc ??= mat;
+    }
+    geos[name] = lods;
+  }
+  if (!atlasSrc || !beaconSrc) return null;
+  const atlasMat = stretchFog(atlasSrc.clone());
+  atlasMat.emissive.set(0xffffff); atlasMat.emissiveIntensity = 0;
+  glowMats.push(atlasMat);
+  const beaconMat = stretchFog(beaconSrc.clone());
+  beaconMat.emissiveIntensity = 0;
+
+  const group = new THREE.Group(); group.name = 'tower-crane';
+  const mk = (piece: CranePiece, mat: THREE.Material, shadow = true): THREE.Mesh => {
+    const m = new THREE.Mesh(geos[piece][0], mat);
+    m.name = piece; m.castShadow = shadow; m.receiveShadow = false; group.add(m); return m;
+  };
+  const base = mk('crane_base', atlasMat);
+  const mast = new THREE.InstancedMesh(geos.crane_mast[0], atlasMat, CRANE_MAX_MAST);
+  mast.name = 'crane_mast'; mast.castShadow = true; mast.receiveShadow = false; mast.frustumCulled = false; mast.count = 0; group.add(mast);
+  const collar = mk('crane_collar', atlasMat);
+  const top = mk('crane_top', atlasMat);
+  const beacons = mk('crane_beacons', beaconMat, false);
+  const trolley = mk('crane_trolley', atlasMat);
+  const hook = mk('crane_hook', atlasMat);
+  hook.rotation.order = 'YXZ';
+  const xmas = mk('crane_xmas', atlasMat);
+  xmas.visible = false;
+  scene.add(group);
+  // Remove procedural fallback once GLB crane is live so it costs zero draw calls
+  scene.remove(craneFallback); scene.remove(fbHookBlock);
+  return { group, geos, base, mast, collar, top, beacons, trolley, hook, xmas, beaconMat, lod: 0 };
+}
+
+/** Loads assets/models/crane.glb once and installs the 3-LOD tower crane rig. Safe to call repeatedly. */
+export function preloadCrane(): Promise<void> {
+  if (craneRig) return Promise.resolve();
+  return (craneLoadP ??= loadGltf('assets/models/crane.glb').then((g) => {
+    if (!craneRig) craneRig = buildCraneRig(g.scene);
+  }, () => { craneLoadP = null; }));
+}
+void preloadCrane();
+
 const cablePos = new Float32Array(3 * 2 * 6);
 const cables = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(cablePos, 3)), new THREE.LineBasicMaterial({ color: 0x1a1a1a }));
 cables.frustumCulled = false; scene.add(cables);
 const marker = new THREE.Mesh(new THREE.PlaneGeometry(CFG.W, CFG.D), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.22, depthWrite: false }));
 marker.rotation.x = -Math.PI / 2; scene.add(marker);
-const _v = new THREE.Vector3();
+const _v = new THREE.Vector3(), _vA = new THREE.Vector3(), _vB = new THREE.Vector3(), _vThroat = new THREE.Vector3();
+const _m4 = new THREE.Matrix4();
 
 // cx, cz: tower base; jibY: jib height; hook: {x,z}; hy: hook height; block: hanging block {x,y,z} or null; mesh: its mesh
 export function updateCrane(cx: number, cz: number, jibY: number, hx: number, hy: number, hz: number, block: Vec3 | null, mesh: THREE.Object3D | null, clock: number) {
-  crane.position.set(cx - 14, 0, cz - 3);
-  mast.scale.y = jibY; mastTex.repeat.set(1, jibY / 1.4);
-  jib.position.set(16, jibY + 0.6, 3); cjib.position.set(-5, jibY + 0.5, 3);
-  weight.position.set(-8.5, jibY - 0.3, 3); cab.position.set(1.4, jibY - 0.9, 3); apex.position.set(0, jibY + 3.6, 0);
-  beacon.position.set(0, jibY + 6.2, 0); beacon.visible = Math.sin(clock * 4) > 0;
-  trolley.position.set(14, jibY - 0.1, 3);
-  hookBlock.position.set(hx, hy, hz);
-  setCraneHint(hx, hy, hz, cx - 14, jibY, cz, cx, cz);   // pigeons near the hook or the jib take off (js/birds.ts)
-  hookBlock.rotation.z = Math.atan2(hx - cx, jibY - hy) * 0.8;
+  const mx = cx - 14, mz = cz - 3;
+  setCraneHint(hx, hy, hz, mx, jibY, cz, cx, cz);   // pigeons near the hook or the jib take off (js/birds.ts)
+
+  if (craneRig) {
+    const rig = craneRig;
+    const yaw = -Math.atan2(cz - mz, cx - mx);
+    const cy = Math.cos(yaw), sy = Math.sin(yaw);
+    // Distance + quality LOD selection across LOD0 / LOD1 / LOD2
+    const q = settings.quality;
+    rig.mast.castShadow = q !== 'low';
+    const dist = Math.hypot(camera.position.x - mx, camera.position.y - jibY, camera.position.z - mz);
+    const wantLod = q === 'low' ? (dist > 60 ? 2 : 1) : q === 'medium' ? (dist > 80 ? 2 : 1) : (dist > 110 ? 2 : dist > 48 ? 1 : 0);
+    if (wantLod !== rig.lod) {
+      rig.lod = wantLod;
+      rig.base.geometry = rig.geos.crane_base[wantLod];
+      rig.mast.geometry = rig.geos.crane_mast[wantLod];
+      rig.collar.geometry = rig.geos.crane_collar[wantLod];
+      rig.top.geometry = rig.geos.crane_top[wantLod];
+      rig.beacons.geometry = rig.geos.crane_beacons[wantLod];
+      rig.trolley.geometry = rig.geos.crane_trolley[wantLod];
+      rig.hook.geometry = rig.geos.crane_hook[wantLod];
+      rig.xmas.geometry = rig.geos.crane_xmas[wantLod];
+    }
+
+    rig.base.position.set(mx, 0, mz);
+    // Instanced mast sections stacked downward from jibY + CRANE_MAST_TOP
+    const mastTop = jibY + CRANE_MAST_TOP;
+    let mCount = 0;
+    for (let k = 0; k < CRANE_MAX_MAST && mastTop - CRANE_MAST_SEC * k > 0; k++) {
+      _m4.makeTranslation(mx, mastTop - CRANE_MAST_SEC * (k + 1), mz);
+      rig.mast.setMatrixAt(k, _m4);
+      mCount++;
+    }
+    rig.mast.count = mCount;
+    rig.mast.instanceMatrix.needsUpdate = true;
+
+    rig.collar.position.set(mx, jibY, mz);
+    rig.top.position.set(mx, jibY, mz); rig.top.rotation.y = yaw;
+    rig.beacons.position.set(mx, jibY, mz); rig.beacons.rotation.y = yaw;
+    rig.beaconMat.emissiveIntensity = atm.night > 0.01 ? atm.night * (0.6 + 3.4 * (0.5 + 0.5 * Math.sin(clock * 4))) : 0;
+    const xmas = xmasOn();
+    rig.xmas.visible = xmas;
+    if (xmas) { rig.xmas.position.set(mx, jibY, mz); rig.xmas.rotation.y = yaw; }
+
+    // Trolley sits along the jib directly above (cx, cz)
+    const tx = cx, tz = cz;
+    rig.trolley.position.set(tx, jibY, tz); rig.trolley.rotation.y = yaw;
+
+    // Hook block follows game hook position, yaw-aligned with trolley so hoist ropes never twist
+    rig.hook.position.set(hx, hy, hz);
+    rig.hook.rotation.set(0, yaw, Math.atan2(hx - cx, jibY - hy) * 0.8);
+    rig.hook.updateMatrixWorld();
+
+    // Two hoist ropes: trolley sheaves local (±0.30, -0.75, 0) -> hook sheaves local (±0.20, +0.40, 0)
+    const ty = jibY - 0.75;
+    _vA.set(-0.20, 0.40, 0).applyMatrix4(rig.hook.matrixWorld);
+    _vB.set(0.20, 0.40, 0).applyMatrix4(rig.hook.matrixWorld);
+    cablePos.set([
+      tx - 0.30 * cy, ty, tz + 0.30 * sy, _vA.x, _vA.y, _vA.z,
+      tx + 0.30 * cy, ty, tz - 0.30 * sy, _vB.x, _vB.y, _vB.z,
+    ], 0);
+    if (block && mesh) {
+      _vThroat.set(0, -0.70, 0).applyMatrix4(rig.hook.matrixWorld);
+      [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([sx, sz], i) => {
+        _v.set(sx * CFG.W * 0.45, CFG.H / 2, sz * CFG.D * 0.45).applyEuler(mesh.rotation).multiplyScalar(mesh.scale.x);
+        cablePos.set([_vThroat.x, _vThroat.y, _vThroat.z, block.x + _v.x, block.y + _v.y, block.z + _v.z], 12 + i * 6);
+      });
+    } else for (let i = 12; i < 36; i++) cablePos[i] = cablePos[i % 3 + 3];
+    (cables.geometry.attributes.position as THREE.BufferAttribute).needsUpdate = true;
+    return;
+  }
+
+  craneFallback.position.set(mx, 0, mz);
+  fbMast.scale.y = jibY; mastTex.repeat.set(1, jibY / 1.4);
+  fbJib.position.set(16, jibY + 0.6, 3); fbCjib.position.set(-5, jibY + 0.5, 3);
+  fbWeight.position.set(-8.5, jibY - 0.3, 3); fbCab.position.set(1.4, jibY - 0.9, 3); fbApex.position.set(0, jibY + 3.6, 0);
+  fbBeacon.position.set(0, jibY + 6.2, 0); fbBeacon.visible = Math.sin(clock * 4) > 0;
+  fbTrolley.position.set(14, jibY - 0.1, 3);
+  fbHookBlock.position.set(hx, hy, hz);
+  fbHookBlock.rotation.z = Math.atan2(hx - cx, jibY - hy) * 0.8;
   const ty = jibY - 0.3;
   cablePos.set([cx - 0.3, ty, cz, hx - 0.2, hy + 0.4, hz, cx + 0.3, ty, cz, hx + 0.2, hy + 0.4, hz], 0);
   if (block && mesh) {

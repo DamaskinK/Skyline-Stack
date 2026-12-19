@@ -34,10 +34,11 @@ export const CFG = {
   swayImpulse: 0.05, swayZeta: 0.035, windSway: 0.006, pDelta: 0.25,
   perfectDamp: 0.85, goldenEvery: 5, goldenCalm: 5, collapseCalm: 2.5,
   anchorTime: 3, anchorEvery: 25,
+  steadyEvery: 5, steadyMax: 1, steadyTime: 8, steadyEase: 1, steadyAmpScale: 0.35, steadyLeanScale: 0.25,
   focusScale: 0.4, focusDrain: 0.33, focusGain: 0.2, focusRegen: 0.07, focusRegenDelay: 1,
   quakeEvery: 40, quakeTime: 3, quakeAcc: 0.6,
   lightningEvery: 8, lightningWarn: 2, lightningKick: 0.9,
-  features: { special: true, anchor: true, quake: true, focus: true, golden: true, lightning: true },
+  features: { special: true, anchor: true, steady: true, quake: true, focus: true, golden: true, lightning: true },
 };
 
 // Multipliers on top of CFG. "meters" feed the bars on the difficulty screen (0..1).
@@ -113,7 +114,7 @@ export const WEATHER_PROFILES: Record<string, WeatherProfile> = {
 
 export const BTYPES: Record<BlockKind, BlockType> = {
   normal: { m: 1, color: 0x4f7cff, label: 'Normal', hint: '' },
-  heavy: { m: 2, color: 0x6c7280, label: 'Heavy', hint: 'Wind barely moves it, but an offset shifts the balance twice as much.' },
+  heavy: { m: 2, color: 0x3a404c, label: 'Heavy', hint: 'Wind barely moves it, but an offset shifts the balance twice as much.' },
   light: { m: 0.5, color: 0xf2f4ff, label: 'Light', hint: 'Wind pushes it around. Aim upwind.' },
   bouncy: { m: 1, color: 0xff5fa2, label: 'Bouncy', bouncy: true, hint: 'Hops once on landing and keeps half its speed.' },
   golden: { m: 1, color: 0xffc531, label: 'Golden', golden: true, hint: 'Double points and calms the tower for 5 s.' },

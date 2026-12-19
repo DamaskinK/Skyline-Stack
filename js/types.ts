@@ -93,7 +93,7 @@ export type StarInput = Pick<PlotResult, 'reached' | 'livesLost' | 'perfects' | 
 // Events the core collects with drain(); each carries `t` (run time in seconds). Only the kinds a level lists may happen.
 export type RunEventKind = 'lightning' | 'quake' | 'sandstormGust';
 export type RunEvent = { t: number } & (
-  | { type: 'drop' } | { type: 'anchor' } | { type: 'goldenNext' } | { type: 'anchorGained' } | { type: 'quake' }
+  | { type: 'drop' } | { type: 'anchor' } | { type: 'goldenNext' } | { type: 'anchorGained' } | { type: 'steady' } | { type: 'steadyGained' } | { type: 'quake' }
   | { type: 'gustWarning' } | { type: 'lightningWarning' }
   | { type: 'weather'; floor: number; kind: WeatherKind }
   | { type: 'weatherAhead'; at: number; kind: WeatherKind }   // one floor before a change: the weather of floor `at` is coming

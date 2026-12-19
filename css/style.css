@@ -72,7 +72,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--cyan); outl
 #stabBar.danger { animation: blink .4s steps(2) infinite; }
 @keyframes blink { 50% { border-color: var(--bad) } }
 .swatch { display: inline-block; width: 18px; height: 18px; vertical-align: -3px; border: 2px solid #000; margin-right: 6px; }
-#anchorBtn { pointer-events: auto; }
+#anchorBtn, #steadyBtn { pointer-events: auto; }
 #nextHint { font-size: 17px; color: var(--dim); max-width: 190px; text-align: right; line-height: 1.05; }
 .btype { font-size: 12px; letter-spacing: .08em; color: var(--dim); text-align: right; }
 .btype:empty { display: none; }
@@ -90,7 +90,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--cyan); outl
 @keyframes pop { 0% { transform: translateX(-50%) scale(.5); opacity: 0 } 15% { transform: translateX(-50%) scale(1.2); opacity: 1 } 70% { opacity: 1 } 100% { transform: translate(-50%, -60px); opacity: 0 } }
 #flash { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
 #vignette { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, transparent 55%, rgba(80,0,10,.55)); opacity: 0; transition: opacity .3s; }
-#touch { position: fixed; right: calc(14px + env(safe-area-inset-right, 0px)); bottom: calc(220px + env(safe-area-inset-bottom, 0px)); display: none; flex-direction: column; gap: 10px; }
+#touch { position: fixed; right: calc(14px + env(safe-area-inset-right, 0px)); bottom: calc(258px + env(safe-area-inset-bottom, 0px)); display: none; flex-direction: column; gap: 10px; }
 #touch .btn { padding: 14px 12px; font-size: 9px; }
 
 /* ── screens ── */
@@ -236,10 +236,11 @@ kbd { font-family: var(--f-disp); font-size: 9px; color: var(--ink); background:
   .tl { flex-direction: row; gap: 6px; }
   .tl .box { padding: 6px 8px; } .tl .chip .px { --px: 1px; } .chip .v { font-size: 12px; }
   .tc { top: calc(62px + env(safe-area-inset-top, 0px)); }
-  .box { padding: 7px 8px; } .bar { width: 92px; }
+  .box { padding: 7px 8px; } .bar { width: 92px; } .br { gap: 5px; } #anchorBtn, #steadyBtn { padding: 7px 9px; font-size: 8px; }
   #hNextWeather, #hTrend, .bl .lbl, #hDiff { display: none; }
   .bl .chip { gap: 6px; } .mid { font-size: 10px; }
   #hint { max-width: 86vw; font-size: 9px; top: calc(170px + env(safe-area-inset-top, 0px)); }
+  #banner { bottom: calc(218px + env(safe-area-inset-bottom, 0px)); font-size: 9px; }
   .lives .px { --px: 2px; }
   .icon { width: 28px; height: 28px; } .ctl { gap: 6px; } .tl .box { padding: 6px 7px; } .tl .chip { gap: 6px; }   /* four HUD buttons since the free camera (S0006 30) */
   .panel { padding: 30px 16px 18px; }
@@ -371,8 +372,10 @@ kbd { font-family: var(--f-disp); font-size: 9px; color: var(--ink); background:
 #compass { --px: 3px; }
 #wxIcon .px { --px: 2px; }
 .pin .px { --px: 2px; margin: auto; }
-#anchorBtn .ico { vertical-align: -3px; margin-right: 4px; --px: 2px; }
-#anchorBtn { display: inline-flex; align-items: center; gap: 4px; }
+#anchorBtn .ico, #steadyBtn .ico { vertical-align: -3px; margin-right: 4px; --px: 2px; }
+#anchorBtn, #steadyBtn { display: inline-flex; align-items: center; gap: 4px; }
+#steadyBtn.ready { background: var(--ok); color: var(--night); box-shadow: 0 4px 0 #268a50, 0 0 10px rgba(93, 255, 155, .6); }
+#steadyBtn.active { opacity: 1; background: var(--cyan); color: var(--night); box-shadow: 0 4px 0 #1f7fa0, 0 0 12px var(--cyan); }
 /* S0004 19: the main menu stands on one fixed pre-rendered pixel panorama of Kosice (no city scene is loaded for it) */
 #menuBg { position: fixed; inset: 0; overflow: hidden; background: #0b1026; display: none; }
 body.menu-bg #menuBg { display: block; }

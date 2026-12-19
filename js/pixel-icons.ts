@@ -27,6 +27,7 @@ const ICONS: Record<string, Bitmap> = {
   waves: bm(['.....ki..', '......ki.', '..i...ki.', '...i..ki.', '...i..ki.', '...i..ki.', '..i...ki.', '......ki.', '.....ki..']),
   mute: bm(['.i.....i.', '..i...i..', '...i.i...', '....i....', '...i.i...', '..i...i..', '.i.....i.']),
   anchor: bm(['....kk....', '...kiik...', '....kk....', '..kkiikk..', '....ii....', '....ii....', 'k...ii...k', 'kk..ii..kk', '.kiiiiiik.', '..kiiiik..']),
+  steady: bm(['...kkk...', '..k.i.k..', '.ki.i.ik.', 'k..kik..k', 'kiiikiiik', 'k..kik..k', '.ki.i.ik.', '..k.i.k..', '...kkk...']),
   lock: bm(['..kkkkk..', '.kiiiiik.', '.ki...ik.', '.ki...ik.', 'kkkkkkkkk', 'kYYYYYYYk', 'kYYYkYYYk', 'kYYYkYYYk', 'kYYYYYYYk', 'kkkkkkkkk']),
   check: bm(['.......kk', '......kGk', '.....kGk.', 'kk..kGk..', 'kGkkGk...', '.kGGk....', '..kk.....']),
   arrow: bm(['......k......', '......kk.....', 'kkkkkkkckk...', 'kccccccccck..', 'kkkkkkkckk...', '......kk.....', '......k......'], { c: '#52d9ff' }),

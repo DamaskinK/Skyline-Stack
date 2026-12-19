@@ -132,6 +132,7 @@ class SfxEngine {
   thunder() { if (!this.play('thunder', 1)) { this.noise(2.5, 180, 0.8); this.noise(0.3, 3000, 0.3, 'highpass'); } }
   rumble() { this.noise(1.2, 120, 0.25); }
   anchor() { this.tone(200, 0.5, 'triangle', 0.25, 420); }
+  steady() { this.tone(330, 0.45, 'sine', 0.2, 520); this.tone(495, 0.35, 'triangle', 0.1, 660, 0.08); }
   golden() { [784, 988, 1175, 1568].forEach((f, i) => this.tone(f, 0.4, 'triangle', 0.1, null, i * 0.08)); }
   whoosh() { this.noise(0.6, 600, 0.2, 'bandpass'); }
   fanfare() { [523, 659, 784, 1046, 784, 1046].forEach((f, i) => this.tone(f, 0.22, 'square', 0.08, null, i * 0.12)); }

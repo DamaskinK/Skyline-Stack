@@ -5,7 +5,7 @@ import { CFG, DIFFICULTY, BTYPES, ENDLESS_COLORS, WEATHER, WEATHER_PROFILES, pha
 import { Run, CALM_WIND } from './core/run.js';
 import { scene, traffic } from './world.js';
 import { BUILDING_TYPES, buildingTypeById } from './building-types.js';
-import { makeBlockMesh, makeFoundation, makeRoof, makeCrown } from './entities.js';
+import { makeBlockMesh, makeFoundation, makeRoof, makeCrown, preloadCrane } from './entities.js';
 import { FX, People, strikeBolt } from './fx.js';
 import { Sfx } from './audio.js';
 import { Music } from './music.js';
@@ -22,7 +22,7 @@ import { applyLevelAssets, level } from './level-scene.js';
 import { Christmas } from './christmas.js';
 import { preloadWinter } from './vegetation.js';
 // S0013 03: what the look of a level needs besides its own files (the Christmas theme and the winter trees) loads before the scene is built, never during play.
-const prepareLook = (): Promise<unknown> => Promise.all([Christmas.prepare(), preloadWinter().catch(() => undefined)]);
+const prepareLook = (): Promise<unknown> => Promise.all([Christmas.prepare(), preloadWinter().catch(() => undefined), preloadCrane().catch(() => undefined)]);
 import type { Block, District, DifficultyId, Difficulty, Hook, Level, Plot, PlotResult, RunEvent, RunResult, Vec3, Wind, Weather, WeatherCycle, DistrictTotals, LevelAssets, OsmExtract } from './types.js';
 import type { Tower } from './physics.js';
 import type { Flight, ShotInfo } from './core/flight-path.js';
@@ -91,6 +91,9 @@ export class Game {
   get combo(): number { return this.run ? this.run.combo : 0; }
   get goldenNext(): boolean { return this.run ? this.run.goldenNext : false; }
   get anchors(): number { return this.run ? this.run.anchors : 0; }
+  get steady(): number { return this.run ? this.run.steadyCharges : 0; }
+  get steadyT(): number { return this.run ? this.run.steadyT : 0; }
+  get steadyStreak(): number { return this.run ? this.run.steadyStreak : 0; }
   get score(): number { return this.run ? this.run.score : 0; }
   get pop(): number { return this.run ? this.run.pop : 0; }
   get perfects(): number { return this.run ? this.run.perfects : 0; }
@@ -180,6 +183,7 @@ export class Game {
 
   drop(): void { if (this.state === 'play' && !this.paused && this.run) this.run.drop(); }
   useAnchor(): void { if (this.state === 'play' && !this.paused && this.run) this.run.useAnchor(); }
+  useSteady(): void { if (this.state === 'play' && !this.paused && this.run) this.run.useSteady(); }
   focusActive(): boolean { return !!(CFG.features.focus && this.keys.focus && this.focus > 0 && this.state === 'play' && !this.paused); }
   timeScale(rdt: number): number { return this.run ? this.run.timeScale(rdt, this.focusActive()) : 1; }
 
@@ -196,11 +200,13 @@ export class Game {
         const bt = BTYPES[ev.block];
         const color = ev.block !== 'normal' ? bt.color : ENDLESS_COLORS[Math.floor(ev.floor / 5) % ENDLESS_COLORS.length];
         const themed = ev.block === 'normal' || !!bt.golden;
-        this.blockView = { mesh: makeBlockMesh(color, bt.golden, ev.floor % 3, ev.block === 'normal' ? this.facadeStyle() : '', undefined, themed ? this.plotId : null), appear: 0 };
+        const style = ev.block === 'normal' ? this.facadeStyle() : bt.golden ? '' : ev.block;
+        this.blockView = { mesh: makeBlockMesh(color, bt.golden, ev.floor % 3, style, undefined, themed ? this.plotId : null), appear: 0 };
         break;
       }
       case 'drop': Sfx.drop(); this.clearPadDebris(); break;
       case 'anchor': this.ui.popup(S.pop.anchor, '#52d9ff'); Sfx.anchor(); break;
+      case 'steady': this.ui.popup(S.pop.steady, '#52d9ff'); Sfx.steady(); break;
       case 'lightningWarning': this.flashV = Math.max(this.flashV, 0.25); this.ui.banner(S.banner.lightning, 1.5); Sfx.rumble(); break;
       case 'lightning': this.flashV = 1; strikeBolt(ev.x, ev.y, ev.z); Sfx.thunder(); break;
       case 'bounce': this.ui.popup(S.pop.boing, '#ff5fa2', true); Sfx.bounce(); FX.dust({ x: ev.x, y: ev.y, z: ev.z }, 0.5); break;
@@ -209,6 +215,7 @@ export class Game {
       case 'land': this.onLand(ev); break;
       case 'goldenNext': this.ui.banner(S.banner.goldenNext, 2); break;
       case 'anchorGained': this.ui.banner(S.banner.anchorGained, 2); break;
+      case 'steadyGained': this.ui.banner(S.banner.steadyGained, 2); break;
       case 'weather': this.ui.weather((this.run as Run).wx); Sfx.whoosh(); break;
       case 'weatherAhead': this.ui.weather(WEATHER[ev.kind], true); break;
       case 'gustWarning': this.ui.banner(S.banner.gust, 1.5); Sfx.rumble(); break;

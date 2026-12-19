@@ -14,7 +14,8 @@ function dropToFloor(run: Run, maxFloors: number, maxSeconds = 180): void {
     const b = run.block, T = run.tower;
     if (b && b.state === 'hang') {
       const top = T.n ? T.top() : { x: T.bx, z: T.bz };
-      if (Math.abs(b.x - top.x) < 0.08 && Math.abs(b.z - top.z) < 0.08) run.drop();
+      const h = run.hook;   // S0011 01: aim ahead by the lead the balance bot uses (the block keeps part of the hook speed); the wind leans the hook in z, so z only has to be near
+      if (h && Math.abs(h.x + h.vx * 0.175 - top.x) < 0.15 && Math.abs(b.z - top.z) < 1.0) run.drop();
     }
     run.step(CFG.DT);
     run.drain();
