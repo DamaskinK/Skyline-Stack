@@ -1,7 +1,7 @@
 // Player settings and progress, kept in this browser's localStorage.
 const KEY = 'skyline_settings_v2';
 const PROGRESS = 'skyline_progress_v3';
-const DISTRICT = 'skyline_district_v1';
+const DISTRICT = campaign === 'xmas' ? XMAS_DISTRICT_KEY : 'skyline_district_v1';   // S0012 01: the Christmas campaign keeps its own progress and story lines
 const LAST_CITY = 'skyline_last_city_v1';
 export const NAME_KEY = 'skyline_name_v1';
 import { PRESETS, effectiveGfx, sanitizeGfx, type Gfx } from './core/gfx.js';
@@ -10,6 +10,8 @@ import { sanitize, recordLevel, recordEndless } from './core/stars.js';
 import { LEVELS, levelById, cityById, nextLevel } from './levels.js';
 import { sanitize as sanitizeTutorial, TUTORIAL_KEY, type TutStored } from './core/tutorial.js';
 import { sanitize as sanitizeStory, STORY_KEY, type StoryStored } from './core/story.js';
+import { campaign } from './campaign.js';
+import { XMAS_DISTRICT_KEY, XMAS_STORY_KEY, UNLOCK_KEY, xmasUnlocked } from './core/xmas-campaign.js';
 import { sanitizeMode } from './core/christmas.js';
 import { sanitizeCustom, CUSTOM_KEY, type CustomConfig } from './core/custom.js';
 import { sanitizeDistrict, recordCityPlot, migrateFromLevels, cityProgress } from './core/district-progress.js';
@@ -21,7 +23,7 @@ function write(key: string, v: unknown): void { try { localStorage.setItem(key, 
 
 // The game used to be called Tower Bloxx 3D and stored its data under "tb3d_*" keys. The first load under the new name
 // copies each old value to its new key (once, only when the new key is empty) so no progress is lost; the old keys stay untouched.
-const OLD_KEYS: Record<string, string> = { tb3d_settings_v2: KEY, tb3d_progress_v3: PROGRESS, tb3d_district_v1: DISTRICT, tb3d_name: NAME_KEY };
+const OLD_KEYS: Record<string, string> = { tb3d_settings_v2: KEY, tb3d_progress_v3: PROGRESS, tb3d_district_v1: 'skyline_district_v1', tb3d_name: NAME_KEY };
 export function migrateOldKeys(): void {
   try {
     for (const [old, now] of Object.entries(OLD_KEYS)) {
@@ -61,14 +63,20 @@ export function loadDistrictProgress(): DistrictProgress {
   const p = sanitizeDistrict(read(DISTRICT));
   const kosice = levelById('kosice')?.district;
   if (!kosice) throw new Error('levels.js has no Kosice district');
-  return migrateFromLevels(p, loadProgress(), 'kosice', kosice);
+  return campaign === 'xmas' ? p : migrateFromLevels(p, loadProgress(), 'kosice', kosice);   // the old level progress belongs to the normal campaign
 }
 // The tutorial with the foreman (S0006 07): seen or not, under its own key.
 export function loadTutorialSeen(): TutStored { return sanitizeTutorial(read(TUTORIAL_KEY)); }
 export function saveTutorialSeen(t: TutStored): void { write(TUTORIAL_KEY, t); }
 // The story with the foreman (S0006 08): the lines that were shown, under their own key.
-export function loadStorySeen(): StoryStored { return sanitizeStory(read(STORY_KEY)); }
-export function saveStorySeen(t: StoryStored): void { write(STORY_KEY, t); }
+export function loadStorySeen(): StoryStored { return sanitizeStory(read(campaign === 'xmas' ? XMAS_STORY_KEY : STORY_KEY)); }
+export function saveStorySeen(t: StoryStored): void { write(campaign === 'xmas' ? XMAS_STORY_KEY : STORY_KEY, t); if (campaign !== 'xmas') isXmasUnlocked(); }
+/** S0012 01: is Christmas Kosice open: the epilogue was seen in the normal story (old saves too), or it was unlocked before. The unlock is stored, so a story replay does not close it again. */
+export function isXmasUnlocked(): boolean {
+  const open = xmasUnlocked(sanitizeStory(read(STORY_KEY)), read(UNLOCK_KEY) === true);
+  if (open && read(UNLOCK_KEY) !== true) write(UNLOCK_KEY, true);
+  return open;
+}
 // Custom mode selection (S0006 57): location, weather, floor target under skyline_custom_v1.
 export function loadCustomConfig(): CustomConfig { return sanitizeCustom(read(CUSTOM_KEY)); }
 export function saveCustomConfig(cfg: CustomConfig): void { write(CUSTOM_KEY, sanitizeCustom(cfg)); }

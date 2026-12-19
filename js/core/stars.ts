@@ -1,16 +1,16 @@
 // Star rules and level progress as pure functions, so they run in Node tests. No storage here (see js/settings.js).
 // Stars add up: 1 = target reached, +1 = at most one life lost, +1 = at least half the landings perfect.
 
-import type { Level, Progress, StarInput, EndlessEntry } from '../types.js';
+import type { Level, Progress, StarInput, StarRules, EndlessEntry } from '../types.js';
 
 export const PERFECT_SHARE = 0.5;
 export const MAX_LIVES_LOST_FOR_STAR = 1;
 
-export function starsFor({ reached, livesLost, perfects, landings }: StarInput): number {
+export function starsFor({ reached, livesLost, perfects, landings }: StarInput, rules?: StarRules): number {
   if (!reached) return 0;
   let s = 1;
-  if (livesLost <= MAX_LIVES_LOST_FOR_STAR) s++;
-  if (landings > 0 && perfects / landings >= PERFECT_SHARE) s++;
+  if (livesLost <= (rules ? rules.twoMaxLivesLost : MAX_LIVES_LOST_FOR_STAR)) s++;
+  if (landings > 0 && perfects / landings >= (rules ? rules.threeMinPerfect : PERFECT_SHARE)) s++;
   return s;
 }
 

@@ -51,9 +51,12 @@ export interface LatLon { lat: number; lon: number }
 export interface GridXZ { x: number; z: number }
 export type Site = LatLon | GridXZ;
 export interface PlotRequire { maxLivesLost?: number; minPerfectShare?: number }
+/** Star rules of a plot (S0012 01): the 2nd star needs at most `twoMaxLivesLost` lives lost, the 3rd at least `threeMinPerfect` of the landings perfect. Without it the plain rules of core/stars.ts apply. */
+export interface StarRules { twoMaxLivesLost: number; threeMinPerfect: number }
 export interface Plot {
   id: string; name: string; site: Site; buildingType: BuildingTypeId; target: number; require: PlotRequire;
   windScale: number; weather: WeatherSegment[]; landmarksInView: string[];
+  stars?: StarRules;                    // stricter stars of the Christmas campaign (S0012 01)
   camScale?: number;                    // distance factor of the three gameplay cameras (1 = the standard offsets), so a far landmark falls into the frame (S0006 44)
   camYaw?: number;                      // degrees: turns the three gameplay cameras about the tower (clockwise from above), so a plot's landmarks fall in view (S0006 18)
 }

@@ -137,6 +137,17 @@ class SfxEngine {
   whoosh() { this.noise(0.6, 600, 0.2, 'bandpass'); }
   fanfare() { [523, 659, 784, 1046, 784, 1046].forEach((f, i) => this.tone(f, 0.22, 'square', 0.08, null, i * 0.12)); }
   over() { [392, 330, 262, 196].forEach((f, i) => this.tone(f, 0.35, 'square', 0.08, null, i * 0.2)); }
+  /** S0012 04: soft sleigh-bell chime when Santa's sleigh passes near; routed through `fx` so SFX volume and mute apply. */
+  sleighBells(gain = 0.65): void {
+    const c = this.ctx; if (!c || c.state !== 'running') return;
+    const g = Math.max(0, Math.min(1, gain));
+    [0, 0.14, 0.28, 0.52, 0.66, 0.80, 1.04].forEach((when, i) => {
+      const f = [2637, 3136, 3520, 4186][i % 4] * (0.985 + Math.random() * 0.03);
+      this.tone(f, 0.24, 'sine', 0.028 * g, f * 0.996, when);
+      this.tone(f * 1.503, 0.14, 'triangle', 0.012 * g, null, when);
+      this.noise(0.05, 6800 + Math.random() * 1600, 0.016 * g, 'bandpass', when);
+    });
+  }
   ambience(wind: Wind, ph: WeatherCycle, active: boolean): void {
     if (!this.ctx) return; const t = this.ctx.currentTime, L = this.loops as Record<SfxLoopName, SfxLoop>;
     const wr = L.wind.rec, rr = L.rain.rec;

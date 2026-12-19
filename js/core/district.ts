@@ -39,7 +39,7 @@ export function resultCounts(plot: Plot, r: PlotResult | null | undefined): bool
   return true;
 }
 // Stars of a result: the old star rules, but only for a result that counts (an unmet requirement gives none).
-export const plotStars = (plot: Plot, r: PlotResult): number => (resultCounts(plot, r) ? starsFor(r) : 0);
+export const plotStars = (plot: Plot, r: PlotResult): number => (resultCounts(plot, r) ? starsFor(r, plot.stars) : 0);
 
 function metres(a: Site, b: Site): number {
   if ('lat' in a && 'lat' in b) {                      // real city: small-distance approximation

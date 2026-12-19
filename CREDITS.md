@@ -23,6 +23,9 @@ Every external file used by the game, with its source and licence. Add a row whe
 | Music "the town where i got the magic bottle" | Ragnar Random | https://opengameart.org/content/orchestral-and-world-music-pack | CC0 | finale / credits and the won cathedral run track (`assets/audio/music/finale.mp3`) |
 | Music "Dvorak Polka" | Kevin MacLeod | https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100249 | CC-BY 4.0 | reserved track (`prague.mp3`, not wired yet) |
 | Music "Empacotatron" | Fupi | https://opengameart.org/node/180427 | CC0 | Newtown track (`assets/audio/music/newtown.mp3`, the OGG original mixed down to MP3 for Safari) |
+| Music "Christmas lights" | TRG Banks | https://commons.wikimedia.org/wiki/File:TRG_Banks_-_04_-_Christmas_lights.ogg | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | Christmas Kosice menu, Hlavna south & finale track (`assets/audio/music/xmas-lights.mp3`, OGG encoded to 80 kbps MP3, 165 s, 1,650,525 bytes; S0012 05) |
+| Music "Christmas Town" | TRG Banks | https://commons.wikimedia.org/wiki/File:TRG_Banks_-_14_-_Christmas_Town.ogg | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | Christmas Kosice Terasa & Juzna trieda track (`assets/audio/music/xmas-town.mp3`, OGG encoded to 80 kbps MP3, 165 s, 1,650,525 bytes; S0012 05) |
+| Music "Silent Nights" (Franz Xaver Gruber, *Silent Night* arr.) | United States Air Force Band of the Rockies, Concert Band | https://commons.wikimedia.org/wiki/File:Silent_Nights_-_Concert_Band_-_United_States_Air_Force_Band_of_the_Rockies.mp3 | Public domain (US federal government recording) | Christmas Kosice Kulturpark & Cathedral square track (`assets/audio/music/xmas-silent.mp3`, re-encoded to 80 kbps MP3, 162 s, 1,621,965 bytes; S0012 05) |
 | Music "Neon Laser Horizon" | Kevin MacLeod | https://incompetech.com/music/royalty-free/index.html?isrc=USUAN2000023 | CC-BY 4.0 | reserved track (`tokyo.mp3`, not wired yet) |
 | Sound "Little Whoosh 2" | ch_ase | https://freesound.org/people/ch_ase/sounds/423799/ | CC0 | block drop (`assets/audio/sfx/drop.mp3`) |
 | Sound "Low Thud" | Qvantor | https://freesound.org/people/Qvantor/sounds/879272/ | CC0 | landing and the collapse layers (`land.mp3`) |
@@ -59,6 +62,7 @@ Every external file used by the game, with its source and licence. Add a row whe
 | Christmas ice rink kit: board ring, straight, corner and gate modules, ice sheet, ticket hut and three skaters, each with a LOD (own work, built by `scripts/blender/christmas-kit.py`; stylised low-poly, vertex colours, no texture) | project | n/a | project | `assets/models/christmas-rink.glb` |
 | Christmas street garlands: light string across a street, star motif, garland pole, balcony garland and lamp-post spiral, each with a LOD (own work, built by `scripts/blender/christmas-kit.py`; vertex colours, no texture) | project | n/a | project | `assets/models/christmas-garlands.glb` |
 | Santa hat for the foreman (a Santa cover over his hard hat, with a LOD; own work, built by `scripts/blender/christmas-kit.py`; vertex colours, no texture) | project | n/a | project | `assets/models/christmas-hat.glb` |
+| Santa's sleigh and 4-reindeer harness team with three LODs and articulated galloping legs (own work, built by `scripts/blender/sleigh.py`; procedural PBR atlas baked in Blender, zero brand marks) | project | n/a | project | `assets/models/sleigh.glb` |
 
 ## Credit lines to show on the credits screen (CC-BY 4.0)
 

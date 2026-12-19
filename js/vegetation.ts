@@ -139,9 +139,10 @@ function loadWinter(): void {
       let top: THREE.Object3D = mesh; while (top.parent && top.parent !== g.scene) top = top.parent;
       const mat = mesh.material as THREE.MeshStandardMaterial, lights = mat.name === 'tree_lights';
       (m.get(top.name) ?? m.set(top.name, []).get(top.name)!).push({ geo: mesh.geometry, lights });
-      if (lights && !lightMat) { lightMat = swayMaterial(new THREE.MeshStandardMaterial({ color: 0xffc477, emissive: 0xffb45a, emissiveIntensity: 0, roughness: 0.6 })); winterLights.push(lightMat); }
+      if (lights && !lightMat) { lightMat = swayMaterial(new THREE.MeshStandardMaterial({ color: 0xffc477, emissive: 0xffb45a, emissiveIntensity: 0, roughness: 0.6 })); lightMat.userData.noSnow = true; winterLights.push(lightMat); }
     });
     barkMat = swayMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true }));
+    barkMat.userData.noSnow = true;   // S0012 03: winter-trees.glb already carries its own snow caps and festive spruce colour
     parts = m;
   }, () => { loading = false; winterP = null; });   // a failed load: try again at the next level
 }

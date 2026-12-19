@@ -238,12 +238,65 @@ const crosses = (lines: Line[], x0: number, z0: number, x1: number, z1: number):
   for (const p of lines) for (let i = 0; i + 3 < p.length; i += 2) if (segsCross(x0, z0, x1, z1, p[i], p[i + 1], p[i + 2], p[i + 3])) return true;
   return false;
 };
+const segDist = (px: number, pz: number, ax: number, az: number, bx: number, bz: number): number => {
+  const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz;
+  const t = l2 > 0 ? Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / l2)) : 0;
+  return Math.hypot(px - (ax + dx * t), pz - (az + dz * t));
+};
+const nearJunction = (roads: GarlandRoad[], ri: number, x: number, z: number, tx: number, tz: number): boolean => {
+  for (let oi = 0; oi < roads.length; oi++) {
+    if (oi === ri) continue;
+    const o = roads[oi], lim = o.w / 2 + 4.5, p = o.p;
+    for (let j = 0; j + 3 < p.length; j += 2) {
+      const ox = p[j + 2] - p[j], oz = p[j + 3] - p[j + 1], ol = Math.hypot(ox, oz);
+      if (ol < 1e-6) continue;
+      // collinear continuation of the same street or parallel carriageway is not a crossing junction
+      if (Math.abs((tx * ox + tz * oz) / ol) >= 0.72) continue;
+      if (segDist(x, z, p[j], p[j + 1], p[j + 2], p[j + 3]) < lim) return true;
+    }
+  }
+  return false;
+};
+const hitsSolid = (solids: Solid[], ax: number, az: number, bx: number, bz: number): boolean => {
+  const dx = bx - ax, dz = bz - az, len = Math.hypot(dx, dz);
+  if (len < 1e-4) return false;
+  // trim 0.4 m off each end so wall anchors do not self-intersect their own building edge
+  const s = Math.min(0.4 / len, 0.2), x0 = ax + dx * s, z0 = az + dz * s, x1 = bx - dx * s, z1 = bz - dz * s;
+  const sb: Box4 = [Math.min(x0, x1), Math.min(z0, z1), Math.max(x0, x1), Math.max(z0, z1)];
+  for (const sol of solids) {
+    if (!boxHit(sb, sol.box)) continue;
+    if (pointInRing(sol.r, (x0 + x1) / 2, (z0 + z1) / 2)) return true;
+    for (let i = 0, n = sol.r.length / 2; i < n; i++) {
+      const j = (i + 1) % n;
+      if (segsCross(x0, z0, x1, z1, sol.r[2 * i], sol.r[2 * i + 1], sol.r[2 * j], sol.r[2 * j + 1])) return true;
+    }
+  }
+  return false;
+};
 
-/** Spans across the streets every `every` metres, at most `max`, nearest to the site first. A span hangs between two house walls (a 7 m or taller house) when both sides have one within reach, else between two poles at the kerbs.
- *  `walls` = the tall houses, `space` = the rest of the plan (a pole must stand clear of it), `rails` = active tram lines (no span across overhead wires). */
-export function planGarlands(roads: GarlandRoad[], walls: Solid[], space: Space, rails: Line[], quality: string): GarlandPlan {
+/** Spans across the streets every `every` metres, at most `max`, nearest to the site first. A span hangs between two house walls (a 7 m or taller house) when both sides have one within reach, else from a wall to a kerb pole or between two kerb poles.
+ *  `walls` = the tall houses, `space` = the rest of the plan (a pole must stand clear of it), `rails` = active tram lines (no span across overhead wires), `avoid` = lamp & tram pole positions [x, z], `landmarks` = landmark solids a span must not pierce. */
+export function planGarlands(roads: GarlandRoad[], walls: Solid[], space: Space, rails: Line[], quality: string, avoid: [number, number][] = [], landmarks: Solid[] = []): GarlandPlan {
   const G = CHRISTMAS.garlands, cand: (Span & { d: number; poleList: Pole[] })[] = [];
-  const all = space.solids;
+  const all = space.solids, tall = landmarks.length ? [...walls, ...landmarks] : walls;
+  const poleOffs = [0.8, 1.4, 2.2, 3.2, G.pole];
+  const poleOk = (q: { x: number; z: number }): boolean => {
+    const ring = circleRing(q.x, q.z, 0.35, 6);
+    if (!clearOf({ solids: all, ways: space.ways, pad: space.pad }, ring, G.poleGap, 6)) return false;
+    return avoid.every(([lx, lz]) => Math.hypot(q.x - lx, q.z - lz) >= 1.5);
+  };
+  const spanOk = (ax: number, az: number, bx: number, bz: number): boolean => {
+    const L = Math.hypot(bx - ax, bz - az);
+    if (L < G.minSpan || L > G.maxSpan) return false;
+    if (crosses(rails, ax, az, bx, bz)) return false;
+    if (space.pad) {
+      const mx = (ax + bx) / 2, mz = (az + bz) / 2;
+      if (mx > space.pad[0] - 4 && mx < space.pad[2] + 4 && mz > space.pad[1] - 4 && mz < space.pad[3] + 4) return false;
+    }
+    if (avoid.some(([lx, lz]) => segDist(lx, lz, ax, az, bx, bz) < 1.2)) return false;
+    if (hitsSolid(tall, ax, az, bx, bz)) return false;
+    return true;
+  };
   roads.forEach((rd, ri) => {
     const p = rd.p; let carry = G.every * (0.35 + 0.3 * hash2(p[0], p[1]));
     for (let i = 0; i + 3 < p.length; i += 2) {
@@ -253,21 +306,39 @@ export function planGarlands(roads: GarlandRoad[], walls: Solid[], space: Space,
         const x = p[i] + tx * carry, z = p[i + 1] + tz * carry, d = Math.hypot(x, z);
         if (d > G.reach) continue;
         if (space.pad && x > space.pad[0] - 9 && x < space.pad[2] + 9 && z > space.pad[1] - 9 && z < space.pad[3] + 9) continue;
-        if (roads.some((o, oi) => oi !== ri && pointLine(x, z, o.p) < o.w / 2 + 7)) continue;       // not at a junction
+        if (nearJunction(roads, ri, x, z, tx, tz)) continue;
         const dl = rayWall(walls, x, z, nx, nz, 14), dr = rayWall(walls, x, z, -nx, -nz, 14);
         if (Number.isFinite(dl) && Number.isFinite(dr)) {
-          const L = dl + dr - 0.3; if (L < G.minSpan || L > G.maxSpan) continue;
           const a = { x: x + nx * (dl - 0.15), z: z + nz * (dl - 0.15) }, b = { x: x - nx * (dr - 0.15), z: z - nz * (dr - 0.15) };
-          if (crosses(rails, a.x, a.z, b.x, b.z)) continue;
-          cand.push({ x0: a.x, z0: a.z, x1: b.x, z1: b.z, poles: false, d, poleList: [] });
-        } else if (rd.w <= 16) {
-          const off = rd.w / 2 + G.pole, a = { x: x + nx * off, z: z + nz * off }, b = { x: x - nx * off, z: z - nz * off };
-          const ring = (q: { x: number; z: number }): Ring => circleRing(q.x, q.z, 0.35, 6);
-          if (!clearOf({ solids: all, ways: space.ways, pad: space.pad }, ring(a), G.poleGap, 6) || !clearOf({ solids: all, ways: space.ways, pad: space.pad }, ring(b), G.poleGap, 6)) continue;
-          const L = 2 * off - 0.9; if (L < G.minSpan || L > G.maxSpan || crosses(rails, a.x, a.z, b.x, b.z)) continue;
+          if (spanOk(a.x, a.z, b.x, b.z)) { cand.push({ x0: a.x, z0: a.z, x1: b.x, z1: b.z, poles: false, d, poleList: [] }); continue; }
+        }
+        if (rd.w > 16) continue;
+        // try wall-to-pole when one side has a facade within 11 m, otherwise pole-to-pole across the street
+        let placed = false;
+        const oneWall = Number.isFinite(dl) && dl <= 11 ? 1 : Number.isFinite(dr) && dr <= 11 ? -1 : 0;
+        if (oneWall) {
+          const wDist = oneWall > 0 ? dl : dr;
+          const wa = { x: x + nx * oneWall * (wDist - 0.15), z: z + nz * oneWall * (wDist - 0.15) };
+          for (const po of poleOffs) {
+            const off = rd.w / 2 + po, pb = { x: x - nx * oneWall * off, z: z - nz * oneWall * off };
+            if (!poleOk(pb)) continue;
+            const end = { x: pb.x + nx * oneWall * 0.45, z: pb.z + nz * oneWall * 0.45 };
+            if (!spanOk(wa.x, wa.z, end.x, end.z)) continue;
+            const rot = Math.atan2(-(nz * oneWall), nx * oneWall);
+            cand.push({ x0: wa.x, z0: wa.z, x1: end.x, z1: end.z, poles: true, d, poleList: [{ x: pb.x, z: pb.z, rot }] });
+            placed = true; break;
+          }
+        }
+        if (placed) continue;
+        for (const po of poleOffs) {
+          const off = rd.w / 2 + po, a = { x: x + nx * off, z: z + nz * off }, b = { x: x - nx * off, z: z - nz * off };
+          if (!poleOk(a) || !poleOk(b)) continue;
+          const ax = a.x - nx * 0.45, az = a.z - nz * 0.45, bx = b.x + nx * 0.45, bz = b.z + nz * 0.45;
+          if (!spanOk(ax, az, bx, bz)) continue;
           // the arm of a pole points across the street (+x -> (cos r, -sin r)): from `a` toward `b` and back
           const ra = Math.atan2(-(-nz), -nx), rb = Math.atan2(-nz, nx);
-          cand.push({ x0: a.x - nx * 0.45, z0: a.z - nz * 0.45, x1: b.x + nx * 0.45, z1: b.z + nz * 0.45, poles: true, d, poleList: [{ x: a.x, z: a.z, rot: ra }, { x: b.x, z: b.z, rot: rb }] });
+          cand.push({ x0: ax, z0: az, x1: bx, z1: bz, poles: true, d, poleList: [{ x: a.x, z: a.z, rot: ra }, { x: b.x, z: b.z, rot: rb }] });
+          break;
         }
       }
       carry -= l;
@@ -278,7 +349,7 @@ export function planGarlands(roads: GarlandRoad[], walls: Solid[], space: Space,
   for (const c of cand) {
     if (spans.length >= max) break;
     const mx = (c.x0 + c.x1) / 2, mz = (c.z0 + c.z1) / 2;
-    if (mids.some(([ax, az]) => Math.hypot(ax - mx, az - mz) < 9)) continue;
+    if (mids.some(([ax, az]) => Math.hypot(ax - mx, az - mz) < 12)) continue;
     mids.push([mx, mz]); spans.push({ x0: c.x0, z0: c.z0, x1: c.x1, z1: c.z1, poles: c.poles }); poles.push(...c.poleList);
   }
   return { spans, poles };
