@@ -13,7 +13,8 @@ import { settings } from './settings.js';
 import type { Game } from './game.js';
 import type { RunEventType } from './types.js';
 import type { Run } from './core/run.js';
-import { TRACKS, OWN_TRACKS, FALLBACK_TRACK } from './core/music-tracks.js';
+import { TRACKS, OWN_TRACKS, FALLBACK_TRACK, XMAS_MENU_TRACK, XMAS_FINALE_TRACK, xmasTrackFor } from './core/music-tracks.js';
+import { xmasOn } from './christmas.js';
 
 export { TRACKS, OWN_TRACKS };
 export type MusicState = 'menu' | 'calm' | 'streak' | 'danger' | 'dropout' | 'win';
@@ -93,8 +94,9 @@ class MusicDirector {
     fetch(`assets/audio/music/${id}.mp3`).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.arrayBuffer(); })
       .then((b) => { this.fetching.delete(id); this.provide(id, b); }, () => { this.fetching.delete(id); this.failed.add(id); });
   }
-  // The track a run or flight plays: the plot's own for Kosice, the city's file otherwise.
+  // The track a run or flight plays: holiday track when Christmas is on, else the plot's own for Kosice or the city's file otherwise.
   trackFor(cityId: string | null, plotId: string | null): string {
+    if (xmasOn()) return xmasTrackFor(plotId);
     if (cityId === 'kosice' || !cityId) return OWN_TRACKS.includes(plotId || '') ? (plotId as string) : FALLBACK_TRACK;
     return cityId;
   }
@@ -143,7 +145,7 @@ class MusicDirector {
     if (run !== this.runRef) { this.runRef = run; this.danger = false; this.won = false; this.dropUntil = 0; }
     let want: MusicState, id: string;
     if (g.state === 'menu' || !run) {
-      want = 'menu'; id = 'menu';
+      want = 'menu'; id = xmasOn() ? XMAS_MENU_TRACK : 'menu';
       // the flight to a plot: its own track fades in while the camera flies, the menu state (open filter) stays until play starts
       if (g.intro && g.loadedPlotId && g.levelId) { id = this.trackFor(g.levelId, g.loadedPlotId); this.fetchTrack(id); }
     } else {
@@ -155,9 +157,9 @@ class MusicDirector {
       else if (now() < this.dropUntil) want = 'dropout';
       else if (this.danger) want = 'danger';
       else want = g.combo >= 2 ? 'streak' : 'calm';
-      if (g.state === 'over' && this.won && g.mode === 'plot' && g.plotId === 'cathedral') id = 'finale';   // the last plot is won: the finale carries the result screen
+      if (g.state === 'over' && this.won && g.mode === 'plot' && g.plotId === 'cathedral') id = xmasOn() ? XMAS_FINALE_TRACK : 'finale';   // the last plot is won: the finale carries the result screen
     }
-    if (this.forced) id = this.forced;
+    if (this.forced) id = xmasOn() && this.forced === 'finale' ? XMAS_FINALE_TRACK : this.forced;
     this.want = want;
     if (id !== 'menu') this.fetchTrack(id);
     if (id !== this.trackId && !this.fetching.has(id) && this.raw[id] === undefined) this.playTrack(id);   // a track still loading or decoding: the current one plays on

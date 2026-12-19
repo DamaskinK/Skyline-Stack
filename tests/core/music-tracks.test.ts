@@ -1,7 +1,7 @@
 // S0006 15: every Kosice plot has its own track file within the size budget, with tempo and key for the tension layer.
 import { describe, it, expect } from 'vitest';
 import { statSync } from 'node:fs';
-import { TRACKS, OWN_TRACKS } from '../../js/core/music-tracks.js';
+import { TRACKS, OWN_TRACKS, XMAS_TRACKS, xmasTrackFor } from '../../js/core/music-tracks.js';
 import { cityById } from '../../js/levels.js';
 
 describe('soundtrack per plot (S0006 15)', () => {
@@ -17,5 +17,11 @@ describe('soundtrack per plot (S0006 15)', () => {
     const ids = (cityById('kosice')!.district!.plots).map((p) => p.id);
     for (const id of ids) expect(OWN_TRACKS, id).toContain(id);
     expect(new Set(ids).size).toBe(ids.length);
+  });
+  it('holiday tracks (S0012 05) stay under 6 MB together and cover every Kosice plot', () => {
+    const total = XMAS_TRACKS.reduce((sum, id) => sum + statSync(`assets/audio/music/${id}.mp3`).size, 0);
+    expect(total).toBeLessThanOrEqual(6_000_000);
+    const ids = (cityById('kosice')!.district!.plots).map((p) => p.id);
+    for (const id of ids) expect(XMAS_TRACKS).toContain(xmasTrackFor(id));
   });
 });
