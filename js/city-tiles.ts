@@ -82,24 +82,28 @@ float ctDem(vec2 p) {
 `;
 /** A corridor material: the relief from the elevation map laid on every vertex; `ground` layers leave the plot square to its near ring, houses (`plot` mask attribute)
  *  fold away when the near ring draws them; `uv`: metres per uv unit of the material, so its pattern lines up with the near ring's (plot frame) in every scene. */
-function drape<M extends THREE.Material>(m: M, o: { ground: boolean; uv?: number; key: string }): M {
+function drape<M extends THREE.Material>(m: M, o: { ground: boolean; uv?: number; key: string; fold?: boolean }): M {
   const prev = m.onBeforeCompile, uv = { value: new THREE.Vector2() };
   m.userData.ctUv = { uv, scale: o.uv ?? 0 };
   m.onBeforeCompile = (sh, r) => {
     prev?.call(m, sh, r);
     Object.assign(sh.uniforms, U, { uCtUv: uv });
-    let vs = sh.vertexShader.replace('#include <common>', `#include <common>\n${DRAPE_VS}${o.ground ? '' : 'attribute float aCtPlot;'}\nuniform vec2 uCtUv;`)
+    // fold: the far city's fold (foldFar) may already have declared uCtShown in a material this one was copied from (the baked facades)
+    const fold = o.fold ? `\nattribute float aCtGrp;${sh.vertexShader.includes('uniform float uCtShown[32]') ? '' : ' uniform float uCtShown[32];'}` : '';
+    let vs = sh.vertexShader.replace('#include <common>', `#include <common>\n${DRAPE_VS}${o.ground ? '' : 'attribute float aCtPlot;'}${fold}\nuniform vec2 uCtUv;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vCtCity = position.xz;
-        transformed.y += (ctDem(position.xz) - uCtFlat.z) * smoothstep(330.0, 1100.0, distance(position.xz, uCtFlat.xy));
-        ${o.ground ? '' : 'if (uCtBit > 0.5 && mod(floor(aCtPlot / uCtBit), 2.0) > 0.5) transformed = vec3(uCtFlat.x, -9999.0, uCtFlat.y);'}`);
+        ${o.fold ? 'bool ctGone = aCtGrp > 0.5 && uCtShown[int(aCtGrp - 0.5)] < 0.5;\n        if (!ctGone)' : ''} transformed.y += (ctDem(position.xz) - uCtFlat.z) * smoothstep(330.0, 1100.0, distance(position.xz, uCtFlat.xy));
+        ${o.ground ? '' : 'if (uCtBit > 0.5 && mod(floor(aCtPlot / uCtBit), 2.0) > 0.5) transformed = vec3(uCtFlat.x, -9999.0, uCtFlat.y);'}
+        ${o.fold ? 'if (ctGone) transformed = vec3(uCtFlat.x, -9999.0, uCtFlat.y);' : ''}`);
     if (o.uv) vs = vs.replace('#include <uv_vertex>', THREE.ShaderChunk.uv_vertex.replace(/vec3\( (\w+_UV), 1 \)/g, 'vec3( $1 + uCtUv, 1 )'));
     sh.vertexShader = vs;
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vCtCity;\nuniform vec3 uCtFlat; uniform float uCtHalf;')
       .replace('void main() {', o.ground ? 'void main() {\n  if (abs(vCtCity.x - uCtFlat.x) < uCtHalf && abs(vCtCity.y - uCtFlat.y) < uCtHalf) discard;' : 'void main() {');
   };
+  if (o.fold) (m as unknown as { defaultAttributeValues: Record<string, number[]> }).defaultAttributeValues = { ...((m as unknown as { defaultAttributeValues?: Record<string, number[]> }).defaultAttributeValues ?? {}), aCtGrp: [0] };
   const key = m.customProgramCacheKey.bind(m);
-  m.customProgramCacheKey = () => `${key()}|ct-${o.key}`;
+  m.customProgramCacheKey = () => `${key()}|ct-${o.key}${o.fold ? '-fold' : ''}`;
   return m;
 }
 /** The far terrain and the river under a shown chunk are hidden (the chunk has its own ground and water); inside the plot square they stay. */
@@ -176,12 +180,12 @@ function makeMats(kit: LevelAssets): Mats {
     path: drape(layerMat(tile(sidewalkTex), 'path', { color: 0x9b968c, ...surface('cobble', 1.5, 1.1) }), { ground: true, uv: 3, key: 'path' }),
     bed: drape(layerMat(null, 'bed', { vertexColors: true, roughness: 1 }), { ground: true, key: 'bed' }),
     mark: drape(layerMat(null, 'mark', { vertexColors: true, roughness: 0.85 }), { ground: true, key: 'mark' }),
-    facade: facade && drape(facade, { ground: false, key: 'facade' }),
+    facade: facade && drape(facade, { ground: false, key: 'facade', fold: settings.quality === 'low' }),
     tiles: drape(tileMaterial(kit) ?? new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, color: 0xb4573c }), { ground: false, key: 'tiles' }),
     flats: drape(membraneMaterial(kit) ?? new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, color: 0xd8d6d0 }), { ground: false, key: 'flats' }),
-    groundLow: drape(earthMaterial(layerMat(tile(groundTex), 'urban', { color: 0xffffff, vertexColors: true, roughness: 1 })), { ground: true, uv: 12, key: 'ground-low' }),
-    streetsLow: drape(layerMat(null, 'road', { vertexColors: true, roughness: 0.95 }), { ground: true, key: 'streets-low' }),
-    roofsLow: drape(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), { ground: false, key: 'roofs-low' }),
+    groundLow: drape(earthMaterial(layerMat(tile(groundTex), 'urban', { color: 0xffffff, vertexColors: true, roughness: 1 })), { ground: true, uv: 12, key: 'ground-low', fold: true }),
+    streetsLow: drape(layerMat(null, 'road', { vertexColors: true, roughness: 0.95 }), { ground: true, key: 'streets-low', fold: true }),
+    roofsLow: drape(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), { ground: false, key: 'roofs-low', fold: true }),
   };
 }
 // the baked-facade material of js/baked-facades.ts, copied so the drape does not reach the near ring's and the far city's facades
@@ -210,6 +214,56 @@ let off: Pt2 = { x: 0, z: 0 }, far: FarProxies | null = null;
 const farByGroup = new WeakMap<THREE.Object3D, FarProxies>();
 let maskTex: THREE.DataTexture | null = null;
 const warmQueue: THREE.Mesh[] = [], warmed: THREE.Mesh[] = [];
+// S0015 05 (Low draw calls): once every chunk of a block of LOW_GROUP x LOW_GROUP chunks is built, their meshes are merged per material into one mesh each
+// (`aCtGrp`: the chunk + 1 of a vertex; the vertices of a chunk that is not shown fold away in the shader). A flight sees a handful of these instead of 4 meshes a chunk.
+const LOW_GROUP = 3;
+interface Group { k: number; node: THREE.Group; meshes: THREE.Mesh[]; members: number[] }
+// the vertices of each chunk in a group mesh ([first, count]): a mesh draws only the span from its first to its last shown chunk, so the vertices of the chunks
+// round a plot that are not shown are mostly not even read (the ones inside the span fold away)
+const spans = new WeakMap<THREE.Mesh, Map<number, [number, number]>>();
+function setSpans(g: Group): void {
+  for (const m of g.meshes) {
+    const sp = spans.get(m); if (!sp) continue;
+    let a = Infinity, b = -Infinity;
+    for (const [c, [s0, n]] of sp) if (chunks.get(c)?.shown) { a = Math.min(a, s0); b = Math.max(b, s0 + n); }
+    if (a < b) m.geometry.setDrawRange(a, b - a); else m.geometry.setDrawRange(0, 0);
+  }
+}
+const groups = new Map<number, Group>();
+const groupOf = (c: number): number => { const cx = Math.ceil(GRID.nx / GRID.per), gx = Math.ceil(cx / LOW_GROUP); return Math.floor(Math.floor(c / cx) / LOW_GROUP) * gx + Math.floor((c % cx) / LOW_GROUP); };
+const groupShown = (g: Group): boolean => g.members.some((c) => chunks.get(c)?.shown);
+/** Where a mesh of the corridor should be visible now (its chunk shown, its detail on, or any chunk of its group shown). */
+function visibleNow(m: THREE.Mesh): boolean {
+  const gk = m.userData.ctGroup as number | undefined;
+  if (gk !== undefined) { const g = groups.get(gk); return !!g && groupShown(g); }
+  const ch = chunks.get(Number(m.parent?.name.slice(10)));
+  return !!ch && (ch.detail.includes(m) ? ch.detailOn : ch.shown);
+}
+function tryGroup(k: number): void {
+  if (!root || groups.has(k) || settings.quality !== 'low') return;
+  const members: number[] = [];
+  for (let c = 0; c < chunkCount(); c++) if (groupOf(c) === k && chunkHasData(c)) { if (!chunks.has(c)) return; members.push(c); }
+  if (members.length < 2) return;
+  const node = new THREE.Group(); node.name = `city-group-${k}`;
+  const byName = new Map<string, { mat: THREE.Material; parts: { m: THREE.Mesh; c: number }[] }>();
+  for (const c of members) for (const m of (chunks.get(c) as Chunk).base) {
+    const e = byName.get(m.name) ?? { mat: m.material as THREE.Material, parts: [] }; byName.set(m.name, e); e.parts.push({ m, c });
+  }
+  const meshes: THREE.Mesh[] = [];
+  for (const [name, { mat, parts }] of byName) {
+    const sp = new Map<number, [number, number]>(); let at = 0;
+    const geos = parts.map(({ m, c }) => { const g = m.geometry, n = g.attributes.position.count, a = new Float32Array(n).fill(c + 1); g.setAttribute('aCtGrp', new THREE.BufferAttribute(a, 1)); sp.set(c, [at, n]); at += n; return g; });
+    const merged = mergeGeometries(geos, false);
+    if (!merged) { for (const g of geos) g.deleteAttribute('aCtGrp'); continue; }
+    merged.computeBoundingSphere(); if (merged.boundingSphere) merged.boundingSphere.radius += 80;       // the relief is laid on in the shader
+    const one = new THREE.Mesh(merged, mat); one.name = name; one.userData.ctGroup = k; one.receiveShadow = true; one.castShadow = false; one.matrixAutoUpdate = false; one.visible = false;
+    node.add(one); meshes.push(one); spans.set(one, sp);
+    for (const { m, c } of parts) { m.removeFromParent(); m.geometry.dispose(); const ch = chunks.get(c) as Chunk; ch.base = ch.base.filter((x) => x !== m); }
+  }
+  root.add(node);
+  const grp = { k, node, meshes, members }; groups.set(k, grp); setSpans(grp);
+  for (const m of meshes) warmQueue.push(m);
+}
 let deadline = 0, sliceS = 6.8, sliceO = 0, buildQuality = '';
 const over = (): boolean => performance.now() > deadline;
 
@@ -465,10 +519,10 @@ function setMask(): void {
 }
 
 // new materials (the kit of the level changed): the built meshes take them by name
-function restyle(ch: Chunk): void {
+function restyle(base: THREE.Mesh[], detail: THREE.Mesh[]): void {
   if (!mats) return;
   const by: Record<string, THREE.Material | null> = { 'ct-ground': mats.groundLow, 'ct-streets': mats.streetsLow, 'ct-roofs': mats.roofsLow, 'ct-earth': mats.earth, 'ct-lawn': mats.lawn, 'ct-square': mats.square, 'ct-setts': mats.setts, 'ct-water': mats.water, 'ct-road': mats.road, 'ct-lot': mats.lot, 'ct-path': mats.path, 'ct-bed': mats.bed, 'ct-mark': mats.mark, 'ct-facades': mats.facade, 'ct-tiles': mats.tiles, 'ct-flats': mats.flats };
-  for (const m of [...ch.base, ...ch.detail]) { const x = by[m.name]; if (x) m.material = x; }
+  for (const m of [...base, ...detail]) { const x = by[m.name]; if (x) m.material = x; }
 }
 function disposeChunk(ch: Chunk): void {
   ch.group.removeFromParent();
@@ -491,7 +545,7 @@ export const CityTiles = {
     if (kit.dem && kit.dem !== demRef) { const meta = kit.demMeta as { n: number; half: number }; U.uCtDem.value = demTexture(kit.dem as ArrayBuffer, meta.n, meta.half); demRef = kit.dem; }
     const c = U.uCtDemInfo.value.z; sliceS = c / (settings.quality === 'low' ? 2 : 4); sliceO = -U.uCtDemInfo.value.y + 0.5 * c;
     if (!root) { root = new THREE.Group(); root.name = 'city-tiles'; }
-    if (!mats || kitRef !== kit) { mats = makeMats(kit); kitRef = kit; seed(); for (const ch of chunks.values()) restyle(ch); }
+    if (!mats || kitRef !== kit) { mats = makeMats(kit); kitRef = kit; seed(); for (const ch of chunks.values()) restyle(ch.base, ch.detail); for (const g of groups.values()) restyle(g.meshes, []); }
     if (root.parent !== scene) scene.add(root);
     root.visible = true;
     off = { ...o.off };
@@ -515,6 +569,7 @@ export const CityTiles = {
       o.far.traverse((x) => { if (x.name === 'terrain' || x.name === 'terrain-mid' || x.name === 'hornad') hideUnder((x as THREE.Mesh).material as THREE.Material); });
     }
     for (const ch of chunks.values()) { ch.shown = false; ch.detailOn = false; for (const m of [...ch.base, ...ch.detail]) m.visible = false; }
+    for (const g of groups.values()) for (const m of g.meshes) m.visible = false;
     setMask();
     void loadIndex();
   },
@@ -550,7 +605,7 @@ export const CityTiles = {
   update(cam: THREE.Vector3, m: 'play' | 'flight' | 'finale'): void {
     if (!root || !active) return;
     mode = m;
-    for (const w of warmed.splice(0)) { w.frustumCulled = true; const ch = chunks.get(Number(w.parent?.name.slice(10))); w.visible = !!ch && (ch.detail.includes(w) ? ch.detailOn : ch.shown); }
+    for (const w of warmed.splice(0)) { w.frustumCulled = true; w.visible = visibleNow(w); }
     if (m === 'play') step(CITY_TILES.budget);
     camCity.set(cam.x + off.x, cam.y, cam.z + off.z);
     const q = settings.quality, R = CITY_TILES.view[q] ?? CITY_TILES.view.high, D = CITY_TILES.detail[q] ?? 0;
@@ -560,7 +615,7 @@ export const CityTiles = {
       if (show !== ch.shown) { ch.shown = show; changed = true; for (const x of ch.base) x.visible = show; }
       if (det !== ch.detailOn) { ch.detailOn = det; for (const x of ch.detail) x.visible = det; }
     }
-    if (changed) setMask();
+    if (changed) { setMask(); for (const g of groups.values()) { const on = groupShown(g); setSpans(g); for (const x of g.meshes) if (!warmed.includes(x)) x.visible = on; } }
     // upload: one mesh a frame drawn once wherever it is, so a chunk never uploads all its buffers in the frame it first shows
     if (m === 'play') for (let k = 0; k < 2 && warmQueue.length; k++) { const w = warmQueue.shift() as THREE.Mesh; if (!w.parent) continue; w.frustumCulled = false; w.visible = true; warmed.push(w); }
   },
@@ -580,7 +635,7 @@ export const CityTiles = {
     const w = warmQueue.splice(0).filter((m) => m.parent);
     for (const m of w) { m.frustumCulled = false; m.visible = true; }
     await new Promise((r) => requestAnimationFrame(r)); await new Promise((r) => requestAnimationFrame(r));
-    for (const m of w) { m.frustumCulled = true; const ch = chunks.get(Number(m.parent?.name.slice(10))); m.visible = !!ch && (ch.detail.includes(m) ? ch.detailOn : ch.shown); }
+    for (const m of w) { m.frustumCulled = true; m.visible = visibleNow(m); }
   },
   /** The chunks a camera path (plot frame of the scene on screen) needs. */
   need(path: readonly { x: number; z: number }[], radius?: number): number[] {
@@ -601,6 +656,8 @@ export const CityTiles = {
   dispose(): void {
     building = null; loading = null;
     for (const ch of chunks.values()) disposeChunk(ch);
+    for (const g of groups.values()) { g.node.removeFromParent(); for (const m of g.meshes) m.geometry.dispose(); }
+    groups.clear();
     chunks.clear(); warmQueue.length = 0; warmed.length = 0;
     setMask();
   },
@@ -664,7 +721,7 @@ function run(budget: number): void {
   if (!building) return;
   deadline = performance.now() + budget;
   const r = building.gen.next();
-  if (r.done) { const ch = r.value; if (ch) chunks.set(ch.c, ch); building = null; }
+  if (r.done) { const ch = r.value; if (ch) { chunks.set(ch.c, ch); tryGroup(groupOf(ch.c)); } building = null; }
 }
 
 // for the browser checks (tests/browser/s16-corridor.mjs)
