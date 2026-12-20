@@ -84,6 +84,69 @@ let lastFar: unknown = null, lastRiver: unknown = null, lastLand: unknown = null
 const plotCache = new Map<string, CachedPlot>();
 let cachedCityId: string | null = null, activeCached: CachedPlot | null = null;
 const assetGeosCache = new WeakMap<LevelAssets, Set<THREE.BufferGeometry>>();
+const promotedBitmaps = new WeakMap<ImageBitmap, HTMLCanvasElement>();
+const TEX_SLOTS = ['map', 'emissiveMap', 'roughnessMap', 'metalnessMap', 'normalMap', 'aoMap', 'bumpMap'] as const;
+
+// Chrome ANGLE/Metal hits a slow CPU pixel-conversion path when uploading an ImageBitmap to SRGB8_ALPHA8/RGBA8 textures
+// (~38-48 ms per 2048x2048 atlas vs <0.1 ms from an HTMLCanvasElement). Promote opaque, not-yet-uploaded bitmaps once so
+// first-frame upload and uncached plot swaps stay snappy with bit-identical pixels.
+function promoteOpaqueBitmaps(root: THREE.Object3D): void {
+  if (typeof ImageBitmap === 'undefined' || typeof document === 'undefined') return;
+  const props = (renderer as unknown as { properties?: { get(o: unknown): { __webglTexture?: unknown } } }).properties;
+  const mats = new Set<THREE.Material>();
+  root.traverse((o) => {
+    const raw = (o as THREE.Mesh).material;
+    if (!raw) return;
+    if (Array.isArray(raw)) for (const m of raw) mats.add(m);
+    else mats.add(raw);
+  });
+  const skipBitmaps = new Set<ImageBitmap>();
+  for (const m of mats) {
+    const std = m as THREE.MeshStandardMaterial;
+    if (std.alphaMap?.image instanceof ImageBitmap) skipBitmaps.add(std.alphaMap.image);
+    if (std.transparent || std.alphaTest > 0) {
+      for (const slot of TEX_SLOTS) {
+        const img = std[slot]?.image;
+        if (img instanceof ImageBitmap) skipBitmaps.add(img);
+      }
+    }
+  }
+  const seenSrc = new Set<THREE.Source>();
+  const toClose = new Set<ImageBitmap>();
+  const stillLive = new Set<ImageBitmap>();
+  for (const m of mats) {
+    const std = m as THREE.MeshStandardMaterial;
+    for (const slot of TEX_SLOTS) {
+      const tex = std[slot];
+      if (!tex || !tex.source || seenSrc.has(tex.source)) continue;
+      seenSrc.add(tex.source);
+      const img = tex.source.data;
+      if (!(img instanceof ImageBitmap)) continue;
+      if (skipBitmaps.has(img) || props?.get(tex)?.__webglTexture || (img.width < 512 && img.height < 512)) {
+        stillLive.add(img);
+        continue;
+      }
+      let canvas = promotedBitmaps.get(img);
+      if (!canvas) {
+        if (!img.width || !img.height) continue;
+        canvas = document.createElement('canvas');
+        canvas.width = img.width;
+        canvas.height = img.height;
+        const ctx = canvas.getContext('2d', { colorSpace: 'srgb' });
+        if (!ctx) { stillLive.add(img); continue; }
+        ctx.drawImage(img, 0, 0);
+        promotedBitmaps.set(img, canvas);
+        toClose.add(img);
+      }
+      tex.source.data = canvas;
+    }
+  }
+  for (const bmp of toClose) {
+    if (!stillLive.has(bmp)) {
+      try { bmp.close(); } catch { /* ignore */ }
+    }
+  }
+}
 
 function collectAssetGeos(assets: LevelAssets): Set<THREE.BufferGeometry> {
   let set = assetGeosCache.get(assets);
@@ -367,6 +430,7 @@ export function applyLevelAssets(id: string, assets: LevelAssets, plot: Plot | n
       group.add(b);
     }
   }
+  promoteOpaqueBitmaps(scene);
   if (builtEntry) {
     cachedCityId = id;
     plotCache.set(`${id}|${builtEntry.plotId}`, builtEntry);

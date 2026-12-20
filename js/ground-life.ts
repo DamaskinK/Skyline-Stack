@@ -77,13 +77,46 @@ export function earthMaterial<M extends THREE.MeshStandardMaterial>(m: M, paved?
 /** The lawn of every park as one mesh. Each polygon is triangulated, then every edge longer than `edge` is cut at its middle (the rule only looks at the
  *  edge, so two triangles sharing one always cut it the same way and the mesh stays closed), and the vertices ride up the relief of the lawn field. */
 export function lawnGeometry(ground: GroundPlan, y0: number, edge: number, grow = 0.05, skip?: (x: number, z: number) => boolean): THREE.BufferGeometry {   // skip: ground that is paved over (S0006 44), no lawn under the paving
-  const lawn: Lawn = ground.lawn, pos: number[] = [], nor: number[] = [], uv: number[] = [], mow: number[] = [], L2 = edge * edge, n3: [number, number, number] = [0, 1, 0];
+  const lawn: Lawn = ground.lawn, pos: number[] = [], nor: number[] = [], uv: number[] = [], mow: number[] = [], L2 = edge * edge, FL2 = (edge * 2.2) ** 2, n3: [number, number, number] = [0, 1, 0];
   let curMow = 0;
   const vert = (x: number, z: number): void => {
     const h = lawn.height(x, z); pos.push(x, y0 + h, z); uv.push(x / TILE, z / TILE); mow.push(curMow);
     if (h > 0) { lawn.normal(x, z, n3); nor.push(n3[0], n3[1], n3[2]); } else nor.push(0, 1, 0);
   };
   const d2 = (ax: number, az: number, bx: number, bz: number): number => (ax - bx) * (ax - bx) + (az - bz) * (az - bz);
+  const flatRelief = lawn.empty || lawn.cfg.relief <= 0;
+  // Two-pass crack-free refinement: Pass 1 subdivides uniformly down to flatEdge = edge * 2.2 (guaranteed finite & closed);
+  // Pass 2 splits each Pass-1 edge once (non-recursively, symmetric per edge) only if it can touch mound relief.
+  const refineEdge = (px: number, pz: number, qx: number, qz: number): boolean => {
+    if (flatRelief || d2(px, pz, qx, qz) <= L2) return false;
+    const mx = (px + qx) * 0.5, mz = (pz + qz) * 0.5;
+    return lawn.height(px, pz) > 0 || lawn.height(qx, qz) > 0 || lawn.height(mx, mz) > 0
+      || lawn.height((px + mx) * 0.5, (pz + mz) * 0.5) > 0 || lawn.height((qx + mx) * 0.5, (qz + mz) * 0.5) > 0;
+  };
+  const face = (ax: number, az: number, bx: number, bz: number, cx: number, cz: number): void => {
+    if ((bx - ax) * (cz - az) - (bz - az) * (cx - ax) > 0) { vert(ax, az); vert(cx, cz); vert(bx, bz); } else { vert(ax, az); vert(bx, bz); vert(cx, cz); }       // face up
+  };
+  const refine = (ax: number, az: number, bx: number, bz: number, cx: number, cz: number): void => {
+    const e0 = refineEdge(ax, az, bx, bz), e1 = refineEdge(bx, bz, cx, cz), e2 = refineEdge(cx, cz, ax, az), k = +e0 + +e1 + +e2;
+    if (k === 0) { face(ax, az, bx, bz, cx, cz); return; }
+    if (k === 3) {
+      const abx = (ax + bx) * 0.5, abz = (az + bz) * 0.5, bcx = (bx + cx) * 0.5, bcz = (bz + cz) * 0.5, cax = (cx + ax) * 0.5, caz = (cz + az) * 0.5;
+      face(ax, az, abx, abz, cax, caz); face(abx, abz, bx, bz, bcx, bcz); face(cax, caz, bcx, bcz, cx, cz); face(abx, abz, bcx, bcz, cax, caz); return;
+    }
+    if (k === 1) {
+      if (e0) { const m0 = (ax + bx) * 0.5, m1 = (az + bz) * 0.5; face(ax, az, m0, m1, cx, cz); face(m0, m1, bx, bz, cx, cz); }
+      else if (e1) { const m0 = (bx + cx) * 0.5, m1 = (bz + cz) * 0.5; face(bx, bz, m0, m1, ax, az); face(m0, m1, cx, cz, ax, az); }
+      else { const m0 = (cx + ax) * 0.5, m1 = (cz + az) * 0.5; face(cx, cz, m0, m1, bx, bz); face(m0, m1, ax, az, bx, bz); }
+      return;
+    }
+    const rtwo = (p0: number, p1: number, q0: number, q1: number, r0: number, r1: number): void => {
+      const m1x = (p0 + q0) * 0.5, m1z = (p1 + q1) * 0.5, m2x = (q0 + r0) * 0.5, m2z = (q1 + r1) * 0.5;
+      face(m1x, m1z, q0, q1, m2x, m2z); face(p0, p1, m1x, m1z, m2x, m2z); face(p0, p1, m2x, m2z, r0, r1);
+    };
+    if (!e2) rtwo(ax, az, bx, bz, cx, cz);
+    else if (!e0) rtwo(bx, bz, cx, cz, ax, az);
+    else rtwo(cx, cz, ax, az, bx, bz);
+  };
   const emit = (ax: number, az: number, bx: number, bz: number, cx: number, cz: number, depth: number): void => {
     let force = false;
     if (skip) {
@@ -91,11 +124,8 @@ export function lawnGeometry(ground: GroundPlan, y0: number, edge: number, grow 
       if (sa && sb && sc && sm) return;
       force = (sa || sb || sc || sm) && depth < 4;
     }
-    const e0 = force || d2(ax, az, bx, bz) > L2, e1 = force || d2(bx, bz, cx, cz) > L2, e2 = force || d2(cx, cz, ax, az) > L2, k = +e0 + +e1 + +e2;
-    if (k === 0) {
-      if ((bx - ax) * (cz - az) - (bz - az) * (cx - ax) > 0) { vert(ax, az); vert(cx, cz); vert(bx, bz); } else { vert(ax, az); vert(bx, bz); vert(cx, cz); }       // face up
-      return;
-    }
+    const e0 = force || d2(ax, az, bx, bz) > FL2, e1 = force || d2(bx, bz, cx, cz) > FL2, e2 = force || d2(cx, cz, ax, az) > FL2, k = +e0 + +e1 + +e2;
+    if (k === 0) { refine(ax, az, bx, bz, cx, cz); return; }
     const mx = (px: number, qx: number): number => (px + qx) / 2, dd = depth + 1;
     if (k === 3) {
       const abx = mx(ax, bx), abz = mx(az, bz), bcx = mx(bx, cx), bcz = mx(bz, cz), cax = mx(cx, ax), caz = mx(cz, az);
@@ -167,18 +197,17 @@ function merged(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
   out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); out.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   return out;
 }
-/** A tuft: seven tapering blades fanned out and bent over, dark at the root, light at the tip. */
+/** A tuft: 16 tapered single-triangle blades fanned out in a full ring (16 tris, down from 51), dark at the root, light at the tip. */
 function clumpGeometry(): THREE.BufferGeometry {
   const pos: number[] = [], col: number[] = [], nor: number[] = [];
-  const BLADES = 17;
+  const BLADES = 16;
   for (let b = 0; b < BLADES; b++) {
-    const a = b / BLADES * Math.PI * 2 + hash(b, 3) * 0.6, lean = 0.1 + hash(b, 9) * 0.2, h = 0.3 + hash(b, 5) * 0.26, w = 0.05 + hash(b, 7) * 0.03, off = 0.04 + hash(b, 1) * 0.1;
+    const a = b / BLADES * Math.PI * 2 + hash(b, 3) * 0.6, lean = 0.1 + hash(b, 9) * 0.2, h = 0.3 + hash(b, 5) * 0.26, w = 0.055 + hash(b, 7) * 0.032, off = 0.04 + hash(b, 1) * 0.1;
     const dx = Math.cos(a), dz = Math.sin(a), sx = -dz, sz = dx;
     const P = (u: number, y: number, bend: number): [number, number, number] => [dx * (off + bend) + sx * u, y, dz * (off + bend) + sz * u];
-    const lo = (c: [number, number, number]): number[] => c;
-    const v: [number, number, number][] = [P(-w, 0, 0), P(w, 0, 0), P(-w * 0.8, h * 0.55, lean * 0.45), P(w * 0.8, h * 0.55, lean * 0.45), P(0, h, lean * 1.4)];
-    const cols: number[][] = [[0.16, 0.3, 0.09], [0.16, 0.3, 0.09], [0.32, 0.52, 0.17], [0.32, 0.52, 0.17], [0.55, 0.74, 0.3]];
-    for (const [i, j, k] of [[0, 1, 2], [1, 3, 2], [2, 3, 4]]) for (const q of [i, j, k]) { pos.push(...lo(v[q])); col.push(...cols[q]); nor.push(0, 1, 0); }
+    const v: [number, number, number][] = [P(-w, 0, 0), P(w, 0, 0), P(0, h, lean * 1.4)];
+    const cols: number[][] = [[0.16, 0.3, 0.09], [0.16, 0.3, 0.09], [0.55, 0.74, 0.3]];
+    for (let q = 0; q < 3; q++) { pos.push(...v[q]); col.push(...cols[q]); nor.push(0, 1, 0); }
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
@@ -235,17 +264,29 @@ export interface LivingGround { meshes: THREE.Object3D[]; counts: Record<string,
 export function addLivingGround(group: THREE.Object3D, ground: GroundPlan, y0: number, decalBias: number): LivingGround {
   const cfg = GROUND[settings.quality], lawn = ground.lawn, meshes: THREE.Object3D[] = [], counts: Record<string, number> = {}, o = new THREE.Object3D(), c = new THREE.Color();
   const wind = (im: THREE.InstancedMesh): void => { im.onBeforeRender = tickWind; };
-  const make = (name: string, geo: THREE.BufferGeometry, mat: THREE.Material, list: number[][], place: (r: number[], o: THREE.Object3D) => void, tint?: (r: number[], c: THREE.Color) => void): void => {
+  const splitQuads = settings.quality !== 'low';
+  const emitInst = (meshName: string, geo: THREE.BufferGeometry, mat: THREE.Material, items: number[][], place: (r: number[], o: THREE.Object3D) => void, tint?: (r: number[], c: THREE.Color) => void, swayPad = 0): void => {
+    const im = new THREE.InstancedMesh(geo, mat, items.length); im.name = meshName; im.userData.gl = true;
+    items.forEach((r, i) => { o.position.set(r[0], y0 + lawn.height(r[0], r[1]), r[1]); o.rotation.set(0, 0, 0); o.scale.set(1, 1, 1); place(r, o); o.updateMatrix(); im.setMatrixAt(i, o.matrix); if (tint) { tint(r, c); im.setColorAt(i, c); } });
+    im.computeBoundingSphere(); if (im.boundingSphere && swayPad > 0) im.boundingSphere.radius += swayPad;
+    im.frustumCulled = true; im.castShadow = false; im.receiveShadow = true; wind(im); group.add(im); meshes.push(im);
+  };
+  const make = (name: string, geo: THREE.BufferGeometry, mat: THREE.Material, list: number[][], place: (r: number[], o: THREE.Object3D) => void, tint?: (r: number[], c: THREE.Color) => void, quadSplit = false, swayPad = 0): void => {
     if (!list.length) return;
-    const im = new THREE.InstancedMesh(geo, mat, list.length); im.name = name; im.userData.gl = true;
-    list.forEach((r, i) => { o.position.set(r[0], y0 + lawn.height(r[0], r[1]), r[1]); o.rotation.set(0, 0, 0); o.scale.set(1, 1, 1); place(r, o); o.updateMatrix(); im.setMatrixAt(i, o.matrix); if (tint) { tint(r, c); im.setColorAt(i, c); } });
-    im.castShadow = false; im.receiveShadow = true; wind(im); group.add(im); meshes.push(im); counts[name] = (counts[name] ?? 0) + list.length;
+    counts[name] = (counts[name] ?? 0) + list.length;
+    if (splitQuads && quadSplit) {
+      const buckets: number[][][] = [[], [], [], []];
+      for (const r of list) buckets[(r[0] >= 0 ? 1 : 0) + (r[1] >= 0 ? 2 : 0)].push(r);
+      for (let q = 0; q < 4; q++) if (buckets[q].length) emitInst(`${name}-q${q}`, geo, mat, buckets[q], place, tint, swayPad);
+      return;
+    }
+    emitInst(name, geo, mat, list, place, tint, swayPad);
   };
   make('gl-clump', clumpGeometry(), growMaterial({ far: cfg.clumpFar, sway: 0.06, side: THREE.DoubleSide }), ground.clumps,
     (r, ob) => { ob.rotation.y = r[3]; ob.scale.set(r[2] * 0.7, r[2] * 0.7 * (0.85 + 0.4 * r[4]), r[2] * 0.7); },
-    (r, col) => { col.setRGB(0.82 + 0.3 * r[4], 0.9 + 0.2 * r[4], 0.75 + 0.2 * (1 - r[4])); });
+    (r, col) => { col.setRGB(0.82 + 0.3 * r[4], 0.9 + 0.2 * r[4], 0.75 + 0.2 * (1 - r[4])); }, true, 0.25);
   make('gl-flower', flowerGeometry(), growMaterial({ far: cfg.flowerFar, sway: 0.08, tintFrom: 0.29, side: THREE.DoubleSide }), ground.flowers,
-    (r, ob) => { ob.rotation.y = r[3]; ob.scale.setScalar(r[2]); }, (r, col) => { col.copy(FLOWER_COLORS[r[4] % FLOWER_COLORS.length]); });
+    (r, ob) => { ob.rotation.y = r[3]; ob.scale.setScalar(r[2]); }, (r, col) => { col.copy(FLOWER_COLORS[r[4] % FLOWER_COLORS.length]); }, ground.flowers.length > 500, 0.25);
   make('gl-shrub', shrubGeometry(0), growMaterial({ far: cfg.shrubFar, sway: 0.01, flat: true }), ground.shrubs, (r, ob) => { ob.rotation.y = r[3]; ob.scale.set(r[2], r[2] * (0.9 + 0.3 * hash(r[0], r[1])), r[2]); },
     (r, col) => { col.setRGB(0.85 + 0.25 * hash(r[1], r[0]), 0.92 + 0.15 * hash(r[0], r[1]), 0.8 + 0.2 * hash(r[0] + 1, r[1])); });
   const flatQuad = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);

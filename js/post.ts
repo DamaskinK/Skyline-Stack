@@ -42,7 +42,7 @@ const GradeShader = {
     }`,
 };
 
-let aa: ShaderPass | SMAAPass | null = null, taa: TAAPass | null = null, composer: EffectComposer | null = null, gtao: GTAOPass | null = null, bloom: UnrealBloomPass | null = null, grade: ShaderPass | null = null, mode = '';
+let aa: ShaderPass | SMAAPass | null = null, taa: TAAPass | null = null, composer: EffectComposer | null = null, gtao: GTAOPass | null = null, bloom: UnrealBloomPass | null = null, grade: ShaderPass | null = null, mode = '', lastPr = 0;
 const size = new THREE.Vector2();
 const savedProjInv = new THREE.Matrix4();
 
@@ -62,17 +62,25 @@ function addAa(mode: AaId): void {
   else if (mode === 'smaa' || mode === 'msaa4') { aa = new SMAAPass(size.x * renderer.getPixelRatio(), size.y * renderer.getPixelRatio()); composer.addPass(aa); }
 }
 function build(q: QualityId, aaMode: AaId): void {
-  composer?.passes.forEach((p) => p.dispose?.()); composer?.dispose(); gtao?.dispose?.();
-  composer?.renderTarget1?.dispose?.();
+  if (composer) {
+    composer.passes.forEach((p) => p.dispose?.());
+    gtao?.gtaoMaterial?.dispose();
+    gtao?.blendMaterial?.dispose();
+    composer.renderTarget1?.depthTexture?.dispose();
+    composer.renderTarget2?.depthTexture?.dispose();
+    composer.dispose();
+  }
   composer = null; gtao = null; bloom = null; grade = null; taa = null; aa = null;
   renderer.getSize(size);
   const useTaa = q === 'high' && aaMode === 'msaa4';
   const target = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: !useTaa && aaMode === 'msaa4' ? 4 : 0 });
   composer = new EffectComposer(renderer, target);
   const pr = renderer.getPixelRatio();
-  composer.setPixelRatio(pr); composer.setSize(size.x, size.y);
-  if (useTaa) {
-    // Independent DepthTexture per ping-pong RT (cloning shares .source and breaks resize; odd pass swaps alternate which RT RenderPass writes into)
+  lastPr = pr;
+  composer.setPixelRatio(pr);
+  if (q === 'high') {
+    // Independent DepthTexture per ping-pong RT (cloning shares .source and breaks resize; odd pass swaps alternate which RT RenderPass writes into).
+    // Shared by both depth-only GTAO (zero extra scene/shadow passes) and TAA depth reprojection.
     composer.renderTarget1.depthTexture = makeDepthTex(composer.renderTarget1.width, composer.renderTarget1.height);
     composer.renderTarget2.depthTexture = makeDepthTex(composer.renderTarget2.width, composer.renderTarget2.height);
   }
@@ -84,14 +92,47 @@ function build(q: QualityId, aaMode: AaId): void {
   }
   if (q === 'high') {
     gtao = new GTAOPass(scene, camera, size.x, size.y);
-    gtao.updateGtaoMaterial({ radius: 1.15, distanceExponent: 1.8, thickness: 1.5, scale: 1.2, samples: 16, distanceFallOff: 1.0 });
-    gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2.0, normalPhi: 3.0, radius: 4, radiusExponent: 1.5, rings: 2, samples: 16 });
+    // Reuse RenderPass's full-res hardware depth texture (reconstructing view-space normals in GTAO/PD shaders) -> zero extra scene or shadow-map render passes
+    gtao.setGBuffer(composer.renderTarget1.depthTexture ?? undefined, undefined);
+    gtao.gtaoMaterial.needsUpdate = true;
+    gtao.pdMaterial.needsUpdate = true;
+    (gtao as GTAOPass & { normalRenderTarget?: THREE.WebGLRenderTarget }).normalRenderTarget?.setSize(1, 1);
+    gtao.updateGtaoMaterial({ radius: 1.15, distanceExponent: 1.8, thickness: 1.5, scale: 1.2, samples: 12, distanceFallOff: 1.0 });
+    gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2.0, normalPhi: 3.0, radius: 4, radiusExponent: 1.5, rings: 2, samples: 12 });
     gtao.blendIntensity = 0.85;
     // AO is soft by nature: compute it at half resolution (a quarter of the pixels)
-    const gtaoSetSize = gtao.setSize.bind(gtao);
-    gtao.setSize = (w, h) => gtaoSetSize(Math.max(1, w >> 1), Math.max(1, h >> 1));
+    const gtaoRef = gtao;
+    gtao.setSize = (w, h) => {
+      const hw = Math.max(1, w >> 1), hh = Math.max(1, h >> 1);
+      gtaoRef.width = hw; gtaoRef.height = hh;
+      gtaoRef.gtaoRenderTarget.setSize(hw, hh);
+      gtaoRef.pdRenderTarget.setSize(hw, hh);
+      gtaoRef.gtaoMaterial.uniforms.resolution.value.set(hw, hh);
+      gtaoRef.gtaoMaterial.uniforms.cameraProjectionMatrix.value.copy(camera.projectionMatrix);
+      gtaoRef.gtaoMaterial.uniforms.cameraProjectionMatrixInverse.value.copy(camera.projectionMatrixInverse);
+      gtaoRef.pdMaterial.uniforms.resolution.value.set(hw, hh);
+      gtaoRef.pdMaterial.uniforms.cameraProjectionMatrixInverse.value.copy(camera.projectionMatrixInverse);
+    };
     gtao.setSize(size.x * pr, size.y * pr);
-    // GTAO's normal/depth pass draws sprites and depthWrite:false meshes as solid squares, and puts stipple blotches on thin crane trusses and moving pedestrians
+    // Sync tDepth to whichever ping-pong target RenderPass wrote into on this frame
+    const baseGtaoRender = gtao.render.bind(gtao);
+    gtao.render = (ren, writeBuf, readBuf, dt, mask) => {
+      if (readBuf.depthTexture) {
+        gtaoRef.gtaoMaterial.uniforms.tDepth.value = readBuf.depthTexture;
+        gtaoRef.pdMaterial.uniforms.tDepth.value = readBuf.depthTexture;
+        gtaoRef.depthRenderMaterial.uniforms.tDepth.value = readBuf.depthTexture;
+      }
+      baseGtaoRender(ren, writeBuf, readBuf, dt, mask);
+    };
+    // Safety net: if renderOverride ever runs, never re-render shadow maps a second time
+    const baseRenderOverride = gtao.renderOverride.bind(gtao);
+    gtao.renderOverride = (ren, mat, rt, clearCol, clearAlpha) => {
+      const prevShadow = ren.shadowMap.enabled;
+      ren.shadowMap.enabled = false;
+      try { baseRenderOverride(ren, mat, rt, clearCol, clearAlpha); }
+      finally { ren.shadowMap.enabled = prevShadow; }
+    };
+    // Keep thin/transparent hide logic if GBuffer rendering is ever re-enabled
     const hide = (o: THREE.Object3D & { isSprite?: boolean; material?: THREE.Material | THREE.Material[] }) =>
       o.isSprite || THIN_AO_HIDE.has(o.name) || !!o.userData?.noAo || (o.material && !Array.isArray(o.material) && o.material.transparent && o.material.depthWrite === false);
     const baseOverride = gtao.overrideVisibility.bind(gtao);
@@ -101,7 +142,7 @@ function build(q: QualityId, aaMode: AaId): void {
     };
     composer.addPass(gtao);
   }
-  bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.42, 0.45, 0.88);
+  bloom = new UnrealBloomPass(new THREE.Vector2(Math.max(1, Math.floor(size.x * pr)), Math.max(1, Math.floor(size.y * pr))), 0.42, 0.45, 0.88);
   composer.addPass(bloom);
   const outputPass = new OutputPass();
   outputPass.material.depthTest = false;
@@ -145,7 +186,7 @@ export function resizePost() {
   if (!composer) return;
   renderer.getSize(size);
   const pr = renderer.getPixelRatio();
-  composer.setPixelRatio(pr);
+  if (pr !== lastPr) { lastPr = pr; composer.setPixelRatio(pr); }
   composer.setSize(size.x, size.y);
   if (aa instanceof SMAAPass) aa.setSize(Math.max(1, Math.floor(size.x * pr)), Math.max(1, Math.floor(size.y * pr)));
   fxaaSize();

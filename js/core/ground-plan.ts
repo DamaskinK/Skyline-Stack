@@ -25,25 +25,64 @@ export function vnoise(x: number, z: number, s = 0): number {
 /** Mowing 0 (wild) to 1 (kept short, striped) by the kind of park. */
 const MOW: Record<string, number> = { park: 0.75, wood: 0, dogpark: 0.3, pitch: 1 };
 
-// squared-distance transform (Felzenszwalb): cells to the nearest seed
-function edt(seed: Uint8Array, nx: number, nz: number): Float32Array {
-  const INF = 1e12, f = new Float64Array(nx * nz), n = Math.max(nx, nz), d = new Float64Array(n), v = new Int32Array(n), z = new Float64Array(n + 1);
-  for (let i = 0; i < f.length; i++) f[i] = seed[i] ? 0 : INF;
-  const pass = (get: (i: number) => number, set: (i: number, val: number) => void, len: number): void => {
-    let k = 0; v[0] = 0; z[0] = -INF; z[1] = INF;
-    for (let q = 1; q < len; q++) {
+// squared-distance transform (Felzenszwalb): cells to the nearest seed.
+// Pass 1 scans rows linearly (no parabola hull needed for a 0/1 seed). Pass 2 runs inlined Felzenszwalb per column.
+function edt(seed: Uint8Array, nx: number, nz: number, buf?: Float32Array, par?: { d: Float32Array; v: Int32Array; z: Float32Array }): Float32Array {
+  const N = nx * nz, INF = 1e9, SQRT_INF = 1e6;
+  const f = buf && buf.length >= N ? buf : new Float32Array(N);
+  const n = Math.max(nx, nz);
+  const d = par && par.d.length >= n ? par.d : new Float32Array(n);
+  const v = par && par.v.length >= n ? par.v : new Int32Array(n);
+  const z = par && par.z.length >= n + 1 ? par.z : new Float32Array(n + 1);
+  // Row pass: exact 1D squared distance in each row via forward/backward linear scan (cache-sequential, branch-light).
+  for (let y = 0; y < nz; y++) {
+    const row = y * nx;
+    let dist = INF;
+    for (let x = 0; x < nx; x++) {
+      if (seed[row + x]) dist = 0;
+      else if (dist < INF) dist++;
+      f[row + x] = dist < INF ? dist * dist : INF;
+    }
+    dist = INF;
+    for (let x = nx - 1; x >= 0; x--) {
+      if (seed[row + x]) dist = 0;
+      else if (dist < INF) dist++;
+      if (dist < INF) {
+        const d2 = dist * dist;
+        if (d2 < f[row + x]) f[row + x] = d2;
+      }
+    }
+  }
+  // Column pass: inlined 1D parabola lower envelope (skips INF cells so Float32Array stays exact up to 4096^2).
+  const out = new Float32Array(N);
+  for (let x = 0; x < nx; x++) {
+    let k = -1;
+    for (let q = 0; q < nz; q++) {
+      const fq = f[q * nx + x];
+      if (fq >= INF) continue;
+      const q2 = fq + q * q;
+      if (k < 0) { k = 0; v[0] = q; z[0] = -INF; z[1] = INF; continue; }
       let s: number;
-      for (;;) { const p = v[k]; s = ((get(q) + q * q) - (get(p) + p * p)) / (2 * q - 2 * p); if (s <= z[k] && k > 0) k--; else break; }
+      for (;;) {
+        const p = v[k];
+        s = (q2 - (f[p * nx + x] + p * p)) / (2 * (q - p));
+        if (s <= z[k] && k > 0) k--;
+        else break;
+      }
       k++; v[k] = q; z[k] = s; z[k + 1] = INF;
     }
-    k = 0;
-    for (let q = 0; q < len; q++) { while (z[k + 1] < q) k++; const p = v[k]; d[q] = (q - p) * (q - p) + get(p); }
-    for (let q = 0; q < len; q++) set(q, d[q]);
-  };
-  for (let x = 0; x < nx; x++) pass((i) => f[i * nx + x], (i, val) => { f[i * nx + x] = val; }, nz);
-  for (let y = 0; y < nz; y++) pass((i) => f[y * nx + i], (i, val) => { f[y * nx + i] = val; }, nx);
-  const out = new Float32Array(f.length);
-  for (let i = 0; i < f.length; i++) out[i] = Math.sqrt(f[i]);
+    if (k < 0) {
+      for (let q = 0; q < nz; q++) out[q * nx + x] = SQRT_INF;
+      continue;
+    }
+    let j = 0;
+    for (let q = 0; q < nz; q++) {
+      while (z[j + 1] < q) j++;
+      const p = v[j], dq = q - p;
+      d[q] = dq * dq + f[p * nx + x];
+    }
+    for (let q = 0; q < nz; q++) out[q * nx + x] = Math.sqrt(d[q]);
+  }
   return out;
 }
 
@@ -122,10 +161,23 @@ export function planGround(plan: Plan, cfg: GroundCfg): GroundPlan {
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const dx = cx(i) - x, dz = cz(j) - z; if (dx * dx + dz * dz <= r2) g[j * nx + i] = 1; }
   };
   const stampLine = (g: Uint8Array, p: number[], half: number): void => {
+    const rad = half + c * 0.35, r2 = rad * rad, pad = half + c;
     for (let k = 0; k + 3 < p.length; k += 2) {
-      const ax = p[k], az = p[k + 1], bx = p[k + 2], bz = p[k + 3], l = Math.hypot(bx - ax, bz - az), st = Math.max(1, Math.ceil(l / (c * 0.5)));
+      const ax = p[k], az = p[k + 1], bx = p[k + 2], bz = p[k + 3];
       if (Math.max(ax, bx) < x0 - half - 2 || Math.min(ax, bx) > x1 + half + 2 || Math.max(az, bz) < z0 - half - 2 || Math.min(az, bz) > z1 + half + 2) continue;
-      for (let s = 0; s <= st; s++) stampDisc(g, ax + (bx - ax) * s / st, az + (bz - az) * s / st, half);
+      const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz;
+      const [i0, i1] = rangeX(Math.min(ax, bx) - pad, Math.max(ax, bx) + pad);
+      const [j0, j1] = rangeZ(Math.min(az, bz) - pad, Math.max(az, bz) + pad);
+      for (let j = j0; j <= j1; j++) {
+        const pz = cz(j), row = j * nx;
+        for (let i = i0; i <= i1; i++) {
+          const px = cx(i);
+          let t = 0;
+          if (l2 > 1e-12) { t = ((px - ax) * dx + (pz - az) * dz) / l2; if (t < 0) t = 0; else if (t > 1) t = 1; }
+          const ex = ax + dx * t - px, ez = az + dz * t - pz;
+          if (ex * ex + ez * ez <= r2) g[row + i] = 1;
+        }
+      }
     }
   };
   const stampRing = (g: Uint8Array, r: Ring, grow = 0, box = ringBox(r)): void => {
@@ -164,13 +216,20 @@ export function planGround(plan: Plan, cfg: GroundCfg): GroundPlan {
     let r = 0; for (let k = 0; k < o.ring.length; k += 2) r = Math.max(r, Math.hypot(o.ring[k] - o.x, o.ring[k + 1] - o.z));
     stampDisc(solid, o.x, o.z, Math.max(0.3, r));
   }
-  // 3. clearance fields (built again after the shrubs and beds are placed: they are obstacles for everything that follows)
-  const rebuild = (): void => {
-    const seedB = new Uint8Array(N), seedA = new Uint8Array(N), seedR = new Uint8Array(N);
-    for (let k = 0; k < N; k++) { const off = !cover[k] || solid[k] ? 1 : 0; seedB[k] = off; seedA[k] = off | foot[k]; seedR[k] = seedA[k] | (cover[k] > 1 ? 1 : 0); }
-    lawn.cover = cover; lawn.solid = solid; lawn.kind = kind; lawn.dA = edt(seedA, nx, nz); lawn.dB = edt(seedB, nx, nz); lawn.dR = edt(seedR, nx, nz);
+  // 3. clearance fields: only dA is read before placing shrubs and beds; dB/dR are built once after they are stamped.
+  const edtBuf = new Float32Array(N), edtDim = Math.max(nx, nz), edtPar = { d: new Float32Array(edtDim), v: new Int32Array(edtDim), z: new Float32Array(edtDim + 1) };
+  const seedA = new Uint8Array(N), seedTmp = new Uint8Array(N);
+  const rebuild = (onlyA: boolean): void => {
+    lawn.cover = cover; lawn.solid = solid; lawn.kind = kind;
+    for (let k = 0; k < N; k++) seedA[k] = (!cover[k] || solid[k] || foot[k]) ? 1 : 0;
+    lawn.dA = edt(seedA, nx, nz, edtBuf, edtPar);
+    if (onlyA) return;
+    for (let k = 0; k < N; k++) seedTmp[k] = (!cover[k] || solid[k]) ? 1 : 0;
+    lawn.dB = edt(seedTmp, nx, nz, edtBuf, edtPar);
+    for (let k = 0; k < N; k++) seedTmp[k] = seedA[k] | (cover[k] > 1 ? 1 : 0);
+    lawn.dR = edt(seedTmp, nx, nz, edtBuf, edtPar);
   };
-  rebuild();
+  rebuild(true);
   for (let k = 0; k < N; k++) if (cover[k] && !solid[k]) out.area += c * c;
 
   // 4. what grows on it. Candidates are taken near the tower first when a cap bites (the camera lives there).
@@ -220,7 +279,15 @@ export function planGround(plan: Plan, cfg: GroundCfg): GroundPlan {
   out.shrubs = cap(shrubs, cfg.maxShrub); out.beds = cap(beds, cfg.beds);
   for (const [x, z, sc] of out.shrubs) stampDisc(solid, x, z, 0.55 * sc);
   for (const [x, z, rot, l, w] of out.beds) stampRing(solid, boxRing(x, z, l / 2, w / 2, rot), 0.2);
-  rebuild(); out.area = 0; for (let k = 0; k < N; k++) if (cover[k] && !solid[k]) out.area += c * c;
+  if (out.shrubs.length || out.beds.length) {
+    rebuild(false);
+  } else {
+    for (let k = 0; k < N; k++) seedTmp[k] = (!cover[k] || solid[k]) ? 1 : 0;
+    lawn.dB = edt(seedTmp, nx, nz, edtBuf, edtPar);
+    for (let k = 0; k < N; k++) seedTmp[k] = seedA[k] | (cover[k] > 1 ? 1 : 0);
+    lawn.dR = edt(seedTmp, nx, nz, edtBuf, edtPar);
+  }
+  out.area = 0; for (let k = 0; k < N; k++) if (cover[k] && !solid[k]) out.area += c * c;
   const onPark = (x: number, z: number): boolean => parks.some((g) => x >= g.box[0] && x <= g.box[2] && z >= g.box[1] && z <= g.box[3] && pointInRing(g.p, x, z));
   const clumps: Rec[] = [], flowers: Rec[] = [];
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {

@@ -3,7 +3,7 @@
 // the bike lane, and the pedestrian area along the house fronts. OpenStreetMap holds the two bike lanes of Hlavna and the named foot streets;
 // the pedestrian lanes are planned from them (`planHlavna`); S0007 09: the old tracks are the disused tram ways OSM has (`clipOldTracks`; `planHlavna` tracks are no longer drawn). Walkers never stand on a bike lane (`clipRoutes`, `onBikeLane`).
 // Frame: metres, x east, z south. Deterministic: no random numbers.
-import { lineOutside, offsetLine, pointInRing, pointLine, pointSeg, ringBox, ringLine } from './geometry2d.js';
+import { lineOutside, offsetLine, pointInRing, pointLine, pointLineWithin, pointSeg, ringBox, ringLine } from './geometry2d.js';
 import type { Box4, Line, Ring } from './geometry2d.js';
 import type { OsmExtract, OsmRoad } from '../types.js';
 
@@ -23,9 +23,41 @@ const NAME = /^Hlavn[aáé]/i;     // Hlavna, Hlavne namestie
 export const WALKER_CLEAR = 0.5 + 0.3 + 0.2;
 export interface Lane { p: Line; w: number }
 
+const laneBoxes = new WeakMap<Line, Box4>();
+const laneBoxOf = (p: Line): Box4 => { let b = laneBoxes.get(p); if (!b) { b = ringBox(p); laneBoxes.set(p, b); } return b; };
+
+/** Spatial-grid lookup equivalent to `onBikeLane(lanes, x, z, margin)` for margins up to `maxMargin` (preserves exact lowest matching index). */
+export function makeLaneTester(lanes: Lane[], maxMargin: number): (x: number, z: number, margin?: number) => number {
+  if (!lanes.length) return () => -1;
+  const cell = 16, grid = new Map<number, { i: number; p: Line; hw: number; box: Box4 }[]>();
+  for (let i = 0; i < lanes.length; i++) {
+    const l = lanes[i], hw = l.w / 2, box = ringBox(l.p), pad = hw + maxMargin;
+    const item = { i, p: l.p, hw, box };
+    const i0 = Math.floor((box[0] - pad) / cell), i1 = Math.floor((box[2] + pad) / cell);
+    const j0 = Math.floor((box[1] - pad) / cell), j1 = Math.floor((box[3] + pad) / cell);
+    for (let cx = i0; cx <= i1; cx++) for (let cz = j0; cz <= j1; cz++) {
+      const k = (cx + 32768) * 65536 + (cz + 32768);
+      let a = grid.get(k); if (!a) { a = []; grid.set(k, a); }
+      a.push(item);
+    }
+  }
+  return (x: number, z: number, margin = 0): number => {
+    const list = grid.get((Math.floor(x / cell) + 32768) * 65536 + (Math.floor(z / cell) + 32768));
+    if (!list) return -1;
+    for (let k = 0; k < list.length; k++) {
+      const l = list[k];
+      if (pointLineWithin(x, z, l.p, l.hw + margin, l.box)) return l.i;
+    }
+    return -1;
+  };
+}
+
 /** Is the point on a bike lane (within its half width plus `margin` of a lane centre line)? Returns the index of the lane or -1. */
 export function onBikeLane(lanes: Lane[], x: number, z: number, margin = 0): number {
-  for (let i = 0; i < lanes.length; i++) { const l = lanes[i]; if (pointLine(x, z, l.p) < l.w / 2 + margin) return i; }
+  for (let i = 0; i < lanes.length; i++) {
+    const l = lanes[i];
+    if (pointLineWithin(x, z, l.p, l.w / 2 + margin, laneBoxOf(l.p))) return i;
+  }
   return -1;
 }
 
@@ -38,7 +70,10 @@ export function runsWhere(p: Line, ok: (x: number, z: number) => boolean, minLen
     const l = Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]), k = Math.max(1, Math.ceil(l / step));
     for (let s = 0; s <= k; s++) {
       const x = p[i] + (p[i + 2] - p[i]) * s / k, z = p[i + 1] + (p[i + 3] - p[i + 1]) * s / k;
-      if (ok(x, z)) { if (!(cur.length >= 2 && Math.hypot(cur[cur.length - 2] - x, cur[cur.length - 1] - z) < 1e-6)) cur.push(x, z); } else flush();
+      if (ok(x, z)) {
+        const cl = cur.length;
+        if (!(cl >= 2 && (cur[cl - 2] - x) * (cur[cl - 2] - x) + (cur[cl - 1] - z) * (cur[cl - 1] - z) < 1e-12)) cur.push(x, z);
+      } else flush();
     }
   }
   flush(); return out;
@@ -47,10 +82,10 @@ export function runsWhere(p: Line, ok: (x: number, z: number) => boolean, minLen
 /** Walking routes without the stretches that lie on a bike lane (a walker turns round at the end of a piece instead of walking across a lane; where a lane is cut for a crossing
  *  there is no lane to clip, so a route runs across at the zebra). */
 export function clipRoutes(routes: Line[], lanes: Lane[], minLen = 25): Line[] {
-  const out: Line[] = [];
-  for (const r of routes) for (const q of runsWhere(r, (x, z) => onBikeLane(lanes, x, z, WALKER_CLEAR) < 0, minLen)) {
+  const out: Line[] = [], testLane = makeLaneTester(lanes, ALONG);
+  for (const r of routes) for (const q of runsWhere(r, (x, z) => testLane(x, z, WALKER_CLEAR) < 0, minLen)) {
     // a footway that runs beside a lane the whole way is the cycleway drawn twice (Hlavna): nobody walks along the paint
-    let near = 0, n = 0; for (let i = 0; i < q.length; i += 2) { n++; if (onBikeLane(lanes, q[i], q[i + 1], ALONG) >= 0) near++; }
+    let near = 0, n = 0; for (let i = 0; i < q.length; i += 2) { n++; if (testLane(q[i], q[i + 1], ALONG) >= 0) near++; }
     if (near / n < 0.6) out.push(q);
   }
   return out;

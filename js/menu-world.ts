@@ -3,7 +3,7 @@
 // the scene is built and its shaders compiled while it is black, two frames are drawn, then the screen fades back in.
 // So a half-built frame is never shown and nothing pops in. (Building in slices into a second group was not done: the level
 // scene also sets the global traffic, tram, people and environment state, which cannot live twice.)
-import type * as THREE from 'three';
+import * as THREE from 'three';
 import { renderer, scene, camera } from './world.js';
 import { loadPlotExtract } from './assets.js';
 import { menuPose, frameRight, menuShot, menuShots, MENU_ORDER, MENU_PATH_SECONDS } from './core/menu-path.js';
@@ -19,6 +19,9 @@ import type { Game } from './game.js';
 import { Stills } from './plot-stills.js';
 
 const CITY = 'kosice', FADE_MS = 600;
+const GL_CHECK = typeof location !== 'undefined' && /[?&]glcheck\b/.test(location.search);
+// Skip synchronous gl.getProgramInfoLog/getShaderInfoLog stalls on first draw of valid shaders (~500-880 ms on boot). Pass ?glcheck to re-enable.
+if (!GL_CHECK) renderer.debug.checkShaderErrors = false;
 const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 const frames = (n: number): Promise<void> => new Promise((r) => { const f = (): void => { if (--n <= 0) r(); else requestAnimationFrame(f); }; requestAnimationFrame(f); });
 
@@ -68,8 +71,16 @@ const prefetchRest = (skipIdx: number): void => {
 // So the programs are polled here: a material without a program counts as done, and the wait is capped.
 const PROGRAM_WAIT_MS = 8000;
 interface Linked { isReady(): boolean }
+// Compile against a HalfFloat render target matching post.ts's EffectComposer target (LinearSRGBColorSpace, NoToneMapping).
+// Compiling with renderTarget === null builds srgb + ACESFilmic variants that post.ts never draws, compiling every city shader twice.
+let compileRT: THREE.WebGLRenderTarget | null = null;
 async function linkPrograms(): Promise<void> {
-  const mats = (renderer as unknown as { compile(s: THREE.Scene, c: THREE.Camera): Set<THREE.Material> }).compile(scene, camera);
+  compileRT ??= new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
+  const prevRT = renderer.getRenderTarget();
+  renderer.setRenderTarget(compileRT);
+  let mats: Set<THREE.Material>;
+  try { mats = (renderer as unknown as { compile(s: THREE.Scene, c: THREE.Camera): Set<THREE.Material> }).compile(scene, camera); }
+  finally { renderer.setRenderTarget(prevRT); }
   const props = (renderer as unknown as { properties: { get(o: unknown): { currentProgram?: Linked } } }).properties, t0 = performance.now();
   while (mats.size && performance.now() - t0 < PROGRAM_WAIT_MS) {
     for (const m of mats) { const prog = props.get(m).currentProgram; if (!prog || prog.isReady()) mats.delete(m); }
@@ -140,7 +151,7 @@ export const menuWorld = {
         counts.boot.applyMs = performance.now() - tApply;
         if (held) return;
         await loadBoxes(pid);
-        setP(0.76); await compile(2); counts.boot.compileMs = counts.lastCompileMs;
+        setP(0.76); await compile(1); counts.boot.compileMs = counts.lastCompileMs;
         counts.boot.preloadMs = 0;
         if (held) return;
         setP(0.95); Stills.request(pid); await frames(1);

@@ -118,7 +118,7 @@ const TEXN = (): number[] => settings.quality === 'high' ? [3072, 1024, 4096] : 
 // the ground colour of both textures: fields, woods by height and slope, meadows; urban ground where OpenStreetMap buildings really stand (js/far-city.ts)
 function groundTexture(outer: boolean, detail = false): THREE.CanvasTexture {
   const slot = outer ? 1 : detail ? 2 : 0, cached = groundCache[slot]; if (cached) return cached;
-  const N = outer ? 640 : detail ? 640 : 768, span = outer ? TEX2 : detail ? TEX_A : TEX, [c, g] = canvas2d(N, N), img = g.createImageData(N, N), px = img.data, sl = outer ? 150 : 40;
+  const N = outer ? 384 : detail ? 384 : 448, span = outer ? TEX2 : detail ? TEX_A : TEX, [c, g] = canvas2d(N, N), img = g.createImageData(N, N), px = img.data, sl = outer ? 150 : 40;
   const col = (hx: number): number[] => [(hx >> 16) & 255, (hx >> 8) & 255, hx & 255];
   const fields = [0xb2bd66, 0xd2c474, 0x8db057, 0xbf9f5c, 0x9dbb66, 0xc8b86a].map(col);
   const wood = [0x3d6b3a, 0x2f5a35, 0x46733c].map(col), urban = col(0x8e8a7c), garden = col(0x93a171), riparian = col(0x6f9d4e), mud = col(0x7d6f55), meadow = col(0x86ad62), high = col(0x6b7a58);
@@ -293,7 +293,99 @@ export function buildMiddleFar(opts: MiddleFarOptions = {}): THREE.Group {
   const res = buildFarCity(group, plainMaterial(), farOpts);
   FAR_STATE = { group, opts: farOpts, outer, outerMembers: res?.outerMembers ?? null, stashed: null };
   const tr = buildFarTrees(group, plainMaterial(), { plot, nearBox, clear, terrainY, riverEdge });
+  optimizeFarTrees(group, plot);
   const { proxies: _p, members: _m, outerMembers: _o, ...resInfo } = res ?? ({} as Partial<NonNullable<typeof res>>); void _p; void _m; void _o;     // the meshes stay out of the plain-data summary the checks read
   group.userData.count = res?.count || 0; group.userData.city = res && { ...resInfo, trees: tr };
   return group;
+}
+
+// Compact low-poly far-tree meshes + spatial quadrant splitting so distant trees behind the camera are frustum-culled
+// and both High and Low draw far fewer triangles without changing far-land.ts or vegetation.ts.
+function antiprism(rTop: number, rBot: number, yTop: number, yBot: number): THREE.BufferGeometry {
+  const T: [number, number, number][] = [], B: [number, number, number][] = [];
+  for (let k = 0; k < 4; k++) {
+    const a = k * Math.PI / 2, b = a + Math.PI / 4;
+    T.push([Math.cos(a) * rTop, yTop, -Math.sin(a) * rTop]);
+    B.push([Math.cos(b) * rBot, yBot, -Math.sin(b) * rBot]);
+  }
+  const pos: number[] = [];
+  const tri = (p: [number, number, number], q: [number, number, number], r: [number, number, number]): void => {
+    pos.push(p[0], p[1], p[2], q[0], q[1], q[2], r[0], r[1], r[2]);
+  };
+  tri(T[0], T[1], T[2]); tri(T[0], T[2], T[3]);
+  tri(B[0], B[2], B[1]); tri(B[0], B[3], B[2]);
+  for (let k = 0; k < 4; k++) {
+    const kn = (k + 1) % 4, kp = (k + 3) % 4;
+    tri(B[kp], B[k], T[k]);
+    tri(T[k], B[k], T[kn]);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.computeVertexNormals();
+  return g;
+}
+function mergeColored(parts: [THREE.BufferGeometry, number, boolean][]): THREE.BufferGeometry {
+  const pos: number[] = [], nor: number[] = [], col: number[] = [], base = new THREE.Color();
+  for (const [g0, hex, shaded] of parts) {
+    const g = g0.index ? g0.toNonIndexed() : g0, p = g.attributes.position, n = g.attributes.normal;
+    base.setHex(hex);
+    g.computeBoundingBox();
+    const bb = g.boundingBox as THREE.Box3, hgt = Math.max(1e-3, bb.max.y - bb.min.y);
+    for (let i = 0; i < p.count; i++) {
+      pos.push(p.getX(i), p.getY(i), p.getZ(i));
+      nor.push(n.getX(i), n.getY(i), n.getZ(i));
+      const k = shaded ? 0.78 + 0.4 * (p.getY(i) - bb.min.y) / hgt : 1;
+      col.push(Math.min(1, base.r * k), Math.min(1, base.g * k), Math.min(1, base.b * k));
+    }
+    if (g !== g0) g.dispose();
+    g0.dispose();
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  out.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  out.computeBoundingSphere();
+  return out;
+}
+const leanFarTreeGeo = (blob: boolean): THREE.BufferGeometry => blob
+  ? mergeColored([[antiprism(1.9, 2.5, 6.5, 2.7), 0x33692e, true]])                                                                    // 12 tris (was 20)
+  : mergeColored([
+    [new THREE.CylinderGeometry(0.22, 0.36, 2.6, 4, 1, true).translate(0, 1.3, 0), 0x7a5230, false],                                   // 8 tris open trunk
+    [antiprism(1.52, 2.02, 5.45, 2.55), 0x2f5e2c, true],                                                                               // 12 tris lower crown
+    [new THREE.OctahedronGeometry(1.55, 0).scale(1, 0.96, 1).translate(0.7, 5.6, 0.3), 0x457834, true],                                // 8 tris upper crown (28 total, was 60)
+  ]);
+
+function optimizeFarTrees(group: THREE.Group, plot: Pt2): void {
+  const split = settings.quality !== 'low';
+  const targets = group.children.filter((c): c is THREE.InstancedMesh => (c as THREE.InstancedMesh).isInstancedMesh && !!c.userData.farTrees);
+  const m = new THREE.Matrix4(), col = new THREE.Color();
+  for (const im of targets) {
+    const isBlob = im.name === 'far-trees-blob', geo = leanFarTreeGeo(isBlob), oldGeo = im.geometry;
+    if (!split) {
+      im.geometry = geo; oldGeo.dispose();
+      im.computeBoundingSphere(); im.frustumCulled = true;
+      continue;
+    }
+    const buckets: number[][] = [[], [], [], []], arr = im.instanceMatrix.array;
+    for (let i = 0; i < im.count; i++) {
+      const q = (arr[i * 16 + 12] >= plot.x ? 1 : 0) + (arr[i * 16 + 14] >= plot.z ? 2 : 0);
+      buckets[q].push(i);
+    }
+    const baseName = im.name, mat = im.material;
+    group.remove(im);
+    for (let q = 0; q < 4; q++) {
+      const list = buckets[q]; if (!list.length) continue;
+      const qi = new THREE.InstancedMesh(geo, mat, list.length);
+      qi.name = `${baseName}-q${q}`; qi.userData.farTrees = true; qi.frustumCulled = true;
+      qi.castShadow = im.castShadow; qi.receiveShadow = im.receiveShadow;
+      for (let k = 0; k < list.length; k++) {
+        const src = list[k];
+        im.getMatrixAt(src, m); qi.setMatrixAt(k, m);
+        if (im.instanceColor) { im.getColorAt(src, col); qi.setColorAt(k, col); }
+      }
+      qi.computeBoundingSphere();
+      group.add(qi);
+    }
+    oldGeo.dispose(); im.dispose();
+  }
 }

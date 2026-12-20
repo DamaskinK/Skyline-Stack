@@ -23,54 +23,261 @@ export function pointInRing(p: Ring, x: number, z: number): boolean {
   return c;
 }
 
+// Squared distance from a point to the segment (x0, z0)-(x1, z1) (no sqrt, no allocations).
+export function pointSegSq(x: number, z: number, x0: number, z0: number, x1: number, z1: number): number {
+  const dx = x1 - x0, dz = z1 - z0, l2 = dx * dx + dz * dz;
+  let t = l2 > 0 ? ((x - x0) * dx + (z - z0) * dz) / l2 : 0;
+  if (t < 0) t = 0; else if (t > 1) t = 1;
+  const rx = x - x0 - dx * t, rz = z - z0 - dz * t;
+  return rx * rx + rz * rz;
+}
 // distance from a point to the segment (x0, z0)-(x1, z1)
 export function pointSeg(x: number, z: number, x0: number, z0: number, x1: number, z1: number): number {
-  const dx = x1 - x0, dz = z1 - z0, l2 = dx * dx + dz * dz;
-  const t = l2 > 0 ? Math.max(0, Math.min(1, ((x - x0) * dx + (z - z0) * dz) / l2)) : 0;
-  return Math.hypot(x - x0 - dx * t, z - z0 - dz * t);
+  return Math.sqrt(pointSegSq(x, z, x0, z0, x1, z1));
 }
 export function pointLine(x: number, z: number, p: Line): number {
-  let d = Infinity;
-  for (let i = 0; i + 3 < p.length; i += 2) d = Math.min(d, pointSeg(x, z, p[i], p[i + 1], p[i + 2], p[i + 3]));
-  return d;
+  let d2 = Infinity;
+  for (let i = 0; i + 3 < p.length; i += 2) {
+    const x0 = p[i], z0 = p[i + 1], x1 = p[i + 2], z1 = p[i + 3];
+    if (d2 !== Infinity) {
+      const minX = x0 < x1 ? x0 : x1, maxX = x0 > x1 ? x0 : x1;
+      const dx = x < minX ? minX - x : x > maxX ? x - maxX : 0;
+      const dx2 = dx * dx;
+      if (dx2 > d2 * (1 + 1e-12) + 1e-18) continue;
+      const minZ = z0 < z1 ? z0 : z1, maxZ = z0 > z1 ? z0 : z1;
+      const dz = z < minZ ? minZ - z : z > maxZ ? z - maxZ : 0;
+      if (dx2 + dz * dz > d2 * (1 + 1e-12) + 1e-18) continue;
+    }
+    const sd2 = pointSegSq(x, z, x0, z0, x1, z1);
+    if (sd2 < d2) d2 = sd2;
+  }
+  return d2 === Infinity ? Infinity : Math.sqrt(d2);
+}
+// Exact boolean test for `pointLine(x, z, p) < limit` with optional polyline bbox reject and zero sqrt.
+export function pointLineWithin(x: number, z: number, p: Line, limit: number, box?: Box4): boolean {
+  if (limit <= 0) return false;
+  if (box && (x < box[0] - limit - 1e-9 || x > box[2] + limit + 1e-9 || z < box[1] - limit - 1e-9 || z > box[3] + limit + 1e-9)) return false;
+  const lim2 = limit * limit, rej2 = lim2 * (1 + 1e-12) + 1e-18;
+  for (let i = 0; i + 3 < p.length; i += 2) {
+    const x0 = p[i], z0 = p[i + 1], x1 = p[i + 2], z1 = p[i + 3];
+    const minX = x0 < x1 ? x0 : x1, maxX = x0 > x1 ? x0 : x1;
+    const dx = x < minX ? minX - x : x > maxX ? x - maxX : 0;
+    const dx2 = dx * dx;
+    if (dx2 > rej2) continue;
+    const minZ = z0 < z1 ? z0 : z1, maxZ = z0 > z1 ? z0 : z1;
+    const dz = z < minZ ? minZ - z : z > maxZ ? z - maxZ : 0;
+    if (dx2 + dz * dz > rej2) continue;
+    if (pointSegSq(x, z, x0, z0, x1, z1) < lim2) return true;
+  }
+  return false;
 }
 const orient = (ax: number, az: number, bx: number, bz: number, cx: number, cz: number): number => (bx - ax) * (cz - az) - (bz - az) * (cx - ax);
 export function segsCross(a0x: number, a0z: number, a1x: number, a1z: number, b0x: number, b0z: number, b1x: number, b1z: number): boolean {
-  const d1 = orient(b0x, b0z, b1x, b1z, a0x, a0z), d2 = orient(b0x, b0z, b1x, b1z, a1x, a1z), d3 = orient(a0x, a0z, a1x, a1z, b0x, b0z), d4 = orient(a0x, a0z, a1x, a1z, b1x, b1z);
-  return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0));
+  if ((a0x > a1x ? a0x : a1x) < (b0x < b1x ? b0x : b1x) || (b0x > b1x ? b0x : b1x) < (a0x < a1x ? a0x : a1x) ||
+      (a0z > a1z ? a0z : a1z) < (b0z < b1z ? b0z : b1z) || (b0z > b1z ? b0z : b1z) < (a0z < a1z ? a0z : a1z)) return false;
+  const d1 = orient(b0x, b0z, b1x, b1z, a0x, a0z), d2 = orient(b0x, b0z, b1x, b1z, a1x, a1z);
+  if (!((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0))) return false;
+  const d3 = orient(a0x, a0z, a1x, a1z, b0x, b0z), d4 = orient(a0x, a0z, a1x, a1z, b1x, b1z);
+  return (d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0);
+}
+function segSegSq(a0x: number, a0z: number, a1x: number, a1z: number, b0x: number, b0z: number, b1x: number, b1z: number): number {
+  if (segsCross(a0x, a0z, a1x, a1z, b0x, b0z, b1x, b1z)) return 0;
+  let d = pointSegSq(a0x, a0z, b0x, b0z, b1x, b1z);
+  let t = pointSegSq(a1x, a1z, b0x, b0z, b1x, b1z); if (t < d) d = t;
+  t = pointSegSq(b0x, b0z, a0x, a0z, a1x, a1z); if (t < d) d = t;
+  t = pointSegSq(b1x, b1z, a0x, a0z, a1x, a1z); if (t < d) d = t;
+  return d;
 }
 export function segSeg(a0x: number, a0z: number, a1x: number, a1z: number, b0x: number, b0z: number, b1x: number, b1z: number): number {
-  if (segsCross(a0x, a0z, a1x, a1z, b0x, b0z, b1x, b1z)) return 0;
-  return Math.min(pointSeg(a0x, a0z, b0x, b0z, b1x, b1z), pointSeg(a1x, a1z, b0x, b0z, b1x, b1z), pointSeg(b0x, b0z, a0x, a0z, a1x, a1z), pointSeg(b1x, b1z, a0x, a0z, a1x, a1z));
+  const d2 = segSegSq(a0x, a0z, a1x, a1z, b0x, b0z, b1x, b1z);
+  return d2 === 0 ? 0 : Math.sqrt(d2);
 }
 
+// Helper: squared distance from the edges of ring `r` to segment (x0, z0)-(x1, z1), early-out against `maxD2` (without pointInRing checks).
+function ringEdgesSegSq(r: Ring, x0: number, z0: number, x1: number, z1: number, initD2: number): number {
+  let d2 = initD2;
+  const sMinX = x0 < x1 ? x0 : x1, sMaxX = x0 > x1 ? x0 : x1, sMinZ = z0 < z1 ? z0 : z1, sMaxZ = z0 > z1 ? z0 : z1;
+  const n = r.length;
+  for (let i = 0; i < n; i += 2) {
+    const j = i + 2 < n ? i + 2 : 0;
+    const ax = r[i], az = r[i + 1], bx = r[j], bz = r[j + 1];
+    if (d2 !== Infinity) {
+      const aMinX = ax < bx ? ax : bx, aMaxX = ax > bx ? ax : bx;
+      const dx = aMaxX < sMinX ? sMinX - aMaxX : sMaxX < aMinX ? aMinX - sMaxX : 0;
+      const dx2 = dx * dx;
+      const rej2 = d2 * (1 + 1e-12) + 1e-18;
+      if (dx2 > rej2) continue;
+      const aMinZ = az < bz ? az : bz, aMaxZ = az > bz ? az : bz;
+      const dz = aMaxZ < sMinZ ? sMinZ - aMaxZ : sMaxZ < aMinZ ? aMinZ - sMaxZ : 0;
+      if (dx2 + dz * dz > rej2) continue;
+    }
+    const sd2 = segSegSq(ax, az, bx, bz, x0, z0, x1, z1);
+    if (sd2 < d2) { d2 = sd2; if (d2 === 0) return 0; }
+  }
+  return d2;
+}
 // Smallest distance between a ring (its area counts, so 0 when it holds the point or the segment) and the segment.
 export function ringSeg(r: Ring, x0: number, z0: number, x1: number, z1: number): number {
   if (pointInRing(r, x0, z0) || pointInRing(r, x1, z1)) return 0;
-  let d = Infinity;
-  for (let i = 0, n = r.length / 2; i < n; i++) { const j = (i + 1) % n; d = Math.min(d, segSeg(r[2 * i], r[2 * i + 1], r[2 * j], r[2 * j + 1], x0, z0, x1, z1)); if (d === 0) return 0; }
-  return d;
+  const d2 = ringEdgesSegSq(r, x0, z0, x1, z1, Infinity);
+  return d2 === 0 ? 0 : d2 === Infinity ? Infinity : Math.sqrt(d2);
+}
+// Exact boolean test for `ringSeg(r, x0, z0, x1, z1) < limit` with optional ring bbox reject and zero sqrt.
+export function ringSegWithin(r: Ring, x0: number, z0: number, x1: number, z1: number, limit: number, box?: Box4): boolean {
+  if (limit <= 0) return false;
+  const sMinX = x0 < x1 ? x0 : x1, sMaxX = x0 > x1 ? x0 : x1, sMinZ = z0 < z1 ? z0 : z1, sMaxZ = z0 > z1 ? z0 : z1;
+  if (box && (sMinX > box[2] + limit + 1e-9 || sMaxX < box[0] - limit - 1e-9 || sMinZ > box[3] + limit + 1e-9 || sMaxZ < box[1] - limit - 1e-9)) return false;
+  if ((!box || (x0 >= box[0] && x0 <= box[2] && z0 >= box[1] && z0 <= box[3])) && pointInRing(r, x0, z0)) return true;
+  if ((!box || (x1 >= box[0] && x1 <= box[2] && z1 >= box[1] && z1 <= box[3])) && pointInRing(r, x1, z1)) return true;
+  const lim2 = limit * limit, rej2 = lim2 * (1 + 1e-12) + 1e-18;
+  const n = r.length;
+  for (let i = 0; i < n; i += 2) {
+    const j = i + 2 < n ? i + 2 : 0;
+    const ax = r[i], az = r[i + 1], bx = r[j], bz = r[j + 1];
+    const aMinX = ax < bx ? ax : bx, aMaxX = ax > bx ? ax : bx;
+    const dx = aMaxX < sMinX ? sMinX - aMaxX : sMaxX < aMinX ? aMinX - sMaxX : 0;
+    const dx2 = dx * dx;
+    if (dx2 > rej2) continue;
+    const aMinZ = az < bz ? az : bz, aMaxZ = az > bz ? az : bz;
+    const dz = aMaxZ < sMinZ ? sMinZ - aMaxZ : sMaxZ < aMinZ ? aMinZ - sMaxZ : 0;
+    if (dx2 + dz * dz > rej2) continue;
+    if (segSegSq(ax, az, bx, bz, x0, z0, x1, z1) < lim2) return true;
+  }
+  return false;
 }
 // Smallest distance between a ring (area counts) and a polyline: how far an object stands from the centre line of a road, with the
 // road's half width to be compared with it. `box` (optional) is the ring's bounding box, `reach` the largest distance of interest.
 export function ringLine(r: Ring, p: Line, box: Box4 = ringBox(r), reach = Infinity): number {
-  let d = Infinity;
+  let d2 = Infinity, lastV = -2;
+  const bx0 = box[0], bz0 = box[1], bx1 = box[2], bz1 = box[3];
   for (let i = 0; i + 3 < p.length; i += 2) {
-    const sx0 = Math.min(p[i], p[i + 2]), sx1 = Math.max(p[i], p[i + 2]), sz0 = Math.min(p[i + 1], p[i + 3]), sz1 = Math.max(p[i + 1], p[i + 3]);
-    if (sx0 > box[2] + reach || sx1 < box[0] - reach || sz0 > box[3] + reach || sz1 < box[1] - reach) continue;
-    d = Math.min(d, ringSeg(r, p[i], p[i + 1], p[i + 2], p[i + 3])); if (d === 0) return 0;
+    const x0 = p[i], z0 = p[i + 1], x1 = p[i + 2], z1 = p[i + 3];
+    const sx0 = x0 < x1 ? x0 : x1, sx1 = x0 > x1 ? x0 : x1, sz0 = z0 < z1 ? z0 : z1, sz1 = z0 > z1 ? z0 : z1;
+    if (sx0 > bx1 + reach || sx1 < bx0 - reach || sz0 > bz1 + reach || sz1 < bz0 - reach) continue;
+    if (d2 !== Infinity) {
+      const dx = sx0 > bx1 ? sx0 - bx1 : sx1 < bx0 ? bx0 - sx1 : 0;
+      const dx2 = dx * dx, rej2 = d2 * (1 + 1e-12) + 1e-18;
+      if (dx2 > rej2) continue;
+      const dz = sz0 > bz1 ? sz0 - bz1 : sz1 < bz0 ? bz0 - sz1 : 0;
+      if (dx2 + dz * dz > rej2) continue;
+    }
+    if (lastV !== i && x0 >= bx0 && x0 <= bx1 && z0 >= bz0 && z0 <= bz1 && pointInRing(r, x0, z0)) return 0;
+    if (x1 >= bx0 && x1 <= bx1 && z1 >= bz0 && z1 <= bz1 && pointInRing(r, x1, z1)) return 0;
+    lastV = i + 2;
+    d2 = ringEdgesSegSq(r, x0, z0, x1, z1, d2);
+    if (d2 === 0) return 0;
   }
-  return d;
+  return d2 === Infinity ? Infinity : Math.sqrt(d2);
+}
+// Exact boolean test for `ringLine(r, p, box, limit) < limit` with optional ring and polyline bboxes, zero sqrt.
+export function ringLineWithin(r: Ring, p: Line, limit: number, box: Box4 = ringBox(r), pBox?: Box4): boolean {
+  if (limit <= 0) return false;
+  if (pBox && !boxHit(box, pBox, limit + 1e-9)) return false;
+  const lim2 = limit * limit, rej2 = lim2 * (1 + 1e-12) + 1e-18;
+  const bx0 = box[0], bz0 = box[1], bx1 = box[2], bz1 = box[3], rn = r.length;
+  let lastV = -2;
+  for (let i = 0; i + 3 < p.length; i += 2) {
+    const x0 = p[i], z0 = p[i + 1], x1 = p[i + 2], z1 = p[i + 3];
+    const sx0 = x0 < x1 ? x0 : x1, sx1 = x0 > x1 ? x0 : x1, sz0 = z0 < z1 ? z0 : z1, sz1 = z0 > z1 ? z0 : z1;
+    if (sx0 > bx1 + limit + 1e-9 || sx1 < bx0 - limit - 1e-9 || sz0 > bz1 + limit + 1e-9 || sz1 < bz0 - limit - 1e-9) continue;
+    const dx = sx0 > bx1 ? sx0 - bx1 : sx1 < bx0 ? bx0 - sx1 : 0;
+    const dx2 = dx * dx;
+    if (dx2 > rej2) continue;
+    const dz = sz0 > bz1 ? sz0 - bz1 : sz1 < bz0 ? bz0 - sz1 : 0;
+    if (dx2 + dz * dz > rej2) continue;
+    if (lastV !== i && x0 >= bx0 && x0 <= bx1 && z0 >= bz0 && z0 <= bz1 && pointInRing(r, x0, z0)) return true;
+    if (x1 >= bx0 && x1 <= bx1 && z1 >= bz0 && z1 <= bz1 && pointInRing(r, x1, z1)) return true;
+    lastV = i + 2;
+    for (let k = 0; k < rn; k += 2) {
+      const m = k + 2 < rn ? k + 2 : 0;
+      const ax = r[k], az = r[k + 1], bx = r[m], bz = r[m + 1];
+      const aMinX = ax < bx ? ax : bx, aMaxX = ax > bx ? ax : bx;
+      const ex = aMaxX < sx0 ? sx0 - aMaxX : sx1 < aMinX ? aMinX - sx1 : 0;
+      const ex2 = ex * ex;
+      if (ex2 > rej2) continue;
+      const aMinZ = az < bz ? az : bz, aMaxZ = az > bz ? az : bz;
+      const ez = aMaxZ < sz0 ? sz0 - aMaxZ : sz1 < aMinZ ? aMinZ - sz1 : 0;
+      if (ex2 + ez * ez > rej2) continue;
+      if (segSegSq(ax, az, bx, bz, x0, z0, x1, z1) < lim2) return true;
+    }
+  }
+  return false;
 }
 // Smallest distance between two rings (areas count: 0 when they overlap or one holds the other).
 export function ringRing(a: Ring, b: Ring): number {
   if (pointInRing(b, a[0], a[1]) || pointInRing(a, b[0], b[1])) return 0;
-  let d = Infinity;
-  for (let i = 0, n = a.length / 2; i < n; i++) {
-    const j = (i + 1) % n;
-    d = Math.min(d, ringSeg(b, a[2 * i], a[2 * i + 1], a[2 * j], a[2 * j + 1])); if (d === 0) return 0;
+  let bMinX = Infinity, bMinZ = Infinity, bMaxX = -Infinity, bMaxZ = -Infinity;
+  for (let i = 0; i < b.length; i += 2) { const x = b[i], z = b[i + 1]; if (x < bMinX) bMinX = x; if (x > bMaxX) bMaxX = x; if (z < bMinZ) bMinZ = z; if (z > bMaxZ) bMaxZ = z; }
+  let d2 = Infinity;
+  const an = a.length;
+  for (let i = 2; i < an; i += 2) {
+    const x = a[i], z = a[i + 1];
+    if (x >= bMinX && x <= bMaxX && z >= bMinZ && z <= bMaxZ && pointInRing(b, x, z)) return 0;
   }
-  return d;
+  for (let i = 0; i < an; i += 2) {
+    const j = i + 2 < an ? i + 2 : 0;
+    d2 = ringEdgesSegSq(b, a[i], a[i + 1], a[j], a[j + 1], d2);
+    if (d2 === 0) return 0;
+  }
+  return d2 === Infinity ? Infinity : Math.sqrt(d2);
+}
+// Exact boolean test for `ringRing(a, b) === 0` with precomputed bboxes.
+export function ringsOverlap(a: Ring, b: Ring, aBox?: Box4, bBox?: Box4): boolean {
+  if (aBox && bBox && !boxHit(aBox, bBox, 1e-9)) return false;
+  if (pointInRing(b, a[0], a[1]) || pointInRing(a, b[0], b[1])) return true;
+  const an = a.length, bn = b.length;
+  for (let i = 0; i < an; i += 2) {
+    const j = i + 2 < an ? i + 2 : 0;
+    const x0 = a[i], z0 = a[i + 1], x1 = a[j], z1 = a[j + 1];
+    const sMinX = x0 < x1 ? x0 : x1, sMaxX = x0 > x1 ? x0 : x1, sMinZ = z0 < z1 ? z0 : z1, sMaxZ = z0 > z1 ? z0 : z1;
+    if (bBox && (sMinX > bBox[2] + 1e-9 || sMaxX < bBox[0] - 1e-9 || sMinZ > bBox[3] + 1e-9 || sMaxZ < bBox[1] - 1e-9)) continue;
+    for (let k = 0; k < bn; k += 2) {
+      const m = k + 2 < bn ? k + 2 : 0;
+      if (segSegSq(b[k], b[k + 1], b[m], b[m + 1], x0, z0, x1, z1) === 0) return true;
+    }
+  }
+  return false;
+}
+// Exact boolean test for `ringRing(a, b) < limit` with precomputed bboxes and zero sqrt.
+export function ringRingWithin(a: Ring, b: Ring, limit: number, aBox?: Box4, bBox?: Box4): boolean {
+  if (limit <= 0) return false;
+  if (aBox && bBox && !boxHit(aBox, bBox, limit + 1e-9)) return false;
+  if (pointInRing(b, a[0], a[1]) || pointInRing(a, b[0], b[1])) return true;
+  const lim2 = limit * limit, rej2 = lim2 * (1 + 1e-12) + 1e-18;
+  const an = a.length, bn = b.length;
+  let lastV = -2;
+  for (let i = 0; i < an; i += 2) {
+    const j = i + 2 < an ? i + 2 : 0;
+    const x0 = a[i], z0 = a[i + 1], x1 = a[j], z1 = a[j + 1];
+    const sMinX = x0 < x1 ? x0 : x1, sMaxX = x0 > x1 ? x0 : x1, sMinZ = z0 < z1 ? z0 : z1, sMaxZ = z0 > z1 ? z0 : z1;
+    if (bBox) {
+      const dx = sMinX > bBox[2] ? sMinX - bBox[2] : sMaxX < bBox[0] ? bBox[0] - sMaxX : 0;
+      const dx2 = dx * dx;
+      if (dx2 > rej2) continue;
+      const dz = sMinZ > bBox[3] ? sMinZ - bBox[3] : sMaxZ < bBox[1] ? bBox[1] - sMaxZ : 0;
+      if (dx2 + dz * dz > rej2) continue;
+      if (lastV !== i && x0 >= bBox[0] && x0 <= bBox[2] && z0 >= bBox[1] && z0 <= bBox[3] && pointInRing(b, x0, z0)) return true;
+      if (x1 >= bBox[0] && x1 <= bBox[2] && z1 >= bBox[1] && z1 <= bBox[3] && pointInRing(b, x1, z1)) return true;
+      lastV = j;
+    } else {
+      if (lastV !== i && pointInRing(b, x0, z0)) return true;
+      if (pointInRing(b, x1, z1)) return true;
+      lastV = j;
+    }
+    for (let k = 0; k < bn; k += 2) {
+      const m = k + 2 < bn ? k + 2 : 0;
+      const bx0 = b[k], bz0 = b[k + 1], bx1 = b[m], bz1 = b[m + 1];
+      const bMinX = bx0 < bx1 ? bx0 : bx1, bMaxX = bx0 > bx1 ? bx0 : bx1;
+      const ex = bMaxX < sMinX ? sMinX - bMaxX : sMaxX < bMinX ? bMinX - sMaxX : 0;
+      const ex2 = ex * ex;
+      if (ex2 > rej2) continue;
+      const bMinZ = bz0 < bz1 ? bz0 : bz1, bMaxZ = bz0 > bz1 ? bz0 : bz1;
+      const ez = bMaxZ < sMinZ ? sMinZ - bMaxZ : sMaxZ < bMinZ ? bMinZ - sMaxZ : 0;
+      if (ex2 + ez * ez > rej2) continue;
+      if (segSegSq(bx0, bz0, bx1, bz1, x0, z0, x1, z1) < lim2) return true;
+    }
+  }
+  return false;
 }
 // Area shared by two rings, by sampling a grid inside the overlap of their boxes (step metres): good to a fraction of a square metre.
 export function overlapArea(a: Ring, b: Ring, step = 0.5): number {
@@ -96,11 +303,35 @@ export function boxRing(x: number, z: number, hx: number, hz: number, rot: numbe
 // Pieces of a polyline that keep `gap` metres away from every ring (cut at the crossing, found by sampling the segments every
 // `step` metres and refining by bisection). Pieces shorter than `minLen` are dropped.
 export function lineOutside(p: Line, rings: { r: Ring; box: Box4 }[], gap = 0, minLen = 2, step = 0.5): Line[] {
-  const bad = (x: number, z: number): boolean => {
+  const gap2 = gap * gap, useGrid = rings.length > 16;
+  const cell = 16, grid = useGrid ? new Map<number, { r: Ring; box: Box4 }[]>() : null;
+  if (grid) {
+    let pMinX = Infinity, pMinZ = Infinity, pMaxX = -Infinity, pMaxZ = -Infinity;
+    for (let i = 0; i < p.length; i += 2) { const x = p[i], z = p[i + 1]; if (x < pMinX) pMinX = x; if (x > pMaxX) pMaxX = x; if (z < pMinZ) pMinZ = z; if (z > pMaxZ) pMaxZ = z; }
     for (const o of rings) {
-      if (x < o.box[0] - gap || x > o.box[2] + gap || z < o.box[1] - gap || z > o.box[3] + gap) continue;
-      if (pointInRing(o.r, x, z)) return true;
-      if (gap > 0) for (let i = 0, n = o.r.length / 2; i < n; i++) { const j = (i + 1) % n; if (pointSeg(x, z, o.r[2 * i], o.r[2 * i + 1], o.r[2 * j], o.r[2 * j + 1]) < gap) return true; }
+      const b = o.box;
+      if (b[2] + gap < pMinX || b[0] - gap > pMaxX || b[3] + gap < pMinZ || b[1] - gap > pMaxZ) continue;
+      const i0 = Math.floor((b[0] - gap) / cell), i1 = Math.floor((b[2] + gap) / cell);
+      const j0 = Math.floor((b[1] - gap) / cell), j1 = Math.floor((b[3] + gap) / cell);
+      for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+        const k = (i + 32768) * 65536 + (j + 32768);
+        let a = grid.get(k); if (!a) { a = []; grid.set(k, a); }
+        a.push(o);
+      }
+    }
+  }
+  const bad = (x: number, z: number): boolean => {
+    const list = grid ? grid.get((Math.floor(x / cell) + 32768) * 65536 + (Math.floor(z / cell) + 32768)) : rings;
+    if (!list) return false;
+    for (let oi = 0; oi < list.length; oi++) {
+      const o = list[oi], b = o.box;
+      if (x < b[0] - gap || x > b[2] + gap || z < b[1] - gap || z > b[3] + gap) continue;
+      const r = o.r;
+      if (pointInRing(r, x, z)) return true;
+      if (gap > 0) for (let i = 0, rn = r.length; i < rn; i += 2) {
+        const j = i + 2 < rn ? i + 2 : 0;
+        if (pointSegSq(x, z, r[i], r[i + 1], r[j], r[j + 1]) < gap2) return true;
+      }
     }
     return false;
   };
@@ -108,10 +339,11 @@ export function lineOutside(p: Line, rings: { r: Ring; box: Box4 }[], gap = 0, m
   const flush = (): void => { if (cur && lineLength(cur) >= minLen) out.push(cur); cur = null; };
   const n = p.length / 2;
   if (n < 2) return out;
-  if (!bad(p[0], p[1])) cur = [p[0], p[1]];
+  let prevBad = bad(p[0], p[1]);
+  if (!prevBad) cur = [p[0], p[1]];
   for (let i = 0; i + 3 < p.length; i += 2) {
     const x0 = p[i], z0 = p[i + 1], dx = p[i + 2] - x0, dz = p[i + 3] - z0, l = Math.hypot(dx, dz), k = Math.max(1, Math.ceil(l / step));
-    let prevBad = bad(x0, z0), px = x0, pz = z0;
+    let px = x0, pz = z0;
     for (let s = 1; s <= k; s++) {
       const x = x0 + dx * s / k, z = z0 + dz * s / k, b = bad(x, z);
       if (b !== prevBad) {

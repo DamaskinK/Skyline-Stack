@@ -41,7 +41,12 @@ export class CarFleet {
         const rest = nodes.get(`car_${b}_LOD${lod}`), paint = nodes.get(`car_${b}_paint_LOD${lod}`), lights = nodes.get(`car_${b}_lights_LOD${lod}`);
         if (!rest || !paint || !lights) throw new Error(`cars.glb: body ${b} LOD${lod} incomplete`);
         for (const m of [rest, paint]) this.tris[lod] += (m.geometry.index?.count ?? 0) / 3;
-        this.cells[bi * 2 + lod] = { rest: make(rest, rest.material as THREE.Material, true, false), paint: make(paint, paint.material as THREE.Material, true, true), lights: make(lights, CarFleet.lightMat, false, true), n: 0 };
+        const restIm = make(rest, rest.material as THREE.Material, true, false);
+        const paintIm = make(paint, paint.material as THREE.Material, true, true);
+        const lightsIm = make(lights, CarFleet.lightMat, false, true);
+        if (lod === 1) { restIm.userData.smallShadow = true; paintIm.userData.smallShadow = true; }
+        lightsIm.userData.noAo = true;
+        this.cells[bi * 2 + lod] = { rest: restIm, paint: paintIm, lights: lightsIm, n: 0 };
       }
     });
     this.tris[0] /= BODIES.length; this.tris[1] /= BODIES.length;
