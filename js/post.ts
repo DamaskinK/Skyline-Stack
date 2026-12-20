@@ -1,5 +1,6 @@
 // Post-processing: ambient occlusion (High), bloom (Medium and High), tone mapping and a per-level colour grade.
-// Anti-aliasing closes the chain: SMAA on Medium and High (thin paint, kerbs and far facades stop crawling), FXAA on Low (one cheap pass).
+// Anti-aliasing closes the chain: SMAA on Medium and High (thin paint, kerbs and far facades stop crawling), FXAA on Low (one cheap pass);
+// High with TAA ends on TAA alone (S0015 05: side by side at 1920x1080, still and moving, TAA + SMAA showed the same edges for three more full-res passes).
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -18,6 +19,7 @@ import type { Grade, QualityId } from './types.js';
 
 // Thin lattice crane parts (half-res AO produces dark stipple blotches on diagonal struts against bright sky/snow)
 const THIN_AO_HIDE = new Set(['crane_mast', 'crane_top', 'crane_beacons', 'crane_xmas']);
+const GTAO_MAX_PX = 1440 * 810;   // largest AO buffer (S0015 05)
 
 // Grade in display space, after tone mapping: lift / gain tint, contrast, saturation, vignette.
 export type FullGrade = { lift: number[]; gain: number[]; contrast: number; saturation: number; vignette: number };
@@ -54,8 +56,8 @@ function makeDepthTex(w: number, h: number): THREE.DepthTexture {
   return dt;
 }
 
-// The anti-aliasing mode closes the chain: FXAA and SMAA are a last full-screen pass; on High + msaa4 we run motion-clamped depth-reprojected
-// TAA followed by SMAA (with independent depth textures on both non-MSAA composer ping-pong targets, since WebGL2 forbids DepthTexture on MSAA targets).
+// The anti-aliasing mode closes the chain: FXAA and SMAA are a last full-screen pass; on High + msaa4 motion-clamped depth-reprojected TAA
+// is the last pass (with independent depth textures on both non-MSAA composer ping-pong targets, since WebGL2 forbids DepthTexture on MSAA targets).
 function addAa(mode: AaId): void {
   if (!composer) return;
   if (mode === 'fxaa') { const fxaa = new ShaderPass(FXAAShader); aa = fxaa; composer.addPass(fxaa); fxaaSize(); }
@@ -100,10 +102,12 @@ function build(q: QualityId, aaMode: AaId): void {
     gtao.updateGtaoMaterial({ radius: 1.15, distanceExponent: 1.8, thickness: 1.5, scale: 1.2, samples: 12, distanceFallOff: 1.0 });
     gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2.0, normalPhi: 3.0, radius: 4, radiusExponent: 1.5, rings: 2, samples: 12 });
     gtao.blendIntensity = 0.85;
-    // AO is soft by nature: compute it at half resolution (a quarter of the pixels)
+    // AO is soft by nature: compute it at half resolution (a quarter of the pixels), and on screens past 1080p at no more than
+    // GTAO_MAX_PX (a 1080p window at High's 1.5x scale), so a 1440p or Retina canvas does not pay for AO detail the denoiser blurs away
     const gtaoRef = gtao;
     gtao.setSize = (w, h) => {
-      const hw = Math.max(1, w >> 1), hh = Math.max(1, h >> 1);
+      const k = Math.min(1, Math.sqrt(GTAO_MAX_PX / Math.max(1, (w >> 1) * (h >> 1))));
+      const hw = Math.max(1, Math.round((w >> 1) * k)), hh = Math.max(1, Math.round((h >> 1) * k));
       gtaoRef.width = hw; gtaoRef.height = hh;
       gtaoRef.gtaoRenderTarget.setSize(hw, hh);
       gtaoRef.pdRenderTarget.setSize(hw, hh);
@@ -155,8 +159,7 @@ function build(q: QualityId, aaMode: AaId): void {
   if (useTaa) {
     taa = new TAAPass(size.x * pr, size.y * pr);
     composer.addPass(taa);
-  }
-  addAa(aaMode);
+  } else addAa(aaMode);
   applyGrade();
 }
 
@@ -228,4 +231,4 @@ export function renderFrame() {
     camera.projectionMatrixInverse.copy(savedProjInv);
   }
 }
-export const post = { get gtao() { return gtao; }, get taa() { return taa; }, get passes() { return composer ? composer.passes.map((p) => p.constructor.name) : []; } };
+export const post = { get gtao() { return gtao; }, get taa() { return taa; }, get composer() { return composer; }, get passes() { return composer ? composer.passes.map((p) => p.constructor.name) : []; } };
