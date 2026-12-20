@@ -24,6 +24,7 @@ import {
   type StoryPlot,
 } from './core/story.js';
 import { buildFinale, type Waypoint } from './core/finale-path.js';
+import { CityTiles } from './city-tiles.js';
 import { schedule, shownCount, blips, blipPitch } from './core/typewriter.js';
 import type { ShotInfo } from './core/flight-path.js';
 import type { Game, PlotGameResult } from './game.js';
@@ -560,8 +561,10 @@ export function createStory(game: Game) {
       finEl.hidden = false;
       measureFin();
       updateFinale(0, 0);
-      game.finale = { t: 0, dur: STORY.finaleSec, path, done: () => closeFinale(true), update: updateFinale };
       finSkip.focus({ preventScroll: true });
+      // S0016: the flyover starts when the whole city corridor is built (it builds in the background during the run; here only what is left, behind the title)
+      const token = finToken, fly = (): void => { if (finActive && token === finToken) game.finale = { t: 0, dur: STORY.finaleSec, path, done: () => closeFinale(true), update: updateFinale }; };
+      if (CityTiles.ready(CityTiles.all())) fly(); else void CityTiles.ensure(CityTiles.all()).then(fly);
     },
 
     update(rdt: number): void {

@@ -21,7 +21,7 @@ import { S } from './strings.js';
 import { installDebug } from './debug.js';
 import { DISTRICT_CITIES } from './levels.js';
 import { menuWorld } from './menu-world.js';
-import { Corridor } from './corridor.js';
+import { CityTiles } from './city-tiles.js';
 import { Stills } from './plot-stills.js';
 import { setDistrictTowersVisible } from './district-towers.js';
 import { FreeCam } from './freecam.js';
@@ -132,7 +132,7 @@ function render(rdt: number) {
     // cinematic flight to the plot: the camera follows the shot list (skipped or finished by the UI)
     const it = game.intro; it.t += rdt;
     const q = it.flight.pose(it.t);
-    camPos.set(...q.p); camLook.set(...q.l); tmpLook.copy(camLook); Corridor.update(camPos);
+    camPos.set(...q.p); camLook.set(...q.l); tmpLook.copy(camLook);
     camY = CFG.FOUND_H + 4.5;   // S0009 02: the game camera rides this height at floor 0 (settlePose); without it camY kept the height of the last tower and the camera shot up, then sank, when the flight ended
     const si = shotAt(it.flight, it.t); if (si !== it.shot) { it.shot = si; it.onShot?.(it.flight.shots[si], si); }
     if (it.t >= it.dur) it.done();
@@ -171,6 +171,7 @@ function render(rdt: number) {
   }
   camera.lookAt(camLook);
   camera.updateMatrixWorld();
+  CityTiles.update(camera.position, game.intro ? 'flight' : game.finale ? 'finale' : 'play');      // S0016: the city corridor builds in the background and shows round the camera
   FreeCam.update(rdt); FreeCam.apply(camera, rdt, camLook);   // the free camera (S0006 30) replaces the game pose, or blends back to it
   CasinoTrip.syncButton(game);
   const focus = FreeCam.active ? FreeCam.focus : camLook;

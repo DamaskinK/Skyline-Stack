@@ -34,7 +34,7 @@ for (const [from, to] of hops) {
   await page.evaluate((id) => document.querySelector(`[data-play="${id}"]`).click(), to);
   await page.waitForFunction(() => window.__game.intro, null, { timeout: 120000 });
   const loadMs = Date.now() - t0; const dur = await page.evaluate(() => window.__game.intro.dur);
-  const cor = await page.evaluate(async () => { const m = await import('/js/corridor.js'); return m.Corridor.info; });
+  const cor = await page.evaluate(() => window.__cityTiles?.info() ?? null);      // S0016: the city corridor (js/city-tiles.ts)
   let k = 0;
   while (true) {
     if (ts.length) { const st0 = await page.evaluate(() => window.__game.intro ? window.__game.intro.t : -1); if (st0 < 0) break; if (k < ts.length && st0 >= ts[k]) { await page.screenshot({ path: join(out, `${tag}-${quality}-${from}-to-${to}-t${String(ts[k]).replace('.', '_')}.png`) }); k++; } await page.waitForTimeout(5); continue; }
@@ -44,7 +44,7 @@ for (const [from, to] of hops) {
     await page.waitForTimeout(30);
   }
   const fr = await page.evaluate(() => window.__fr), q = (a, p) => { const s = [...a].sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(p * s.length))]; };
-  const rec = { from, to, quality, dur: +dur.toFixed(1), loadMs, corridor: cor && { chunks: cor.chunks, length: Math.round(cor.length), buildings: cor.buildings, churches: cor.churches, roads: cor.roads, tris: cor.tris, ms: Math.round(cor.ms) }, frames: fr.dt.length, p50: +q(fr.dt, 0.5).toFixed(1), p95: +q(fr.dt, 0.95).toFixed(1), max: +Math.max(...fr.dt).toFixed(1), callsMax: Math.max(...fr.calls), callsMed: q(fr.calls, 0.5), trisMax: Math.max(...fr.tris), trisMed: q(fr.tris, 0.5), spikes: fr.dt.map((d, i) => [d, fr.t[i]]).filter(([d]) => d > 12).slice(0, 8).map(([d, t]) => `${d.toFixed(0)}ms@${t.toFixed(2)}s`), errors: errors.slice(0, 3) };
+  const rec = { from, to, quality, dur: +dur.toFixed(1), loadMs, corridor: cor && { built: cor.built.length, shown: cor.shown.length, tris: cor.tris }, frames: fr.dt.length, p50: +q(fr.dt, 0.5).toFixed(1), p95: +q(fr.dt, 0.95).toFixed(1), max: +Math.max(...fr.dt).toFixed(1), callsMax: Math.max(...fr.calls), callsMed: q(fr.calls, 0.5), trisMax: Math.max(...fr.tris), trisMed: q(fr.tris, 0.5), spikes: fr.dt.map((d, i) => [d, fr.t[i]]).filter(([d]) => d > 12).slice(0, 8).map(([d, t]) => `${d.toFixed(0)}ms@${t.toFixed(2)}s`), errors: errors.slice(0, 3) };
   console.log(JSON.stringify(rec)); result.push(rec); await page.close();
 }
 writeFileSync(join(out, `${tag}-${quality}.json`), JSON.stringify(result, null, 1)); await browser.close();

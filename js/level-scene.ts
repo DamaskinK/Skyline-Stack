@@ -3,7 +3,7 @@
 import { crossPoint, pathLength } from './core/crossings.js';
 import { nearRingSites, modelParkRings, pavedRings, buildingTrims, buildingRoofs, woodRings, squareSpec } from './core/landmark-sites.js';
 import * as THREE from 'three';
-import { CFG, CORRIDOR, PLOT_CARS, plotView } from './config.js';
+import { CFG, PLOT_CARS, plotView } from './config.js';
 import { scene, camera, renderer, setEnvironment, setLevelFar, setNearProcedural, setCarModel, setProcOffset, GROUND_Y } from './world.js';
 import { buildNearRing } from './near-ring.js';
 import { buildMiddleFar, setDem, setRiver, terrainY, saveMiddleFarState, restoreMiddleFarState, plainMaterial } from './far-ring.js';
@@ -33,8 +33,7 @@ traffic.onRoadTick = (dt) => People.stepCrossers(dt);       // S0007 06: the wal
 Trams.onCount = (n) => traffic.setTramCount(n);
 import { setPerchSources } from './birds.js';
 import { buildConstructionSite } from './construction-site.js';
-import { Corridor, buildOuterRing } from './corridor.js';
-import type { OuterRing } from './core/corridor.js';
+import { CityTiles } from './city-tiles.js';
 import { Christmas, xmasOn, xmasLights } from './christmas.js';
 import type { XmasState } from './christmas.js';
 import { settings } from './settings.js';
@@ -252,8 +251,6 @@ export function hasCachedPlot(cityId: string, plotId: string): boolean {
 
 /** Disposes every cached plot (called on quality preset change, Christmas toggle, or city switch). */
 export function invalidatePlotCache(): void {
-  if (Corridor.active) Corridor.release();
-  Corridor.reset();
   const active = activeCached;
   if (active) {
     saveActiveSnapshot();
@@ -278,8 +275,6 @@ export function invalidatePlotCache(): void {
 
 function activateCached(entry: CachedPlot): void {
   if (activeCached === entry && group === entry.group && entry.group.parent === scene) return;
-  if (Corridor.active) Corridor.release();
-  Corridor.reset();
   if (activeCached) {
     detachActive();
   } else {
@@ -314,6 +309,8 @@ function activateCached(entry: CachedPlot): void {
   StopLife.scene = entry.stopLife;
   SiteLife.scene = entry.siteLife;
   Christmas.restore(entry.xmas);
+  const pd = cityById(entry.cityId)?.district?.plots.find((p) => p.id === entry.plotId);
+  CityTiles.attach({ cityId: entry.cityId, plotId: entry.plotId, off: pd ? plotOffset(entry.cityId, pd) : { x: 0, z: 0 }, kit: entry.kitRef, far: entry.group.getObjectByName('middle-far-ring') ?? null });      // S0016: the city corridor follows the scene
 }
 
 // Where a plot lies in the frame of its city (origin = the city's site, x east, z south), metres. Newtown sites are already {x, z}.
@@ -358,8 +355,6 @@ export function applyLevelAssets(id: string, assets: LevelAssets, plot: Plot | n
   } else if (cachedCityId !== null && cachedCityId !== id) {
     invalidatePlotCache();
   }
-  if (Corridor.active) Corridor.release();
-  Corridor.reset();
   if (activeCached) {
     detachActive();
     activeCached = null;
@@ -400,6 +395,7 @@ export function applyLevelAssets(id: string, assets: LevelAssets, plot: Plot | n
     // the finished towers of the other plots that stand inside this extract keep their site free (js/core/placement.ts)
     const city = cityById(id), towers = plot && plotOsm && city?.district ? towerCircles(city.site, city.district.plots, plot.id, osm.half) : [], sites = nearRingSites(id, off);      // (S0008 07: the Galeria car park is the plan's)
     const near = buildNearRing(osm, assets, landmarkHide(id), towers, sites.landmarks, modelParkRings(id, off), { lots: sites.lots, paved: pavedRings(id, off), trims: buildingTrims(id, off), woods: woodRings(id, off), roofs: buildingRoofs(id, off), square: squareSpec(id, off) });
+    if (id === 'kosice' && plot && plotOsm) CityTiles.clipNear(near, osm.half);      // S0016: the city corridor draws the streets on beyond the plot's square
     if (assets.dem !== lastDem || assets.demMeta !== lastDemMeta || assets.dem2 !== lastDem2 || assets.dem2Meta !== lastDem2Meta) {
       setDem(assets.dem as ArrayBuffer | undefined, assets.demMeta as DemMeta | undefined, assets.dem2 as ArrayBuffer | undefined, assets.dem2Meta as Dem2Meta | undefined);
       lastDem = assets.dem ?? null; lastDemMeta = assets.demMeta ?? null; lastDem2 = assets.dem2 ?? null; lastDem2Meta = assets.dem2Meta ?? null;
@@ -408,13 +404,9 @@ export function applyLevelAssets(id: string, assets: LevelAssets, plot: Plot | n
     if (assets.river !== lastRiver) { setRiver(assets.river as RiverData | undefined); lastRiver = assets.river ?? null; }
     if (assets.land !== lastLand) { setLand(assets.land as ArrayBuffer | undefined); lastLand = assets.land ?? null; }
     setLevelFar(30000);                           // the outer relief reaches 20 km
-    const outerScale = CORRIDOR.outerScale[settings.quality] ?? 0;
-    const outer: OuterRing | null = plotOsm && outerScale > 1
-      ? { cx: off.x, cz: off.z, radius: osm.half * outerScale, ext: [off.x - osm.half, off.z - osm.half, off.x + osm.half, off.z + osm.half] }
-      : null;
-    const farGroup = buildMiddleFar(plotOsm ? { plot: off, inner: osm.half + 35, clear: landmarkClear(id), outer } : {});
-    if (outer) buildOuterRing(assets as Record<string, unknown>);
+    const farGroup = buildMiddleFar(plotOsm ? { plot: off, inner: osm.half + 35, clear: landmarkClear(id) } : {});
     group.add(near, farGroup);
+    CityTiles.attach({ cityId: id, plotId: plot && plotOsm ? plot.id : null, off, kit: assets, far: farGroup });      // S0016: the city corridor round the plot and along the flights
     const lm = buildLandmarks(id, assets);
     if (lm) {
       // Ground every landmark group (including nested wrapper groups like `sturova`) onto the real DEM elevation in the city frame.
@@ -450,7 +442,7 @@ export function applyLevelAssets(id: string, assets: LevelAssets, plot: Plot | n
         env: assets.sky ?? null, trafficScale,
       };
     }
-  } else Christmas.use(null, null);
+  } else { Christmas.use(null, null); CityTiles.attach({ cityId: null, plotId: null, off: { x: 0, z: 0 }, kit: null, far: null }); }
   // Newtown: the procedural city is the scene; the whole city moves so the plot's site sits at the world origin
   if (!osm) {
     const off = plot ? plotOffset(id, plot) : { x: 0, z: 0 };
