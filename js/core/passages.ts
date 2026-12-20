@@ -2,7 +2,7 @@
 // (an archway or a gap that the building outline covers). The footprint is cut along that footway: the house splits in two, the passage between them is
 // a real alley with a wall on each side, the footway runs through it and walkers use it. Deterministic: no random numbers.
 // Frame: metres, x east, z south.
-import { boxHit, pointInRing, ringArea, ringBox } from './geometry2d.js';
+import { BoxGrid, boxHit, pointInRing, ringArea, ringBox } from './geometry2d.js';
 import type { Box4, Ring } from './geometry2d.js';
 import type { OsmBuilding, OsmExtract, OsmRoad } from '../types.js';
 
@@ -141,8 +141,10 @@ function rayRing(r: Ring, x: number, z: number, dx: number, dz: number, max: num
 export function planAlleys(roads: OsmRoad[], houses: { r: Ring; box: Box4 }[]): Alley[] {
   const out: Alley[] = [];
   type Smp = { x: number; z: number; w: number; lx: number; lz: number; rx: number; rz: number; cx: number; cz: number };
-  const near = (x: number, z: number, m: number): { r: Ring; box: Box4 }[] => houses.filter((o) => o.box[0] - m < x && x < o.box[2] + m && o.box[1] - m < z && z < o.box[3] + m);
-  const inside = (x: number, z: number): boolean => houses.some((o) => o.box[0] < x && x < o.box[2] && o.box[1] < z && z < o.box[3] && pointInRing(o.r, x, z));
+  // S0015 05: the houses filed by box in 16 m cells; each query runs the old test on the houses of the cells it touches (a minimum and a yes/no do not depend on the order)
+  const grid = new BoxGrid<{ r: Ring; box: Box4 }>(16); for (const o of houses) grid.add(o, o.box);
+  const near = (x: number, z: number, m: number): { r: Ring; box: Box4 }[] => { const out: { r: Ring; box: Box4 }[] = []; grid.some(x - m, z - m, x + m, z + m, (o) => { if (o.box[0] - m < x && x < o.box[2] + m && o.box[1] - m < z && z < o.box[3] + m) out.push(o); return false; }); return out; };
+  const inside = (x: number, z: number): boolean => { const c = grid.at(x, z); if (c) for (const n of c) { const o = grid.item(n); if (o.box[0] < x && x < o.box[2] && o.box[1] < z && z < o.box[3] && pointInRing(o.r, x, z)) return true; } return false; };
   for (const r of roads) {
     if (r.k === 'main' || r.k === 'rail' || r.bike || r.w > ALLEY.maxW || r.p.length < 4) continue;
     const walk = r.k === 'walk' || r.k === 'path', s = sample(r.p, 1), n = s.length / 2;

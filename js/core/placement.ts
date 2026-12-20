@@ -8,8 +8,8 @@
 import { cutPolyline, joinWays, makeRoute, spreadTracks, pointAt, snapStops } from './tram-route.js';
 import type { Route } from './tram-route.js';
 import {
-  boxHit, boxRing, circleRing, lineLength, lineOutside, offsetLine, overlapArea, roadLine, pointInRing, pointLine, pointSeg, ringArea, ringBox,
-  ringLine, ringRing,
+  BoxGrid, boxHit, boxRing, circleRing, lineLength, lineOutside, offsetLine, overlapArea, roadLine, pointInRing, pointLine, pointSeg, ringArea, ringBox,
+  ringLine, ringRing, ringRingBelow,
 } from './geometry2d.js';
 import type { Box4, Line, Ring } from './geometry2d.js';
 import { planCrossings, planMarkings } from './street-detail.js';
@@ -311,13 +311,14 @@ export function trimNetwork(osm: OsmExtract, towers: Circle[] = [], padArea?: Bo
 // holds a building and its parts twice) the smaller one is dropped. (A footprint replaced by a hand-built landmark still counts as an
 // obstacle; the renderer just does not draw it.)
 export function keptBuildings(osm: OsmExtract, towers: Circle[] = [], landmarks: Ring[] = []): number[] {
-  const cand: number[] = [];
+  const cand: number[] = [], lmBoxes = landmarks.map((l) => ringBox(l));
   osm.buildings.forEach((bd, i) => {
     const p = bd.p; if (p.length < 6) return;
     let near = Infinity; for (let k = 0; k < p.length; k += 2) near = Math.min(near, Math.hypot(p[k], p[k + 1]));
     if (near < CLEAR || pointInRing(p, 0, 0)) return;
-    if (towers.some((t) => ringRing(p, circleRing(t.x, t.z, t.r + TOWER_MARGIN, 12)) === 0)) return;
-    if (landmarks.some((l) => ringRing(p, l) === 0)) return;                   // a model stands there (its own OSM footprint included)
+    const pb = ringBox(p);   // rings whose boxes do not touch do not overlap (S0015 05)
+    if (towers.some((t) => { const c = circleRing(t.x, t.z, t.r + TOWER_MARGIN, 12); return boxHit(pb, ringBox(c), 1e-6) && ringRing(p, c) === 0; })) return;
+    if (landmarks.some((l, li) => boxHit(pb, lmBoxes[li], 1e-6) && ringRing(p, l) === 0)) return;                   // a model stands there (its own OSM footprint included)
     cand.push(i);
   });
   const boxes = cand.map((i) => ringBox(osm.buildings[i].p)), areas = cand.map((i) => Math.abs(polyArea(osm.buildings[i].p))), gone = new Set<number>();
@@ -423,29 +424,41 @@ export interface Placed { kind: Kind; x: number; z: number; ring: Ring; rot?: nu
 const padHit = (ring: Ring, gap = 0, pad?: Box4): boolean => { const b = ringBox(ring), P = padBox(pad); return b[2] > P[0] - gap && b[0] < P[2] + gap && b[3] > P[1] - gap && b[1] < P[3] + gap; };
 const CAR_PAD_GAP = 3;   // S0004 18: a parked car stands at least 3 m from the tower's pad, never at its edge
 
+// Grids of the obstacle lists of a site, filed lazily: the lists only grow (push), so the entries past the last count are filed on the next query.
+const grids = new WeakMap<object, { n: number; grid: BoxGrid<never>; maxW: number }>();
+function gridOf<T extends { box: Box4 }>(list: T[]): { grid: BoxGrid<T>; maxW: number } {
+  let g = grids.get(list);
+  if (!g) { g = { n: 0, grid: new BoxGrid<never>(16), maxW: 0 }; grids.set(list, g); }
+  for (; g.n < list.length; g.n++) { const it = list[g.n]; (g.grid as unknown as BoxGrid<T>).add(it, it.box); const w = (it as { w?: number }).w; if (w !== undefined && w > g.maxW) g.maxW = w; }
+  return g as unknown as { grid: BoxGrid<T>; maxW: number };
+}
 // What an object would run into: the list of obstacle categories it overlaps or comes too close to ([] = free).
 export function hits(site: Site, o: Placed): string[] {
   const rule = RULES[o.kind], ring = o.ring, box = ringBox(ring), out: string[] = [];
   if (site.modelParks?.length && MODEL_OWNED.has(o.kind)) for (const g of site.modelParks) { if (pointInRing(g.r, o.x, o.z) && !(o.kind === 'tree' && site.woods?.some((w) => pointInRing(w.r, o.x, o.z)))) { out.push('model-park'); break; } }
-  if (rule.b !== undefined) for (const b of site.buildings) { if (boxHit(box, b.box, rule.b) && ringRing(ring, b.r) < rule.b) { out.push('building'); break; } }
+  // S0015 05: each list is filed by box in a grid (gridOf); a category tests only the items of the cells its reach touches, with the same tests as before
+  const near = <T extends { box: Box4 }>(list: T[], m: number, test: (it: T) => boolean): boolean => list.length > 0 && gridOf(list).grid.some(box[0] - m, box[1] - m, box[2] + m, box[3] + m, test);
+  if (rule.b !== undefined && near(site.buildings, rule.b, (b) => boxHit(box, b.box, rule.b as number) && ringRingBelow(ring, b.r, rule.b as number))) out.push('building');
   if (rule.b !== undefined) {              // the finished tower of the next plot stands 6 m from the Singing Fountain of Cathedral square (real geometry): its circle may come within 0.5 m of a landmark
     const lb = o.kind === 'tower' ? Math.min(rule.b, 0.5) : rule.b;
-    for (const b of site.landmarks ?? []) { if (boxHit(box, b.box, lb) && ringRing(ring, b.r) < lb) { out.push('landmark'); break; } }
+    if (near(site.landmarks ?? [], lb, (b) => boxHit(box, b.box, lb) && ringRingBelow(ring, b.r, lb))) out.push('landmark');
   }
-  if (rule.road !== undefined) for (const s of site.carriage) {
-    if (s.id === o.own || o.owns?.includes(s.id) || !boxHit(box, s.box, rule.road)) continue;
-    if (ringLine(ring, s.p, box, s.w / 2 + rule.road) < s.w / 2 + rule.road) { out.push('road'); break; }
+  if (rule.road !== undefined) {
+    const m = rule.road;
+    if (near(site.carriage, m, (s) => !(s.id === o.own || o.owns?.includes(s.id) || !boxHit(box, s.box, m)) && ringLine(ring, s.p, box, s.w / 2 + m) < s.w / 2 + m)) out.push('road');
   }
-  if (rule.foot !== undefined) for (const s of site.foot) {
-    if (s.walk && rule.foot !== 'full') continue;
-    const reach = rule.foot === 'full' ? s.w / 2 + 0.2 : rule.foot;
-    if (!boxHit(box, s.box, reach)) continue;
-    if (ringLine(ring, s.p, box, reach) < reach) { out.push('footway'); break; }
+  if (rule.foot !== undefined) {
+    const f = rule.foot, m = f === 'full' ? gridOf(site.foot).maxW / 2 + 0.2 : f;
+    if (near(site.foot, m, (s) => {
+      if (s.walk && f !== 'full') return false;
+      const reach = f === 'full' ? s.w / 2 + 0.2 : f;
+      return boxHit(box, s.box, reach) && ringLine(ring, s.p, box, reach) < reach;
+    })) out.push('footway');
   }
-  if (rule.bike !== undefined) for (const s of site.bikes) { if (boxHit(box, s.box, rule.bike) && ringLine(ring, s.p, box, s.w / 2 + rule.bike) < s.w / 2 + rule.bike) { out.push('bike'); break; } }
-  if (rule.tram !== undefined) for (const s of site.tram) { if (s.id === o.own) continue; if (boxHit(box, s.box, rule.tram) && ringLine(ring, s.p, box, s.w / 2 + rule.tram) < s.w / 2 + rule.tram) { out.push('tram'); break; } }
-  if (rule.basin !== undefined) for (const b of site.basins) { if (boxHit(box, b.box, RIM_W / 2 + rule.basin) && ringRing(ring, b.r) < RIM_W / 2 + rule.basin) { out.push('basin'); break; } }
-  if (rule.river !== undefined) for (const b of site.river) { if (boxHit(box, b.box, rule.river) && ringRing(ring, b.r) < rule.river) { out.push('river'); break; } }
+  if (rule.bike !== undefined) { const m = rule.bike; if (near(site.bikes, m, (s) => boxHit(box, s.box, m) && ringLine(ring, s.p, box, s.w / 2 + m) < s.w / 2 + m)) out.push('bike'); }
+  if (rule.tram !== undefined) { const m = rule.tram; if (near(site.tram, m, (s) => s.id !== o.own && boxHit(box, s.box, m) && ringLine(ring, s.p, box, s.w / 2 + m) < s.w / 2 + m)) out.push('tram'); }
+  if (rule.basin !== undefined) { const m = RIM_W / 2 + rule.basin; if (near(site.basins, m, (b) => boxHit(box, b.box, m) && ringRingBelow(ring, b.r, m))) out.push('basin'); }
+  if (rule.river !== undefined) { const m = rule.river; if (near(site.river, m, (b) => boxHit(box, b.box, m) && ringRingBelow(ring, b.r, m))) out.push('river'); }
   if (rule.pad && padHit(ring, o.kind === 'carStreet' || o.kind === 'carLot' ? CAR_PAD_GAP : 0, site.pad)) out.push('pad');
   if (rule.tower) for (const t of site.towers) { if (ringRing(ring, circleRing(t.x, t.z, t.r + TOWER_MARGIN, 12)) === 0) { out.push('tower'); break; } }
   return out;
@@ -550,9 +563,16 @@ export function planNearRing(osm000: OsmExtract, opts: { towers?: Circle[]; land
   const solidFree = (kind: Kind, x: number, z: number, rot = 0, own?: number, ring?: Ring): boolean => {      // also clear of the solid objects already placed
     const o: Placed = { kind, x, z, rot, own, ring: ring || footprint(kind, x, z, rot) };
     if (hits(site, o).length) { drop(kind); return false; }
-    if (RULES[kind].solid) { const b = ringBox(o.ring); for (const q of plan.placed) if (RULES[q.kind].solid && Math.abs(q.x - x) < 12 && Math.abs(q.z - z) < 12 && boxHit(b, ringBox(q.ring), 0.05) && ringRing(o.ring, q.ring) < 0.05) { drop(kind); return false; } }
+    if (RULES[kind].solid) {
+      const b = ringBox(o.ring); syncSolid();
+      if (solids.some(x - 12, z - 12, x + 12, z + 12, (q) => Math.abs(q.x - x) < 12 && Math.abs(q.z - z) < 12 && boxHit(b, ringBox(q.ring), 0.05) && ringRingBelow(o.ring, q.ring, 0.05))) { drop(kind); return false; }
+    }
     plan.placed.push(o); return true;
   };
+  // S0015 05: the solid objects placed so far, filed by centre in 12 m cells (plan.placed only grows, so new entries are filed lazily); the test
+  // above is the old loop's test, run only on the objects of the cells within 12 m
+  const solids = new BoxGrid<Placed>(12); let solidsFiled = 0;
+  const syncSolid = (): void => { for (; solidsFiled < plan.placed.length; solidsFiled++) { const q = plan.placed[solidsFiled]; if (RULES[q.kind].solid) solids.add(q, [q.x, q.z, q.x, q.z]); } };
 
   // ── tram lines first (they are obstacles for everything else) ──
   const kerbGaps = planTram(osm, plan, bbIn, solidFree);
@@ -566,7 +586,7 @@ export function planNearRing(osm000: OsmExtract, opts: { towers?: Circle[]; land
     isCarriage: (r: OsmRoad) => r.k === 'main' || r.k === 'street' || r.k === 'lane', bbIn, clearPlaza,
     place: (kind: Kind, x: number, z: number, rot: number, own: number | undefined, ring: Ring, solid: boolean): boolean => {
       if (!solid) {       // paint does not run across a crossing
-        for (const zr of zebraRings) if (ringRing(ring, zr) < 0.4) return false;
+        const rb = ringBox(ring); for (const zr of zebraRings) if (boxHit(rb, ringBox(zr), 0.4 + 1e-6) && ringRingBelow(ring, zr, 0.4)) return false;   // rings whose boxes lie 0.4 m apart are 0.4 m apart
         return place(kind, x, z, rot, own, ring);
       }
       const ok = solidFree(kind, x, z, rot, own, ring); if (ok && kind === 'zebra') zebraRings.push(ring); return ok;
@@ -821,6 +841,8 @@ const profiled = (r: OsmRoad): boolean => r.k === 'main' || (r.k === 'street' &&
 export const PROFILE = { kerb: 0.15, bike: 1.5, walk: 2.2, gap: 0.05 };
 const BIKE_OFF = PROFILE.kerb + PROFILE.bike / 2, WALK_OFF = PROFILE.kerb + PROFILE.bike + PROFILE.gap + PROFILE.walk / 2;   // from the carriageway edge to the centre line of the lane / of the sidewalk
 const ribbonRing = (p: Line, w: number): Ring => { const l = offsetLine(p, w / 2), r = offsetLine(p, -w / 2), out = l.slice(); for (let i = r.length - 2; i >= 0; i -= 2) out.push(r[i], r[i + 1]); return out; };
+// S0015 05: a point more than `reach` (and a micrometre) outside a line's box is further than `reach` from the line: the exact test can be skipped
+const farFrom = (b: Box4, x: number, z: number, reach: number): boolean => { const m = reach + 1e-6; return x < b[0] - m || x > b[2] + m || z < b[1] - m || z > b[3] + m; };
 const nearestDir = (x: number, z: number, p: Line): { d: number; tx: number; tz: number } => {
   let best = { d: Infinity, tx: 0, tz: 0 };
   for (let i = 0; i + 3 < p.length; i += 2) { const d = pointSeg(x, z, p[i], p[i + 1], p[i + 2], p[i + 3]); if (d < best.d) { const l = Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]) || 1; best = { d, tx: (p[i + 2] - p[i]) / l, tz: (p[i + 3] - p[i + 1]) / l }; } }
@@ -861,8 +883,9 @@ function planBikes(osm: OsmExtract, plan: Plan, crossings: Ring[] = [], poles: R
   const rings = new Map<number, Ring>(carriage.map(({ r, i }) => [i, ribbonRing(r.p, r.w)]));
   const baseObs = [...site.buildings.map((b) => ({ r: b.r, box: b.box })), ...site.landmarks.map((b) => ({ r: b.r, box: b.box })), ...site.basins, ...site.river, ...crossings.map((r) => ({ r, box: ringBox(r) }))];
   const bedObs = (osm.rails || []).map((rl) => { const r = ribbonRing(rl.p, BED_W + 0.6); return { r, box: ringBox(r) }; });
-  const cycleways = osm.roads.filter((r) => r.bike === 2 && (r.k === 'path' || r.k === 'walk'));
-  const footways = osm.roads.filter((r) => (r.k === 'path' || r.k === 'walk') && r.bike !== 2);
+  const cycleways = osm.roads.filter((r) => r.bike === 2 && (r.k === 'path' || r.k === 'walk')).map((r) => ({ ...r, box: ringBox(r.p) }));
+  const footways = osm.roads.filter((r) => (r.k === 'path' || r.k === 'walk') && r.bike !== 2).map((r) => ({ ...r, box: ringBox(r.p) }));
+  const railBoxed = (osm.rails || []).map((rl) => ({ p: rl.p, box: ringBox(rl.p) }));
   // obstacles for one side of one road: houses, water, crossings, the other carriageways and the track beds
   const poleObs = poles.map((r) => ({ r, box: ringBox(r) }));
   const obstaclesFor = (ri: number, withPoles: boolean) => [...baseObs, ...(withPoles ? poleObs : []), ...bedObs, ...carriage.filter(({ i }) => i !== ri).map(({ i }) => ({ r: rings.get(i)!, box: ringBox(rings.get(i)!) }))];
@@ -883,22 +906,22 @@ function planBikes(osm: OsmExtract, plan: Plan, crossings: Ring[] = [], poles: R
   let routes = 0;
   for (const { r, i } of carriage) {
     if (r.k === 'lane' || lenOf(r.p) < 20) continue;
-    const others = carriage.filter((o) => o.i !== i && o.r.k !== 'lane').map((o) => o.r);
+    const others = carriage.filter((o) => o.i !== i && o.r.k !== 'lane').map((o) => ({ ...o.r, box: ringBox(o.r.p) }));
     for (const side of [1, -1]) {
       // the median of a divided road (another carriageway runs alongside, nearer than 12 m beyond its edge) and a tram bed beside the lane: not here
       const inner = (x: number, z: number): boolean => {
-        for (const o of others) { const n = nearestDir(x, z, o.p); if (n.d < o.w / 2 + 12) { const tn = nearestDir(x, z, r.p); if (Math.abs(n.tx * tn.tx + n.tz * tn.tz) > 0.9) return true; } }
-        return (osm.rails || []).some((rl) => pointLine(x, z, rl.p) < BED_W / 2 + 2.5);
+        for (const o of others) { if (farFrom(o.box, x, z, o.w / 2 + 12)) continue; const n = nearestDir(x, z, o.p); if (n.d < o.w / 2 + 12) { const tn = nearestDir(x, z, r.p); if (Math.abs(n.tx * tn.tx + n.tz * tn.tz) > 0.9) return true; } }
+        return railBoxed.some((rl) => !farFrom(rl.box, x, z, BED_W / 2 + 2.5) && pointLine(x, z, rl.p) < BED_W / 2 + 2.5);
       };
       const orient = (q: Line): Line => { if (side > 0) return q; const o: number[] = []; for (let k = q.length - 2; k >= 0; k -= 2) o.push(q[k], q[k + 1]); return o; };
       const rl = roadLine(r.p, r.w), lanePath = offsetLine(rl, side * (r.w / 2 + BIKE_OFF)), walkPath = offsetLine(rl, side * (r.w / 2 + WALK_OFF));   // from the rounded street line: lane, sidewalk and kerb bend with the cars
       const obstacles = obstaclesFor(i, true), walkObstacles = obstaclesFor(i, false);
       if (withLane.has(i) && !roads) {
-        const free = (x: number, z: number): boolean => !inner(x, z) && !cycleways.some((c) => pointLine(x, z, c.p) < c.w / 2 + PROFILE.bike);
+        const free = (x: number, z: number): boolean => !inner(x, z) && !cycleways.some((c) => !farFrom(c.box, x, z, c.w / 2 + PROFILE.bike) && pointLine(x, z, c.p) < c.w / 2 + PROFILE.bike);
         for (const q of keepRuns(lanePath, free, 8)) add(orient(q), PROFILE.bike, false, routes++ < 4, obstacles);
       }
       // sidewalk: not where a drawn footway or cycleway already runs beside the road
-      const bare = (x: number, z: number): boolean => !inner(x, z) && !footways.some((c) => pointLine(x, z, c.p) < c.w / 2 + PROFILE.walk / 2 + 0.5) && !cycleways.some((c) => pointLine(x, z, c.p) < c.w / 2 + PROFILE.walk / 2);
+      const bare = (x: number, z: number): boolean => !inner(x, z) && !footways.some((c) => !farFrom(c.box, x, z, c.w / 2 + PROFILE.walk / 2 + 0.5) && pointLine(x, z, c.p) < c.w / 2 + PROFILE.walk / 2 + 0.5) && !cycleways.some((c) => !farFrom(c.box, x, z, c.w / 2 + PROFILE.walk / 2) && pointLine(x, z, c.p) < c.w / 2 + PROFILE.walk / 2);
       for (const q0 of keepRuns(walkPath, bare, 8)) for (const q of lineOutside(q0, walkObstacles, PROFILE.walk / 2 + 0.3, 8)) { plan.walks.push({ p: q, w: PROFILE.walk }); site.foot.push({ ...strip(q, PROFILE.walk, 1000 + plan.walks.length), walk: true }); }
     }
   }

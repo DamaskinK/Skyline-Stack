@@ -23,6 +23,37 @@ export function pointInRing(p: Ring, x: number, z: number): boolean {
   return c;
 }
 
+// A uniform grid of items filed by box (S0015 05): it only narrows down which items a caller tests, so a caller that keeps its exact test
+// gets the same answer as a loop over every item. `add` files an item in every cell its box (grown by `pad`) touches; `at` lists the items
+// of the cell of a point; `some` visits each item whose cell touches a box once, in the order they were added, until the test says yes.
+export class BoxGrid<T> {
+  private cells = new Map<number, number[]>();
+  private items: T[] = [];
+  private seen: number[] = [];
+  private stamp = 0;
+  constructor(readonly cell = 8) {}
+  private key(i: number, j: number): number { return (i + 32768) * 65536 + (j + 32768); }
+  get size(): number { return this.items.length; }
+  add(item: T, b: Box4, pad = 0): void {
+    const n = this.items.length; this.items.push(item); this.seen.push(0);
+    const c = this.cell, i0 = Math.floor((b[0] - pad) / c), i1 = Math.floor((b[2] + pad) / c), j0 = Math.floor((b[1] - pad) / c), j1 = Math.floor((b[3] + pad) / c);
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const k = this.key(i, j); const a = this.cells.get(k); if (a) a.push(n); else this.cells.set(k, [n]); }
+  }
+  // indices into the items, in the order they were added
+  at(x: number, z: number): readonly number[] | undefined { return this.cells.get(this.key(Math.floor(x / this.cell), Math.floor(z / this.cell))); }
+  item(n: number): T { return this.items[n]; }
+  some(x0: number, z0: number, x1: number, z1: number, test: (item: T) => boolean): boolean {
+    const c = this.cell, i0 = Math.floor(x0 / c), i1 = Math.floor(x1 / c), j0 = Math.floor(z0 / c), j1 = Math.floor(z1 / c);
+    if (i0 === i1 && j0 === j1) { const a = this.cells.get(this.key(i0, j0)); if (a) for (let k = 0; k < a.length; k++) if (test(this.items[a[k]])) return true; return false; }
+    const st = ++this.stamp;
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+      const a = this.cells.get(this.key(i, j)); if (!a) continue;
+      for (let k = 0; k < a.length; k++) { const n = a[k]; if (this.seen[n] === st) continue; this.seen[n] = st; if (test(this.items[n])) return true; }
+    }
+    return false;
+  }
+}
+
 // Squared distance from a point to the segment (x0, z0)-(x1, z1) (no sqrt, no allocations).
 export function pointSegSq(x: number, z: number, x0: number, z0: number, x1: number, z1: number): number {
   const dx = x1 - x0, dz = z1 - z0, l2 = dx * dx + dz * dz;
@@ -220,6 +251,30 @@ export function ringRing(a: Ring, b: Ring): number {
     if (d2 === 0) return 0;
   }
   return d2 === Infinity ? Infinity : Math.sqrt(d2);
+}
+// `ringRing(a, b) < limit`, the same answer for every input (S0015 05): the same inside tests, then each edge pair until one is nearer than
+// `limit` (sqrt is monotonic, so some pair is nearer exactly when the smallest distance is). Pairs whose boxes lie further than `limit` apart are skipped.
+export function ringRingBelow(a: Ring, b: Ring, limit: number): boolean {
+  if (pointInRing(b, a[0], a[1]) || pointInRing(a, b[0], b[1])) return 0 < limit;
+  let bMinX = Infinity, bMinZ = Infinity, bMaxX = -Infinity, bMaxZ = -Infinity;
+  for (let i = 0; i < b.length; i += 2) { const x = b[i], z = b[i + 1]; if (x < bMinX) bMinX = x; if (x > bMaxX) bMaxX = x; if (z < bMinZ) bMinZ = z; if (z > bMaxZ) bMaxZ = z; }
+  const an = a.length, bn = b.length;
+  for (let i = 2; i < an; i += 2) { const x = a[i], z = a[i + 1]; if (x >= bMinX && x <= bMaxX && z >= bMinZ && z <= bMaxZ && pointInRing(b, x, z)) return 0 < limit; }
+  if (!(limit > 0)) return false;
+  const rej2 = limit * limit * (1 + 1e-9) + 1e-12;
+  for (let i = 0; i < an; i += 2) {
+    const j = i + 2 < an ? i + 2 : 0, x0 = a[i], z0 = a[i + 1], x1 = a[j], z1 = a[j + 1];
+    const sMinX = x0 < x1 ? x0 : x1, sMaxX = x0 > x1 ? x0 : x1, sMinZ = z0 < z1 ? z0 : z1, sMaxZ = z0 > z1 ? z0 : z1;
+    for (let k = 0; k < bn; k += 2) {
+      const m = k + 2 < bn ? k + 2 : 0, ax = b[k], az = b[k + 1], bx = b[m], bz = b[m + 1];
+      const ex = (ax > bx ? ax : bx) < sMinX ? sMinX - (ax > bx ? ax : bx) : sMaxX < (ax < bx ? ax : bx) ? (ax < bx ? ax : bx) - sMaxX : 0;
+      const ez = (az > bz ? az : bz) < sMinZ ? sMinZ - (az > bz ? az : bz) : sMaxZ < (az < bz ? az : bz) ? (az < bz ? az : bz) - sMaxZ : 0;
+      if (ex * ex + ez * ez > rej2) continue;
+      const d2 = segSegSq(ax, az, bx, bz, x0, z0, x1, z1);
+      if ((d2 === 0 ? 0 : Math.sqrt(d2)) < limit) return true;
+    }
+  }
+  return false;
 }
 // Exact boolean test for `ringRing(a, b) === 0` with precomputed bboxes.
 export function ringsOverlap(a: Ring, b: Ring, aBox?: Box4, bBox?: Box4): boolean {
