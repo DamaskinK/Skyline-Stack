@@ -2,6 +2,7 @@
 // { v: 2, cities: { [cityId]: { plots: { [plotId]: { stars, bestHeight, residents, counted } }, opened, goalReached } } }
 import type { CityProgress, DistrictProgress, District, PlotResult, Progress } from '../types.js';
 import { isObject } from './stars.js';
+import { sanitizeShape } from './tower-shape.js';
 import { emptyPlot, recordPlot, plotResidents, goalReached, resultCounts, isPlotOpen } from './district.js';
 
 export const emptyDistrictProgress = (): DistrictProgress => ({ v: 2, cities: {} });
@@ -21,6 +22,7 @@ export function sanitizeDistrict(raw: unknown): DistrictProgress {
     if (isObject(c.plots)) for (const [pid, s] of Object.entries(c.plots)) {
       if (!isObject(s)) continue;
       city.plots[pid] = { stars: Math.min(3, Math.floor(num(s.stars))), bestHeight: num(s.bestHeight), residents: Math.floor(num(s.residents)), counted: s.counted === true };
+      const tower = sanitizeShape(s.tower); if (tower) city.plots[pid].tower = tower;   // S0017 01: the tower the player built
     }
     p.cities[cid] = city;
   }

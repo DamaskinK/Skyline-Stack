@@ -89,7 +89,7 @@ export interface RunResult {
   worstWeather?: WeatherKind;   // the worst weather kind the run reached (S0006 13)
 }
 // The shape the district rules read from a finished attempt.
-export interface PlotResult { height: number; reached: boolean; livesLost: number; perfects: number; landings: number }
+export interface PlotResult { height: number; reached: boolean; livesLost: number; perfects: number; landings: number; tower?: TowerShape }
 // What starsFor reads.
 export type StarInput = Pick<PlotResult, 'reached' | 'livesLost' | 'perfects' | 'landings'>;
 
@@ -118,7 +118,9 @@ export type RunEventType = RunEvent['type'];
 export interface LevelProgress { stars: number; bestHeight: number }
 export interface EndlessEntry { score: number; floors?: number; [key: string]: unknown }
 export interface Progress { v: 1; levels: Record<string, LevelProgress>; opened: string[]; endless: Record<string, EndlessEntry[]> }
-export interface PlotState { stars: number; bestHeight: number; residents: number; counted: boolean }
+/** The tower the player built in a plot's best run (S0017 01, js/core/tower-shape.ts): block kind and offset per floor, crown when the target was reached. */
+export interface TowerShape { k: BlockKind[]; x: number[]; z: number[]; crown: boolean }
+export interface PlotState { stars: number; bestHeight: number; residents: number; counted: boolean; tower?: TowerShape }
 export type PlotStates = Record<string, PlotState>;
 export interface CityProgress { plots: PlotStates; opened: boolean; goalReached: boolean }
 export interface DistrictProgress { v: 2; cities: Record<string, CityProgress> }
