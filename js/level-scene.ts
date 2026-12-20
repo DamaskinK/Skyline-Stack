@@ -84,15 +84,25 @@ let lastFar: unknown = null, lastRiver: unknown = null, lastLand: unknown = null
 const plotCache = new Map<string, CachedPlot>();
 let cachedCityId: string | null = null, activeCached: CachedPlot | null = null;
 const assetGeosCache = new WeakMap<LevelAssets, Set<THREE.BufferGeometry>>();
-const promotedBitmaps = new WeakMap<ImageBitmap, HTMLCanvasElement>();
 const TEX_SLOTS = ['map', 'emissiveMap', 'roughnessMap', 'metalnessMap', 'normalMap', 'aoMap', 'bumpMap'] as const;
+const COLOUR_SLOTS = new Set<string>(['map', 'emissiveMap']);
+// S0015 05: on Low (phones) the model textures are uploaded smaller: colour maps (base colour, lit windows) at most 1024 px, the data
+// maps (occlusion-roughness-metalness, normals) at most 512 px. That is a quarter of the video memory or less for every 2K atlas.
+export const LOW_TEX_CAP = { colour: 1024, data: 512 };
+// One record per decoded model image: the bitmap (kept open while only smaller copies exist, so a later switch to a higher preset
+// can still draw the full image), the full-size canvas and the smaller canvases by cap. `origin` finds the record from any of its canvases.
+type Promoted = { bmp: ImageBitmap | null; w: number; h: number; full: HTMLCanvasElement | null; small: Map<number, HTMLCanvasElement> };
+const promotedBitmaps = new WeakMap<ImageBitmap, Promoted>();
+const origin = new WeakMap<HTMLCanvasElement, Promoted>();
 
 // Chrome ANGLE/Metal hits a slow CPU pixel-conversion path when uploading an ImageBitmap to SRGB8_ALPHA8/RGBA8 textures
 // (~38-48 ms per 2048x2048 atlas vs <0.1 ms from an HTMLCanvasElement). Promote opaque, not-yet-uploaded bitmaps once so
-// first-frame upload and uncached plot swaps stay snappy with bit-identical pixels.
+// first-frame upload and uncached plot swaps stay snappy with bit-identical pixels. On Low the canvas is the capped copy (LOW_TEX_CAP);
+// a texture that was promoted before swaps to the copy of the current preset (and uploads again) when the preset changes.
 function promoteOpaqueBitmaps(root: THREE.Object3D): void {
   if (typeof ImageBitmap === 'undefined' || typeof document === 'undefined') return;
   const props = (renderer as unknown as { properties?: { get(o: unknown): { __webglTexture?: unknown } } }).properties;
+  const low = settings.quality === 'low';
   const mats = new Set<THREE.Material>();
   root.traverse((o) => {
     const raw = (o as THREE.Mesh).material;
@@ -111,34 +121,62 @@ function promoteOpaqueBitmaps(root: THREE.Object3D): void {
       }
     }
   }
-  const seenSrc = new Set<THREE.Source>();
-  const toClose = new Set<ImageBitmap>();
-  const stillLive = new Set<ImageBitmap>();
+  // every texture source with the largest cap of the slots it fills (a source used as a colour map keeps the colour cap)
+  const sources = new Map<THREE.Source, { tex: THREE.Texture[]; cap: number }>();
   for (const m of mats) {
     const std = m as THREE.MeshStandardMaterial;
     for (const slot of TEX_SLOTS) {
       const tex = std[slot];
-      if (!tex || !tex.source || seenSrc.has(tex.source)) continue;
-      seenSrc.add(tex.source);
-      const img = tex.source.data;
-      if (!(img instanceof ImageBitmap)) continue;
-      if (skipBitmaps.has(img) || props?.get(tex)?.__webglTexture || (img.width < 512 && img.height < 512)) {
-        stillLive.add(img);
-        continue;
+      if (!tex || !tex.source) continue;
+      const cap = COLOUR_SLOTS.has(slot) ? LOW_TEX_CAP.colour : LOW_TEX_CAP.data;
+      const e = sources.get(tex.source);
+      if (e) { if (!e.tex.includes(tex)) e.tex.push(tex); e.cap = Math.max(e.cap, cap); } else sources.set(tex.source, { tex: [tex], cap });
+    }
+  }
+  const draw = (src: CanvasImageSource, w: number, h: number): HTMLCanvasElement | null => {
+    const canvas = document.createElement('canvas');
+    canvas.width = w; canvas.height = h;
+    const ctx = canvas.getContext('2d', { colorSpace: 'srgb' });
+    if (!ctx) return null;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(src, 0, 0, w, h);
+    return canvas;
+  };
+  const toClose = new Set<ImageBitmap>();
+  const stillLive = new Set<ImageBitmap>();
+  for (const [source, { tex, cap }] of sources) {
+    const data = source.data;
+    let rec: Promoted | undefined;
+    if (data instanceof ImageBitmap) {
+      if (skipBitmaps.has(data) || tex.some((t) => props?.get(t)?.__webglTexture) || (data.width < 512 && data.height < 512) || !data.width || !data.height) { stillLive.add(data); continue; }
+      rec = promotedBitmaps.get(data);
+      if (!rec) { rec = { bmp: data, w: data.width, h: data.height, full: null, small: new Map() }; promotedBitmaps.set(data, rec); }
+    } else if (data instanceof HTMLCanvasElement) rec = origin.get(data);
+    if (!rec) continue;
+    const k = low ? Math.min(1, cap / Math.max(rec.w, rec.h)) : 1;
+    let canvas: HTMLCanvasElement | null | undefined;
+    if (k >= 1) {
+      if (!rec.full) {
+        const src = rec.bmp; if (!src) continue;
+        rec.full = draw(src, rec.w, rec.h); if (!rec.full) { stillLive.add(src); continue; }
+        origin.set(rec.full, rec);
       }
-      let canvas = promotedBitmaps.get(img);
+      canvas = rec.full;
+      if (rec.bmp) { toClose.add(rec.bmp); rec.bmp = null; }   // the full canvas can make every smaller copy from now on
+    } else {
+      canvas = rec.small.get(cap);
       if (!canvas) {
-        if (!img.width || !img.height) continue;
-        canvas = document.createElement('canvas');
-        canvas.width = img.width;
-        canvas.height = img.height;
-        const ctx = canvas.getContext('2d', { colorSpace: 'srgb' });
-        if (!ctx) { stillLive.add(img); continue; }
-        ctx.drawImage(img, 0, 0);
-        promotedBitmaps.set(img, canvas);
-        toClose.add(img);
+        const src = rec.full ?? rec.bmp; if (!src) continue;
+        canvas = draw(src, Math.max(1, Math.round(rec.w * k)), Math.max(1, Math.round(rec.h * k)));
+        if (!canvas) { if (rec.bmp) stillLive.add(rec.bmp); continue; }
+        rec.small.set(cap, canvas); origin.set(canvas, rec);
       }
-      tex.source.data = canvas;
+      if (rec.bmp) stillLive.add(rec.bmp);
+    }
+    if (source.data !== canvas) {
+      const uploaded = tex.some((t) => props?.get(t)?.__webglTexture);
+      source.data = canvas;
+      if (uploaded) for (const t of tex) t.needsUpdate = true;
     }
   }
   for (const bmp of toClose) {
