@@ -17,6 +17,9 @@ import type { OsmExtract, Plot } from './types.js';
 import type { Pose } from './core/intro-path.js';
 import type { Game } from './game.js';
 import { Stills } from './plot-stills.js';
+import { showDistrictTowers } from './district-towers.js';
+import { loadDistrictProgress } from './settings.js';
+import { cityProgress } from './core/district-progress.js';
 
 const CITY = 'kosice', FADE_MS = 600;
 const GL_CHECK = typeof location !== 'undefined' && /[?&]glcheck\b/.test(location.search);
@@ -98,6 +101,8 @@ async function compile(warmFrames = 3): Promise<void> {
 }
 
 // Fade out, activate pre-built plot `i` (or build & compile on a cache miss), fade in. Resolves when the new location is on screen.
+// S0017 04: the menu flies over the district as the player built it: every finished plot shows its real tower, also the plot on show
+const ownTowers = (pid: string): void => { showDistrictTowers(CITY, pid, cityProgress(loadDistrictProgress(), CITY).plots, { withCurrent: true }); };
 function swapTo(i: number): Promise<void> {
   if (swapping) return swapping;
   swapping = (async () => {
@@ -105,7 +110,7 @@ function swapTo(i: number): Promise<void> {
     veil(true); await wait(FADE_MS);
     const t0 = performance.now();
     idx = i; owns = false;
-    await game.loadPlot(CITY, pid);
+    await game.loadPlot(CITY, pid); ownTowers(pid);
     counts.lastBuildMs = performance.now() - t0;
     await loadBoxes(pid);
     if (!cached) await compile(1);
@@ -148,7 +153,7 @@ export const menuWorld = {
           (p) => setP(0.04 + p * 0.62),
           async () => { await firstExtract; tApply = performance.now(); counts.boot.fetchMs = tApply - t0; },
         );
-        counts.boot.applyMs = performance.now() - tApply;
+        counts.boot.applyMs = performance.now() - tApply; ownTowers(pid);
         if (held) return;
         await loadBoxes(pid);
         setP(0.76); await compile(1); counts.boot.compileMs = counts.lastCompileMs;

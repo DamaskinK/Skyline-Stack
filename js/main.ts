@@ -24,7 +24,6 @@ import { DISTRICT_CITIES } from './levels.js';
 import { menuWorld } from './menu-world.js';
 import { CityTiles } from './city-tiles.js';
 import { Stills } from './plot-stills.js';
-import { setDistrictTowersVisible } from './district-towers.js';
 import { FreeCam } from './freecam.js';
 import { CasinoTrip } from './casino-entry.js';
 import { installZeus } from './zeus-slot-ui.js';
@@ -63,13 +62,12 @@ const tmpOff = new THREE.Vector3(), tmpLook = new THREE.Vector3(), tmpTarget = n
 let clock = 0, camY = 8, fovGoal = 50;
 const CFG_LOW_LIFT = 5, CFG_LOW_FOV = 4;   // metres the look-at point rises and degrees the field of view opens at floor 0, fading out by floor 10
 
-// During a flight (S0006 22) no tower that was built is on screen: not the finished one of the last run (floors, foundation, debris, hanging block), not the towers of the
-// district (real ones and the far grey boxes). Only `visible` is switched, so nothing is added to or removed from the scene; the flight also sees a clear, calm day.
+// During a flight (S0006 22) the plot being entered is an empty site with its crane: the last run's floors, foundation, debris and hanging block are hidden. The towers
+// the player finished on the other plots stay on screen (S0017 04). Only `visible` is switched, so nothing is added to or removed from the scene; the flight also sees a clear, calm day.
 const FLIGHT_WIND = { x: 0.3, z: 0.1 } as typeof game.wind;
 let builtHidden = false;
 function hideBuilt(on: boolean): void {
   if (on === builtHidden) return; builtHidden = on;
-  setDistrictTowersVisible(!on);
   for (const m of game.floorMeshes) m.visible = !on;
   for (const o of game.objects) o.visible = !on;
   for (const d of game.debris) d.mesh.visible = !on;

@@ -1,6 +1,6 @@
 // Finished towers of a district (S0002 ticket 04). Every counted plot keeps its tower at the plot's own position in the
-// city frame. Seen from the plot being played: inside REAL_M metres the tower is rebuilt from the real floor model
-// (foundation, facade blocks, crown); further away it is one instanced box on the far ring.
+// city frame, rebuilt from the floors the player stacked (foundation, block kinds, landings, crown). S0017 04: always the real
+// tower, also far away, because the flights and the finale pass them; the instanced far box is only left for `allReal: false`.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CFG, ENDLESS_COLORS } from './config.js';
@@ -110,9 +110,9 @@ function addFarTowers(far: FarTower[]): void {
 
 // Show the counted towers of `cityId` seen from `plotId` (the origin of the loaded scene). The plot being played is left out
 // unless `withCurrent` (the menu after a result shows it standing on its own site). `plots` = progress map plotId -> { counted, bestHeight }.
-// `allReal` (the finale, S0017 01): every tower is built from the real models whatever its distance, because the flyover passes each one
-// close; otherwise towers beyond REAL_M are far silhouettes. Returns the number of real and instanced towers { real, far }.
-export function showDistrictTowers(cityId: string, plotId: string | null, plots: PlotStates, { withCurrent = false, allReal = false } = {}): { real: number; far: number } {
+// `allReal` (default since S0017 04): every tower is built from the real models whatever its distance, because the flights, the menu and
+// the finale pass each one close; `allReal: false` makes towers beyond REAL_M far silhouettes. Returns the number of real and instanced towers { real, far }.
+export function showDistrictTowers(cityId: string, plotId: string | null, plots: PlotStates, { withCurrent = false, allReal = true } = {}): { real: number; far: number } {
   clearDistrictTowers();
   const city = cityById(cityId), list = city && city.district ? city.district.plots : [];
   const cur = list.find((p) => p.id === plotId), c0 = cur ? plotOffset(cityId, cur) : { x: 0, z: 0 };
