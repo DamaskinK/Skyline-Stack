@@ -1,7 +1,7 @@
 # S0016: Detailed city corridor for flights and the finale
 
 **Type:** feature (size L)
-**Status:** in progress (builder, 2026-12-20)
+**Status:** done (builder, 2026-12-20)
 **Source:** developer's feedback of 2026-12-19 (`HANDOFF-2026-12-19.md`, section 1). Branch `s/S0016-city-corridor` from `1b1c580`.
 
 ## Problem
@@ -54,3 +54,16 @@ kerbs, zebras, stop lines, lane paint, bike lanes, track beds, kept buildings) r
 - Browser: `tests/browser/s16-corridor.mjs` (flights Terasa -> Business centre, Kulturpark -> Juzna, Juzna -> Cathedral and the
   finale at 0/20/40/60 s): screenshots, draw calls, frame times, and at every frame that every chunk in view is built and shown.
 - Budgets: High <= 1143 and Low <= 265 draw calls, p90 <= 18 ms, `#boot` about 5 s.
+
+## Comments
+
+- Built: `scripts/corridor-bake.mjs` (77 planned tiles, 4.5 MB, ~1.5 MB gzip, the landmark hulls of sturova/galeria included),
+  `js/city-tiles.ts` (24 chunks, GPU drape on the DEM, near-ring materials and uv frame, plot square clipped/folded, background build
+  4 ms/frame, `ensure` behind the loader before every intro flight and the finale), far city folded per chunk in its vertex shader
+  (2 draw calls as before), Low chunk = ground + streets + walls + roofs.
+- Draw calls max, before -> after (s16-corridor.mjs, chrome ANGLE Metal, 1280x720): High Terasa->BC 662 -> 733, Kulturpark->Juzna
+  740 -> 808, Juzna->Cathedral 740 -> 815, finale 864 -> 1045; Low 320 -> 318, 287 -> 302, 355 -> 363, finale 402 -> 498.
+  p90 16.7 ms everywhere. Ground coverage of every flight and the whole finale path: 0 samples missing. Boot +0.2 s (High 3.4 -> 3.6 s).
+- Open: Low stays over 265 draw calls in flights and the finale (it was over before as well); `js/corridor.ts` (the old outer ring)
+  is no longer used and can go in a cleanup; the High traffic soak fails on Juzna with one walker off the crossing, also on `1b1c580`.
+
