@@ -38,7 +38,7 @@ for (const [name, vp, dpr] of [['big', { width: 2560, height: 1440 }, 2], ['desk
   const r = await watch(page, name === 'big' ? 30000 : 8000);
   ok(r.p95 < 17, `${name}: menu p95 ${r.p95.toFixed(1)} ms, worst ${r.max.toFixed(1)} ms (${r.n} frames, budget 17)`);
   // cycle through all five plots: skip the path, wait for the swap, look for pop-in
-  const seen = [], order = ['cathedral', 'kulturpark', 'hlavna-south', 'juzna', 'terasa'], start = order.indexOf(await page.evaluate(() => window.__menu.stats.plot)), want = [];
+  const seen = [], order = ['cathedral', 'juzna', 'kulturpark', 'hlavna-south', 'terasa'], start = order.indexOf(await page.evaluate(() => window.__menu.stats.plot)), want = [];
   for (let i = 1; i <= 5; i++) {
     await page.evaluate(() => window.__menu.skip());
     const w = watch(page, 4500); const res = await w;

@@ -404,7 +404,7 @@ export const People = {
   siteScan(): number {
     const o = this.site; if (!o) return 0;
     let n = 0; const inn = (q: THREE.Vector3) => { if (inSite(o, q.x, q.z)) n++; };
-    for (const w of this.walkers) { inn(w.p.position); if (w.dog?.visible) inn(w.dog.position); }
+    for (const w of this.walkers) { if (w.p.visible) inn(w.p.position); if (w.dog?.visible) inn(w.dog.position); }   // a hidden walker (a zebra crosser not spawned yet) waits at the origin
     for (const f of this.folk) inn(f.p.position);
     if (!xmasOn()) for (const c of this.cyclists) inn(c.g.position);
     return n;
