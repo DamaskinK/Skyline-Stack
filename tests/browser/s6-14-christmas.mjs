@@ -131,9 +131,9 @@ for (const wx of ['clear', 'snow']) {
   for (const t of [times[1] + 1.1, times[4] + 1.4]) {
     await page.evaluate((t) => { window.__game.finale.t = t; }, t); await page.waitForTimeout(wx === 'snow' ? 2500 : 600);
     const view = await page.evaluate(() => {
-      const fw = window.__scene.getObjectByName('fireworks'), p = fw.geometry.attributes.position.array, c = fw.geometry.attributes.color.array; let x = 0, y = 0, z = 0, n = 0;
-      for (let i = 0; i < c.length; i += 3) if (c[i] + c[i + 1] + c[i + 2] > 0.3) { x += p[i]; y += p[i + 1]; z += p[i + 2]; n++; }
-      if (!n) return null; const T = window.__game.tower.top(); return { n, at: [x / n, y / n, z / n], from: [T.x, window.__game.tower.topY() + 6, T.z] };
+      // S0017 02: the sparks move on the GPU; the show tells how many are lit and where their middle is at a time
+      const fw = window.__scene.getObjectByName('fireworks'), t = window.__game.finale.t, at = fw.userData.middle(t), n = fw.userData.lit(t);
+      if (!at) return null; const T = window.__game.tower.top(); return { n, at, from: [T.x, window.__game.tower.topY() + 6, T.z] };
     });
     if (!view) { console.log(`INFO t ${t}: no lit sparks`); continue; }
     const look = view.at, dir = [look[0] - view.from[0], look[2] - view.from[2]], len = Math.hypot(...dir);
@@ -148,7 +148,7 @@ for (const wx of ['clear', 'snow']) {
   }
 }
 await page.evaluate((t) => { window.__game.finale.t = t; }, (await page.evaluate(() => window.__scene.getObjectByName('fireworks').userData.times))[2] + 1.2); await page.waitForTimeout(400);
-const live = await page.evaluate(() => { const fw = window.__scene.getObjectByName('fireworks'); const c = fw.geometry.attributes.color.array; let on = 0; for (let i = 0; i < c.length; i += 3) if (c[i] + c[i + 1] + c[i + 2] > 0.05) on++; return on; });
+const live = await page.evaluate(() => window.__scene.getObjectByName('fireworks').userData.lit(window.__game.finale.t));
 ok('sparks are alive during the show', live > 50, `${live} sparks lit`);
 await page.click('#finSkip');
 await page.waitForFunction(() => !window.__scene.getObjectByName('fireworks'), null, { timeout: 6000 });

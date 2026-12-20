@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { updateLook, shownWeather, installWeatherPicker, stormFlash, setSnowFloor, consumeWorldSnap } from './weather-look.js';   // keep this the first game import: it patches the materials before any compiles
 import { xmasOn } from './christmas.js';
+import { updateXmasSnow } from './xmas-snow.js';
 import { updateWinterTrees } from './vegetation.js';
 import { CFG, CHRISTMAS, CROWD_SHARE, MUSIC_STORM, STORY, camOffset, phaseAt } from './config.js';
 import { renderer, scene, camera, applyQuality, resize, updateWorld, setFlightShadow } from './world.js';
@@ -187,6 +188,7 @@ function render(rdt: number) {
   { const goal = MUSIC_STORM[ph.kind] ?? 0; stormMix = wxSnap ? goal : stormMix + Math.max(-rdt * 0.4, Math.min(rdt * 0.4, goal - stormMix)); if (Math.abs(stormMix - stormSent) > 0.01) { stormSent = stormMix; Music.setStorm(stormMix); } }   // the music closes up in storms over a few seconds
   if (game.state === 'play' && !game.paused && stormFlash(rdt, look.lightning)) game.flashV = Math.max(game.flashV, 0.9);
   updateWeather(rdt, look, (flying || fin) ? FLIGHT_WIND : game.wind, focus, game.state !== 'menu' && !flying && !fin, clock);
+  updateXmasSnow(xmasOn(), look, camera.position, clock);   // S0017 03: the festive snowfall of Christmas Kosice (a look, not weather)
 
   // the weakest floor blinks red when the tower is close to tipping
   if (T) {

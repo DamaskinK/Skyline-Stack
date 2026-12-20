@@ -9,7 +9,7 @@ import { createDialogue, type Mood } from './dialogue-ui.js';
 import { Sfx } from './audio.js';
 import { Music } from './music.js';
 import { S } from './strings.js';
-import { loadStorySeen, saveStorySeen, loadDistrictProgress } from './settings.js';
+import { loadStorySeen, saveStorySeen, loadDistrictProgress, settings } from './settings.js';
 import { loadFreshGltf } from './assets.js';
 import { makePerson } from './fx.js';
 import { dressWorker } from './site-life.js';
@@ -398,7 +398,7 @@ export function createStory(game: Game) {
   let finTowers: { cityId: string; plotId: string } | null = null;   // S0017 01: the finale shows every finished tower real
   function updateFinale(rdt: number, t: number): void {
     if (!finActive) return;
-    fireworks?.update(t, game.finale?.dur);
+    fireworks?.update(t, game.finale?.dur, game.camera?.position);
     crewMixer?.update(rdt);
     for (const w of crewWorkers) {
       w.phase += rdt * 5.2;
@@ -563,7 +563,8 @@ export function createStory(game: Game) {
       showDistrictTowers(cityId, plotId, cityProgress(loadDistrictProgress(), cityId).plots, { allReal: true });
       finTowers = { cityId, plotId };
       buildRoofCrew(faceYaw);
-      if (xmasOn()) { const top = game.tower?.top() ?? { x: 0, z: 0 }; fireworks = new Fireworks(scene, top.x, top.z, 0); }
+      // S0017 02: the New Year show along the whole flyover, planned on its camera path, with a crescendo at the end
+      if (xmasOn()) { const off = plotOffset(cityId, (cityById(cityId)?.district?.plots ?? []).find((p) => p.id === plotId) as Plot); fireworks = new Fireworks(scene, path, (x, z) => terrainY(x + off.x, z + off.z), settings.quality); }
       Music.finale(true);
       finEl.hidden = false;
       measureFin();

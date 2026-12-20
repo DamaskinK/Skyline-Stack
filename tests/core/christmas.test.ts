@@ -1,9 +1,10 @@
 // Christmas Kosice (S0006 14): the date rule and the setting, the plan of the market on the real cathedral plot (clear of traffic and the build site, deterministic),
 // garlands on the streets of a plot, the balcony bays, and the fireworks as a function of time.
 import { describe, expect, it } from 'vitest';
-import { inSeason, parseFlag, xmasActive, sanitizeMode, planMarket, planGarlands, panelBalconies, pickBalconies, spaceOf, clearOf, stallRing, rinkRing, hutRing, treeRing, rayWall, toSolid, spanPose, skaterAt, visitorAt } from '../../js/core/christmas.js';
-import { planBursts, fillBurst, burstSize, burstLive } from '../../js/core/fireworks.js';
+import { festiveSnow, inSeason, parseFlag, xmasActive, sanitizeMode, planMarket, planGarlands, panelBalconies, pickBalconies, spaceOf, clearOf, stallRing, rinkRing, hutRing, treeRing, rayWall, toSolid, spanPose, skaterAt, visitorAt } from '../../js/core/christmas.js';
+import { planShow, burstSize, burstLive, litAt, sparkAt, sparkVelocity, KINDS } from '../../js/core/fireworks.js';
 import { CHRISTMAS } from '../../js/config.js';
+import { need } from './helpers.js';
 import { planNearRing, towerCircles } from '../../js/core/placement.js';
 import type { Plan } from '../../js/core/placement.js';
 import { cityById } from '../../js/levels.js';
@@ -121,21 +122,58 @@ describe('balconies of panel blocks', () => {
   });
 });
 
-describe('fireworks', () => {
-  const bursts = planBursts(0, 0, 0);
-  it('plans the same show for the same seed and a different one for another', () => { expect(planBursts(0, 0, 0)).toEqual(bursts); expect(planBursts(0, 0, 0, 5)).not.toEqual(bursts); expect(bursts.length).toBe(CHRISTMAS.fireworks.bursts); });
-  it('bursts stay inside the ring and height band', () => {
-    for (const b of bursts) { const r = Math.hypot(b.x, b.z); expect(r).toBeGreaterThanOrEqual(CHRISTMAS.fireworks.distMin - 1); expect(r).toBeLessThanOrEqual(CHRISTMAS.fireworks.distMax + 1); expect(b.y).toBeGreaterThanOrEqual(CHRISTMAS.fireworks.heightMin); expect(b.y).toBeLessThanOrEqual(CHRISTMAS.fireworks.heightMax); }
+describe('fireworks (S0017 02: the New Year show along the finale)', () => {
+  // an 80 s flyover: out along a 2 km line at 90 m, looking ahead and a little down, like the finale camera
+  const path = { dur: 80, pose: (t: number) => ({ p: [t * 25, 90, 0] as [number, number, number], l: [t * 25 + 150, 30, 0] as [number, number, number] }) };
+  const flat = (): number => 0, show = planShow(path, flat, 'high');
+  it('plans the same show for the same seed and a different one for another', () => { expect(planShow(path, flat, 'high')).toEqual(show); expect(planShow(path, flat, 'high', 5)).not.toEqual(show); });
+  it('fills the whole flyover: no gap over 4 s from the first shell to the end', () => {
+    const ts = show.bursts.map((b) => b.t0);
+    expect(ts[0]).toBeLessThan(4); expect(ts[ts.length - 1]).toBeGreaterThan(path.dur - 3);
+    for (let i = 1; i < ts.length; i++) expect(ts[i] - ts[i - 1]).toBeLessThan(4);
+    for (let t = 5; t < path.dur - 2; t += 1) expect(litAt(show, t)).toBeGreaterThan(0);
   });
-  it('sparks are lit during a burst, dark before and after, and the same at the same time', () => {
-    const b = bursts[0], n = burstSize(), lit = (t: number): number => { const pos = new Float32Array(n * 3), col = new Float32Array(n * 3); fillBurst(b, t, pos, col, 0); let k = 0; for (let i = 0; i < n; i++) if (col[i * 3] + col[i * 3 + 1] + col[i * 3 + 2] > 0.02) k++; return k; };
-    expect(burstLive(b, b.t0 + 1)).toBe(true); expect(burstLive(b, b.t0 + 99)).toBe(false);
-    expect(lit(b.t0 + 1)).toBeGreaterThan(CHRISTMAS.fireworks.sparks * 0.8); expect(lit(b.t0 + CHRISTMAS.fireworks.life + 1)).toBe(0); expect(lit(b.t0 - 30)).toBe(0); expect(lit(b.t0 - 0.4)).toBe(1);   // only the rocket climbs
-    const a = new Float32Array(n * 3), c = new Float32Array(n * 3), a2 = new Float32Array(n * 3), c2 = new Float32Array(n * 3); fillBurst(b, b.t0 + 1.3, a, c, 0); fillBurst(b, b.t0 + 1.3, a2, c2, 0); expect(a).toEqual(a2);
+  it('ends in a crescendo: the last 10 s have three times the shells of any 10 s before', () => {
+    const count = (a: number, b: number): number => show.bursts.filter((x) => x.t0 >= a && x.t0 < b).length, end = count(path.dur - 11, path.dur - 1);
+    for (let a = 3; a + 10 <= path.dur - 12; a += 5) expect(end).toBeGreaterThanOrEqual(3 * count(a, a + 10));
+    expect(end).toBeGreaterThanOrEqual(30);
   });
-  it('sparks fall under gravity: later is lower than a ballistic line', () => {
-    const b = { ...bursts[0], shape: 'ball' as const }, n = burstSize(), p1 = new Float32Array(n * 3), p2 = new Float32Array(n * 3), c = new Float32Array(n * 3);
-    fillBurst(b, b.t0 + 1, p1, c, 0); fillBurst(b, b.t0 + 3, p2, c, 0);
-    let mean1 = 0, mean2 = 0; for (let i = 1; i < n; i++) { mean1 += p1[i * 3 + 1]; mean2 += p2[i * 3 + 1]; } expect(mean2 / (n - 1)).toBeLessThan(mean1 / (n - 1));
+  it('has every kind (peony, ring, willow, crackle) and at least five colours', () => {
+    for (const k of KINDS) expect(show.bursts.some((b) => b.kind === k)).toBe(true);
+    expect(new Set(show.bursts.map((b) => b.col.join())).size).toBeGreaterThanOrEqual(5);
+  });
+  it('opens every shell ahead of the camera, in view, and above the roofs', () => {
+    for (const b of show.bursts) {
+      const { p, l } = path.pose(b.t0 + 0.6), fx = l[0] - p[0], fz = l[2] - p[2], dx = b.at[0] - p[0], dz = b.at[2] - p[2];
+      expect((fx * dx + fz * dz) / Math.hypot(fx, fz) / Math.hypot(dx, dz)).toBeGreaterThan(Math.cos(0.5));   // within ~29 degrees of the look direction
+      expect(b.at[1]).toBeGreaterThanOrEqual(CHRISTMAS.fireworks.lowest - 0.01);
+    }
+  });
+  it('costs less on Low: fewer sparks and trail points per shell', () => {
+    const low = planShow(path, flat, 'low');
+    expect(low.bursts.length).toBe(show.bursts.length);
+    expect(burstSize(low) * low.bursts.length).toBeLessThan(0.5 * burstSize(show) * show.bursts.length);
+  });
+  it('sparks fly out, fall under gravity and fade; a willow lingers longer than a peony', () => {
+    const b = { ...show.bursts[0], kind: 'peony' as const }, v = sparkVelocity(b, show.sparks >> 1, show.sparks);   // a spark round the equator
+    expect(sparkAt(b, v, b.t0 - 0.1)).toBeNull();
+    const s1 = need(sparkAt(b, v, b.t0 + 0.5)), s2 = need(sparkAt(b, v, b.t0 + 2.4));
+    expect(Math.hypot(s1.p[0] - b.at[0], s1.p[2] - b.at[2])).toBeGreaterThan(5);
+    expect(s2.a).toBeLessThan(s1.a);
+    const top = [0, 1, 2, 3].map((i) => need(sparkAt(b, sparkVelocity(b, i, show.sparks), b.t0 + 2.6)).p[1] - need(sparkAt(b, sparkVelocity(b, i, show.sparks), b.t0 + 1.2)).p[1]);
+    expect(Math.min(...top)).toBeLessThan(0);   // even the highest sparks come down
+    expect(sparkAt({ ...b, kind: 'willow' }, v, b.t0 + 3.8)).not.toBeNull(); expect(sparkAt(b, v, b.t0 + 3.8)).toBeNull();
+    expect(burstLive(b, b.t0 - 0.5)).toBe(true); expect(burstLive(b, b.t0 + 9)).toBe(false);
+  });
+});
+
+describe('festive snowfall (S0017 03)', () => {
+  const dry = { rainAmt: 0, snowAmt: 0 };
+  it('falls only in Christmas Kosice', () => { expect(festiveSnow(false, dry)).toBe(0); expect(festiveSnow(true, dry)).toBe(1); });
+  it('gives way to rain and to the weather\'s own snow, so the two never stack', () => {
+    expect(festiveSnow(true, { rainAmt: 1, snowAmt: 0 })).toBe(0);
+    expect(festiveSnow(true, { rainAmt: 0.3, snowAmt: 0 })).toBeLessThan(0.5);
+    expect(festiveSnow(true, { rainAmt: 0, snowAmt: 1 })).toBe(0);
+    expect(festiveSnow(true, { rainAmt: 0, snowAmt: 0.5 })).toBeCloseTo(0.5);
   });
 });

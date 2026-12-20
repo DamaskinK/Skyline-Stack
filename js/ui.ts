@@ -31,6 +31,7 @@ import { createDistrictMap } from './district-map.js';
 import { Sfx } from './audio.js';
 import { menuWorld } from './menu-world.js';
 import { S, UI, applyStrings } from './strings.js';
+import { xmasOn } from './christmas.js';
 import { FreeCam } from './freecam.js';
 import { scene } from './world.js';
 import { People } from './fx.js';
@@ -98,6 +99,8 @@ export function createUI(game: Game): GameUi {
 
   // ── logo ──
   const tileCols = ['#4f7cff', '#e86f4f', '#3fd07a', '#ffc531', '#ff5fa2'];
+  // S0017 03: Christmas Kosice dresses the title: snow caps on the logo tiles (css `body.xmas`) and the holiday tagline
+  if (xmasOn()) { document.body.classList.add('xmas'); const tg = document.querySelector('#sTitle .tagline'); if (tg) tg.textContent = S.xmas.tagline; }
   for (const [top, bot] of [['#logoTop', '#logoBot']]) {   // title logo
     [...'SKYLINE'].forEach((ch, i) => { const d = document.createElement('div'); d.className = 'lt'; d.textContent = ch; d.style.background = tileCols[i % 5]; d.style.animationDelay = `${i * 0.07}s, ${i * 0.15}s`; $(top).appendChild(d); });
     [...'STACK'].forEach((ch, i) => { const d = document.createElement('div'); d.className = 'lt'; d.textContent = ch; d.style.background = tileCols[(i + 2) % 5]; d.style.animationDelay = `${0.5 + i * 0.07}s, ${0.8 + i * 0.15}s`; $(bot).appendChild(d); });
