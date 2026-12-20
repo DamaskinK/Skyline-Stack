@@ -7,7 +7,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { buildSync } from 'esbuild';
+import { build } from 'esbuild';
 
 const CONTEXT = 100, FRAME_OFF = 400, FRAME_HALF = 800;
 // OSM buildings replaced by hand-built landmark models (js/landmarks/kosice.ts `hide`; that module needs the browser, so the names are listed here)
@@ -80,9 +80,13 @@ function chain(segs) {
 
 export async function bakeCorridor(zone, { root, dir, trimJuzna }) {
   const out = path.join(os.tmpdir(), `corridor-core-${process.pid}.mjs`);
-  buildSync({
+  await build({
     stdin: {
-      contents: `export { planNearRing, evenWidths, TOWER_R } from './js/core/placement.ts';
+      // the landmark modules that add their footprints to the hulls when they load (js/landmarks/sturova.ts, galeria.ts)
+      contents: `import './js/landmarks/sturova.ts';
+import './js/landmarks/galeria.ts';
+export { KOSICE_LANDMARKS } from './js/core/landmark-sites.ts';
+export { planNearRing, evenWidths, TOWER_R } from './js/core/placement.ts';
 export { nearRingSites, modelParkRings, pavedRings, buildingTrims, woodRings, buildingRoofs, squareSpec } from './js/core/landmark-sites.ts';
 export { roadLine, pointLine, pointInRing, ringArea, offsetLine } from './js/core/geometry2d.ts';
 export { GRID, tileBox } from './js/core/city-tiles.ts';
@@ -90,8 +94,14 @@ export { LEVELS } from './js/levels.ts';`,
       resolveDir: root, loader: 'ts',
     },
     bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'error',
+    // the landmark modules are read only for their footprints: three and every module of theirs outside js/core become empty stand-ins
+    plugins: [{ name: 'stub', setup(b) {
+      b.onResolve({ filter: /.*/ }, (a) => (/landmarks[\\/]/.test(a.importer) && !/core\//.test(a.path) ? { path: a.path, namespace: 'stub' } : undefined));
+      b.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({ contents: 'const f = function () { return p; }; const p = new Proxy(f, { get: (_t, k) => (k === "__esModule" ? false : p), construct: () => p }); module.exports = p;', loader: 'js' }));
+    } }],
   });
   const K = await import(out); fs.rmSync(out, { force: true });
+  console.log(`landmark hulls: ${Object.keys(K.KOSICE_LANDMARKS).length}`);
   const city = K.LEVELS.find((l) => l.id === 'kosice'), site = city.site;
   const plots = city.district.plots.map((p) => ({ id: p.id, x: (p.site.lon - site.lon) * 111320 * Math.cos(site.lat * Math.PI / 180), z: -(p.site.lat - site.lat) * 111320 }));
   // the tail of Juzna trieda as the Juzna plot cuts it (scripts/build-osm-level.mjs trimJuzna works in the frame of that plot)
