@@ -211,6 +211,7 @@ People.setWalkers(9);   // the menu demo tower is built by the UI (ui.ts loadMen
 let last = performance.now(), acc = 0;
 function frame(now: number) {
   requestAnimationFrame(frame);
+  if (document.hidden) { last = now; return; }   // S0015 05: a hidden tab (where a browser still calls rAF) neither steps nor renders; it resumes without a catch-up step
   const rdt = Math.min(0.1, (now - last) / 1000); last = now;
   if ((game.state === 'play' || game.state === 'over') && !game.paused) {
     acc += rdt * (game.state === 'play' ? game.timeScale(rdt) : 1);
