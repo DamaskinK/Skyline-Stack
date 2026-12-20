@@ -26,11 +26,12 @@ async function open(done) {
     localStorage.setItem('skyline_story_v1', JSON.stringify({ seen: ['prologue', 'finale'] }));
   }, [quality, done]);
   await page.goto(`${app}/?tutorial=0&story=0`, { waitUntil: 'load' });
-  await page.waitForFunction(() => window.__game && window.__debug && window.__cityTiles && document.getElementById('boot')?.hidden, null, { timeout: 120000 });
+  await page.waitForFunction(() => window.__game && window.__debug && document.getElementById('boot')?.hidden, null, { timeout: 120000 });
   // the share of the ground within R of the camera (story zone, outside the plot square) that is drawn in detail
   await page.evaluate(() => {
     window.__s16cover = (R, step = 40) => {
       const ct = window.__cityTiles, c = window.__debug.camera.position; let n = 0, miss = 0;
+      if (!ct) return { n: 0, miss: 0 };   // a build before S0016 (the before shots)
       for (let dx = -R; dx <= R; dx += step) for (let dz = -R; dz <= R; dz += step) { if (dx * dx + dz * dz > R * R) continue; n++; if (!ct.covered(c.x + dx, c.z + dz)) miss++; }
       return { n, miss };
     };
@@ -60,7 +61,7 @@ for (const [from, to] of hops) {
     if (k < 4 && st.t >= (k + 1) * st.dur / 5) { await page.screenshot({ path: join(out, `${tag}-${quality}-${from}-to-${to}-${k + 1}.png`) }); k++; }
     await page.waitForTimeout(30);
   }
-  const fr = await page.evaluate(() => window.__fr), info = await page.evaluate(() => window.__cityTiles.info());
+  const fr = await page.evaluate(() => window.__fr), info = await page.evaluate(() => window.__cityTiles?.info() ?? { built: [], shown: [] });
   const miss = fr.cover.reduce((s, c) => s + c.miss, 0), n = fr.cover.reduce((s, c) => s + c.n, 0);
   const rec = { from, to, loadMs, frames: fr.dt.length, p50: +q(fr.dt, 0.5).toFixed(1), p90: +q(fr.dt, 0.9).toFixed(1), max: +Math.max(...fr.dt).toFixed(1), callsMax: Math.max(...fr.calls), callsMed: q(fr.calls, 0.5), trisMax: Math.max(...fr.tris), cover: { samples: n, missing: miss, worst: fr.cover.filter((c) => c.miss).slice(0, 4) }, built: info.built.length, errors: errors.slice(0, 3) };
   console.log(JSON.stringify(rec)); result.flights.push(rec);
@@ -92,7 +93,7 @@ if (finale) {
     cover.push({ t, ...(await page.evaluate(() => window.__s16cover(3000, 60))) });
     if ([0, 20, 40, 60].includes(t)) { await page.waitForTimeout(400); await page.screenshot({ path: join(out, `${tag}-${quality}-finale-${String(t).padStart(2, '0')}s.png`) }); }
   }
-  const miss = cover.reduce((s, c) => s + c.miss, 0), n = cover.reduce((s, c) => s + c.n, 0), info = await page.evaluate(() => window.__cityTiles.info());
+  const miss = cover.reduce((s, c) => s + c.miss, 0), n = cover.reduce((s, c) => s + c.n, 0), info = await page.evaluate(() => window.__cityTiles?.info() ?? { built: [], shown: [] });
   const rec = { waitMs, frames: run.dt.length, p50: +q(run.dt.slice(5), 0.5).toFixed(1), p90: +q(run.dt.slice(5), 0.9).toFixed(1), max: +Math.max(...run.dt.slice(5)).toFixed(1), callsMax: Math.max(...run.calls), callsMed: q(run.calls, 0.5), cover: { samples: n, missing: miss }, built: info.built.length, shown: info.shown.length, errors: errors.slice(0, 3) };
   console.log(JSON.stringify({ finale: rec })); result.finale = rec;
   if (miss) fails.push(`finale: ${miss} of ${n} ground samples not in detail`);

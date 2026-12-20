@@ -8,11 +8,12 @@
 //     change only moves the root and sets a few uniforms.
 //   - The near ring of the plot on screen owns its square: the corridor's ground layers discard their fragments inside it, the houses of the corridor that the
 //     near ring draws (any corner inside the square) fold away, and the near ring's ground layers are cut at its square (`clipNear`).
-//   - Where a chunk is shown, its far-city houses (a bucket of js/far-city.ts) and the far terrain and river under it are hidden; where it is not, they stand.
+//   - Where a chunk is shown, its far-city houses (folded away in their vertex shader) and the far terrain and river under it are hidden; where it is not, they stand.
 //   - Building runs in the background at a few milliseconds a frame, nearest chunk first; a flight or the finale waits behind its loader (`ensure`) until every
 //     chunk it can see is built and uploaded. Chunks show within the view distance of the camera (every built chunk in the finale); kerbs, paint and rails
 //     only within the detail distance.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CITY_TILES } from './config.js';
 import { settings } from './settings.js';
 import { scene, glowMats } from './world.js';
@@ -66,6 +67,7 @@ const U = {
   uCtMask: { value: null as THREE.Texture | null },                // per tile: 1 where a chunk is shown (the far terrain and river are hidden there)
   uCtGrid: { value: new THREE.Vector4(GRID.x0, GRID.z0, GRID.tile, GRID.nx) },
   uCtGridN: { value: GRID.nz },
+  uCtShown: { value: new Array<number>(32).fill(0) },              // per chunk: 1 where it is shown (the far city's houses there fold away)
 };
 const DRAPE_VS = `
 uniform sampler2D uCtDem; uniform vec4 uCtDemInfo; uniform vec3 uCtFlat; uniform float uCtBit;
@@ -119,6 +121,41 @@ function hideUnder(m: THREE.Material): void {
   m.needsUpdate = true;
 }
 
+// The far city's houses of a chunk fold away (to one point outside the view) while the chunk shows: the bucket meshes of the far city are merged back into its
+// two meshes with the chunk of each house (+1; 0 = outside the zone, the default of meshes without the attribute) as a vertex attribute, so it stays 2 draw calls
+function foldFar(m: THREE.Material): void {
+  if (m.userData.ctFold) return;
+  m.userData.ctFold = true;
+  (m as unknown as { defaultAttributeValues: Record<string, number[]> }).defaultAttributeValues = { ...((m as unknown as { defaultAttributeValues?: Record<string, number[]> }).defaultAttributeValues ?? {}), aCtChunk: [0, 0] };
+  const prev = m.onBeforeCompile;
+  m.onBeforeCompile = (sh, r) => {
+    prev?.call(m, sh, r);
+    Object.assign(sh.uniforms, U);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aCtChunk; uniform float uCtShown[32];')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nif (aCtChunk.x > 0.5 && uCtShown[int(aCtChunk.x - 0.5)] > 0.5) gl_Position = vec4(0.0, 0.0, -2.0, 1.0);');
+  };
+  const key = m.customProgramCacheKey.bind(m);
+  m.customProgramCacheKey = () => `${key()}|ct-fold`;
+  m.needsUpdate = true;
+}
+function mergeFar(group: THREE.Object3D, proxies: Map<number, THREE.Mesh[]>): void {
+  for (const kind of ['facades', 'plain']) {
+    const parts: { m: THREE.Mesh; c: number }[] = [];
+    const main = group.getObjectByName(`city-flight-${kind}`) as THREE.Mesh | undefined;
+    if (main) parts.push({ m: main, c: 0 });
+    for (const [bk, list] of proxies) for (const m of list) if (m.name.startsWith(`city-flight-corridor-${kind}-`)) parts.push({ m, c: bk + 1 });
+    if (!parts.length) continue;
+    const geos = parts.map(({ m, c }) => { const g = m.geometry; const n = g.attributes.position.count, a = new Float32Array(n * 2); for (let k = 0; k < n; k++) a[2 * k] = c; g.setAttribute('aCtChunk', new THREE.BufferAttribute(a, 2)); return g; });
+    const merged = mergeGeometries(geos, false);
+    if (!merged) continue;
+    merged.computeBoundingSphere();
+    const host = parts[0].m;
+    for (const { m } of parts) { m.geometry.dispose(); if (m !== host) m.removeFromParent(); }
+    host.geometry = merged; host.name = `city-flight-${kind}`; host.visible = true; host.frustumCulled = false;
+    foldFar(host.material as THREE.Material);
+  }
+}
+
 // ── materials: the near ring's, with the drape ──
 interface Mats {
   earth: THREE.Material; lawn: THREE.Material; square: THREE.Material; setts: THREE.Material; water: THREE.Material; road: THREE.Material; lot: THREE.Material;
@@ -163,7 +200,7 @@ function facadeMaterial(): THREE.MeshStandardMaterial | null {
 
 // ── state ──
 interface Chunk { c: number; group: THREE.Group; base: THREE.Mesh[]; detail: THREE.Mesh[]; shown: boolean; detailOn: boolean; tris: number; ms: number }
-interface FarProxies { proxies: Map<number, THREE.Object3D[]> }
+interface FarProxies { merged: boolean }
 let index: Index | null = null, indexP: Promise<Index | null> | null = null;
 const tileData = new Map<string, Promise<TileData | null>>();
 const chunks = new Map<number, Chunk>();
@@ -422,7 +459,8 @@ function elevationAt(x: number, z: number): number {
 function setMask(): void {
   if (!maskTex) { maskTex = new THREE.DataTexture(new Uint8Array(GRID.nx * GRID.nz), GRID.nx, GRID.nz, THREE.RedFormat, THREE.UnsignedByteType); maskTex.minFilter = maskTex.magFilter = THREE.NearestFilter; U.uCtMask.value = maskTex; }
   const d = maskTex.image.data as unknown as Uint8Array; d.fill(0);
-  for (const ch of chunks.values()) if (ch.shown && active) for (const [i, j] of chunkTiles(ch.c)) d[j * GRID.nx + i] = 255;
+  const sh = U.uCtShown.value; sh.fill(0);
+  for (const ch of chunks.values()) if (ch.shown && active) { sh[ch.c] = 1; for (const [i, j] of chunkTiles(ch.c)) d[j * GRID.nx + i] = 255; }
   maskTex.needsUpdate = true;
 }
 
@@ -469,14 +507,14 @@ export const CityTiles = {
       let fp = farByGroup.get(o.far);
       if (!fp) {
         const r = beginCorridorFarCity((x, z) => chunkAt(x, z));
-        fp = { proxies: (r?.result.proxies as Map<number, THREE.Object3D[]> | undefined) ?? new Map() };
+        if (r) mergeFar(r.group, r.result.proxies as Map<number, THREE.Mesh[]>);
+        fp = { merged: !!r };
         farByGroup.set(o.far, fp);
       }
       far = fp;
       o.far.traverse((x) => { if (x.name === 'terrain' || x.name === 'terrain-mid' || x.name === 'hornad') hideUnder((x as THREE.Mesh).material as THREE.Material); });
     }
     for (const ch of chunks.values()) { ch.shown = false; ch.detailOn = false; for (const m of [...ch.base, ...ch.detail]) m.visible = false; }
-    if (far) for (const list of far.proxies.values()) for (const p of list) p.visible = true;
     setMask();
     void loadIndex();
   },
@@ -519,7 +557,7 @@ export const CityTiles = {
     let changed = false;
     for (const ch of chunks.values()) {
       const d = boxDist(chunkBox(ch.c), camCity.x, camCity.z), show = m === 'finale' || d < R, det = show && d < D;
-      if (show !== ch.shown) { ch.shown = show; changed = true; for (const x of ch.base) x.visible = show; const px = far?.proxies.get(ch.c); if (px) for (const p of px) p.visible = !show; }
+      if (show !== ch.shown) { ch.shown = show; changed = true; for (const x of ch.base) x.visible = show; }
       if (det !== ch.detailOn) { ch.detailOn = det; for (const x of ch.detail) x.visible = det; }
     }
     if (changed) setMask();
