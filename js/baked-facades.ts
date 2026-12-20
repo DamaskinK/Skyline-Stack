@@ -73,6 +73,8 @@ export class FacadeBuilder {
   private pos: number[] = []; private nor: number[] = []; private uv: number[] = []; private cell: number[] = []; private per: number[] = [];
   private pl: number[] = []; private ac: number[] = [];
   get empty(): boolean { return this.pos.length === 0; }
+  /** Vertices so far (S0016: the city corridor marks the range of each house). */
+  get vertices(): number { return this.pos.length / 3; }
 
   /**
    * One quad: from the point (ox, oz) along the unit vector (tx, tz) for `len` metres, from y0 to y1, facing the outward normal (nx, nz).

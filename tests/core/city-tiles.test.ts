@@ -102,3 +102,27 @@ describe('chunks a flight needs', () => {
     expect(need[0]).toBe(west); expect(need[need.length - 1]).toBe(east);
   });
 });
+
+// ── slicing flat layers to a grid (the relief is laid on per vertex, so a big triangle must not span cells) ──
+import { gridSlice } from '../../js/core/city-tiles.js';
+describe('gridSlice', () => {
+  const big = { pos: [-3, 0.03, -2, 31, 0.03, 4, 7, 0.03, 29], nor: [0, 1, 0, 0, 1, 0, 0, 1, 0], uv: [-3, -2, 31, 4, 7, 29], col: [] as number[] };
+  it('keeps the area and leaves every piece inside one cell of the grid, with the uv carried along', () => {
+    const out = gridSlice(big, 6.5, 0.25, -0.5);
+    expect(area(out.pos)).toBeCloseTo(area(big.pos), 6);
+    for (let i = 0; i < out.pos.length; i += 9) {
+      const cx = (out.pos[i] + out.pos[i + 3] + out.pos[i + 6]) / 3, cz = (out.pos[i + 2] + out.pos[i + 5] + out.pos[i + 8]) / 3;
+      const ci = Math.floor((cx - 0.25) / 6.5), cj = Math.floor((cz + 0.5) / 6.5);
+      for (let k = 0; k < 9; k += 3) {
+        expect(out.pos[i + k]).toBeGreaterThanOrEqual(0.25 + ci * 6.5 - 1e-6); expect(out.pos[i + k]).toBeLessThanOrEqual(0.25 + (ci + 1) * 6.5 + 1e-6);
+        expect(out.pos[i + k + 2]).toBeGreaterThanOrEqual(-0.5 + cj * 6.5 - 1e-6); expect(out.pos[i + k + 2]).toBeLessThanOrEqual(-0.5 + (cj + 1) * 6.5 + 1e-6);
+        expect(out.pos[i + k + 1]).toBeCloseTo(0.03, 9);
+      }
+    }
+    for (let v = 0; v < out.pos.length / 3; v++) { expect(out.uv[2 * v]).toBeCloseTo(out.pos[3 * v], 6); expect(out.uv[2 * v + 1]).toBeCloseTo(out.pos[3 * v + 2], 6); }
+  });
+  it('passes a triangle that lies in one cell through unchanged', () => {
+    const small = { pos: [1, 0, 1, 2, 0, 1, 1, 0, 2], nor: [0, 1, 0, 0, 1, 0, 0, 1, 0], uv: [0, 0, 1, 0, 0, 1], col: [] as number[] };
+    expect(gridSlice(small, 6.5, 0, 0)).toEqual(small);
+  });
+});

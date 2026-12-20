@@ -42,10 +42,10 @@ export interface RoofSite { kind: 'tile' | 'metal' | 'panel' | 'old' | 'mid'; h:
 export const OLD_PALETTE = [0xefe2c4, 0xe8c9b4, 0xe9d89a, 0xc9ddc6, 0xc3d2de, 0xe4a99a, 0xf0ebe0];   // pastel plaster of the historic centre
 export const PLAIN_PALETTE = [0xe6e1d6, 0xd6d9d2, 0xdcd3c1];
 // S0004 13 modern kit: white plaster and dark metal roofs of the renovated barracks, white / grey render with cladding of the new flats, office frames and fins (Aupark green)
-const BK_PALETTE = [0xf3f1eb, 0xeeebe3, 0xf6f4ef], BK_ROOF = [0x48556e, 0x52607a, 0x424e66];
-const RS_PALETTE = [0xf2f2ef, 0xe8e8e5, 0xdcdddb, 0xefebe3], RS_CLAD = [0x3c4046, 0x8a5e40, 0xb0533c, 0x6b7076];
-const OF_PALETTE = [0xc9ccd0, 0xb9b5ae, 0xdedfdc, 0x9da3aa], OF_FIN = [0x7fb23a, 0xa9afb5, 0xe6e6e2, 0x3d4a5a];
-const MID_PALETTE = [0xe6e1d6, 0xdcd3c1, 0xe8dcc0, 0xd7c9a8, 0xe3d6c4, 0xd3d8cf];   // 1930s-50s blocks: plaster in pale ochre and grey
+export const BK_PALETTE = [0xf3f1eb, 0xeeebe3, 0xf6f4ef], BK_ROOF = [0x48556e, 0x52607a, 0x424e66];
+export const RS_PALETTE = [0xf2f2ef, 0xe8e8e5, 0xdcdddb, 0xefebe3], RS_CLAD = [0x3c4046, 0x8a5e40, 0xb0533c, 0x6b7076];
+export const OF_PALETTE = [0xc9ccd0, 0xb9b5ae, 0xdedfdc, 0x9da3aa], OF_FIN = [0x7fb23a, 0xa9afb5, 0xe6e6e2, 0x3d4a5a];
+export const MID_PALETTE = [0xe6e1d6, 0xdcd3c1, 0xe8dcc0, 0xd7c9a8, 0xe3d6c4, 0xd3d8cf];   // 1930s-50s blocks: plaster in pale ochre and grey
 export const ROOF_COLORS = [0xb4573c, 0xa84c36, 0x9a5a44, 0x8a4a3a, 0xc0623f, 0x7d5a4c, 0xb0523a].map((c) => new THREE.Color(c));
 
 // ground heights: every layer a real step above the one below, plus a depth bias for the far distance
@@ -125,7 +125,7 @@ export function layerMat(map: THREE.Texture | null, key: keyof typeof BIAS, o: T
 const distSeg = (px: number, pz: number, ax: number, az: number, bx: number, bz: number): number => { const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / l2)); return Math.hypot(px - ax - t * dx, pz - az - t * dz); };
 /** Concrete slabs of 2 m with joints and a little wear (the uv of the paved squares run 4 m to a tile); made on first use, always the same. */
 let squareMap: THREE.Texture | null = null;
-function squareTex(): THREE.Texture {
+export function squareTex(): THREE.Texture {
   if (squareMap) return squareMap;
   const [c, x] = canvas2d(128, 128); x.fillStyle = '#cfccc4'; x.fillRect(0, 0, 128, 128);
   let s = 11; const r = (): number => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296;
@@ -135,7 +135,7 @@ function squareTex(): THREE.Texture {
 }
 /** Small grey setts (about 25 x 19 cm in the picture, a touch larger than real ones) in staggered rows, no two stones alike; the uv of the paved squares run 4 m to a tile; made on first use, always the same. */
 let settsMap: THREE.Texture | null = null;
-function settsTex(): THREE.Texture {
+export function settsTex(): THREE.Texture {
   if (settsMap) return settsMap;
   const N = 512, [c, x] = canvas2d(N, N); x.fillStyle = '#5d5b57'; x.fillRect(0, 0, N, N);      // the joints
   let s = 29; const r = (): number => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296;
@@ -314,7 +314,7 @@ function gableRoof(tiles: Builder, fill: Builder, p: number[], h: number, color:
 
 
 // Unmapped ground between the OSM areas (S0005 14): packed earth and gravel with worn patches, a few weeds and stones, 12 m per repeat. Never a flat grey plane.
-const groundTex = (() => {
+export const groundTex = (() => {
   const [c, x] = canvas2d(256, 256); x.fillStyle = '#8c8372'; x.fillRect(0, 0, 256, 256);
   for (let i = 0; i < 26; i++) { x.fillStyle = hash(i, 11) > 0.5 ? 'rgba(120,108,88,.22)' : 'rgba(170,160,140,.20)'; x.beginPath(); x.ellipse(hash(i, 12) * 256, hash(i, 13) * 256, 18 + hash(i, 14) * 34, 12 + hash(i, 15) * 24, hash(i, 16) * 3, 0, 6.3); x.fill(); }
   for (let i = 0; i < 1400; i++) { const g = hash(i, 21); x.fillStyle = g > 0.7 ? 'rgba(210,200,180,.35)' : g > 0.35 ? 'rgba(70,60,48,.22)' : 'rgba(110,125,70,.30)'; x.fillRect(hash(i, 22) * 256, hash(i, 23) * 256, 1 + hash(i, 24) * 2, 1 + hash(i, 25) * 2); }
