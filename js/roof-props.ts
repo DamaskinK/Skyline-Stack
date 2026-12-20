@@ -167,7 +167,7 @@ export function buildRoofProps(group: THREE.Object3D, roofs: RoofSite[], kit: Ki
       o3.position.set(it.x, it.y, it.z); o3.rotation.set(it.pitch ?? 0, it.yaw, 0, 'YXZ'); o3.scale.set(it.sx ?? 1, it.sy ?? 1, it.sz ?? 1); o3.updateMatrix();
       im.setMatrixAt(k, o3.matrix); im.setColorAt(k, c.setScalar(it.shade ?? 1));
     });
-    im.computeBoundingSphere(); im.castShadow = ['lift', 'stair', 'vents', 'chimney'].includes(name); im.receiveShadow = true;
+    im.computeBoundingSphere(); im.castShadow = ['lift', 'stair', 'vents', 'chimney'].includes(name); im.receiveShadow = true; if (name === 'vents' || name === 'chimney') im.userData.smallShadow = true;   // near cascade only
     group.add(im); total += list.length;
   }
   group.userData.roofProps = Object.fromEntries([...lists].map(([k, v]) => [k, v.length]));

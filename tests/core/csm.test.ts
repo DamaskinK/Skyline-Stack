@@ -36,7 +36,7 @@ vi.mock('three', () => {
 
 import * as THREE from 'three';
 import { PRESETS } from '../../js/core/gfx.js';
-import { CSM_MAP_SIZE, isCsmActive, csmCascades, snapShadowCamera, patchCsm } from '../../js/csm.js';
+import { CSM_MAP_SIZE, isCsmActive, csmCascades, snapShadowCamera, patchCsm, cascadeDue } from '../../js/csm.js';
 
 describe('3-cascade CSM configuration and texel snapping', () => {
   it('activates only on High with shadowSize >= 2048 and bypasses Medium, Low, and shadow-off Custom', () => {
@@ -105,5 +105,27 @@ describe('3-cascade CSM configuration and texel snapping', () => {
     patchCsm(weatherShader, inv);
     expect(weatherShader.fragmentShader.match(/uniform mat4 uInvView/g)).toHaveLength(1);
     expect(weatherShader.fragmentShader).toContain('csmGetShadow(');
+  });
+
+  it('staggers the mid cascade every 2nd frame and the far cascade every 4th, never on the same frame', () => {
+    const mid: number[] = [], far: number[] = [];
+    for (let f = 0; f < 16; f++) {
+      const m = cascadeDue(1, f, false, 0, 0), r = cascadeDue(2, f, false, 0, 0);
+      if (m) mid.push(f); if (r) far.push(f);
+      expect(m && r).toBe(false);
+    }
+    expect(mid).toEqual([0, 2, 4, 6, 8, 10, 12, 14]);
+    expect(far).toEqual([1, 5, 9, 13]);
+  });
+
+  it('renders a cascade at once when forced, when the focus moved past its step or when the sun turned', () => {
+    expect(cascadeDue(1, 1, true, 0, 0)).toBe(true);
+    expect(cascadeDue(2, 2, true, 0, 0)).toBe(true);
+    expect(cascadeDue(1, 3, false, 1.4, 0)).toBe(false);
+    expect(cascadeDue(1, 3, false, 1.6, 0)).toBe(true);
+    expect(cascadeDue(2, 3, false, 2.9, 0)).toBe(false);
+    expect(cascadeDue(2, 3, false, 3.1, 0)).toBe(true);
+    expect(cascadeDue(1, 3, false, 0, 0.003)).toBe(false);
+    expect(cascadeDue(2, 3, false, 0, 0.005)).toBe(true);
   });
 });

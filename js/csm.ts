@@ -122,7 +122,46 @@ let lastFarCalls = 0;
 let focusNearSite = true;
 let flightMode = false;
 
+// Staggered cadence: Cascade 0 (the sun) renders every frame; Cascade 1 every 2nd frame, Cascade 2 every 4th, on frames that never
+// coincide. A cascade renders at once when forced (enable, plot change, debug snap, flight toggle, new extents), when the focus has moved
+// past its step since that cascade last rendered, or when the sun has turned. A cascade's light is aimed and its uCsmMat copied only when it
+// renders, so the shadow matrix and the shadow texture never drift apart.
+export const CSM_STEP = { mid: 1.5, far: 3.0, sun: 0.004 };
+export function cascadeDue(cascade: 1 | 2, frame: number, force: boolean, moved: number, turned: number): boolean {
+  if (force || turned > CSM_STEP.sun) return true;
+  return cascade === 1 ? frame % 2 === 0 || moved > CSM_STEP.mid : frame % 4 === 1 || moved > CSM_STEP.far;
+}
+let csmFrame = 0;
+let forceMid = true;
+let forceFar = true;
+const wantFocus = new THREE.Vector3();
+const wantSun = new THREE.Vector3(0, 1, 0);
+const midFocus = new THREE.Vector3();
+const midSun = new THREE.Vector3(0, 1, 0);
+const farFocus = new THREE.Vector3();
+const farSun = new THREE.Vector3(0, 1, 0);
+let midNow = false;
+let farNow = false;
+const renders = { mid: 0, far: 0, scene: 0 };   // counters for csmInfo (the browser checks read the cadence)
+
+/** The next frame renders both helper cascades (plot change, scene swap). */
+export function invalidateCsm(): void { forceMid = true; forceFar = true; }
+// A plot build or swap adds or removes groups near the top of the scene; a cheap hash of the ids two levels deep notices it.
+// Sprites, points and lines (smoke puffs, sparks, rain) come and go every frame and cast no shadow, so they are left out.
+let sceneSig = 0;
+const castsNothing = (o: THREE.Object3D): boolean => !!((o as THREE.Sprite).isSprite || (o as THREE.Points).isPoints || (o as THREE.Line).isLine);
+function sceneSignature(scene: THREE.Object3D): number {
+  let h = 0;
+  for (const c of scene.children) {
+    if (castsNothing(c)) continue;
+    h = (Math.imul(h, 31) + c.id) | 0;
+    for (const d of c.children) if (!castsNothing(d)) h = (Math.imul(h, 31) + d.id) | 0;
+  }
+  return h;
+}
+
 export function setCsmEnabled(on: boolean): void {
+  if (on && !csmEnabled) invalidateCsm();
   csmEnabled = on;
   if (!on) {
     csmUniforms.uCsmOn.value = 0;
@@ -140,6 +179,7 @@ export function setCsmEnabled(on: boolean): void {
 export function aimCsm(focus: THREE.Vector3, sunDir: THREE.Vector3, cfg: CsmConfig, flight = false): void {
   lastCfg = cfg;
   focusNearSite = Math.hypot(focus.x, focus.z) < 12;
+  if (flight !== flightMode) invalidateCsm();   // the caster filter depends on the flight
   flightMode = flight;
   if (cfg.half1 !== midHalf) {
     midHalf = cfg.half1;
@@ -147,6 +187,7 @@ export function aimCsm(focus: THREE.Vector3, sunDir: THREE.Vector3, cfg: CsmConf
     Object.assign(c, { left: -midHalf, right: midHalf, top: midHalf, bottom: -midHalf, near: 1, far: cfg.far1 });
     c.updateProjectionMatrix();
     csmMid.shadow.bias = cfg.bias1;
+    forceMid = true;
   }
   if (cfg.half2 !== farHalf) {
     farHalf = cfg.half2;
@@ -154,9 +195,10 @@ export function aimCsm(focus: THREE.Vector3, sunDir: THREE.Vector3, cfg: CsmConf
     Object.assign(c, { left: -farHalf, right: farHalf, top: farHalf, bottom: -farHalf, near: 1, far: cfg.far2 });
     c.updateProjectionMatrix();
     csmFar.shadow.bias = cfg.bias2;
+    forceFar = true;
   }
-  snapShadowCamera(csmMid, focus, sunDir, cfg.half1, cfg.dist1, CSM_MAP_SIZE);
-  snapShadowCamera(csmFar, focus, sunDir, cfg.half2, cfg.dist2, CSM_MAP_SIZE);
+  wantFocus.copy(focus);
+  wantSun.copy(sunDir);
   csmUniforms.uCsmBias.value.set(cfg.bias1, cfg.bias2);
   csmUniforms.uCsmNormalBias.value.set(cfg.normalBias1, cfg.normalBias2);
 }
@@ -227,14 +269,17 @@ csmHost.onAfterRender = (r, _s, cam) => {
   collectSkips(sc, false);
   try {
     for (let i = 0; i < _skip1.length; i++) _skip1[i].castShadow = false;
-    const c0 = r.info.render.calls;
-    r.shadowMap.render([csmMid], sc, cam);
-    lastMidCalls = r.info.render.calls - c0;
-
-    for (let i = 0; i < _skip2Only.length; i++) _skip2Only[i].castShadow = false;
-    const c1 = r.info.render.calls;
-    r.shadowMap.render([csmFar], sc, cam);
-    lastFarCalls = r.info.render.calls - c1;
+    if (midNow) {
+      const c0 = r.info.render.calls;
+      r.shadowMap.render([csmMid], sc, cam);
+      lastMidCalls = r.info.render.calls - c0;
+    }
+    if (farNow) {
+      for (let i = 0; i < _skip2Only.length; i++) _skip2Only[i].castShadow = false;
+      const c1 = r.info.render.calls;
+      r.shadowMap.render([csmFar], sc, cam);
+      lastFarCalls = r.info.render.calls - c1;
+    }
   } finally {
     for (let i = 0; i < _skip1.length; i++) _skip1[i].castShadow = true;
     for (let i = 0; i < _skip2Only.length; i++) _skip2Only[i].castShadow = true;
@@ -243,10 +288,20 @@ csmHost.onAfterRender = (r, _s, cam) => {
   }
 };
 
-/** Renders Cascade 1 (mid) and Cascade 2 (far) shadow maps. Fast no-op when CSM is inactive. */
-export function renderCsmPasses(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera): void {
-  if (!csmEnabled || !renderer.shadowMap.enabled) return;
+/** Renders Cascade 1 (mid) and Cascade 2 (far) shadow maps on their staggered cadence (`force`: both now, e.g. a debug snap). Fast no-op when CSM is inactive. */
+export function renderCsmPasses(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, force = false): void {
+  if (!csmEnabled || !renderer.shadowMap.enabled || !lastCfg) return;
+  const f = csmFrame++;
+  const sig = sceneSignature(scene);
+  if (sig !== sceneSig) { sceneSig = sig; invalidateCsm(); renders.scene++; }
+  midNow = cascadeDue(1, f, force || forceMid || !csmMid.shadow.map, wantFocus.distanceTo(midFocus), wantSun.angleTo(midSun));
+  farNow = cascadeDue(2, f, force || forceFar || !csmFar.shadow.map, wantFocus.distanceTo(farFocus), wantSun.angleTo(farSun));
+  if (midNow) renders.mid++;
+  if (farNow) renders.far++;
+  if (!midNow && !farNow) return;
   if (scene.matrixWorldAutoUpdate) scene.updateMatrixWorld();
+  if (midNow) { snapShadowCamera(csmMid, wantFocus, wantSun, lastCfg.half1, lastCfg.dist1, CSM_MAP_SIZE); midFocus.copy(wantFocus); midSun.copy(wantSun); forceMid = false; }
+  if (farNow) { snapShadowCamera(csmFar, wantFocus, wantSun, lastCfg.half2, lastCfg.dist2, CSM_MAP_SIZE); farFocus.copy(wantFocus); farSun.copy(wantSun); forceFar = false; }
 
   const prevAutoClear = renderer.autoClear;
   renderer.autoClear = false;
@@ -258,13 +313,10 @@ export function renderCsmPasses(renderer: THREE.WebGLRenderer, scene: THREE.Scen
     renderer.autoClear = prevAutoClear;
   }
 
-  if (csmMid.shadow.map && csmFar.shadow.map) {
-    csmUniforms.uCsmMap1.value = csmMid.shadow.map.texture;
-    csmUniforms.uCsmMat1.value.copy(csmMid.shadow.matrix);
-    csmUniforms.uCsmMap2.value = csmFar.shadow.map.texture;
-    csmUniforms.uCsmMat2.value.copy(csmFar.shadow.matrix);
-    csmUniforms.uCsmOn.value = 1;
-  }
+  if (midNow && csmMid.shadow.map) { csmUniforms.uCsmMap1.value = csmMid.shadow.map.texture; csmUniforms.uCsmMat1.value.copy(csmMid.shadow.matrix); }
+  if (farNow && csmFar.shadow.map) { csmUniforms.uCsmMap2.value = csmFar.shadow.map.texture; csmUniforms.uCsmMat2.value.copy(csmFar.shadow.matrix); }
+  if (csmMid.shadow.map && csmFar.shadow.map) csmUniforms.uCsmOn.value = 1;
+  midNow = false; farNow = false;
 }
 
 export function csmInfo() {
@@ -274,6 +326,8 @@ export function csmInfo() {
     mapSize: CSM_MAP_SIZE,
     midCalls: lastMidCalls,
     farCalls: lastFarCalls,
+    frame: csmFrame,
+    renders: { ...renders },
     halves: lastCfg ? [lastCfg.half0, lastCfg.half1, lastCfg.half2] : null,
   };
 }

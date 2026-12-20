@@ -89,7 +89,7 @@ export function buildStreetDetail(plan: Plan, group: THREE.Group): DetailHandle 
     if (zBoxes.length && (onZebra((x0 + x1) / 2, (z0 + z1) / 2) || onZebra(x0 + (x1 - x0) * 0.25, z0 + (z1 - z0) * 0.25) || onZebra(x0 + (x1 - x0) * 0.75, z0 + (z1 - z0) * 0.75))) continue;
     bar(kerb, x0, z0, x1, z1, 0.18, 0.02, 0.15, KERB_TOP, KERB);
   }
-  const km = mesh(kerb, furnitureMat, group, true); if (km) km.name = 'kerbs';
+  const km = mesh(kerb, furnitureMat, group, true); if (km) { km.name = 'kerbs'; km.userData.smallShadow = true; }   // 13 cm: casts only into the near cascade
   // paint
   const mark = new Builder();
   for (const z of d.zebras) {

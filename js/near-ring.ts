@@ -159,7 +159,7 @@ export function mesh(b: Builder, mat: THREE.Material, group: THREE.Object3D, sha
 }
 
 // ── kit props: one InstancedMesh per sub-mesh of the glTF, so a piece is a draw call or two however often it is placed ──
-export function instanceKit(src: THREE.Object3D | null | undefined, list: number[][], targetHeight: number, group: THREE.Object3D, { shadow = true, lengthFit = 0 } = {}): THREE.InstancedMesh[] {
+export function instanceKit(src: THREE.Object3D | null | undefined, list: number[][], targetHeight: number, group: THREE.Object3D, { shadow = true, lengthFit = 0, small = false } = {}): THREE.InstancedMesh[] {
   const made: THREE.InstancedMesh[] = [];
   if (!src || !list.length) return made;
   const root = src.clone(true); root.updateMatrixWorld(true);
@@ -175,7 +175,7 @@ export function instanceKit(src: THREE.Object3D | null | undefined, list: number
       place.compose(new THREE.Vector3(x, y, z), q.setFromAxisAngle(up, r), new THREE.Vector3(k, k, k));
       im.setMatrixAt(i, place.clone().multiply(base));
     });
-    im.castShadow = shadow; im.receiveShadow = true; group.add(im); made.push(im);
+    im.castShadow = shadow; im.receiveShadow = true; if (small) im.userData.smallShadow = true; group.add(im); made.push(im);
   });
   return made;
 }
@@ -508,7 +508,7 @@ export function buildNearRing(osm0: OsmExtract, kit: LevelAssets = {}, hide: Set
   mesh(road, layerMat(null, 'road', { color: 0x2b2d31, ...surface('asphalt', 3, 0.9) }), group);
   mesh(lot, layerMat(null, 'lot', { color: 0x3d3f44, ...surface('asphalt', 3, 0.9) }), group);
   mesh(path, layerMat(tile(sidewalkTex), 'path', { color: 0x9b968c, ...surface('cobble', 1.5, 1.1) }), group);
-  mesh(curbs, layerMat(null, 'basin', { vertexColors: true, roughness: 0.95 }), group, true);
+  const basinCurbs = mesh(curbs, layerMat(null, 'basin', { vertexColors: true, roughness: 0.95 }), group, true); if (basinCurbs) basinCurbs.userData.smallShadow = true;   // low rims: near cascade only
   mesh(basinWater, layerMat(null, 'basin', xmasOn() ? { color: 0xd4e4ee, roughness: 0.35, metalness: 0 } : { color: 0x4f8fb5, roughness: 0.12, metalness: 0.1 }), group);   // S0013 10: frozen at Christmas
 
   // the plaza slab at the origin: a 6 cm step with a curb, same as the procedural city had

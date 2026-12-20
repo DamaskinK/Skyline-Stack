@@ -50,7 +50,7 @@ export function installDebug({ renderer, scene, camera, loadPlot = null }: Debug
     cam.position.set(...pos); cam.lookAt(...look); cam.updateMatrixWorld();
     aimSun(focus.set(...sunFocus));
     setLodViewer(cam.position); ParkedCars.latest?.refresh(cam.position, true); traffic.update(0);       // the cars choose their LOD for this pose, not for the game camera
-    renderCsm(cam);
+    renderCsm(cam, true);
     syncInvView(cam);
     const rt = target(w, h), px = new Uint8Array(w * h * 4);
     renderer.setRenderTarget(rt); renderer.render(scene, cam); renderer.setRenderTarget(null);

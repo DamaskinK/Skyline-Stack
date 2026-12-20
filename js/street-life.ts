@@ -17,6 +17,7 @@ const cyl = (r0: number, r1: number, h: number, y: number, seg = 8) => new THREE
 const box = (w: number, h: number, d: number, x: number, y: number, z: number) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
 
 // ── furniture shapes: merged and vertex-coloured, one InstancedMesh each ──
+const SMALL_PROPS = new Set(['bin', 'bollard', 'rack', 'planter']);   // under a metre: they cast only into the near shadow cascade (js/csm.ts)
 const SHAPES: Record<string, () => Part[]> = {
   bin: () => [[cyl(0.26, 0.22, 0.75, 0.4), 0x3d5a45], [cyl(0.28, 0.28, 0.06, 0.8), 0x2b2f2c], [box(0.1, 0.04, 0.02, 0, 0.62, 0.27), 0xd8d2c0]],
   bollard: () => [[cyl(0.09, 0.09, 0.8, 0.4, 6), 0x4a4d52], [cyl(0.092, 0.092, 0.08, 0.66, 6), 0xe8e4d8]],
@@ -158,8 +159,8 @@ export function buildStreetLife(osm: OsmExtract, kit: LevelAssets, { group, plan
     if (!list.length) continue;
     const im = new THREE.InstancedMesh(mergeParts(SHAPES[name]()), furnitureMat, list.length);
     list.forEach(([x, y, z, r], i) => { o.position.set(x, y, z); o.rotation.set(0, r, 0); o.scale.setScalar(1); o.updateMatrix(); im.setMatrixAt(i, o.matrix); });
-    im.castShadow = true; im.receiveShadow = true; im.name = 'furniture-' + name; group.add(im);
+    im.castShadow = true; im.receiveShadow = true; im.name = 'furniture-' + name; if (SMALL_PROPS.has(name)) im.userData.smallShadow = true; group.add(im);
   }
-  instanceKit(kit.bench, benches, 0, group, { lengthFit: 2.0 });
+  instanceKit(kit.bench, benches, 0, group, { lengthFit: 2.0, small: true });
   return { sit, stand, bikeRoutes, basins, events: life, crowd: plan.centre ? 1 : 0, lively: LIVELY_PLOTS.has(osm.id ?? '') ? 1 : 0, counts: { benches: benches.length, ...Object.fromEntries(Object.entries(items).map(([k, v]) => [k, v.length])), lanes: plan.bikeLanes.filter((l) => !l.cycleway).length, shops: shopRow.units, terraces: terraces.length, musicians: musicians.length } };
 }

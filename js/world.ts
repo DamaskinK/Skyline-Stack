@@ -649,14 +649,17 @@ export const farHazeMats: THREE.Material[] = [];
 
 // Image-based light from the level's sky HDRI (set by level-scene.js). Three r160 has no scene-wide env intensity,
 // so the standard materials are collected now and then and dimmed together as night falls.
-const envMats = new Set<THREE.MeshStandardMaterial>(); let envScan = 0;
+const envMats = new Set<THREE.MeshStandardMaterial>(); let envScan = 0, envV = NaN;
 export function setEnvironment(tex: THREE.Texture | null): void { scene.environment = tex; envScan = 0; }
 function updateEnvIntensity(v: number): void {
   if (!scene.environment) return;
+  let fresh = false;
   if (--envScan <= 0) {
-    envScan = 60; envMats.clear();
+    envScan = 60; envMats.clear(); fresh = true;
     scene.traverse((o) => { const m = (o as THREE.Mesh).material; if (m) for (const x of Array.isArray(m) ? m : [m]) if ((x as THREE.MeshStandardMaterial).isMeshStandardMaterial) envMats.add(x as THREE.MeshStandardMaterial); });
   }
+  if (!fresh && Math.abs(v - envV) < 0.0005) return;   // the night has not moved the light: the ~200 materials keep their value
+  envV = v;
   for (const m of envMats) m.envMapIntensity = v * ((m.userData.envScale as number | undefined) ?? 1);
 }
 
@@ -688,8 +691,8 @@ export function aimSun(focus: THREE.Vector3): void {
   }
   snapShadowCamera(sun, focus, atm.sunDir, half, half + 100, g.shadowSize);
 }
-/** Renders Cascade 1 (mid) and Cascade 2 (far) shadow maps on High quality (fast no-op when CSM is off). Called by post.ts right after renderer.info.reset(). */
-export function renderCsm(cam: THREE.Camera = camera): void { renderCsmPasses(renderer, scene, cam); }
+/** Renders Cascade 1 (mid) and Cascade 2 (far) shadow maps on High quality on their staggered cadence (`force`: both now); fast no-op when CSM is off. Called by post.ts right after renderer.info.reset(). */
+export function renderCsm(cam: THREE.Camera = camera, force = false): void { renderCsmPasses(renderer, scene, cam, force); }
 export { csmInfo };
 
 // ── time of day ──
@@ -813,11 +816,12 @@ export function updateWorld(dt: number, ph: Weather, wind: { x: number; z: numbe
   }
   // Under a closed cloud deck (overcast, rain, storm: cover over about 0.8) the sky shader is the cloud; single puffs below it read as dark blobs, so they shrink away.
   const deckFade = 1 - Math.min(1, Math.max(0, (atm.cover - 0.78) / 0.12));
-  clouds.forEach((c, i) => c.puffs.forEach((p, j) => {
+  cloudMesh.visible = deckFade > 0.001 && atm.cover > 0.1;   // every puff is shrunk to nothing: skip the 240 matrices and the draw
+  if (cloudMesh.visible) clouds.forEach((c, i) => c.puffs.forEach((p, j) => {
     o3.position.set(c.p.x + p.x, c.p.y + p.y, c.p.z + p.z); o3.rotation.set(0, 0, 0); const cv = Math.min(1, Math.max(0, (atm.cover - 0.1) * 1.3 * clouds.length - i)) * edgeFade(c.p.x, c.p.z) * deckFade; o3.scale.set(p.s * cv, p.s * 0.72 * cv, p.s * cv); o3.updateMatrix();   // more cover, more clouds (S0006 13); (the call was inside this comment from S0006 13 on, so the puffs sat at a stale matrix: S0013 04)
     cloudMesh.setMatrixAt(i * PUFFS + j, o3.matrix);
   }));
-  cloudMesh.instanceMatrix.needsUpdate = true;
+  if (cloudMesh.visible) cloudMesh.instanceMatrix.needsUpdate = true;
   traffic.update(dt);
   const tl = Math.floor(clock / 3);
   for (const t of tlights) t.bulbs.forEach((b, i) => { b.visible = ((tl + t.phase) % 3) === i; });
