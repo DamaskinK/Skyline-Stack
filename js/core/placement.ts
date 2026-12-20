@@ -494,7 +494,7 @@ export interface Plan {
   roads?: RoadPlan | null;                             // S0007 01: the road plan of a plot drawn from it (js/core/road-plan.ts): its zebras, stop lines, markings and bike strips are the ones drawn
 }
 /** S0007 01, 02: the plots whose roads are drawn from the road plan: all five Kosice plots (other extracts keep the old crossing, marking and bike-lane planners until S0007 06). */
-export const ROAD_PLAN_PLOTS: ReadonlySet<string> = new Set(['kosice/terasa', 'kosice/hlavna-south', 'kosice/kulturpark', 'kosice/juzna', 'kosice/cathedral']);
+export const ROAD_PLAN_PLOTS: ReadonlySet<string> = new Set(['kosice/terasa', 'kosice/hlavna-south', 'kosice/kulturpark', 'kosice/juzna', 'kosice/cathedral', 'kosice/corridor']);      // S0016: the tiles of the city corridor (scripts/corridor-bake.mjs)
 
 const lineLen = lineLength;
 const dOf = (p: number[]): number => { let d = Infinity; for (let i = 0; i < p.length; i += 2) d = Math.min(d, Math.hypot(p[i], p[i + 1])); return d; };

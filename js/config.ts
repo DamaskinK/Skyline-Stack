@@ -280,6 +280,15 @@ export const CORRIDOR = {
   maxTris: { high: 900000, medium: 600000, low: 260000 } as Record<string, number>,
 };
 
+// S0016: the detailed city corridor (js/city-tiles.ts, pure parts in js/core/city-tiles.ts). Metres. `view`: a chunk is needed by a camera path when it lies this close to it;
+// `detail`: kerbs, paint and rails of a chunk show while the camera is this close; `release`: after a flight the detail of chunks farther than this from the plot goes;
+// `plotHalf`: the square round the plot on screen that its near ring owns; `budget`: milliseconds of corridor building per frame in the background (`loader`: behind a loader).
+export const CITY_TILES = {
+  view: { high: 900, medium: 800, low: 650 } as Record<string, number>,
+  detail: { high: 700, medium: 500, low: 0 } as Record<string, number>,
+  release: 900, plotHalf: 250, budget: 4, loader: 24,
+};
+
 // ── the road simulation (S0007: js/core/road-traffic.ts, js/core/road-transit.ts; S0007 07 review: its balance numbers live here) ──
 export const WARM_S = 60;            // s: at plot load the simulation runs this long before the first frame (S0007 06: queues at the lights, buses and trams on their lines)
 export const CRUISE = { bus: 8.5, tram: 8 };       // m/s: buses and trams keep this speed (cars draw theirs)

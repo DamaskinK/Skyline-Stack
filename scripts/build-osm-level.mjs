@@ -1,6 +1,7 @@
 // Builds the near-ring map of a level from OpenStreetMap (Overpass API) into compact JSON.
 //   node scripts/build-osm-level.mjs [kosice]           one big extract around the city site (assets/levels/<id>/osm.json)
 //   node scripts/build-osm-level.mjs <id> plots         one compact extract per district plot (assets/levels/<id>/plots/<plotId>.json)
+//   node scripts/build-osm-level.mjs kosice corridor     S0016: the whole story zone, planned per tile (scripts/corridor-bake.mjs -> assets/levels/kosice/corridor/)
 // Fixed parameters live in LEVELS below. The script is the source of truth; the JSON in assets/levels/<id>/ is generated.
 // Data (c) OpenStreetMap contributors, ODbL. Output frame: metres, x = east, z = south (north is -z), origin = build site.
 import fs from 'node:fs';
@@ -28,7 +29,7 @@ const PLOT_HALF = 260, PLOT_KEEP = 250;       // plot extract: a 500 m square ar
 const MIRRORS = ['https://lz4.overpass-api.de/api/interpreter', 'https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
 
 const id = process.argv[2] || 'kosice';
-const plotsMode = process.argv[3] === 'plots';
+const plotsMode = process.argv[3] === 'plots', corridorMode = process.argv[3] === 'corridor';
 const L = LEVELS[id]; if (!L) throw new Error(`unknown level ${id}`);
 // js/levels.ts is TypeScript: bundle it to a temp file first (esbuild is a dev dependency).
 const { buildSync } = await import('esbuild');
@@ -41,7 +42,10 @@ const bboxOf = (site, half) => {
   const dLat = half / 111320, dLon = half / (111320 * Math.cos(site.lat * Math.PI / 180));
   return [site.lat - dLat, site.lon - dLon, site.lat + dLat, site.lon + dLon].map((v) => v.toFixed(5)).join(',');
 };
-const boxes = plotsMode ? plotList.map((pl) => bboxOf(pl.site, PLOT_HALF + 10)) : [bboxOf(L.site, L.half)];
+// S0016: the corridor box (city frame, metres) is the tile grid of js/core/city-tiles.ts plus the context every tile is planned with
+const CORRIDOR_BOX = [-2000 - 130, -375 - 130, 750 + 130, 1375 + 130];
+const bboxOfBox = (site, b) => { const mLon = 111320 * Math.cos(site.lat * Math.PI / 180); return [site.lat - b[3] / 111320, site.lon + b[0] / mLon, site.lat - b[1] / 111320, site.lon + b[2] / mLon].map((v) => v.toFixed(5)).join(','); };
+const boxes = plotsMode ? plotList.map((pl) => bboxOf(pl.site, PLOT_HALF + 10)) : corridorMode ? [bboxOfBox(L.site, CORRIDOR_BOX)] : [bboxOf(L.site, L.half)];
 const query = `[out:json][timeout:120];
 (${boxes.map((bb) => `way["highway"](${bb});
  way["building"](${bb});
@@ -183,14 +187,15 @@ function routeOf(rel, toXZ, inKeep) {
   const o = { k: t.route, ref: t.ref || '', id: rel.id, w, p: runs }; if (t['public_transport:version']) o.v = +t['public_transport:version']; if (t.from) o.from = t.from; if (t.to) o.to = t.to;
   return o;
 }
-function extract(site, keep, outId) {
+function extract(site, keep, outId) {      // keep: half size of the square round the site, or a box [x0, z0, x1, z1] (S0016)
+  const kb = Array.isArray(keep) ? keep : [-keep, -keep, keep, keep];
   const mLon = 111320 * Math.cos(site.lat * Math.PI / 180);
   const toXZ = (g) => [(g.lon - site.lon) * mLon, -(g.lat - site.lat) * mLat];
   const flat = (geom) => geom.flatMap((g) => { const [x, z] = toXZ(g); return [r1(x), r1(z)]; });
-  const near = (p) => { for (let i = 0; i < p.length; i += 2) if (Math.abs(p[i]) < keep && Math.abs(p[i + 1]) < keep) return true; return false; };
+  const near = (p) => { for (let i = 0; i < p.length; i += 2) if (p[i] > kb[0] && p[i] < kb[2] && p[i + 1] > kb[1] && p[i + 1] < kb[3]) return true; return false; };
   const seen = new Set();
   const out = { id: outId, source: 'OpenStreetMap contributors, ODbL', site, half: keep, frame: 'metres, x east, z south, origin = site', roads: [], rails: [], oldRails: [], stops: [], parking: [], buildings: [], parks: [], water: [], names: [], crossings: [], signals: [], routes: [] };
-  const inKeep = (x, z) => Math.abs(x) < keep && Math.abs(z) < keep;
+  const inKeep = (x, z) => x > kb[0] && x < kb[2] && z > kb[1] && z < kb[3];
   // Ways used by route=bus relations: transit-mall stretches tagged highway=pedestrian with bus/psv access become bus-only streets instead of footways.
   const busRouteWays = new Set();
   for (const el of raw.elements) if (el.type === 'relation' && el.tags?.route === 'bus') for (const m of el.members || []) if (m.type === 'way' && !/^(platform|stop)/.test(m.role || '')) busRouteWays.add(m.ref);
@@ -212,7 +217,7 @@ function extract(site, keep, outId) {
     if (w.type === 'node' && w.lat != null && !seen.has('n' + w.id)) {   // tram stops: a point on the line
       seen.add('n' + w.id);
       const [x, z] = toXZ(w);
-      if (Math.abs(x) < keep && Math.abs(z) < keep && !out.stops.some((q) => Math.hypot(q[0] - x, q[1] - z) < 12)) out.stops.push([r1(x), r1(z)]);
+      if (inKeep(x, z) && !out.stops.some((q) => Math.hypot(q[0] - x, q[1] - z) < 12)) out.stops.push([r1(x), r1(z)]);
       continue;
     }
     if (w.type !== 'way' || !w.geometry || seen.has(w.id)) continue;
@@ -279,7 +284,11 @@ function trimJuzna(out) {
 }
 const here = path.dirname(fileURLToPath(import.meta.url));
 const levelDir = path.join(here, '..', 'assets', 'levels', id);
-if (plotsMode) {
+if (corridorMode) {
+  const { out } = extract(L.site, CORRIDOR_BOX, `${id}/corridor`);
+  const { bakeCorridor } = await import('./corridor-bake.mjs');
+  await bakeCorridor(out, { root: path.join(here, '..'), dir: path.join(levelDir, 'corridor'), trimJuzna });
+} else if (plotsMode) {
   const dir = path.join(levelDir, 'plots'); fs.mkdirSync(dir, { recursive: true });
   let total = 0;
   for (const pl of plotList) {
