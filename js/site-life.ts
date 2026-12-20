@@ -136,7 +136,7 @@ export class SiteLifeScene {
   private collect(): void {
     this.site.updateMatrixWorld(true);
     for (const o of this.site.children) {
-      if ((o as THREE.InstancedMesh).isInstancedMesh || (o as unknown as THREE.Sprite).isSprite || o.userData.worker) continue;
+      if ((o as THREE.InstancedMesh).isInstancedMesh || (o as unknown as THREE.Sprite).isSprite || o.userData.worker || o.userData.merged) continue;   // merged: the Low mesh of the static props (their own objects are still here)
       const b = new THREE.Box3().setFromObject(o); if (b.isEmpty()) continue;
       this.obst.push([b.min.x, b.min.z, b.max.x, b.max.z]);
     }

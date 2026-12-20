@@ -4,6 +4,7 @@
 // within 6 m of the tower, where the crane hook works. Fence panels are instanced; machines are single meshes (Low takes LOD1).
 // Workers are not placed here: `group.userData.spots` lists where they stand and walk (world metres, origin = tower), for the people code.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { camOffset } from './config.js';
 import { glowMats, GROUND_Y } from './world.js';
 import { settings } from './settings.js';
@@ -202,6 +203,42 @@ export function buildConstructionSite(kit: Kit, near: THREE.Object3D | null, cam
   g.userData.gateAt = gateWorld;
   g.userData.gate = [gx, gz];
   g.userData.gear = { hardhat: src.getObjectByName('hardhat') ?? null, vest: src.getObjectByName('vest') ?? null };
+  if (settings.quality === 'low') mergeStatic(g);
   SiteLife.use(g);                                                                // S0005 11: workers, excavator, drum (js/site-life.ts)
   return g;
+}
+
+/** S0015 05 (Low draw calls): the props that never move (cabins, toilets, pallets, lorry, silo, gate, the hoarding panels) are drawn as one mesh per material. Their own meshes stay
+ *  in place, hidden, so every prop keeps its object and box (js/site-life.ts plans the workers' paths round them). The excavator, its cylinders and the mixer drum move. */
+function mergeStatic(g: THREE.Group): void {
+  const moving = new Set<THREE.Object3D>();
+  const exc = g.userData.excavator as { base: THREE.Object3D; links: { bar: THREE.Object3D; rod: THREE.Object3D }[] } | undefined;
+  if (exc) { moving.add(exc.base); for (const l of exc.links) { moving.add(l.bar); moving.add(l.rod); } }
+  if (g.userData.drum) moving.add(g.userData.drum as THREE.Object3D);
+  g.updateMatrixWorld(true);
+  const toSite = new THREE.Matrix4().copy(g.matrixWorld).invert(), groups = new Map<string, { mat: THREE.Material; parts: THREE.Mesh[] }>();
+  const walk = (o: THREE.Object3D): void => {
+    if (moving.has(o)) return;
+    const m = o as THREE.Mesh;
+    if (m.isMesh && !Array.isArray(m.material)) {
+      const key = `${m.material.uuid}|${Object.keys(m.geometry.attributes).sort().join()}|${m.geometry.index ? 1 : 0}`;
+      const e = groups.get(key) ?? { mat: m.material, parts: [] }; groups.set(key, e); e.parts.push(m);
+    }
+    for (const c of o.children) walk(c);
+  };
+  for (const c of g.children) walk(c);
+  const inst = new THREE.Matrix4(), each = new THREE.Matrix4();
+  for (const { mat, parts } of groups.values()) {
+    if (parts.length < 2) continue;
+    const geos = parts.flatMap((m) => {
+      const im = m as unknown as THREE.InstancedMesh, at = new THREE.Matrix4().multiplyMatrices(toSite, m.matrixWorld);
+      if (!im.isInstancedMesh) return [m.geometry.clone().applyMatrix4(at)];
+      return Array.from({ length: im.count }, (_, i) => { im.getMatrixAt(i, inst); return m.geometry.clone().applyMatrix4(each.multiplyMatrices(at, inst)); });
+    });
+    const merged = mergeGeometries(geos); for (const q of geos) q.dispose();
+    if (!merged) continue;
+    const one = new THREE.Mesh(merged, mat); one.name = 'site-static'; one.userData.merged = true; one.castShadow = parts[0].castShadow; one.receiveShadow = true;
+    for (const m of parts) m.visible = false;
+    g.add(one);
+  }
 }
