@@ -170,7 +170,7 @@ const castDepth = (): { house: THREE.Material; far: THREE.Material } => {
   if (!farDepth) { farDepth = depthMat(); foldFar(farDepth); }
   return { house: houseDepth, far: farDepth };
 };
-const CASTS = new Set(['ct-facades', 'ct-tiles', 'ct-flats']);
+const CASTS = new Set(['ct-facades', 'ct-tiles']);   // not the flat roofs: light through a flat-roofed house always leaves by a wall, and the walls cast
 let longShadows = false, longFar: THREE.Object3D[] = [];
 function setLongShadows(on: boolean): void {
   longShadows = on;
