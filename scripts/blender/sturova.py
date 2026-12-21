@@ -59,7 +59,7 @@ def poly(key, tol=0.12): return ccw(simplify(ccw(L(OSM[key])), tol))
 def build_bck():
     ST = 3.6
     fk.define_roles({
-        'frame': dict(col=0x27302f, rough=0.45, metal=0.6, density=0.35),
+        'frame': dict(col=0x7fada8, rough=0.5, metal=0.0, density=0.35),
         'roof': dict(col=0x6a6c69, col2=0x585a58, noise=2.0, rough=0.9, density=0.5),
         'render': dict(col=0xb6b9b9, col2=0xa9acac, noise=4.0, rough=0.7, density=0.8),
         'green': dict(col=0x7d6440, col2=0x6c7a3d, noise=1.2, rough=0.95, density=0.6),
@@ -154,7 +154,7 @@ def build_bck():
                             [(0, 0), (1, 0), (1, 1)], 'white', (0, 1, 0))
     tiles = {}
     if FULL:
-        tiles['glass'] = dict(paths=fk.curtain_texture(WORK, 'glass', 1024, 9, 4, 1.6, ST, 0x31857f, 0x2d7083, 0x1f3a39, mid=1.0, seed=3, lit=0.4, var=0.07, dark_p=0.05, light_p=0.03,
+        tiles['glass'] = dict(paths=fk.curtain_texture(WORK, 'glass', 1024, 9, 4, 1.6, ST, 0x31857f, 0x2d7083, 0x28605c, mid=1.0, seed=3, lit=0.4, var=0.07, dark_p=0.05, light_p=0.03,
                                                        metal=0.3, sky=(0xb4e0d8, 0.5, 3), low=0x62b0a2, blind_p=0.06))
         tiles['lens'] = dict(paths=fk.curtain_texture(WORK, 'lens', 1024, 12, 4, 1.2, ST, 0x27474a, 0x2f585a, 0x16201f, spandrel=0x1b2f30, sp_h=0.9, seed=5, lit=0.3, var=0.08,
                                                       metal=0.35, sky=(0x86b6b4, 0.5, 4)))
