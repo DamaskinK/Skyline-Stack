@@ -128,4 +128,14 @@ describe('3-cascade CSM configuration and texel snapping', () => {
     expect(cascadeDue(1, 3, false, 0, 0.003)).toBe(false);
     expect(cascadeDue(2, 3, false, 0, 0.005)).toBe(true);
   });
+
+  it('S0021: in the finale the boxes grow with the distance to the city, in steps, and never shrink below those of a flight', () => {
+    const g = PRESETS.high, fl = csmCascades(g, true);
+    expect(csmCascades(g, true, 0)).toEqual(fl);
+    const near = csmCascades(g, true, 10), far = csmCascades(g, true, 1800);
+    expect(near.half0).toBe(fl.half0); expect(near.half1).toBe(fl.half1); expect(near.half2).toBeGreaterThanOrEqual(fl.half2);
+    expect(far.half2).toBeGreaterThanOrEqual(1800); expect(far.half2).toBeLessThan(2400);
+    expect(far.half0).toBeLessThan(far.half1); expect(far.half1).toBeLessThan(far.half2);
+    expect(csmCascades(g, true, 1801)).toEqual(csmCascades(g, true, 1800));      // no new texel grid for every metre of the climb
+  });
 });

@@ -12,6 +12,7 @@ import * as THREE from 'three';
 import { WEATHER } from './config.js';
 import { patchCsm } from './csm.js';
 import { patchStorm, STORM_GLSL, stormU } from './storm-shader.js';
+import { patchHaze } from './haze.js';
 import type { Weather, WeatherCycle, WeatherKind } from './types.js';
 
 // ---- the surface patch: every standard or Lambert material gets snow and wet-ground terms in its fragment shader ----
@@ -87,8 +88,8 @@ Object.defineProperty(THREE.Material.prototype, 'onBeforeCompile', {
     if (!w) {
       const own = (this as unknown as { _own?: (s: unknown, r: unknown) => void })._own;
       const mode = (m: THREE.Material): SnowMode => (m.userData?.snowRoad ? 'road' : m.userData?.snowDust ? 'dust' : m.userData?.snowSteel ? 'steel' : 'surface');   // S0017 04: `snowRoad` roads are ploughed
-      const fn = function (this: THREE.Material, s: never, r: never) { own?.call(this, s, r); if (!this.userData?.noSnow || this.userData.snowSteel) patch(s, mode(this)); patchStorm(s, U.uInvView); patchCsm(s, U.uInvView); };
-      fn.toString = () => `${own ? own.toString() : ''}#${this.userData?.noSnow && !this.userData.snowSteel ? 'no-snow' : `weather-${mode(this)}`}#storm#csm`;   // the default program cache key is this text: keep materials with different own code apart
+      const fn = function (this: THREE.Material, s: never, r: never) { own?.call(this, s, r); if (!this.userData?.noSnow || this.userData.snowSteel) patch(s, mode(this)); patchStorm(s, U.uInvView); patchCsm(s, U.uInvView); patchHaze(s); };
+      fn.toString = () => `${own ? own.toString() : ''}#${this.userData?.noSnow && !this.userData.snowSteel ? 'no-snow' : `weather-${mode(this)}`}#storm#csm#haze`;   // the default program cache key is this text: keep materials with different own code apart
       w = fn as (s: unknown, r: unknown) => void; patched.set(this, w);
     }
     return w as (s: never, r: never) => void;

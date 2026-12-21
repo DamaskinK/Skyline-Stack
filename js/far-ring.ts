@@ -156,7 +156,7 @@ function groundTexture(outer: boolean, detail = false): THREE.CanvasTexture {
   const t = new THREE.CanvasTexture(big); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = aniso(); t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; return (groundCache[slot] = t);
 }
 
-// fog that never reaches 100 %: the hills stay a faint layered silhouette against the horizon instead of vanishing (not in thick fog and rain: fogFar < 500 m)
+// fog that never reaches 100 %: the hills stay a faint layered silhouette against the horizon instead of vanishing (not in thick fog and rain: fogFar < 350 m)
 const hazeCap = (): string => HAZE_FOG_GLSL;
 function hazeFog<M extends THREE.Material>(m: M): M {
   const prev = m.onBeforeCompile;

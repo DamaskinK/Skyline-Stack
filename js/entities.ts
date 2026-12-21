@@ -394,7 +394,7 @@ for (const m of [fbMast, fbJib, fbCjib, fbWeight, fbCab, fbHb]) m.castShadow = t
 
 const CRANE_PIECES = ['crane_base', 'crane_mast', 'crane_collar', 'crane_top', 'crane_beacons', 'crane_trolley', 'crane_hook', 'crane_xmas'] as const;
 type CranePiece = (typeof CRANE_PIECES)[number];
-const CRANE_MAX_MAST = 120, CRANE_MAST_TOP = -4.4, CRANE_MAST_SEC = 3.0;
+const CRANE_MAX_MAST = 420, CRANE_MAST_TOP = -4.4, CRANE_MAST_SEC = 3.0;
 interface CraneRig {
   group: THREE.Group;
   geos: Record<CranePiece, THREE.BufferGeometry[]>;
