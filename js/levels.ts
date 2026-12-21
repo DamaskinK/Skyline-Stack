@@ -1,3 +1,11 @@
+/*
+ * File:    js/levels.ts
+ * Project: Skyline Stack, semester project, course Computer Graphics
+ * Author:  Kostiantyn Damaskin
+ * Version: 2.0.0
+ * Date:    2026-12-21
+ * Purpose: Data of the cities, districts and plots.
+ */
 // Level definitions: one data entry per city, ordered by city size. Pure data, no Three.js or DOM.
 // Only Kosice is built (ADR 0005: Prague and Tokyo are out of the level list).
 // Fields marked "placeholder" hold a stand-in until the ticket that owns them lands.

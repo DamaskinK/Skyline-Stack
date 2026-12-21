@@ -1,3 +1,11 @@
+/*
+ * File:    js/assets.ts
+ * Project: Skyline Stack, semester project, course Computer Graphics
+ * Author:  Kostiantyn Damaskin
+ * Version: 2.0.0
+ * Date:    2026-12-21
+ * Purpose: Loading of level assets by manifest (GLB, HDR, textures, audio, JSON, binary).
+ */
 // Level assets: each level lists its files in assets/levels/<id>/manifest.json and they load on demand.
 // Manifest: { "level": "<id>", "assets": [{ "id", "type": "hdri" | "gltf" | "texture" | "audio" | "json", "url", "bytes", "required"? }] }
 // URLs are relative to the page. Loaded files are cached by URL, so a level loads only once per visit.

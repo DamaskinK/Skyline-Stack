@@ -1,3 +1,11 @@
+/*
+ * File:    js/core/weather.ts
+ * Project: Skyline Stack, semester project, course Computer Graphics
+ * Author:  Kostiantyn Damaskin
+ * Version: 2.0.0
+ * Date:    2026-12-21
+ * Purpose: Seeded draw of the weather by floor.
+ */
 // Weather by floor. A level lists segments [{ fromFloor, kind }]; Endless on a level loops them with growing strength.
 // With no level (plain Endless) the old global cycle of five phases is used. Pure functions, no Three.js.
 import type { Level, WeatherPhase, WeatherSegment, NextWeather, WeatherProfile, WeatherKind, DrawKind } from '../types.js';

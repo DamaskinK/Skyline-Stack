@@ -1,3 +1,11 @@
+/*
+ * File:    js/near-ring.ts
+ * Project: Skyline Stack, semester project, course Computer Graphics
+ * Author:  Kostiantyn Damaskin
+ * Version: 2.0.0
+ * Date:    2026-12-21
+ * Purpose: The streets, buildings and parks around a plot, drawn from OpenStreetMap data.
+ */
 // The near ring of a level: real streets, building footprints, parks and water from OpenStreetMap (assets/levels/<id>/osm.json,
 // made by scripts/build-osm-level.mjs), with CC0 kit props (street lights, bushes, parked cars) instanced.
 // Frame: 1 unit = 1 m, x east, z south, origin = build site = tower. A small paved plaza stays clear around the tower.

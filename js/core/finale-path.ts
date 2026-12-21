@@ -1,3 +1,11 @@
+/*
+ * File:    js/core/finale-path.ts
+ * Project: Skyline Stack, semester project, course Computer Graphics
+ * Author:  Kostiantyn Damaskin
+ * Version: 2.0.0
+ * Date:    2026-12-21
+ * Purpose: Camera path of the finale.
+ */
 // The finale camera (S0006 08) as a pure path: from the roof of the last tower, up to an overview of all the towers, then low past each of the others in story
 // order, and back to the roof. Waypoints come from the UI (tower positions, heights, ground); this file only makes the smooth, timed curve.
 export type V3 = [number, number, number];

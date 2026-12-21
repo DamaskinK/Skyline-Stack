@@ -1,3 +1,11 @@
+/*
+ * File:    js/core/dayarc.ts
+ * Project: Skyline Stack, semester project, course Computer Graphics
+ * Author:  Kostiantyn Damaskin
+ * Version: 2.0.0
+ * Date:    2026-12-21
+ * Purpose: Time of day by floor.
+ */
 // Time of day as data: a level's `dayArc: { start, end }` (hours, 24 h clock) is walked from its first to its last floor.
 // Pure maths, no Three.js. The renderer (world.js) turns the hour into sun, sky and glow.
 import type { DayArc, Grade } from '../types.js';

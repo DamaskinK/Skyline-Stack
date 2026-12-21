@@ -1,3 +1,11 @@
+/*
+ * File:    js/core/flight-path.ts
+ * Project: Skyline Stack, semester project, course Computer Graphics
+ * Author:  Kostiantyn Damaskin
+ * Version: 2.0.0
+ * Date:    2026-12-21
+ * Purpose: Camera path of the flight between two plots.
+ */
 // Cinematic flight from one plot to the next (S0006 05, replaces the S0005 02 arc). Pure maths (no Three.js), so it is the same every time and can be tested.
 // A flight is a shot list: lift off from the tower, glide along the real route (js/core/flight-data.ts), arrive with a reveal past the named points of interest
 // of the new plot, settle into the pose of the first floor. The camera position is ONE smooth curve through all of it, flown at an eased speed (slow at the

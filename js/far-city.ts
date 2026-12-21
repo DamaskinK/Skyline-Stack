@@ -1,3 +1,11 @@
+/*
+ * File:    js/far-city.ts
+ * Project: Skyline Stack, semester project, course Computer Graphics
+ * Author:  Kostiantyn Damaskin
+ * Version: 2.0.0
+ * Date:    2026-12-21
+ * Purpose: Every building of Kosice within 6 km as two meshes.
+ */
 // The real city round the near ring (S0005 05): every OpenStreetMap building of Kosice within 6 km of the city site (assets/levels/kosice/far.bin from
 // scripts/build-far-city.mjs), classed, with a simplified footprint, drawn on the terrain of js/far-ring.ts. Frame as in far-ring.ts: 1 unit = 1 m, x east, z south,
 // origin = the city site. Two meshes for the whole city (draw calls stay flat): baked facades (js/baked-facades.ts, windows light up at dusk) for the blocks that

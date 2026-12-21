@@ -1,3 +1,11 @@
+/*
+ * File:    js/core/crossings.ts
+ * Project: Skyline Stack, semester project, course Computer Graphics
+ * Author:  Kostiantyn Damaskin
+ * Version: 2.0.0
+ * Date:    2026-12-21
+ * Purpose: Rules of pedestrians on zebra crossings.
+ */
 // Pedestrian crossings (S0006 36), plain data and rules, no Three.js. People cross a carriageway only on a zebra:
 //  - at a signalled arm only while its "walk" lamp is lit (`walkOpen` of js/core/signals.ts: the cars of the arm stand at red and enough red is left to get across);
 //  - at an unsignalled zebra only when no car comes that cannot stop (cars stopped before the zebra, or far away, let them go); a waiting walker at the kerb makes the cars brake (`zebraYield`).

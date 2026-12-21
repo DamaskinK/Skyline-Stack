@@ -1,3 +1,11 @@
+/*
+ * File:    js/city-tiles.ts
+ * Project: Skyline Stack, semester project, course Computer Graphics
+ * Author:  Kostiantyn Damaskin
+ * Version: 2.0.0
+ * Date:    2026-12-21
+ * Purpose: Streaming of the detailed city corridor between the plots.
+ */
 // S0016: the detailed city corridor of Kosice. The story zone (Terasa, the Business centre, Kulturpark, Juzna trieda, the Cathedral and the streets between them) is drawn
 // with the plots' own road system: carriageways, junction fills, sidewalks, kerbs, zebras, stop lines, lane paint, track beds and rails, bike lanes, car parks, squares,
 // lawns and water, and the real building footprints with the baked facades and roofs of the near ring. The data is planned offline, tile by tile, by the same code as a

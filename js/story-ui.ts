@@ -1,3 +1,11 @@
+/*
+ * File:    js/story-ui.ts
+ * Project: Skyline Stack, semester project, course Computer Graphics
+ * Author:  Kostiantyn Damaskin
+ * Version: 2.0.0
+ * Date:    2026-12-21
+ * Purpose: Dialogues with the foreman, the finale and the credits.
+ */
 // The story with the foreman (S0006 08): start-of-plot dialogue (#story), flight subtitles (#introSub), end-of-plot card (#plotStory),
 // and the sunset finale over Kosice (#finale, rooftop crew, scrolling credits, Music.finale). Pure rules live in js/core/story.ts and js/core/finale-path.ts.
 import { dressFero, xmasOn } from './christmas.js';

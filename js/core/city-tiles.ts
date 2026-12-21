@@ -1,3 +1,11 @@
+/*
+ * File:    js/core/city-tiles.ts
+ * Project: Skyline Stack, semester project, course Computer Graphics
+ * Author:  Kostiantyn Damaskin
+ * Version: 2.0.0
+ * Date:    2026-12-21
+ * Purpose: Tiles and chunks of the city corridor, triangle clipping.
+ */
 // The detailed city corridor (S0016): the story zone of a city cut into tiles and chunks, the chunks a camera path needs, and triangle clipping at tile and plot edges.
 // Pure maths (no Three.js), shared by the bake (scripts/corridor-bake.mjs) and the renderer (js/city-tiles.ts). Frame: the city frame (metres, x east, z south, origin = the city's site).
 import type { Box4 } from './geometry2d.js';

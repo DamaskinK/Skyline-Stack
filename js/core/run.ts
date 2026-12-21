@@ -1,3 +1,11 @@
+/*
+ * File:    js/core/run.ts
+ * Project: Skyline Stack, semester project, course Computer Graphics
+ * Author:  Kostiantyn Damaskin
+ * Version: 2.0.0
+ * Date:    2026-12-21
+ * Purpose: Rules and state of one run; pure, deterministic simulation core.
+ */
 // Simulation core: the rules and physics of one run. No Three.js, DOM or audio, so it runs in Node for tests.
 // Input: drop(), useAnchor(), useSteady(), timeScale(realDt, slowMoHeld). Advance with step(dt) at CFG.DT.
 // Output: readable state on this object, and events collected with drain(). Same input, same events.

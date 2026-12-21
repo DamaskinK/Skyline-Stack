@@ -1,3 +1,11 @@
+/*
+ * File:    js/audio.ts
+ * Project: Skyline Stack, semester project, course Computer Graphics
+ * Author:  Kostiantyn Damaskin
+ * Version: 2.0.0
+ * Date:    2026-12-21
+ * Purpose: Sound effects from files, with synthesised fallbacks.
+ */
 // Sound effects: recorded files from assets/audio/manifest.json where they loaded, synthesised ones as the fallback.
 // Volumes come from settings. The music director lives in js/music.js.
 import { settings, onSettings } from './settings.js';

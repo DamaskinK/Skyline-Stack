@@ -1,3 +1,11 @@
+/*
+ * File:    js/core/road-traffic.ts
+ * Project: Skyline Stack, semester project, course Computer Graphics
+ * Author:  Kostiantyn Damaskin
+ * Version: 2.0.0
+ * Date:    2026-12-21
+ * Purpose: Deterministic traffic simulation on the road plan.
+ */
 // The traffic simulation on the road plan (S0007 03), plain data, no Three.js: cars drive on the lanes of a plot's road plan (js/core/road-plan.ts).
 //  - Lanes: every travel lane of a marked carriageway between two junctions is a lane, from the mouth of one junction to the stop line (or the mouth) of the
 //    next. Its line is the carriageway's centre line offset by the lane's position; where the lane count changes the offset blends over 20 m.

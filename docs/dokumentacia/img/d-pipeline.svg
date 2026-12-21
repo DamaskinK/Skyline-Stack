@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 330" width="960" height="330" font-family="Helvetica Neue, Arial, sans-serif">
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#333"/></marker></defs>
+<rect width="960" height="330" fill="#fff"/>
+
+<rect x="10" y="25" width="940" height="90" rx="8" fill="#fafbfd" stroke="#9aa6c4" stroke-dasharray="5 4"/><text x="20" y="39.0" font-size="12" text-anchor="start" dominant-baseline="central" font-weight="600" fill="#33416b">Low</text>
+<rect x="10" y="125" width="940" height="90" rx="8" fill="#fafbfd" stroke="#9aa6c4" stroke-dasharray="5 4"/><text x="20" y="139.0" font-size="12" text-anchor="start" dominant-baseline="central" font-weight="600" fill="#33416b">Medium</text>
+<rect x="10" y="225" width="940" height="90" rx="8" fill="#fafbfd" stroke="#9aa6c4" stroke-dasharray="5 4"/><text x="20" y="239.0" font-size="12" text-anchor="start" dominant-baseline="central" font-weight="600" fill="#33416b">High</text>
+<path d="M199.0,80.0 L221.0,80.0" fill="none" stroke="#333" stroke-width="1.2" marker-end="url(#arr)"/>
+<path d="M359.0,80.0 L381.0,80.0" fill="none" stroke="#333" stroke-width="1.2" marker-end="url(#arr)"/>
+<path d="M199.0,180.0 L221.0,180.0" fill="none" stroke="#333" stroke-width="1.2" marker-end="url(#arr)"/>
+<path d="M359.0,180.0 L381.0,180.0" fill="none" stroke="#333" stroke-width="1.2" marker-end="url(#arr)"/>
+<path d="M519.0,180.0 L541.0,180.0" fill="none" stroke="#333" stroke-width="1.2" marker-end="url(#arr)"/>
+<path d="M679.0,180.0 L701.0,180.0" fill="none" stroke="#333" stroke-width="1.2" marker-end="url(#arr)"/>
+<path d="M200.0,280.0 L221.0,280.0" fill="none" stroke="#333" stroke-width="1.2" marker-end="url(#arr)"/>
+<path d="M359.0,280.0 L381.0,280.0" fill="none" stroke="#333" stroke-width="1.2" marker-end="url(#arr)"/>
+<path d="M519.0,280.0 L541.0,280.0" fill="none" stroke="#333" stroke-width="1.2" marker-end="url(#arr)"/>
+<path d="M679.0,280.0 L700.0,280.0" fill="none" stroke="#333" stroke-width="1.2" marker-end="url(#arr)"/>
+<rect x="61" y="57" width="138" height="46" rx="5" fill="#eef2fb" stroke="#3a5ba8"/><text x="130" y="72.1" font-size="13" text-anchor="middle" dominant-baseline="central" fill="#111">RenderPass</text><text x="130" y="87.9" font-size="13" text-anchor="middle" dominant-baseline="central" fill="#111">(bez tieňov)</text>
+<rect x="221" y="57" width="138" height="46" rx="5" fill="#eef2fb" stroke="#3a5ba8"/><text x="290" y="72.1" font-size="13" text-anchor="middle" dominant-baseline="central" fill="#111">OutputPass</text><text x="290" y="87.9" font-size="13" text-anchor="middle" dominant-baseline="central" fill="#111">ACES, sRGB</text>
+<rect x="381" y="57" width="138" height="46" rx="5" fill="#eef2fb" stroke="#3a5ba8"/><text x="450" y="80.0" font-size="13" text-anchor="middle" dominant-baseline="central" fill="#111">FXAA</text>
+<rect x="61" y="157" width="138" height="46" rx="5" fill="#eef2fb" stroke="#3a5ba8"/><text x="130" y="172.1" font-size="13" text-anchor="middle" dominant-baseline="central" fill="#111">RenderPass</text><text x="130" y="187.9" font-size="13" text-anchor="middle" dominant-baseline="central" fill="#111">+ tieň 2048²</text>
+<rect x="221" y="157" width="138" height="46" rx="5" fill="#eef2fb" stroke="#3a5ba8"/><text x="290" y="180.0" font-size="13" text-anchor="middle" dominant-baseline="central" fill="#111">UnrealBloom</text>
+<rect x="381" y="157" width="138" height="46" rx="5" fill="#eef2fb" stroke="#3a5ba8"/><text x="450" y="180.0" font-size="13" text-anchor="middle" dominant-baseline="central" fill="#111">OutputPass</text>
+<rect x="541" y="157" width="138" height="46" rx="5" fill="#eef2fb" stroke="#3a5ba8"/><text x="610" y="172.1" font-size="13" text-anchor="middle" dominant-baseline="central" fill="#111">Farebný grade</text><text x="610" y="187.9" font-size="13" text-anchor="middle" dominant-baseline="central" fill="#111">(per level)</text>
+<rect x="701" y="157" width="138" height="46" rx="5" fill="#eef2fb" stroke="#3a5ba8"/><text x="770" y="180.0" font-size="13" text-anchor="middle" dominant-baseline="central" fill="#111">SMAA</text>
+<rect x="60" y="257" width="140" height="46" rx="5" fill="#eef2fb" stroke="#3a5ba8"/><text x="130" y="272.1" font-size="13" text-anchor="middle" dominant-baseline="central" fill="#111">RenderPass + CSM</text><text x="130" y="287.9" font-size="13" text-anchor="middle" dominant-baseline="central" fill="#111">3 kaskády, hĺbka</text>
+<rect x="221" y="257" width="138" height="46" rx="5" fill="#eef2fb" stroke="#3a5ba8"/><text x="290" y="272.1" font-size="13" text-anchor="middle" dominant-baseline="central" fill="#111">GTAO (pol.</text><text x="290" y="287.9" font-size="13" text-anchor="middle" dominant-baseline="central" fill="#111">rozlíšenie, hĺbka)</text>
+<rect x="381" y="257" width="138" height="46" rx="5" fill="#eef2fb" stroke="#3a5ba8"/><text x="450" y="280.0" font-size="13" text-anchor="middle" dominant-baseline="central" fill="#111">UnrealBloom</text>
+<rect x="541" y="257" width="138" height="46" rx="5" fill="#eef2fb" stroke="#3a5ba8"/><text x="610" y="272.1" font-size="13" text-anchor="middle" dominant-baseline="central" fill="#111">OutputPass</text><text x="610" y="287.9" font-size="13" text-anchor="middle" dominant-baseline="central" fill="#111">+ grade</text>
+<rect x="700" y="257" width="140" height="46" rx="5" fill="#eef2fb" stroke="#3a5ba8"/><text x="770" y="272.1" font-size="13" text-anchor="middle" dominant-baseline="central" fill="#111">TAA (Halton 2,3,</text><text x="770" y="287.9" font-size="13" text-anchor="middle" dominant-baseline="central" fill="#111">YCoCg clip, RCAS)</text>
+</svg>

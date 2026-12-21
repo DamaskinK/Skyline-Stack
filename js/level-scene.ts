@@ -1,3 +1,11 @@
+/*
+ * File:    js/level-scene.ts
+ * Project: Skyline Stack, semester project, course Computer Graphics
+ * Author:  Kostiantyn Damaskin
+ * Version: 2.0.0
+ * Date:    2026-12-21
+ * Purpose: Builds the scene of a level or plot from its loaded assets.
+ */
 // What a level's loaded assets add to the scene: the sky HDRI as image-based light, kit props next to the lobby.
 // Everything here is replaced when the level changes.
 import { crossPoint, pathLength } from './core/crossings.js';

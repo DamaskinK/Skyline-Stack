@@ -1,3 +1,11 @@
+/*
+ * File:    js/taa.ts
+ * Project: Skyline Stack, semester project, course Computer Graphics
+ * Author:  Kostiantyn Damaskin
+ * Version: 2.0.0
+ * Date:    2026-12-21
+ * Purpose: Temporal anti-aliasing pass for the High quality preset.
+ */
 // Motion-clamped, depth-reprojected Temporal Anti-Aliasing (TAAPass) for High quality.
 // Eliminates subpixel shimmering and edge crawl on thin wires, crane cables, window mullions, and road markings
 // using 8-sample Halton(2, 3) subpixel jitter, 5-tap Catmull-Rom history lookup, YCoCg variance clipping, and gentle RCAS sharpening.

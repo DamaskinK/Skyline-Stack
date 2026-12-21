@@ -1,3 +1,11 @@
+/*
+ * File:    js/core/walker-steer.ts
+ * Project: Skyline Stack, semester project, course Computer Graphics
+ * Author:  Kostiantyn Damaskin
+ * Version: 2.0.0
+ * Date:    2026-12-21
+ * Purpose: Pedestrian steering: right-hand rule, overtaking, personal space.
+ */
 // Pure pedestrian steering AI: right-hand lane discipline, smooth lateral sidestepping/overtaking,
 // gentle personal-space separation, and a zero-deadlock forward speed floor.
 

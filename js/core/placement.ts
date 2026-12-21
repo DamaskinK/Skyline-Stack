@@ -1,3 +1,11 @@
+/*
+ * File:    js/core/placement.ts
+ * Project: Skyline Stack, semester project, course Computer Graphics
+ * Author:  Kostiantyn Damaskin
+ * Version: 2.0.0
+ * Date:    2026-12-21
+ * Purpose: Which buildings and objects stand where in the near ring, and the audit of it.
+ */
 // Where things may stand in an OpenStreetMap near ring, as plain data (no Three.js), and the audit that proves it.
 // One `Site` holds every ground obstacle by its real size (buildings, carriageways by their width, bike lanes, tram beds, footways,
 // basins with their rim, river, the player's plaza pad, finished district towers). Every placement rule of the near ring, the street

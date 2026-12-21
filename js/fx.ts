@@ -1,3 +1,11 @@
+/*
+ * File:    js/fx.ts
+ * Project: Skyline Stack, semester project, course Computer Graphics
+ * Author:  Kostiantyn Damaskin
+ * Version: 2.0.0
+ * Date:    2026-12-21
+ * Purpose: Particles, rain and snow, lightning, residents and pedestrians.
+ */
 // Particle effects, weather particles, lightning, and the residents who move into each new floor.
 import * as THREE from 'three';
 import { CFG, ROAD_TRAMS } from './config.js';

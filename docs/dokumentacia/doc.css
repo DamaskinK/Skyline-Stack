@@ -1,0 +1,81 @@
+/* Print style of the semester-project documentation (S0018). A4, one title page without a number, then numbered pages.
+   Rendered to PDF by scripts/build-docs.mjs (Chrome, CSS page-margin boxes). */
+@page {
+  size: A4;
+  margin: 24mm 22mm 22mm 25mm;
+  @top-left { content: string(doctitle); font: 8.5pt "Helvetica Neue", Arial, sans-serif; color: #555; vertical-align: bottom; padding-bottom: 3mm; border-bottom: 0.4pt solid #999; }
+  @top-right { content: "FEI KPI"; font: 8.5pt "Helvetica Neue", Arial, sans-serif; color: #555; vertical-align: bottom; padding-bottom: 3mm; border-bottom: 0.4pt solid #999; }
+  @bottom-center { content: counter(page); font: 10pt Georgia, "Times New Roman", serif; }
+}
+@page :first {
+  margin: 20mm 20mm 20mm 20mm;
+  @top-left { content: none; border: none; }
+  @top-right { content: none; border: none; }
+  @bottom-center { content: none; }
+}
+
+html { font: 11pt/1.45 Georgia, "Times New Roman", serif; color: #111; }
+body { margin: 0; }
+.doctitle { string-set: doctitle content(); display: none; }
+
+/* ── title page in the form of the instructions' sample ── */
+.title-page { height: 257mm; box-sizing: border-box; border: 0.6pt solid #222; padding: 14mm 16mm 12mm; display: flex; flex-direction: column; text-align: center; break-after: page; }
+.title-page .school { font-size: 11pt; line-height: 1.5; }
+.title-page p { text-align: center; hyphens: none; }
+.title-page .middle { flex: 1; display: flex; flex-direction: column; justify-content: center; }
+.title-page .project { font: bold 26pt/1.2 Georgia, serif; margin: 0 0 3mm; }
+.title-page .subject { font-size: 12pt; margin: 0 0 16mm; }
+.title-page .kind { font-size: 15pt; margin: 0; }
+.title-page .foot { display: grid; grid-template-columns: auto 1fr auto auto; gap: 1.5mm 4mm; text-align: left; font-size: 10.5pt; }
+.title-page .foot .k { text-align: right; }
+
+/* ── headings, numbered by hand (desatinné triedenie) ── */
+h1, h2, h3, h4 { font-family: "Helvetica Neue", Arial, sans-serif; color: #10204a; break-after: avoid; }
+h1 { font-size: 17pt; margin: 0 0 6mm; break-before: page; }
+h2 { font-size: 13pt; margin: 7mm 0 2.5mm; }
+h3 { font-size: 11.5pt; margin: 5mm 0 2mm; }
+h4 { font-size: 10.5pt; margin: 4mm 0 1.5mm; }
+h1.cont { break-before: auto; }
+p { margin: 0 0 2.6mm; text-align: justify; hyphens: auto; }
+ul, ol { margin: 0 0 3mm; padding-left: 7mm; }
+li { margin: 0 0 1mm; }
+a { color: inherit; text-decoration: none; }
+code, kbd, .mono { font: 9pt/1.4 Menlo, "DejaVu Sans Mono", Consolas, monospace; }
+code { background: #f1f3f7; padding: 0 1mm; border-radius: 1mm; }
+kbd { border: 0.5pt solid #888; border-radius: 1mm; padding: 0 1mm; background: #fafafa; }
+
+/* ── contents and list of figures with dot leaders ── */
+.toc { list-style: none; padding: 0; margin: 0; }
+.toc li { display: flex; align-items: baseline; margin: 0 0 0.6mm; }
+.toc li a { flex: 0 1 auto; }
+.toc li::after { content: none; }
+.toc .dots { flex: 1; border-bottom: 0.8pt dotted #777; margin: 0 1.5mm; transform: translateY(-1mm); }
+.toc .pg { flex: 0 0 auto; min-width: 6mm; text-align: right; }
+.toc .l1 { font-weight: bold; margin-top: 1.4mm; }
+.toc .l2 { padding-left: 6mm; }
+.toc .l3 { padding-left: 12mm; font-size: 10pt; }
+
+/* ── figures, tables, formulas, listings ── */
+figure { margin: 4mm 0 5mm; text-align: center; break-inside: avoid; }
+figure img { max-width: 100%; max-height: 112mm; border: 0.4pt solid #bbb; }
+figure img.diagram { border: none; max-height: 200mm; }
+figure img.half { max-width: 49%; }
+figcaption { font-size: 9.5pt; font-style: italic; margin-top: 1.5mm; }
+table { border-collapse: collapse; width: calc(100% - 1pt); margin: 2mm 0 4mm; font-size: 9.5pt; break-inside: auto; }
+th, td { border: 0.5pt solid #999; padding: 1mm 1.6mm; text-align: left; vertical-align: top; }
+th { background: #e8ecf4; font-family: "Helvetica Neue", Arial, sans-serif; font-weight: 600; }
+tr { break-inside: avoid; }
+caption { caption-side: top; text-align: left; font-size: 9.5pt; font-style: italic; padding-bottom: 1mm; }
+.formula { margin: 2mm 0 3mm; padding: 2mm 4mm; background: #f6f7fa; border-left: 2pt solid #3a5ba8; font: 10.5pt/1.5 "Cambria Math", "STIX Two Math", Georgia, serif; break-inside: avoid; }
+.formula .n { float: right; font-style: normal; color: #444; }
+.note { font-size: 9.5pt; color: #333; background: #fff8e6; border: 0.5pt solid #e5c66a; padding: 1.5mm 3mm; margin: 2mm 0 4mm; }
+pre.listing { font: 7.6pt/1.32 Menlo, "DejaVu Sans Mono", Consolas, monospace; background: #f7f8fa; border: 0.4pt solid #c8ccd6; padding: 2mm 3mm; white-space: pre-wrap; word-break: break-all; margin: 2mm 0 4mm; }
+pre.listing .c { color: #2e6b2e; }
+.cols2 { columns: 2; column-gap: 8mm; }
+.small { font-size: 9.5pt; }
+.bib { counter-reset: bib; list-style: none; padding: 0; }
+.bib li { counter-increment: bib; padding-left: 10mm; text-indent: -10mm; margin-bottom: 2mm; overflow-wrap: anywhere; }
+.bib li::before { content: "[" counter(bib) "]"; display: inline-block; width: 10mm; text-indent: 0; }
+pre.src { word-break: normal; overflow-wrap: anywhere; margin-right: 1pt; padding-left: 2mm; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+pre.src .row { display: block; padding-left: 9mm; text-indent: -9mm; min-height: 1.32em; }
+pre.src .ln { display: inline-block; width: 7mm; margin-right: 2mm; text-align: right; text-indent: 0; color: #8a93a8; }

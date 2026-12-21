@@ -1,3 +1,11 @@
+/*
+ * File:    js/core/road-plan.ts
+ * Project: Skyline Stack, semester project, course Computer Graphics
+ * Author:  Kostiantyn Damaskin
+ * Version: 2.0.0
+ * Date:    2026-12-21
+ * Purpose: Road plan of a plot from OpenStreetMap: carriageways, junctions, markings.
+ */
 // The road plan of a plot (S0007 01), plain data, no Three.js: the plot's OpenStreetMap extract in, the roads as the player sees them and the vehicles
 // follow them out. Everything is read from the OSM data the level build keeps (lanes, lanes:forward/backward, oneway, busway and bus:lanes, cycleway*,
 // highway=crossing and highway=traffic_signals nodes, parking polygons, route relations); nothing is guessed that the data says.

@@ -1,3 +1,11 @@
+/*
+ * File:    js/music.ts
+ * Project: Skyline Stack, semester project, course Computer Graphics
+ * Author:  Kostiantyn Damaskin
+ * Version: 2.0.0
+ * Date:    2026-12-21
+ * Purpose: Music director: tracks, states and filters that follow the game.
+ */
 // Music director. Plays the menu track and the level track from decoded files, loops them without a gap, and moves
 // between states as the game changes: menu, calm, streak, danger, dropout, win.
 //   calm     quiet, gentle low-pass (a normal stack)
