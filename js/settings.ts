@@ -1,3 +1,11 @@
+/*
+ * File:    js/settings.ts
+ * Project: Skyline Stack, semester project, course Computer Graphics
+ * Author:  Kostiantyn Damaskin
+ * Version: 2.0.0
+ * Date:    2026-12-21
+ * Purpose: Player settings and progress in localStorage.
+ */
 // Player settings and progress, kept in this browser's localStorage.
 const KEY = 'skyline_settings_v2';
 const PROGRESS = 'skyline_progress_v3';

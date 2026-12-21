@@ -1,3 +1,11 @@
+/*
+ * File:    js/core/gfx.ts
+ * Project: Skyline Stack, semester project, course Computer Graphics
+ * Author:  Kostiantyn Damaskin
+ * Version: 2.0.0
+ * Date:    2026-12-21
+ * Purpose: Graphics settings and the Low, Medium and High presets.
+ */
 // Detailed graphics settings (S0006 23): the fields behind the Low / Medium / High presets and the Custom choice.
 // Pure data and rules, no DOM and no Three.js, so the presets and the shadow numbers are covered by tests.
 export type AaId = 'off' | 'fxaa' | 'smaa' | 'msaa4';

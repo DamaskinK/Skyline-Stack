@@ -1,3 +1,11 @@
+/*
+ * File:    js/main.ts
+ * Project: Skyline Stack, semester project, course Computer Graphics
+ * Author:  Kostiantyn Damaskin
+ * Version: 2.0.0
+ * Date:    2026-12-21
+ * Purpose: Entry point: creates the game and the interface, runs the frame loop (fixed 120 Hz simulation, free-running render).
+ */
 // Entry point: wires the game to the interface and runs the frame loop (fixed 120 Hz simulation, free-running render).
 import * as THREE from 'three';
 import { updateLook, shownWeather, installWeatherPicker, stormFlash, setSnowFloor, consumeWorldSnap } from './weather-look.js';   // keep this the first game import: it patches the materials before any compiles

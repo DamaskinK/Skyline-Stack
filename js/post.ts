@@ -1,3 +1,11 @@
+/*
+ * File:    js/post.ts
+ * Project: Skyline Stack, semester project, course Computer Graphics
+ * Author:  Kostiantyn Damaskin
+ * Version: 2.0.0
+ * Date:    2026-12-21
+ * Purpose: Post-processing chain per quality preset: GTAO, bloom, tone mapping, colour grade, anti-aliasing.
+ */
 // Post-processing: ambient occlusion (High), bloom (Medium and High), tone mapping and a per-level colour grade.
 // Anti-aliasing closes the chain: SMAA on Medium and High (thin paint, kerbs and far facades stop crawling), FXAA on Low (one cheap pass);
 // High with TAA ends on TAA alone (S0015 05: side by side at 1920x1080, still and moving, TAA + SMAA showed the same edges for three more full-res passes).

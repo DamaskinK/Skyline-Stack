@@ -1,3 +1,11 @@
+/*
+ * File:    js/core/district.ts
+ * Project: Skyline Stack, semester project, course Computer Graphics
+ * Author:  Kostiantyn Damaskin
+ * Version: 2.0.0
+ * Date:    2026-12-21
+ * Purpose: District rules: residents, bonuses, open plots.
+ */
 // District rules as pure functions (no storage, no Three.js, no DOM). A district is `city.district = { goal, plots }`;
 // the progress of one city is a map plotId -> { stars, bestHeight, residents, counted }.
 // A result is { height, reached, livesLost, perfects, landings } (the shape of a finished level run).

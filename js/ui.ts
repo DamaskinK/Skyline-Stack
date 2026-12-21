@@ -1,3 +1,11 @@
+/*
+ * File:    js/ui.ts
+ * Project: Skyline Stack, semester project, course Computer Graphics
+ * Author:  Kostiantyn Damaskin
+ * Version: 2.0.0
+ * Date:    2026-12-21
+ * Purpose: Menus, settings, high scores, keyboard and touch input, the in-game HUD.
+ */
 // Menus, settings, scores and the in-game HUD. Screens are <section class="screen"> elements shown one at a time.
 import * as THREE from 'three';
 import { BUILDING_TYPES, buildingTypeById } from './building-types.js';

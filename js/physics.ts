@@ -1,3 +1,11 @@
+/*
+ * File:    js/physics.ts
+ * Project: Skyline Stack, semester project, course Computer Graphics
+ * Author:  Kostiantyn Damaskin
+ * Version: 2.0.0
+ * Date:    2026-12-21
+ * Purpose: Wind, crane swing, falling block, tower sway and the stability rule.
+ */
 // Game physics: wind, crane swing, tower sway and the stability rule.
 // Everything is deterministic: the same time, height and player input always give the same result.
 import { CFG, phaseAt } from './config.js';

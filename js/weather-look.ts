@@ -1,3 +1,11 @@
+/*
+ * File:    js/weather-look.ts
+ * Project: Skyline Stack, semester project, course Computer Graphics
+ * Author:  Kostiantyn Damaskin
+ * Version: 2.0.0
+ * Date:    2026-12-21
+ * Purpose: Shader patch for snow and wet ground on all materials.
+ */
 // What the weather does to the look of the world (S0006 13): snow on every upward face, wet ground with puddles, how hard it
 // falls. Imported first by main.ts: the patch below must be in place before any material compiles. No game rules here.
 import * as THREE from 'three';

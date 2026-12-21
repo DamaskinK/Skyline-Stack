@@ -1,3 +1,11 @@
+/*
+ * File:    js/game.ts
+ * Project: Skyline Stack, semester project, course Computer Graphics
+ * Author:  Kostiantyn Damaskin
+ * Version: 2.0.0
+ * Date:    2026-12-21
+ * Purpose: Game adapter: owns one simulation run and turns its events into meshes, effects, sound and UI.
+ */
 // The game adapter: owns one simulation run (js/core/run.js) and turns its events into meshes, effects, sound and UI.
 // The rules live in the core; this file only draws and plays them. It reports to `this.ui`, which main.js connects.
 import * as THREE from 'three';

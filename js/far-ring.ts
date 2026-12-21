@@ -1,3 +1,11 @@
+/*
+ * File:    js/far-ring.ts
+ * Project: Skyline Stack, semester project, course Computer Graphics
+ * Author:  Kostiantyn Damaskin
+ * Version: 2.0.0
+ * Date:    2026-12-21
+ * Purpose: Relief of the Kosice basin and the ground beyond the near ring.
+ */
 // Middle and far ring of a real-city level: the real relief (two heightmaps: 14 km in detail, 40 km coarse), the Hornad, and the real city of OpenStreetMap
 // buildings (js/far-city.ts) from the edge of the near ring to 6 km; ground texture with fields, woods and the built-up area.
 // Frame as in near-ring.js: 1 unit = 1 m, x east, z south, north = -z, origin = build site.

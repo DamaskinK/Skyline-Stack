@@ -1,3 +1,11 @@
+/*
+ * File:    js/config.ts
+ * Project: Skyline Stack, semester project, course Computer Graphics
+ * Author:  Kostiantyn Damaskin
+ * Version: 2.0.0
+ * Date:    2026-12-21
+ * Purpose: All balance numbers and technical constants of the game.
+ */
 // All balance numbers live here. Difficulty presets scale a few of them at runtime.
 import type { DrawKind, WeatherProfile, BlockKind, BlockType, Difficulty, DifficultyId, Weather, WeatherKind, WeatherCycle } from './types.js';
 

@@ -1,3 +1,11 @@
+/*
+ * File:    js/csm.ts
+ * Project: Skyline Stack, semester project, course Computer Graphics
+ * Author:  Kostiantyn Damaskin
+ * Version: 2.0.0
+ * Date:    2026-12-21
+ * Purpose: Three cascaded shadow maps for the High quality preset.
+ */
 // 3-Cascade Cascaded Shadow Maps (CSM) for High quality:
 //   Cascade 0 (near):  the real `sun` DirectionalLight (26 m box @ 2048 -> 2.5 cm/texel; 44 m in flight/FreeCam)
 //   Cascade 1 (mid):   shadow-only helper DirectionalLight `csmMid` (90 m box @ 2048 -> 8.8 cm/texel; ~130 m in flight)

@@ -1,3 +1,11 @@
+/*
+ * File:    js/world.ts
+ * Project: Skyline Stack, semester project, course Computer Graphics
+ * Author:  Kostiantyn Damaskin
+ * Version: 2.0.0
+ * Date:    2026-12-21
+ * Purpose: Renderer, scene, camera, sun, sky, fog, shadows and the drawn road traffic.
+ */
 // The city around the tower: renderer, sky, ground, roads, traffic, props, background and moving sky life.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';

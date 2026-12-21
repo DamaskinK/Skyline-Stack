@@ -1,3 +1,11 @@
+/*
+ * File:    js/strings.ts
+ * Project: Skyline Stack, semester project, course Computer Graphics
+ * Author:  Kostiantyn Damaskin
+ * Version: 2.0.0
+ * Date:    2026-12-21
+ * Purpose: Every text the player reads, with the About information of the project.
+ */
 // Every text the player reads, in one place, so Slovak or Russian can be added later.
 // Static texts in index.html carry data-t="key" (inner HTML) or data-t-aria="key" (aria-label); applyStrings() fills them.
 // Dynamic texts are the functions at the bottom. Voice: short, plain, sentence case; buttons say what they do.

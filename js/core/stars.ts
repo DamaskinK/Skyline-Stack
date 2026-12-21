@@ -1,3 +1,11 @@
+/*
+ * File:    js/core/stars.ts
+ * Project: Skyline Stack, semester project, course Computer Graphics
+ * Author:  Kostiantyn Damaskin
+ * Version: 2.0.0
+ * Date:    2026-12-21
+ * Purpose: Star rules, level progress and the high-score list.
+ */
 // Star rules and level progress as pure functions, so they run in Node tests. No storage here (see js/settings.js).
 // Stars add up: 1 = target reached, +1 = at most one life lost, +1 = at least half the landings perfect.
 
