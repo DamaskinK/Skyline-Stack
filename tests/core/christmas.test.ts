@@ -2,7 +2,7 @@
 // garlands on the streets of a plot, the balcony bays, and the fireworks as a function of time.
 import { describe, expect, it } from 'vitest';
 import { festiveSnow, inSeason, parseFlag, xmasActive, sanitizeMode, planMarket, planGarlands, panelBalconies, pickBalconies, spaceOf, clearOf, stallRing, rinkRing, hutRing, treeRing, rayWall, toSolid, spanPose, skaterAt, visitorAt } from '../../js/core/christmas.js';
-import { planShow, burstSize, burstLive, litAt, sparkAt, sparkVelocity, KINDS } from '../../js/core/fireworks.js';
+import { planShow, burstSize, burstLive, litAt, framedAt, sparkAt, sparkVelocity, KINDS } from '../../js/core/fireworks.js';
 import { CHRISTMAS } from '../../js/config.js';
 import { need } from './helpers.js';
 import { planNearRing, towerCircles } from '../../js/core/placement.js';
@@ -144,11 +144,35 @@ describe('fireworks (S0017 02: the New Year show along the finale)', () => {
   });
   it('opens every shell ahead of the camera, in view, and above the roofs', () => {
     for (const b of show.bursts) {
-      const { p, l } = path.pose(b.t0 + 0.6), fx = l[0] - p[0], fz = l[2] - p[2], dx = b.at[0] - p[0], dz = b.at[2] - p[2];
-      expect((fx * dx + fz * dz) / Math.hypot(fx, fz) / Math.hypot(dx, dz)).toBeGreaterThan(Math.cos(0.5));   // within ~29 degrees of the look direction
+      const { p, l } = path.pose(b.t0 + CHRISTMAS.fireworks.aim), fx = l[0] - p[0], fz = l[2] - p[2], dx = b.at[0] - p[0], dz = b.at[2] - p[2];
+      expect((fx * dx + fz * dz) / Math.hypot(fx, fz) / Math.hypot(dx, dz)).toBeGreaterThan(Math.cos(0.6));   // within the half width of the frame
       expect(b.at[1]).toBeGreaterThanOrEqual(CHRISTMAS.fireworks.lowest - 0.01);
     }
   });
+  // S0017 04: a straight flyover and one that circles a tower, as the finale does between its passes
+  const orbit = { dur: 80, pose: (t: number) => { const a = t * 0.08; return { p: [Math.sin(a) * 160, 95, Math.cos(a) * 160] as [number, number, number], l: [0, 30, 0] as [number, number, number] }; } };
+  for (const [name, P] of [['straight', path], ['circling', orbit]] as const) {
+    const sh = planShow(P, flat, 'high'), cres = P.dur - 1.2 - CHRISTMAS.fireworks.crescendo.sec;
+    it(`keeps 3 to 6 shells in the frame through the ${name} flyover and 10 or more in the crescendo`, () => {
+      const mid: number[] = [], end: number[] = [];
+      for (let t = 6; t < cres; t += 0.5) mid.push(framedAt(sh, P, t));
+      for (let t = cres + 3; t < P.dur - 1.5; t += 0.5) end.push(framedAt(sh, P, t));
+      expect(Math.min(...mid)).toBeGreaterThanOrEqual(1);
+      expect(mid.filter((n) => n >= 3 && n <= 7).length / mid.length).toBeGreaterThan(0.75);
+      expect(Math.max(...end)).toBeGreaterThanOrEqual(12);
+      expect(end.filter((n) => n >= 10).length).toBeGreaterThanOrEqual(4);   // 10+ at once for at least 2 s
+    });
+    it(`mixes low shells over the roofs and high ones (${name})`, () => {
+      // low: close and under 100 m over the ground; high: far out in the top band of the frame (v: -1 its lower edge, +1 its upper edge), as the finale camera looks down on the towers
+      const vf = CHRISTMAS.fireworks.fov / 2 * Math.PI / 180, row = sh.bursts.map((b) => {
+        const { p, l } = P.pose(b.t0 + CHRISTMAS.fireworks.aim), up = (q: number[]): number => Math.atan2(q[1] - p[1], Math.hypot(q[0] - p[0], q[2] - p[2]));
+        return { v: (up(b.at) - up(l)) / vf, d: Math.hypot(b.at[0] - p[0], b.at[2] - p[2]), above: b.at[1] - b.ground };
+      });
+      const low = row.filter((r) => r.d < 420 && r.above <= 100), high = row.filter((r) => r.v > 0.5 && r.d > 450);
+      expect(low.length / row.length).toBeGreaterThan(0.25); expect(high.length / row.length).toBeGreaterThan(0.3);
+      expect(Math.min(...row.map((r) => r.above))).toBeGreaterThanOrEqual(CHRISTMAS.fireworks.lowest - 0.01);
+    });
+  }
   it('costs less on Low: fewer sparks and trail points per shell', () => {
     const low = planShow(path, flat, 'low');
     expect(low.bursts.length).toBe(show.bursts.length);

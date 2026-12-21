@@ -62,9 +62,9 @@ for (let t = 0; t <= dur - 0.5; t += 1) {
     const c = window.__debug.camera.position, d = {}; for (const [id, r] of Object.entries(real)) d[id] = Math.hypot(c.x - r.x, c.z - r.z);
     const fw = window.__debug.scene.getObjectByName('fireworks'); let lit = 0;
     if (fw) { const col = fw.geometry.attributes.color; if (col) { for (let i = 0; i < col.count; i++) if (col.getX(i) + col.getY(i) + col.getZ(i) > 0.05) lit++; } else lit = fw.userData.lit?.(window.__game.finale.t) ?? -1; }
-    return { d, lit, calls: window.__debug.info().calls };
+    return { d, lit, framed: fw?.userData.framed?.(window.__game.finale.t) ?? -1, calls: window.__debug.info().calls };
   }, towers.real);
-  fw.push({ t, lit: s.lit, calls: s.calls });
+  fw.push({ t, lit: s.lit, framed: s.framed, calls: s.calls });
   for (const [id, d] of Object.entries(s.d)) if (!near[id] || d < near[id].d) near[id] = { t, d };
 }
 if (!Object.keys(near).length) for (const kv of opt('passes', '').split(',').filter(Boolean)) { const [id, t] = kv.split(':'); near[id] = { t: +t, d: NaN }; }   // a build without real towers: shots at given times
@@ -77,6 +77,10 @@ console.log('INFO lit sparks per second', fw.map((f) => f.lit).join(' '));
 if (xmas) {
   const busy = fw.filter((f) => f.t >= 5 && f.lit > 0).length / fw.filter((f) => f.t >= 5).length;
   ok('fireworks run through the whole flyover (sparks lit in at least 80 % of the seconds after 5 s)', busy >= 0.8, `${Math.round(busy * 100)} %`);
+  const mid = fw.filter((f) => f.t >= 6 && f.t < dur - 14), end = fw.filter((f) => f.t >= dur - 10 && f.t < dur - 1.5);
+  console.log('INFO shells in the frame per second', fw.map((f) => f.framed).join(' '));
+  ok('3 to 7 shells in the frame through the flyover (75 % of the seconds)', mid.filter((f) => f.framed >= 3 && f.framed <= 7).length / mid.length >= 0.75, `${Math.round(100 * mid.filter((f) => f.framed >= 3 && f.framed <= 7).length / mid.length)} %, min ${Math.min(...mid.map((f) => f.framed))}`);
+  ok('10 or more shells in the frame at once in the crescendo', Math.max(...end.map((f) => f.framed)) >= 10, `max ${Math.max(...end.map((f) => f.framed))}`);
   const endPeak = Math.max(...fw.filter((f) => f.t >= dur - 12).map((f) => f.lit)), midPeak = Math.max(...fw.filter((f) => f.t >= 10 && f.t < dur - 15).map((f) => f.lit));
   ok('a crescendo at the end (more sparks than anywhere in the middle)', endPeak > midPeak * 1.5, `${endPeak} vs ${midPeak}`);
 }

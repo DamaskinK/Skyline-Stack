@@ -31,34 +31,58 @@ export function showTimes(dur: number, seed: number = CHRISTMAS.fireworks.seed):
   for (let t = F.from; t < cres;) {
     const n = 1 + Math.floor(r() * F.salvo);                               // a salvo of 1..salvo shells, a few tenths apart
     for (let i = 0; i < n && t < cres; i++) { out.push(t); t += 0.18 + r() * 0.3; }
-    t += Math.min(3, F.every * n * (0.6 + r() * 0.8) - 0.3);              // the sky is never dark for long
+    t += Math.min(1.6, F.every * n * (0.6 + r() * 0.8) - 0.3);            // the sky is never dark for long
   }
   for (let t = Math.max(cres, F.from); t < end; t += F.crescendo.every * (0.6 + r() * 0.8)) out.push(t);
   return out;
 }
 
-/** The show of a finale: every burst placed ahead of the camera at its time, above the ground. `quality` picks sparks per burst and trail points. */
+/** The show of a finale: every burst placed in the frame of the camera at its time, above the ground. About two in five open low over the roofs,
+ *  close to the camera, the rest high and further out. `quality` picks sparks per burst and trail points. */
 export function planShow(path: CameraPath, ground: (x: number, z: number) => number, quality: string, seed: number = CHRISTMAS.fireworks.seed): Show {
   const F = CHRISTMAS.fireworks, r = rng(seed), bursts: Burst[] = [];
-  const cres = path.dur - 1.2 - F.crescendo.sec;
+  const cres = path.dur - 1.2 - F.crescendo.sec, vf = F.fov / 2 * Math.PI / 180, hf = Math.atan(Math.tan(vf) * F.aspect);
   for (const t0 of showTimes(path.dur, seed)) {
-    const { p, l } = path.pose(Math.min(path.dur, t0 + 0.6));            // where the camera will be looking when the shell opens
-    let dx = l[0] - p[0], dz = l[2] - p[2]; const h = Math.hypot(dx, dz) || 1; dx /= h; dz /= h;
-    const cr = t0 >= cres ? 0.7 : 1;                                     // the crescendo packs closer round the middle of the frame
-    const yaw = (r() * 2 - 1) * F.yaw * cr, cy = Math.cos(yaw), sy = Math.sin(yaw), fx = dx * cy - dz * sy, fz = dx * sy + dz * cy;
-    // a ray in the upper half of the frame; when the burst would be too low on it, it moves out along the same ray (so it stays in view)
-    const pitch0 = Math.atan2(l[1] - p[1], h), pitch = Math.max(pitch0 + F.pitch[0] + r() * (F.pitch[1] - F.pitch[0]), Math.min(0.04, pitch0 + F.pitch[1]));
-    let d = (F.distMin + r() * (F.distMax - F.distMin)) * (0.6 + 0.4 * cr);
-    const g0 = ground(p[0] + fx * d, p[2] + fz * d), low = g0 + F.minAbove - p[1];
-    if (p[1] + d * Math.sin(pitch) < g0 + F.minAbove && pitch > 0.01) d = Math.min(F.distCap, low / Math.sin(pitch));
-    const x = p[0] + fx * d * Math.cos(pitch), z = p[2] + fz * d * Math.cos(pitch);
-    const dh = d * Math.cos(pitch), g = ground(x, z), top = p[1] + dh * Math.tan(pitch0 + 0.27);   // `top`: a shell radius below the upper edge of the frame there
-    const y = Math.max(g + F.lowest, Math.min(g + F.maxAbove, top, Math.max(g + F.minAbove, p[1] + d * Math.sin(pitch))));
-    const kind = t0 >= cres && r() < 0.35 ? 'crackle' : kindOf(r());
+    const { p, l } = path.pose(Math.min(path.dur, t0 + F.aim));         // where the camera is while the shell is at its fullest
+    // the heading: the camera's look over the shell's life (when it turns, the shell sits between where it looks first and last, and nearer the middle)
+    const head = (t: number): number[] => { const q = path.pose(Math.min(path.dur, t)), ex = q.l[0] - q.p[0], ez = q.l[2] - q.p[2], el = Math.hypot(ex, ez) || 1; return [ex / el, ez / el]; };
+    const h0 = head(t0 + 0.3), h1 = head(t0 + 2.2), turn = Math.acos(Math.max(-1, Math.min(1, h0[0] * h1[0] + h0[1] * h1[1])));
+    let dx = h0[0] + h1[0], dz = h0[1] + h1[1]; const hl = Math.hypot(dx, dz); if (hl < 1e-3) { dx = h1[0]; dz = h1[1]; } else { dx /= hl; dz /= hl; }
+    const h = Math.hypot(l[0] - p[0], l[2] - p[2]) || 1;
+    const pa = path.pose(Math.min(path.dur, t0 + 0.3)).p, pb = path.pose(Math.min(path.dur, t0 + 2.2)).p;
+    const ahead = Math.max(0, ((pb[0] - pa[0]) * dx + (pb[2] - pa[2]) * dz) / 1.9) * 1.5;   // m/s the camera flies towards the shell: it opens that much further out, so it is not overflown
+    const cr = t0 >= cres, kind: BurstKind = cr && r() < 0.35 ? 'crackle' : kindOf(r()), K = F.kinds[kind];
+    const low = r() < F.lowShare, T = low ? F.low : F.high;
+    const wide = Math.max(0.05, hf * F.spread * (cr ? 0.8 : 1) - turn / 2), yaw = -wide + r() * wide * (1 + F.right);   // positive yaw is to the right, where the credits scroll: mostly left of them
+    const cy = Math.cos(yaw), sy = Math.sin(yaw), fx = dx * cy - dz * sy, fz = dx * sy + dz * cy;
+    // low shells close over the roofs, high ones far out; then fitted into the frame: a low one whole, a high one at least 40 % of its reach under the
+    // top edge (its sparks fall into view). The finale camera looks down on the towers, so a high shell stands in the top band of the frame.
+    const pitch0 = Math.atan2(l[1] - p[1], h), d = T.dist[0] + r() * (T.dist[1] - T.dist[0]) + ahead, x = p[0] + fx * d, z = p[2] + fz * d, g = ground(x, z);
+    const m = Math.atan(K.speed / K.drag * (low ? 0.75 : 0.4) / d), top = pitch0 + vf - m, bottom = pitch0 - vf + m;
+    let y = g + T.above[0] + r() * (T.above[1] - T.above[0]);
+    if (Math.atan2(y - p[1], d) > top) y = p[1] + d * Math.tan(top);
+    if (Math.atan2(y - p[1], d) < bottom) y = p[1] + d * Math.tan(bottom);
+    y = Math.max(g + F.lowest, Math.min(g + F.maxAbove, y));
     const col = kind === 'willow' ? GOLD : pick(r, PALETTE), col2 = kind === 'crackle' ? [1, 0.95, 0.8] as V3 : pick(r, PALETTE);
     bursts.push({ t0, at: [x, y, z], ground: g, kind, col, col2, tilt: r() * 1.2 - 0.6, spin: r() * Math.PI * 2 });
   }
   return { bursts, sparks: F.sparks[quality] ?? F.sparks.high, trail: F.trail[quality] ?? F.trail.high };
+}
+
+/** How many bursts are open (sparks alive) at time t with their middle inside the frame of the finale camera (`fov` vertical degrees, `aspect`). */
+export function framedAt(show: Show, path: CameraPath, t: number, fov: number = CHRISTMAS.fireworks.fov, aspect: number = CHRISTMAS.fireworks.aspect): number {
+  const { p, l } = path.pose(Math.min(path.dur, t)), f = [l[0] - p[0], l[1] - p[1], l[2] - p[2]], fl = Math.hypot(f[0], f[1], f[2]) || 1;
+  const fw = [f[0] / fl, f[1] / fl, f[2] / fl], rl = Math.hypot(fw[0], fw[2]) || 1, rt = [-fw[2] / rl, 0, fw[0] / rl];
+  const up = [rt[1] * fw[2] - rt[2] * fw[1], rt[2] * fw[0] - rt[0] * fw[2], rt[0] * fw[1] - rt[1] * fw[0]], ty = Math.tan(fov / 2 * Math.PI / 180), tx = ty * aspect;
+  let n = 0;
+  for (const b of show.bursts) {
+    const age = t - b.t0; if (age < 0 || age > CHRISTMAS.fireworks.kinds[b.kind].life) continue;
+    const q = [b.at[0] - p[0], b.at[1] - p[1], b.at[2] - p[2]], zz = q[0] * fw[0] + q[1] * fw[1] + q[2] * fw[2];
+    if (zz <= 1) continue;
+    const xx = (q[0] * rt[0] + q[2] * rt[2]) / zz, yy = (q[0] * up[0] + q[1] * up[1] + q[2] * up[2]) / zz;
+    if (Math.abs(xx) <= tx && Math.abs(yy) <= ty) n++;
+  }
+  return n;
 }
 
 /** Particles of one burst: the rocket head and its trail, the flash and the sparks. */

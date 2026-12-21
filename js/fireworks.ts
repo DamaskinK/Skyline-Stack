@@ -3,7 +3,7 @@
 // the vertex shader moves it for the time uniform: one Points object, one draw call, nothing rewritten per frame. Exists only for the finale.
 import * as THREE from 'three';
 import { CHRISTMAS } from './config.js';
-import { planShow, burstSize, sparkVelocity, sparkAt, litAt, KINDS, type CameraPath, type Show } from './core/fireworks.js';
+import { planShow, burstSize, sparkVelocity, sparkAt, litAt, framedAt, KINDS, type CameraPath, type Show } from './core/fireworks.js';
 import { Sfx } from './audio.js';
 
 const VERT = /* glsl */`
@@ -84,6 +84,7 @@ export class Fireworks {
     // for checks: burst times, sparks alive and the middle of the lit sparks at a time
     this.points.userData.times = show.bursts.map((b) => b.t0);
     this.points.userData.lit = (t: number): number => litAt(show, t);
+    this.points.userData.framed = (t: number): number => framedAt(show, path, t);   // shells open in the camera's frame
     this.points.userData.middle = (t: number): number[] | null => {
       let x = 0, y = 0, z = 0, m = 0;
       for (const b of show.bursts) for (let i = 0; i < show.sparks; i += 8) { const s = sparkAt(b, sparkVelocity(b, i, show.sparks), t); if (s && s.a > 0.3) { x += s.p[0]; y += s.p[1]; z += s.p[2]; m++; } }

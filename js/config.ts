@@ -246,15 +246,17 @@ export const CHRISTMAS = {
   // line (in the upper half of the frame), at least `minAbove` m over the ground: farther out along the same ray when it would be lower, up to `distCap`;
   // when that is still above the frame it comes down to the frame's edge, but never lower than `lowest` m. Each kind: spark speed (m/s), life (s), drag (1/s), gravity (m/s^2), share of the show.
   fireworks: {
-    hour: 20.4, seed: 20261231, from: 2.5, every: 1.05, salvo: 3, crescendo: { sec: 11, every: 0.22 },
-    sparks: { high: 110, medium: 90, low: 44 } as Record<string, number>, trail: { high: 8, medium: 6, low: 3 } as Record<string, number>,
-    size: 8.5, gain: 1.8, rise: 1.4, flash: 0.2, lowLook: { size: 1.7, gain: 1.4 },   // Low: fewer sparks and no bloom, so each is bigger and brighter
-    distMin: 320, distMax: 620, distCap: 1100, yaw: 0.45, pitch: [0.06, 0.24] as [number, number], minAbove: 90, lowest: 45, maxAbove: 420,
+    hour: 20.4, seed: 20261231, from: 2.5, every: 0.62, salvo: 3, crescendo: { sec: 12, every: 0.13 },   // S0017 04: 3-6 shells in the frame through the flyover, 10+ in the crescendo
+    sparks: { high: 120, medium: 96, low: 46 } as Record<string, number>, trail: { high: 8, medium: 6, low: 3 } as Record<string, number>,
+    size: 12, gain: 1.8, rise: 1.4, flash: 0.2, lowLook: { size: 1.7, gain: 1.4 },   // Low: fewer sparks and no bloom, so each is bigger and brighter
+    fov: 50, aspect: 16 / 9, aim: 1.0, spread: 0.72, right: 0.3,   // shells are placed in the frame the finale camera has `aim` s after they open, within `spread` of its half width, left of the middle and up to `right` of that on the right (the credits scroll there)
+    lowShare: 0.4, low: { above: [50, 95] as [number, number], dist: [200, 380] as [number, number] }, high: { above: [140, 320] as [number, number], dist: [480, 1000] as [number, number] },
+    lowest: 45, maxAbove: 420,
     kinds: {
-      peony: { speed: 80, life: 3.0, drag: 1.5, gravity: 10, share: 0.34 },
-      ring: { speed: 86, life: 2.7, drag: 1.5, gravity: 8, share: 0.2 },
-      willow: { speed: 62, life: 4.8, drag: 2.2, gravity: 6, share: 0.24 },
-      crackle: { speed: 56, life: 2.6, drag: 1.9, gravity: 11, share: 0.22 },
+      peony: { speed: 145, life: 3.0, drag: 1.5, gravity: 10, share: 0.34 },
+      ring: { speed: 155, life: 2.7, drag: 1.5, gravity: 8, share: 0.2 },
+      willow: { speed: 110, life: 4.8, drag: 2.2, gravity: 6, share: 0.24 },
+      crackle: { speed: 100, life: 2.6, drag: 1.9, gravity: 11, share: 0.22 },
     },
   },
 };
