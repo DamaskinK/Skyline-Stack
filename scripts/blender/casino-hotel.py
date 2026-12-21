@@ -120,7 +120,7 @@ def paint_sheet(folder, seed=5):
     bm_ = 1.54; sl, B, Y, I, X = strip('low', bm_); rows = np.array([1.3, 2.2, 3.0, 5.6]); row = np.digitize(Y, rows); pane = row * BAYS + I
     tint = 1 + rng.normal(0, 0.05, 5 * BAYS); tiltx, tilty = rng.normal(0, 1, 5 * BAYS), rng.normal(0, 1, 5 * BAYS)
     curtain = np.array([0, 0, 1, 1, 0, 0, 0, 1, 1, 1, 0, 0, 1, 0, 0, 1], bool); lattice = np.array([0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0], bool)
-    glass = np.ones(Y.shape + (3,)) * rgb(0x4f7d97)
+    glass = np.ones(Y.shape + (3,)) * rgb(0x6f9fa8)
     glass = glass * (0.82 + 0.06 * Y)[..., None]
     folds = 0.5 + 0.28 * np.sin(X * 2 * PI / 0.23 + 2.6 * np.sin(I * 2.1 + X * 4.1)) + 0.22 * np.sin(X * 2 * PI / 0.41 + I * 1.7); cu = curtain[I] & (Y > 1.3)
     glass = np.where(cu[..., None], glass * 0.45 + rgb(0xb9cfd3) * (0.38 + 0.12 * folds)[..., None], glass)
@@ -133,7 +133,7 @@ def paint_sheet(folder, seed=5):
     sash = np.isin(I % 4, (1, 2)) & (row == 2); fr = sash & ((dv < 0.085) | (np.minimum(Y - 2.2, 3.0 - Y) < 0.085)); c[fr] = rgb(0xc9cfd2)
     lit = rng.random(BAYS) < 0.72; em = np.where(isg & lit[I], np.where(cu, 0.62, 0.42) * (0.65 + 0.12 * Y), 0.0); em = np.where(lat & lit[I], em * 1.5, em) * (1 - J) * ~fr
     col_e = np.where(cu[..., None], warm, 0.75 * warm + 0.25 * cool)
-    put(sl, c, np.where(fr, 0.4, np.where(isg, 0.07 + 0.2 * cu, 0.09)), np.where(fr, 0.2, np.where(isg, np.where(cu, 0.35, 0.65), 0.35)), col_e * em[..., None],
+    put(sl, c, np.where(fr, 0.4, np.where(isg, 0.07 + 0.2 * cu, 0.09)), np.where(fr, 0.2, np.where(isg, np.where(cu, 0.2, 0.3), 0.2)), col_e * em[..., None],
         -J + 0.6 * fr, tiltx[pane] * ~fr, tilty[pane] * ~fr)
     # ---- shops: fascia on top, glass with displays, doors in light frames
     sl, B, Y, I, X = strip('shop', bm_); top = 2.6; isg = Y < top; tint = 1 + rng.normal(0, 0.08, BAYS); door = np.isin(I, (4, 5, 12)); blind = np.isin(I, (1, 9, 10, 14))
@@ -148,13 +148,13 @@ def paint_sheet(folder, seed=5):
     # ---- hotel windows, three rows of 16 bays; a room has two bays
     for k in range(3):
         bw = 1.467; sl, B, Y, I, X = strip(f'win{k}', bw); tint = 1 + rng.normal(0, 0.07, BAYS); cur = rng.random(BAYS) < 0.55; side = rng.random(BAYS) < 0.5; room = rng.random(BAYS // 2) < 0.42
-        c = np.ones(Y.shape + (3,)) * rgb(0x7f9cb2) * (0.8 + 0.2 * Y)[..., None] * tint[I][..., None]
+        c = np.ones(Y.shape + (3,)) * rgb(0xa9c4d6) * (0.8 + 0.2 * Y)[..., None] * tint[I][..., None]
         xs = np.where(side[I], X, bw - X); cm = cur[I] & (xs < 0.55); fold = 0.5 + 0.5 * np.sin(X * 2 * PI / 0.14)
         c = np.where(cm[..., None], c * 0.35 + rgb(0xd5dee2) * (0.5 + 0.12 * fold)[..., None], c)
         dv = np.minimum(X, bw - X); de = np.minimum(Y, 1.5 - Y); J = np.maximum(line(dv, 0.035), line(de, 0.03)); sh = (I % 3 == 1) & ((np.abs(dv - 0.07) < 0.03) | (np.abs(de - 0.07) < 0.03))
         c = mixc(c, rgb(0x2a2f35), J); c = np.where((sh & (J < 0.5))[..., None], rgb(0x596169), c)
         em = np.where(room[(I // 2) % (BAYS // 2)], np.where(cm, 0.95, 0.7) * (0.7 + 0.25 * Y), 0.0) * (1 - J)
-        put(sl, c, np.where(cm, 0.2, 0.06) + 0.3 * J, np.where(cm, 0.3, 0.6) * (1 - J), warm[None, None] * em[..., None], -J, rng.normal(0, 1, BAYS)[I], rng.normal(0, 1, BAYS)[I])
+        put(sl, c, np.where(cm, 0.2, 0.06) + 0.3 * J, np.where(cm, 0.15, 0.3) * (1 - J), warm[None, None] * em[..., None], -J, rng.normal(0, 1, BAYS)[I], rng.normal(0, 1, BAYS)[I])
     # ---- black glass panels 1.47 x 1.6 m
     bw = 1.467; sl, B, Y, I, X = strip('panel', bw); r = (Y > 1.6).astype(int); pane = r * BAYS + I; tint = 1 + rng.normal(0, 0.09, 2 * BAYS)
     c = np.ones(Y.shape + (3,)) * rgb(0x22272e) * (0.92 + 0.16 * noise[sl])[..., None] * tint[pane][..., None]
@@ -162,14 +162,14 @@ def paint_sheet(folder, seed=5):
     put(sl, c, 0.14 + 0.25 * J, 0.35 + 0 * Y, None, -J, rng.normal(0, 0.8, 2 * BAYS)[pane], rng.normal(0, 0.8, 2 * BAYS)[pane])
     # ---- stair glass: the sheet holds three panels of 7.4 m (5 panes, 2 rows a storey), the flights show through
     h = STRIPS['stair']; sl, B, Y, I, X = strip('stair', 1.0); W3 = 7.4; x = (B / BAYS * 3) % 1 * W3; per = np.floor(B / BAYS * 3).astype(int); pw = W3 / 5; ip = np.floor(x / pw).astype(int); rr = (Y > 1.6).astype(int); pane = (per * 5 + ip) * 2 + rr
-    tint = 1 + rng.normal(0, 0.05, 30); c = np.ones(Y.shape + (3,)) * rgb(0x446f7d) * (0.9 + 0.2 * noise[sl])[..., None] * tint[pane][..., None]
+    tint = 1 + rng.normal(0, 0.05, 30); c = np.ones(Y.shape + (3,)) * rgb(0x4f8b9c) * (0.9 + 0.2 * noise[sl])[..., None] * tint[pane][..., None]
     run = np.clip((x - 1.3) / 4.6, 0, 1); f1 = np.abs(Y - 0.12 - 1.6 * run) < 0.17; f2 = np.abs(Y - 1.72 - 1.6 * (1 - run)) < 0.13; f2 |= np.abs(Y + 3.2 - 1.72 - 1.6 * (1 - run)) < 0.13
     rail = (np.abs(Y - 1.0 - 1.6 * run) < 0.03); slab = (np.abs(Y - 0.12) < 0.14) & (x < 1.5) | (np.abs(Y - 1.72) < 0.14) & (x > 5.7)
     c = np.where(f2[..., None], c * 0.75 + rgb(0x9cc4c9) * 0.22, c); c = np.where((f1 | slab)[..., None], c * 0.45 + rgb(0xb4d6d8) * 0.5, c); c = np.where(rail[..., None], c * 0.6 + 0.2, c)
     under = (Y < 0.12 + 1.6 * run - 0.17) & (Y > 1.6 * run - 0.75); c = np.where(under[..., None], c * 0.82, c)
     dv = np.minimum(x % pw, pw - x % pw); dh = np.minimum(np.abs(Y - 1.6), np.minimum(Y, 3.2 - Y)); J = np.maximum(line(dv, 0.022), line(dh, 0.022)); c = mixc(c, rgb(0x2b3a42), J)
     em = (0.26 + 0.34 * (f1 | slab) + 0.12 * f2) * (1 - J)
-    put(sl, c, 0.06 + 0.3 * J, 0.5 * (1 - J), (0.6 * warm + 0.4 * cool)[None, None] * em[..., None], -J, rng.normal(0, 1, 30)[pane], rng.normal(0, 1, 30)[pane])
+    put(sl, c, 0.06 + 0.3 * J, 0.3 * (1 - J), (0.6 * warm + 0.4 * cool)[None, None] * em[..., None], -J, rng.normal(0, 1, 30)[pane], rng.normal(0, 1, 30)[pane])
     up = lambda a: a[::-1]                                                  # painted from the bottom; image row 0 is the top
     N = fk._normal_from_height(up(H), 0.7); N[..., 0] += 0.0055 * up(TX_); N[..., 1] += 0.0055 * up(TY)
     orm = np.stack([np.ones_like(R), R, M], -1); P = {k: os.path.join(folder, f'sheet_{k}.png') for k in ('col', 'nrm', 'orm', 'emit')}
