@@ -47,7 +47,7 @@ for (const [from, to] of hops) {
     }, 5);
   });
   await page.waitForFunction((n) => window.__game.tower && window.__game.tower.n >= n, floors, { timeout: 120000 }); await page.waitForTimeout(1500);   // the camera follows the tower up
-  await page.evaluate(() => { clearInterval(window.__bot); document.getElementById('btnQuit').click(); });
+  await page.evaluate(() => { clearInterval(window.__bot); document.getElementById('btnPause').click(); document.getElementById('btnQuit').click(); document.querySelector('#pauseAsk [data-ask="yes"]').click(); });   // S0024: quitting a run with floors asks first
   await page.waitForTimeout(800);
   // 2. record, then play the next plot from the map
   await page.evaluate(() => {
