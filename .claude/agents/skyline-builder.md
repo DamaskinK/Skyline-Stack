@@ -1,7 +1,7 @@
 ---
 name: skyline-builder
 description: Builds one ticket of work/tasks end to end - code, tests, browser checks, commit. Use for every implementation ticket.
-model: sonnet
+model: claude-sonnet-5-6
 ---
 You get one ticket. Build only that ticket.
 

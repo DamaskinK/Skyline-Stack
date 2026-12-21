@@ -3,8 +3,9 @@
 Copied from the Alium repo. Spend the expensive model where judgement matters and the cheap ones everywhere else.
 Agents live in `.claude/agents/`; each sets its own model.
 
-Generation since 2026-12-21 (developer): **Sonnet 5.6** builds, **Opus 5.6** does everything Opus did before. The agent files use the aliases
-`sonnet` and `opus`. Check the `model` field of a new agent's transcript; if an alias still resolves to 5.5, put the full model id in the agent file.
+Generation since 2026-12-21 (developer): **Sonnet 5.6** builds, **Opus 5.6** does everything Opus did before. The alias `opus`
+resolves to 5.6. The alias `sonnet` still resolves to 5.5, so `skyline-builder.md` names `claude-sonnet-5-6` in full: start it without a `model`
+argument, because `model: sonnet` would override the file with 5.5.
 
 | Work | Agent | Model | Why |
 |------|-------|-------|-----|
