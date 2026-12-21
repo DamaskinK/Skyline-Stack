@@ -51,6 +51,7 @@ export const ROOF_COLORS = [0xb4573c, 0xa84c36, 0x9a5a44, 0x8a4a3a, 0xc0623f, 0x
 // ground heights: every layer a real step above the one below, plus a depth bias for the far distance
 export const LAYER = { ...LAYER_Y, plaza: GROUND_Y.walk };   // bike lanes and their paint sit above roads and footway
 export const BIAS = { urban: 1, park: 2, square: 3.8, water: 3, road: 4, lot: 4.5, bed: 5, path: 5.2, plaza: 7, basin: 9, bike: 6, mark: 8, oldtrack: 6.6 };   // the plaza top always wins over the flat layers around it
+const ROAD_KEYS = new Set<string>(['road', 'lot', 'mark', 'bike', 'oldtrack']);
 const CURB_COLOR = new THREE.Color(0xb9b4a8), RIM_COLOR = new THREE.Color(0xa8a498);
 
 // ── tiny geometry builder (non-indexed, world-space uv) ──
@@ -120,7 +121,9 @@ export function stripe(b: Builder, x0: number, z0: number, x1: number, z1: numbe
 
 export function material(map: THREE.Texture | null, o: THREE.MeshStandardMaterialParameters = {}): THREE.MeshStandardMaterial { const m = new THREE.MeshStandardMaterial({ map, roughness: 1, ...o }); return m; }
 export function layerMat(map: THREE.Texture | null, key: keyof typeof BIAS, o: THREE.MeshStandardMaterialParameters = {}): THREE.MeshStandardMaterial {
-  const m = material(map, o); m.polygonOffset = true; m.polygonOffsetFactor = -BIAS[key]; m.polygonOffsetUnits = -BIAS[key]; return m;
+  const m = material(map, o); m.polygonOffset = true; m.polygonOffsetFactor = -BIAS[key]; m.polygonOffsetUnits = -BIAS[key];
+  if (ROAD_KEYS.has(key)) m.userData.snowRoad = true;   // S0017 04: under snow the carriageways, car parks, paint and tram tracks stay ploughed, dark and wet (js/weather-look.ts)
+  return m;
 }
 const distSeg = (px: number, pz: number, ax: number, az: number, bx: number, bz: number): number => { const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / l2)); return Math.hypot(px - ax - t * dx, pz - az - t * dz); };
 /** Concrete slabs of 2 m with joints and a little wear (the uv of the paved squares run 4 m to a tile); made on first use, always the same. */

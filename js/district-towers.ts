@@ -1,6 +1,6 @@
 // Finished towers of a district (S0002 ticket 04). Every counted plot keeps its tower at the plot's own position in the
-// city frame. Seen from the plot being played: inside REAL_M metres the tower is rebuilt from the real floor model
-// (foundation, facade blocks, crown); further away it is one instanced box on the far ring.
+// city frame, rebuilt from the floors the player stacked (foundation, block kinds, landings, crown). S0017 04: always the real
+// tower, also far away, because the flights and the finale pass them; the instanced far box is only left for `allReal: false`.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CFG, ENDLESS_COLORS } from './config.js';
@@ -14,7 +14,8 @@ import { cityById } from './levels.js';
 import { plotOf } from './core/district.js';
 import { People } from './fx.js';
 import { glowMats, farHazeMats } from './world.js';
-import type { BuildingTypeId, Plot, PlotStates } from './types.js';
+import type { BuildingTypeId, Plot, PlotStates, TowerShape } from './types.js';
+import { floorLook } from './core/tower-shape.js';
 
 export const REAL_M = 800;                 // the loaded rings: towers closer than this are built floor by floor
 const NEAR_FLAT_M = 300;                   // the near ring is flat; beyond it the ground follows the far-ring terrain
@@ -64,17 +65,20 @@ function mergeByMaterial(src: THREE.Object3D): THREE.Group {
   return out;
 }
 
-// A tower built from the real models; `floors` is the best height of that plot.
-function realTower(plot: Plot, floors: number, x: number, y: number, z: number, cityName: string): THREE.Group {
+// A tower built from the real models. With `shape` (S0017 01) it is the tower the player built: each floor's block kind, its landing offset
+// and the crown only when the target was reached; an old save without one shows `floors` plain floors of the plot's kit with a crown.
+function realTower(plot: Plot, floors: number, x: number, y: number, z: number, cityName: string, shape?: TowerShape): THREE.Group {
   const g = new THREE.Group();
   const bt = BUILDING_TYPES[plot.buildingType] || BUILDING_TYPES.panel;
   g.add(makeFoundation(0, 0, plot.buildingType, cityName, plot.id));
   let top: THREE.Object3D | null = null;
-  for (let i = 0; i < floors; i++) {
-    const m = makeBlockMesh(ENDLESS_COLORS[Math.floor(i / 5) % ENDLESS_COLORS.length], false, i % 3, bt.facade, undefined, plot.id);
-    m.position.set(0, CFG.FOUND_H + CFG.H * (i + 0.5), 0); g.add(m); top = m;
+  const n = shape ? shape.k.length : floors;
+  for (let i = 0; i < n; i++) {
+    const look = floorLook(shape ? shape.k[i] : 'normal', i, bt.facade);
+    const m = makeBlockMesh(look.color, look.golden, i % 3, look.style, undefined, look.themed ? plot.id : null);
+    m.position.set(shape ? shape.x[i] : 0, CFG.FOUND_H + CFG.H * (i + 0.5), shape ? shape.z[i] : 0); g.add(m); top = m;
   }
-  if (top) { const crown = makeCrown(plot.buildingType, plot.id); crown.position.y = CFG.H / 2; top.add(crown); }
+  if (top && (!shape || shape.crown)) { const crown = makeCrown(plot.buildingType, plot.id); crown.position.y = CFG.H / 2; top.add(crown); }
   const merged = mergeByMaterial(g); merged.position.set(x, y, z);
   return merged;
 }
@@ -106,8 +110,9 @@ function addFarTowers(far: FarTower[]): void {
 
 // Show the counted towers of `cityId` seen from `plotId` (the origin of the loaded scene). The plot being played is left out
 // unless `withCurrent` (the menu after a result shows it standing on its own site). `plots` = progress map plotId -> { counted, bestHeight }.
-// Returns the number of real and instanced towers { real, far }.
-export function showDistrictTowers(cityId: string, plotId: string | null, plots: PlotStates, { withCurrent = false } = {}): { real: number; far: number } {
+// `allReal` (default since S0017 04): every tower is built from the real models whatever its distance, because the flights, the menu and
+// the finale pass each one close; `allReal: false` makes towers beyond REAL_M far silhouettes. Returns the number of real and instanced towers { real, far }.
+export function showDistrictTowers(cityId: string, plotId: string | null, plots: PlotStates, { withCurrent = false, allReal = true } = {}): { real: number; far: number } {
   clearDistrictTowers();
   const city = cityById(cityId), list = city && city.district ? city.district.plots : [];
   const cur = list.find((p) => p.id === plotId), c0 = cur ? plotOffset(cityId, cur) : { x: 0, z: 0 };
@@ -117,8 +122,8 @@ export function showDistrictTowers(cityId: string, plotId: string | null, plots:
     const st = plotOf(plots, p.id);
     if (!st.counted || st.bestHeight <= 0 || (p.id === plotId && !withCurrent)) continue;
     const o = plotOffset(cityId, p), x = o.x - c0.x, z = o.z - c0.z, d = Math.hypot(x, z);
-    const y = d < NEAR_FLAT_M ? 0 : terrainY(o.x, o.z) - (d > REAL_M ? 0.5 : 0);   // terrainY works in the city frame; sink far silhouettes 0.5 m like far-city.ts so slopes never leave a gap
-    if (d <= REAL_M) { group.add(realTower(p, st.bestHeight, x, y, z, (city as { city: string }).city)); real++; }
+    const y = d < NEAR_FLAT_M ? 0 : terrainY(o.x, o.z) - (d > REAL_M && !allReal ? 0.5 : 0);   // terrainY works in the city frame; sink far silhouettes 0.5 m like far-city.ts so slopes never leave a gap
+    if (d <= REAL_M || allReal) { const t = realTower(p, st.bestHeight, x, y, z, (city as { city: string }).city, st.tower); t.name = `district-tower-${p.id}`; group.add(t); real++; }
     else far.push({ x, y, z, floors: st.bestHeight, type: p.buildingType });
   }
   if (far.length) addFarTowers(far);

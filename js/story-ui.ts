@@ -9,7 +9,7 @@ import { createDialogue, type Mood } from './dialogue-ui.js';
 import { Sfx } from './audio.js';
 import { Music } from './music.js';
 import { S } from './strings.js';
-import { loadStorySeen, saveStorySeen, loadDistrictProgress } from './settings.js';
+import { loadStorySeen, saveStorySeen, loadDistrictProgress, settings } from './settings.js';
 import { loadFreshGltf } from './assets.js';
 import { makePerson } from './fx.js';
 import { dressWorker } from './site-life.js';
@@ -25,6 +25,7 @@ import {
 } from './core/story.js';
 import { buildFinale, type Waypoint } from './core/finale-path.js';
 import { CityTiles } from './city-tiles.js';
+import { showDistrictTowers } from './district-towers.js';
 import { schedule, shownCount, blips, blipPitch } from './core/typewriter.js';
 import type { ShotInfo } from './core/flight-path.js';
 import type { Game, PlotGameResult } from './game.js';
@@ -353,7 +354,7 @@ export function createStory(game: Game) {
       const o = plotOffset(cityId, pd);
       const tx = o.x - catOff.x, tz = o.z - catOff.z, d = Math.hypot(tx, tz);
       const gy = d < 300 ? 0 : terrainY(o.x, o.z);
-      const h = CFG.FOUND_H + CFG.H * st.bestHeight;
+      const h = CFG.FOUND_H + CFG.H * (st.tower ? st.tower.k.length : st.bestHeight);   // S0017 01: the tower as built
       others.push({ x: tx, z: tz, gy, h });
     }
 
@@ -394,9 +395,10 @@ export function createStory(game: Game) {
   }
 
   let fireworks: Fireworks | null = null;      // S0006 14: the New Year fireworks of the Christmas finale
+  let finTowers: { cityId: string; plotId: string } | null = null;   // S0017 01: the finale shows every finished tower real
   function updateFinale(rdt: number, t: number): void {
     if (!finActive) return;
-    fireworks?.update(t, game.finale?.dur);
+    fireworks?.update(t, game.finale?.dur, game.camera?.position);
     crewMixer?.update(rdt);
     for (const w of crewWorkers) {
       w.phase += rdt * 5.2;
@@ -446,6 +448,7 @@ export function createStory(game: Game) {
     finBox.classList.remove('dlg-hide');
     cleanupCrew();
     fireworks?.dispose(); fireworks = null;
+    if (finTowers) { showDistrictTowers(finTowers.cityId, finTowers.plotId, cityProgress(loadDistrictProgress(), finTowers.cityId).plots); finTowers = null; }
     Music.finale(false);
     if (notifyDone) cb?.();
   }
@@ -555,8 +558,13 @@ export function createStory(game: Game) {
       startFinLine(0);
 
       const { path, faceYaw } = buildFinalePath(cityId, plotId);
+      // S0017 01: the flyover passes every finished tower close, so each one is the tower the player built (not the far silhouette of a box,
+      // a lit block and a mast that stands in beyond REAL_M); back to the usual set when the finale closes
+      showDistrictTowers(cityId, plotId, cityProgress(loadDistrictProgress(), cityId).plots, { allReal: true });
+      finTowers = { cityId, plotId };
       buildRoofCrew(faceYaw);
-      if (xmasOn()) { const top = game.tower?.top() ?? { x: 0, z: 0 }; fireworks = new Fireworks(scene, top.x, top.z, 0); }
+      // S0017 02: the New Year show along the whole flyover, planned on its camera path, with a crescendo at the end
+      if (xmasOn()) { const off = plotOffset(cityId, (cityById(cityId)?.district?.plots ?? []).find((p) => p.id === plotId) as Plot); fireworks = new Fireworks(scene, path, (x, z) => terrainY(x + off.x, z + off.z), settings.quality); }
       Music.finale(true);
       finEl.hidden = false;
       measureFin();

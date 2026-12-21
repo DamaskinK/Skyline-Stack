@@ -230,6 +230,9 @@ export const CHRISTMAS = {
     balconies: { high: 60, medium: 36, low: 16 } as Record<string, number>,
     lodDist: 150,                                                 // beyond this many metres (and on Low) the `_lod` meshes are used
   },
+  // S0017 03: the festive snowfall, a look only (js/xmas-snow.ts): flakes per preset in a box of `box` m round the camera, falling `fall` m/s,
+  // drifting `drift` m, `size` m across. One draw call; the flakes move on the GPU.
+  snowfall: { flakes: { high: 7000, medium: 5000, low: 2200 } as Record<string, number>, box: 56, fall: 1.7, drift: 1.4, size: 0.45 },
   snow: 0.85,                                                     // S0013 09: snow cover (0..1) the ground, lawns and roofs keep while the theme is on, whatever the weather
   glow: { stall: 1.2, tree: 2.2 },                                // night glow: times the street glow, like the winter trees
   sleigh: {                                                       // S0012 04: Santa's sleigh replaces the hot-air balloon (clockwise orbit, radius clears tower/crane/buildings)
@@ -237,7 +240,25 @@ export const CHRISTMAS = {
     emissive: 3.0, bellNear: 108, bellReset: 138, bellCooldown: 15, bellVol: 0.65,
     lod1: 110, lod2: 195,
   },
-  fireworks: { hour: 20.4, bursts: 14, from: 4, every: 5.2, sparks: 120, size: 5.5, gain: 1.9, life: 3.4, speed: 34, rise: 1.1, gravity: 16, distMin: 90, distMax: 330, heightMin: 70, heightMax: 210, seed: 20261231 },   // finale: light of the evening, bursts, first at t seconds, spacing, sparks per burst, point size, brightness, life, spark speed (m/s)
+  // S0017 02: the New Year show of the Christmas finale. Bursts are planned along the camera path (in view of the camera when they open) from `from` to
+  // the end: one every `every` s on average (salvos of up to `salvo`), then the crescendo of the last `crescendo.sec` s at `crescendo.every`. Sparks per
+  // burst and trail points per rocket by preset (Low has fewer). A burst opens `distMin..distMax` m ahead of the camera, `pitch` rad above its look
+  // line (in the upper half of the frame), at least `minAbove` m over the ground: farther out along the same ray when it would be lower, up to `distCap`;
+  // when that is still above the frame it comes down to the frame's edge, but never lower than `lowest` m. Each kind: spark speed (m/s), life (s), drag (1/s), gravity (m/s^2), share of the show.
+  fireworks: {
+    hour: 20.4, seed: 20261231, from: 2.5, every: 0.62, salvo: 3, crescendo: { sec: 12, every: 0.13 },   // S0017 04: 3-6 shells in the frame through the flyover, 10+ in the crescendo
+    sparks: { high: 120, medium: 96, low: 46 } as Record<string, number>, trail: { high: 8, medium: 6, low: 3 } as Record<string, number>,
+    size: 12, gain: 1.8, rise: 1.4, flash: 0.2, lowLook: { size: 1.7, gain: 1.4 },   // Low: fewer sparks and no bloom, so each is bigger and brighter
+    fov: 50, aspect: 16 / 9, aim: 1.0, spread: 0.72, right: 0.3,   // shells are placed in the frame the finale camera has `aim` s after they open, within `spread` of its half width, left of the middle and up to `right` of that on the right (the credits scroll there)
+    lowShare: 0.4, low: { above: [50, 95] as [number, number], dist: [200, 380] as [number, number] }, high: { above: [140, 320] as [number, number], dist: [480, 1000] as [number, number] },
+    lowest: 45, maxAbove: 420,
+    kinds: {
+      peony: { speed: 145, life: 3.0, drag: 1.5, gravity: 10, share: 0.34 },
+      ring: { speed: 155, life: 2.7, drag: 1.5, gravity: 8, share: 0.2 },
+      willow: { speed: 110, life: 4.8, drag: 2.2, gravity: 6, share: 0.24 },
+      crackle: { speed: 100, life: 2.6, drag: 1.9, gravity: 11, share: 0.22 },
+    },
+  },
 };
 
 // The foreman dialogue (S0006 52, js/dialogue-ui.ts; shared with the story, ticket 08): typing speed, pauses (ms), the voice of Fero, and his look.

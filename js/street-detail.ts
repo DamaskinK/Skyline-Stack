@@ -13,11 +13,14 @@ import { platformRing } from './core/placement.js';
 import type { Plan } from './core/placement.js';
 import { pointInRing, pointLine } from './core/geometry2d.js';
 import { aniso } from './aniso.js';
+import { xmasOn } from './christmas.js';
 
 const MARK = new THREE.Color(0xf2efe6), BUS_MARK = new THREE.Color(0xe4b838), KERB = new THREE.Color(0xa9a69e), KERB_TOP = new THREE.Color(0xb7b4ab);
 const UP = [0, 1, 0];
 const uv0 = (): [number, number] => [0, 0];
 const furnitureMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, flatShading: true });
+const BANK = new THREE.Color(0xc9d0d8), BANK_TOP = new THREE.Color(0xe8edf2);   // Christmas Kosice: banks of ploughed snow along the kerbs (S0017 04)
+const bankMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, flatShading: true, userData: { noSnow: true } });
 
 // A straight bar (kerb piece): top, the two long sides and closed ends; it reaches 3 cm over both ends so the pieces of a bend overlap instead of leaving a wedge.
 function bar(b: Builder, x0: number, z0: number, x1: number, z1: number, w: number, y0: number, y1: number, top: THREE.Color, side: THREE.Color): void {
@@ -84,12 +87,14 @@ export function buildStreetDetail(plan: Plan, group: THREE.Group): DetailHandle 
   // kerbs (never render a kerb piece whose body cuts across a zebra's painted stripes)
   const zBoxes = d.zebras.map((z) => ({ x: z.x, z: z.z, tx: Math.sin(z.rot), tz: Math.cos(z.rot), hw: z.w / 2 + 0.12, hd: 1.65 }));
   const onZebra = (x: number, z: number): boolean => zBoxes.some((b) => { const dx = x - b.x, dz = z - b.z; return Math.abs(dx * b.tx + dz * b.tz) < b.hd && Math.abs(-dx * b.tz + dz * b.tx) < b.hw; });
-  const kerb = new Builder();
+  const kerb = new Builder(), banks = xmasOn() ? new Builder() : null;
   for (const [x0, z0, x1, z1] of d.kerbs) {
     if (zBoxes.length && (onZebra((x0 + x1) / 2, (z0 + z1) / 2) || onZebra(x0 + (x1 - x0) * 0.25, z0 + (z1 - z0) * 0.25) || onZebra(x0 + (x1 - x0) * 0.75, z0 + (z1 - z0) * 0.75))) continue;
     bar(kerb, x0, z0, x1, z1, 0.18, 0.02, 0.15, KERB_TOP, KERB);
+    if (banks) bar(banks, x0, z0, x1, z1, 1.1, 0.02, 0.34, BANK_TOP, BANK);   // S0017 04: the snow the plough pushed onto the kerb
   }
   const km = mesh(kerb, furnitureMat, group, true); if (km) { km.name = 'kerbs'; km.userData.smallShadow = true; }   // 13 cm: casts only into the near cascade
+  if (banks) { const bm = mesh(banks, bankMat, group, true); if (bm) { bm.name = 'snow-banks'; bm.userData.smallShadow = true; } }
   // paint
   const mark = new Builder();
   for (const z of d.zebras) {

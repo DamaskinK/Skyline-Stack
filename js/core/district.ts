@@ -93,6 +93,7 @@ export function recordPlot(district: District, plots: PlotStates, id: string, re
     bestHeight: Math.max(old.bestHeight, result.height || 0),
     counted: old.counted || resultCounts(plot, result),
   };
+  if (result.tower && (result.height || 0) >= old.bestHeight) next[id].tower = result.tower;   // S0017 01: the best run's tower is the one the plot keeps
   for (const p of district.plots) next[p.id].residents = plotResidents(district, next, p.id);
   return next;
 }

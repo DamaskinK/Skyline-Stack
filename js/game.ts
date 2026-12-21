@@ -16,6 +16,7 @@ import { resultCounts, plotStars, plotResidents, towerBonuses, districtTotals, n
 import { buildCustomRunSpec, type CustomConfig, type CustomRunSpec } from './core/custom.js';
 import { cityProgress } from './core/district-progress.js';
 import { showDistrictTowers, clearDistrictTowers } from './district-towers.js';
+import { shapeOf } from './core/tower-shape.js';
 import { loadLevelAssets, loadPlotExtract } from './assets.js';
 import type { AssetError } from './assets.js';
 import { applyLevelAssets, level } from './level-scene.js';
@@ -323,7 +324,8 @@ export class Game {
   finishPlot(result: RunResult): void {
     const cityId = this.cityId as string, plotId = this.plotId as string;
     const city = cityById(cityId) as Level, plot = this.plotDef as Plot, district = city.district as District;
-    const r = { height: result.floors, reached: result.completed, livesLost: result.livesLost, perfects: result.perfects, landings: result.landings };
+    // S0017 01: the standing tower is saved with the result, so the district towers and the finale show what was really built
+    const r = { height: result.floors, reached: result.completed, livesLost: result.livesLost, perfects: result.perfects, landings: result.landings, tower: this.tower ? shapeOf(this.tower.f, result.completed) : undefined };
     const counts = resultCounts(plot, r), before = cityProgress(loadDistrictProgress(), cityId);
     const after = saveDistrictResult(cityId, plotId, r);
     const tot = districtTotals(district, after.plots), st = plotOf(after.plots, plotId);

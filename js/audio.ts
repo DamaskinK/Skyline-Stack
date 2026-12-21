@@ -137,6 +137,13 @@ class SfxEngine {
   whoosh() { this.noise(0.6, 600, 0.2, 'bandpass'); }
   fanfare() { [523, 659, 784, 1046, 784, 1046].forEach((f, i) => this.tone(f, 0.22, 'square', 0.08, null, i * 0.12)); }
   over() { [392, 330, 262, 196].forEach((f, i) => this.tone(f, 0.35, 'square', 0.08, null, i * 0.2)); }
+  /** S0017 02: a firework shell opening `dist` metres away (sound arrives later and softer with distance); a crackle shell adds its sizzle. */
+  firework(dist: number, crackle = false): void {
+    const c = this.ctx; if (!c || c.state !== 'running') return;
+    const when = Math.min(1.2, dist / 343), v = 1 / (1 + dist / 260);
+    this.noise(0.9, 140, 0.5 * v, 'lowpass', when); this.tone(62, 0.5, 'sine', 0.3 * v, 38, when);
+    if (crackle) for (let i = 0; i < 9; i++) this.noise(0.04, 5200 + Math.random() * 2500, 0.12 * v, 'highpass', when + 0.9 + i * 0.09 + Math.random() * 0.05);
+  }
   /** S0012 04: soft sleigh-bell chime when Santa's sleigh passes near; routed through `fx` so SFX volume and mute apply. */
   sleighBells(gain = 0.65): void {
     const c = this.ctx; if (!c || c.state !== 'running') return;

@@ -102,6 +102,7 @@ export const S = {
   // DRAFT (S0012 02): prologue, campaignStart, and epilogue are draft English lines awaiting the developer's approval before shipping.
   // Facts and source URLs are recorded in work/tasks/S0012-christmas-kosice/02-christmas-stories.md.
   xmas: {
+    tagline: 'Merry Christmas and a happy New Year from Kosice!',   // S0017 03: the title tagline while Christmas Kosice is on
     tutorialWelcome: "Ho ho ho, I'm Fero, your foreman, and yes, that is a Santa hat. Welcome to Terasa! I'll show you how to stack a tower. It won't take long.",
     normalPrologue: [
       "Ho ho ho! I'm Fero, foreman of the Kosice crew — and yes, the crew talked me into the Santa hat.",
@@ -266,8 +267,9 @@ export const S = {
           '"the town where i got the magic bottle" by Ragnar Random',
           '"Empacotatron" by Fupi',
           'OpenGameArt (CC0)',
-          '"Christmas lights" and "Christmas Town" by TRG Banks (CC0, Wikimedia Commons)',
-          '"Silent Nights" by the United States Air Force Band of the Rockies, Concert Band (Public domain, Wikimedia Commons)',
+          '"Jingle Bells" and "Ring the Bells" by Starlifter and Roots in Blue, United States Air Force Band of Mid-America (Public domain, Wikimedia Commons)',
+          '"Deck the Halls" by the United States Air Force Band (Public domain, Wikimedia Commons)',
+          '"Christmas lights" by TRG Banks (CC0, Wikimedia Commons)',
           '"Dvorak Polka" Kevin MacLeod (incompetech.com)',
           'Licensed under Creative Commons: By Attribution 4.0 License',
           'http://creativecommons.org/licenses/by/4.0/',
