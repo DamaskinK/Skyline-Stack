@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { updateLook, shownWeather, installWeatherPicker, stormFlash, setSnowFloor, consumeWorldSnap } from './weather-look.js';   // keep this the first game import: it patches the materials before any compiles
 import { xmasOn } from './christmas.js';
-import { updateXmasSnow } from './xmas-snow.js';
+import { updateSnowfall, stormNow } from './blizzard.js';
 import { updateWinterTrees } from './vegetation.js';
 import { CFG, CHRISTMAS, CROWD_SHARE, MUSIC_STORM, STORY, camOffset, phaseAt } from './config.js';
 import { renderer, scene, camera, applyQuality, resize, updateWorld, setFlightShadow } from './world.js';
@@ -132,7 +132,7 @@ function render(rdt: number) {
   updateCrane(cx, cz, jibY, hx, visHookY, hz, b && b.state === 'hang' ? b : null, b && bv ? bv.mesh : null, clock);
   const top = T && T.n ? T.top() : { x: cx, z: cz };
   const markerOn = !!(playing && b) && Math.max(Math.abs(b.x - top.x), Math.abs(b.z - top.z)) < CFG.W;
-  updateMarker(markerOn, b?.x ?? 0, T ? T.topY() + 0.02 : 0, b?.z ?? 0, ph.name === 'Fog' ? 0.45 : 0.22);
+  updateMarker(markerOn, b?.x ?? 0, T ? T.topY() + 0.02 : 0, b?.z ?? 0, ph.name === 'Fog' ? 0.45 : 0.22 + 0.2 * stormNow.storm);
 
   // camera
   if (game.intro) {
@@ -194,7 +194,7 @@ function render(rdt: number) {
   { const goal = MUSIC_STORM[ph.kind] ?? 0; stormMix = wxSnap ? goal : stormMix + Math.max(-rdt * 0.4, Math.min(rdt * 0.4, goal - stormMix)); if (Math.abs(stormMix - stormSent) > 0.01) { stormSent = stormMix; Music.setStorm(stormMix); } }   // the music closes up in storms over a few seconds
   if (game.state === 'play' && !game.paused && stormFlash(rdt, look.lightning)) game.flashV = Math.max(game.flashV, 0.9);
   updateWeather(rdt, look, (flying || fin) ? FLIGHT_WIND : game.wind, focus, game.state !== 'menu' && !flying && !fin, clock);
-  updateXmasSnow(xmasOn(), look, camera.position, clock);   // S0017 03: the festive snowfall of Christmas Kosice (a look, not weather)
+  updateSnowfall(rdt, ph.kind, xmasOn(), (flying || fin) ? FLIGHT_WIND : game.wind, playing && !game.paused && game.run ? game.run.t : null, clock, wxSnap, T && !flying && !fin ? { x: top.x, y: T.topY(), z: top.z, tower: true } : null);   // S0022: the festive snow and the blizzard (a look, not weather)
 
   // the weakest floor blinks red when the tower is close to tipping
   if (T) {
@@ -209,7 +209,7 @@ function render(rdt: number) {
   Trams.update((game.paused && !FreeCam.active) ? 0 : rdt);
   StopLife.update((game.paused && !FreeCam.active) ? 0 : rdt, !!ph.rain);
   SiteLife.update((game.paused && !FreeCam.active) ? 0 : rdt, game.state === 'play' && !!game.hook, game.hook ? [game.hook.x, game.hook.z] : null);
-  Sfx.ambience(game.wind, ph, game.state === 'play' && !game.paused);
+  Sfx.ambience(game.wind, ph, game.state === 'play' && !game.paused); Sfx.blizzard(stormNow.storm, stormNow.gust, FreeCam.active || (game.state === 'play' && !game.paused), clock);
   Music.update();
   renderFrame();
   Stills.grab(renderer.domElement);

@@ -9,7 +9,7 @@
 // The city around the tower: renderer, sky, ground, roads, traffic, props, background and moving sky life.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { CFG, PHASES, CHRISTMAS, ROAD_TRAMS } from './config.js';
+import { CFG, PHASES, CHRISTMAS, ROAD_TRAMS, SNOWFALL } from './config.js';
 import { settings, gfx } from './settings.js';
 import { NEWTOWN } from './levels.js';
 import { addTrees, addHedges, addFlowerBeds, winterLights } from './vegetation.js';
@@ -39,6 +39,7 @@ import type { Placed, Kind } from './core/placement.js';
 import { flightShadowDist, type Gfx } from './core/gfx.js';
 import { CSM_MAP_SIZE, isCsmActive, csmCascades, snapShadowCamera, setCsmEnabled, aimCsm, renderCsmPasses, csmInfo } from './csm.js';
 import type { District, Grade, GridXZ, Landmark, Plot, QualityId, Weather } from './types.js';
+import { stormU, STORM_GLSL } from './storm-shader.js';
 import { facade, roofTex, shopTex, billboardTex, pavingTex, grassTex, sidewalkTex, puffTex, storeyUV, canvas2d, toTex } from './textures.js';
 
 // deterministic pseudo-random for scenery, so the city looks the same on every visit
@@ -92,13 +93,14 @@ const skyMat = new THREE.ShaderMaterial({
     top: { value: new THREE.Color(PHASES[0].top) }, bot: { value: new THREE.Color(PHASES[0].bot) },
     cloudCol: { value: new THREE.Color(0xffffff) }, sunCol: { value: new THREE.Color(0xfff3dc) },
     sunDir: { value: new THREE.Vector3(...PHASES[0].sunDir).normalize() },
-    cover: { value: 0.35 }, drift: { value: new THREE.Vector2() }, night: { value: 0 },
+    cover: { value: 0.35 }, drift: { value: new THREE.Vector2() }, night: { value: 0 }, ...stormU,
   },
   vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
   fragmentShader: `
     uniform vec3 top; uniform vec3 bot; uniform vec3 cloudCol; uniform vec3 sunCol; uniform vec3 sunDir;
     uniform float cover; uniform vec2 drift; uniform float night;   // drift: the sky offset, summed over time (js/core/cloud-drift.ts)
     varying vec3 vP;
+    ${STORM_GLSL}
     float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
     float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
       return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y); }
@@ -108,7 +110,7 @@ const skyMat = new THREE.ShaderMaterial({
       float h = clamp(d.y * 1.6 + 0.08, 0.0, 1.0);
       vec3 col = mix(bot, top, pow(h, 0.7));
       float sd = max(dot(d, normalize(sunDir)), 0.0);
-      col += sunCol * (pow(sd, 600.0) * 4.0 + pow(sd, 14.0) * 0.3) * (1.0 - night * 0.8);
+      col += sunCol * (pow(sd, 600.0) * 4.0 + pow(sd, 14.0) * 0.3) * (1.0 - night * 0.8) * (1.0 - uBz.x);
       if (night > 0.5) { float st = step(0.997, hash(floor(d.xz / (d.y + 0.2) * 300.0))); col += vec3(st) * (night - 0.5) * 1.6 * step(0.1, d.y); }
       if (d.y > 0.0) {
         vec2 uv = d.xz / (d.y + 0.12) * 0.9 + drift;
@@ -116,6 +118,10 @@ const skyMat = new THREE.ShaderMaterial({
         float c = smoothstep(1.0 - cover, 1.0 - cover + 0.3, n) * smoothstep(0.0, 0.2, d.y);
         vec3 cc = mix(cloudCol, cloudCol * 0.7, smoothstep(0.55, 1.0, n)) + sunCol * pow(sd, 8.0) * 0.35;
         col = mix(col, cc, c * 0.9);
+      }
+      if (uBz.x > 0.001) {   // S0022: a blizzard has no sky: the haze goes up into a flat lid, and the driven snow crosses it as it crosses the houses
+        vec3 lid = mix(bot, top * 0.9, 0.6 * smoothstep(0.0, 0.6, d.y)) * 0.97;
+        col = mix(col, lid, uBz.x * (0.8 + 0.2 * uBz.y)); col = mix(col, bot * 1.13, bzCurtain(cameraPosition, d, 1000.0));
       }
       gl_FragColor = vec4(col, 1.0);
       #include <colorspace_fragment>
@@ -769,6 +775,11 @@ export function updateWorld(dt: number, ph: Weather, wind: { x: number; z: numbe
   tgt.hemiI = base.hemi * ph.hemi;
   tgt.night = Math.max(base.night, ph.night); tgt.dusk = base.dusk * (1 - 0.5 * o);
   if (ph.kind === 'fog') { const fl = 0.6 + 0.4 * bright; tgt.top.setHex(ph.top).multiplyScalar(fl); tgt.bot.setHex(ph.bot).multiplyScalar(fl); tgt.cloud.setHex(ph.cloud).multiplyScalar(fl); }   // fog is always grey-white, whatever the hour
+  if (ph.kind === 'snow') {   // S0022: a blizzard shuts the sunset out: a cold, dim dusk with the lamps on, and a night the snow keeps a little brighter
+    const fl = (1 - 0.78 * base.night) * (1 - 0.38 * base.dusk);
+    tgt.top.lerp(tc.setHex(ph.top).multiplyScalar(fl), 0.82); tgt.bot.lerp(tc.setHex(ph.bot).multiplyScalar(fl), 0.82); tgt.cloud.lerp(tc.setHex(ph.cloud).multiplyScalar(fl), 0.82); tgt.sunCol.lerp(tc.setHex(ph.sunCol), 0.7);
+    tgt.night = Math.min(1, tgt.night + 0.4 * base.dusk); tgt.hemiI *= 1 + 0.45 * base.night; tgt.dusk *= 0.4;
+  }
   atm.top.lerp(tgt.top, k); atm.bot.lerp(tgt.bot, k); atm.sunCol.lerp(tgt.sunCol, k); atm.cloud.lerp(tgt.cloud, k);
   if (instant) { atm.sunDir.copy(sunLight); atm.skySun.copy(sunTrue); }
   else { atm.sunDir.lerp(sunLight, kSun).normalize(); atm.skySun.lerp(sunTrue, kSun).normalize(); }
@@ -793,7 +804,9 @@ export function updateWorld(dt: number, ph: Weather, wind: { x: number; z: numbe
   sky.position.copy(camera.position);
   const fog = scene.fog as THREE.Fog;   // set at the top of this file
   fog.color.copy(atm.bot);
-  fog.near = atm.fogNear; fog.far = atm.fogFar;
+  const bz = stormU.uBz.value, F = SNOWFALL.fog;   // S0022: in a blizzard the haze thickens with every gust and opens in the lulls
+  const up = Math.min(1, Math.max(0, (camera.position.y - 80) / 240)), high = 1 + 3.2 * bz.x * up * up * (3 - 2 * up);   // from high over the city (flights, the finale) one still looks down through it
+  fog.near = high * atm.fogNear * (1 + bz.x * (F.lull[0] + (F.gust[0] - F.lull[0]) * bz.y - 1)); fog.far = high * atm.fogFar * (1 + bz.x * (F.lull[1] + (F.gust[1] - F.lull[1]) * bz.y - 1));
   // warmer, more contrasted sun and a bluer fill: shadows pick up the sky colour instead of just going grey
   sun.color.copy(atm.sunCol).multiply(WARM_SUN); sun.intensity = atm.sunI * 1.15; hemi.intensity = (atm.hemiI + flash * 2.5) * (scene.environment ? 0.5 : 0.9);
   hemi.color.copy(atm.top).lerp(WHITE, 0.65);
@@ -839,6 +852,6 @@ export function updateWorld(dt: number, ph: Weather, wind: { x: number; z: numbe
   plane.position.lerpVectors(flight.from, flight.to, fk); plane.lookAt(flight.to);
   const tl2 = Math.min(fk, 0.35) * flight.from.distanceTo(flight.to);
   trail.position.copy(plane.position); trail.lookAt(flight.to); trail.scale.set(1, 1, tl2);
-  balloon.position.set(Math.cos(clock * 0.012) * 140, 70 + Math.sin(clock * 0.05) * 12, Math.sin(clock * 0.012) * 140);
+  balloon.position.set(Math.cos(clock * 0.012) * 140, 70 + Math.sin(clock * 0.05) * 12 + 170 * bz.x, Math.sin(clock * 0.012) * 140);
   updateSleigh(dt, clock, atm.night, camera.position, scene, balloon);
 }

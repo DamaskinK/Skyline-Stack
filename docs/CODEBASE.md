@@ -133,7 +133,7 @@ The frame loop is `frame()` in `js/main.ts`. It runs on `requestAnimationFrame`.
    4. Choose the camera: flight (`game.intro`), finale (`game.finale`), live menu, or the gameplay camera that follows the tower top.
    5. Free camera on top (`FreeCam.update`, `FreeCam.apply`).
    6. `updateWorld(...)` in `world.ts`: sky colours, sun, fog, clouds, then `traffic.update(dt)` (cars, buses, trams, signals).
-   7. Lightning bolt, weather look (`updateLook`), music storm mix, `updateWeather` (rain, snow particles).
+   7. Lightning bolt, weather look (`updateLook`), music storm mix, `updateWeather` (rain), `updateSnowfall` (snow).
    8. Weakest floor blinks red when stability is low. Vignette.
    9. `FX.update`, `People.update`, `Trams.update`, `StopLife.update`, `SiteLife.update` (life of the city).
    10. `Sfx.ambience`, `Music.update`.
@@ -378,6 +378,9 @@ Since S0009 02 every plot has the same distance, height and pitch; only the yaw 
 | --- | --- | --- | --- |
 | `core/weather.ts` | Weather by floor: which weather at floor n, the next change, the seeded random draw of a run. | `weatherAt`, `nextWeather`, `drawWeather`, `drawNext`, `weightAt`, `worstWeather` | core/run, tests |
 | `weather-look.ts` | What weather does to looks: snow on upward faces, wet ground, precipitation. Patches materials; must be the first game import in `main.ts`. | `updateLook`, `shownWeather`, `forceWeather`, `stormFlash`, `installWeatherPicker` | main, ui |
+| `blizzard.ts` | All falling snow in one draw call, moved on the GPU: the calm festive snow of Christmas Kosice and the blizzard of `snow` weather, snow blown off roofs, halos of lamps and cars. A look only. | `updateSnowfall`, `stormNow` | main |
+| `storm-shader.ts` | Shared uniforms of the blizzard and the haze curtains added to every lit material and the sky. | `stormU`, `STORM_GLSL`, `patchStorm` | blizzard, weather-look, world, post, vegetation |
+| `core/blizzard.ts` | Pure rules: how much snow falls per weather and mode (`SNOWFALL` in `config.ts`), the gust level, the state of the storm. | `snowGoal`, `gustLevel`, `stepStorm`, `roofEdges` | blizzard |
 | `core/dayarc.ts` | Time of day as data: from start hour to end hour over the floors of a level. | `dayAt`, `arcProgress`, `DEFAULT_ARC` | main |
 | (inside `world.ts`) | Sky shader, sun, fog, clouds, night glow, hills; eases towards the weather's values. | `updateWorld`, `aimSun` | main |
 
@@ -510,7 +513,7 @@ exact test content: not verified line by line). The state the walkers get at plo
    I read this from `Game.startPlot`; Custom mode was not checked).
 4. **Skin.** `Game.handle`: `weatherAhead` shows a warning card (`ui.weather(..., true)`), `weather` shows the change card and plays `Sfx.whoosh`.
 5. **Visuals each frame.** In `main.ts`: `ph = shownWeather(game.run.wx)`. `updateWorld` eases sky, sun, fog and cloud cover toward the new values
-   (`k = min(1, dt * 1.2)`). `updateLook` blends snow and wet looks. `updateWeather` (`fx.ts`) drives rain and snow particles.
+   (`k = min(1, dt * 1.2)`). `updateLook` blends snow and wet looks. `updateWeather` (`fx.ts`) drives the rain, `updateSnowfall` (`blizzard.ts`) the snow.
    `Music.setStorm` closes the music low-pass in storms. `CROWD_SHARE` lowers how many walkers stay out.
 6. **Debug.** `window.__weather.set(kind)` forces a weather for screenshots (`installWeatherPicker`).
 

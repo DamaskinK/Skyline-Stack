@@ -173,6 +173,18 @@ class SfxEngine {
     const clear = ph.kind === 'clear';
     L.city.g.gain.setTargetAtTime(L.city.rec && clear ? (active ? 0.16 : 0.09) : 0, t, 0.8);
   }
+  /** S0022: the howl of a blizzard over the wind loop: filtered noise that whistles round the tower, higher and louder with each gust. Synthesised, through the SFX bus. */
+  private howl: { bands: { f: BiquadFilterNode; g: GainNode }[] } | null = null;
+  blizzard(storm: number, gust: number, active: boolean, clock: number): void {
+    const c = this.ctx; if (!c || (!this.howl && (storm < 0.01 || !active))) return;
+    if (!this.howl) {
+      const src = c.createBufferSource(); src.buffer = this.noiseBuf; src.loop = true; src.start();
+      this.howl = { bands: [14, 20, 0.7].map((q) => { const f = c.createBiquadFilter(), g = c.createGain(); f.type = 'bandpass'; f.Q.value = q; g.gain.value = 0; src.connect(f).connect(g).connect(this.fx); return { f, g }; }) };
+    }
+    const t = c.currentTime, k = active ? storm : 0, w1 = Math.sin(clock * 0.9) * 0.5 + Math.sin(clock * 2.3 + 1) * 0.3, w2 = Math.sin(clock * 1.3 + 2) * 0.5 + Math.sin(clock * 3.1) * 0.25;
+    const goals = [[300 + 330 * gust + 60 * w1, 0.25 + 1.25 * gust * (1 + 0.3 * w2)], [560 + 620 * gust + 110 * w2, 0.05 + 0.95 * gust * gust * (1 + 0.4 * w1)], [2600 + 2200 * gust, 0.012 + 0.05 * gust]];   // a deep moan, a whistle, and the hiss of the grains
+    this.howl.bands.forEach((b, i) => { b.f.frequency.setTargetAtTime(goals[i][0], t, 0.25); b.g.gain.setTargetAtTime(goals[i][1] * k * 0.85, t, 0.3); });
+  }
 }
 export const Sfx = new SfxEngine();
 onSettings((k) => { if (k === 'sfx' || k === 'music' || k === 'muted') Sfx.applyVolumes(); });
