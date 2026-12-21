@@ -38,6 +38,8 @@ import type { Light } from './core/street-detail.js';
 import type { Placed, Kind } from './core/placement.js';
 import { flightShadowDist, type Gfx } from './core/gfx.js';
 import { CSM_MAP_SIZE, isCsmActive, csmCascades, snapShadowCamera, setCsmEnabled, aimCsm, renderCsmPasses, csmInfo } from './csm.js';
+import { hazeU, aimHaze, HAZE_WARM_GLSL } from './haze.js';
+import type { SkyLook } from './finale-look.js';
 import type { District, Grade, GridXZ, Landmark, Plot, QualityId, Weather } from './types.js';
 import { stormU, STORM_GLSL } from './storm-shader.js';
 import { facade, roofTex, shopTex, billboardTex, pavingTex, grassTex, sidewalkTex, puffTex, storeyUV, canvas2d, toTex } from './textures.js';
@@ -94,11 +96,13 @@ const skyMat = new THREE.ShaderMaterial({
     cloudCol: { value: new THREE.Color(0xffffff) }, sunCol: { value: new THREE.Color(0xfff3dc) },
     sunDir: { value: new THREE.Vector3(...PHASES[0].sunDir).normalize() },
     cover: { value: 0.35 }, drift: { value: new THREE.Vector2() }, night: { value: 0 }, ...stormU,
+    look: hazeU.uHzLook, hzWarmC: hazeU.uHzWarm, hzCoolC: hazeU.uHzCool, mid: { value: new THREE.Color(0xffffff) },   // S0021: the finale sky (js/finale-look.ts)
   },
   vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
   fragmentShader: `
     uniform vec3 top; uniform vec3 bot; uniform vec3 cloudCol; uniform vec3 sunCol; uniform vec3 sunDir;
-    uniform float cover; uniform vec2 drift; uniform float night;   // drift: the sky offset, summed over time (js/core/cloud-drift.ts)
+    uniform float cover; uniform vec2 drift; uniform float night; uniform float look; uniform vec3 hzWarmC; uniform vec3 hzCoolC; uniform vec3 mid;
+    ${HAZE_WARM_GLSL}   // drift: the sky offset, summed over time (js/core/cloud-drift.ts)
     varying vec3 vP;
     ${STORM_GLSL}
     float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -109,6 +113,11 @@ const skyMat = new THREE.ShaderMaterial({
       vec3 d = normalize(vP);
       float h = clamp(d.y * 1.6 + 0.08, 0.0, 1.0);
       vec3 col = mix(bot, top, pow(h, 0.7));
+      if (look > 0.001) {   // the finale: the haze colour of the land at the horizon (warm towards the sun, cool away from it), a pale band over it, deep blue above
+        float w = hzWarm(dot(normalize(d.xz + vec2(1e-5)), normalize(sunDir.xz)));
+        vec3 hz = mix(hzCoolC, hzWarmC, w), g = mix(hz, mix(mix(hzCoolC, top, 0.4), mid, w), smoothstep(0.0, 0.08, d.y));
+        col = mix(col, mix(g, top, smoothstep(0.02, 0.26, d.y)), look);
+      }
       float sd = max(dot(d, normalize(sunDir)), 0.0);
       col += sunCol * (pow(sd, 600.0) * 4.0 + pow(sd, 14.0) * 0.3) * (1.0 - night * 0.8) * (1.0 - uBz.x);
       if (night > 0.5) { float st = step(0.997, hash(floor(d.xz / (d.y + 0.2) * 300.0))); col += vec3(st) * (night - 0.5) * 1.6 * step(0.1, d.y); }
@@ -683,10 +692,11 @@ function updateEnvIntensity(v: number): void {
 let flightShadow = false;
 export function setFlightShadow(on: boolean): void { flightShadow = on; }
 let boxHalf = 0;
+let lookSpan = 0;   // S0021: in the finale the shadow boxes grow with the distance from the camera to what it looks at (m), so the whole city below has its long shadows
 export function aimSun(focus: THREE.Vector3): void {
   const g = gfx();
   if (isCsmActive(settings.quality, g.shadowSize)) {
-    const cfg = csmCascades(g, flightShadow);
+    const cfg = csmCascades(g, flightShadow, lookSpan);
     const half = cfg.half0;
     if (half !== boxHalf) {
       boxHalf = half; const c = sun.shadow.camera;
@@ -697,7 +707,7 @@ export function aimSun(focus: THREE.Vector3): void {
     aimCsm(focus, atm.sunDir, cfg, flightShadow);
     return;
   }
-  const half = flightShadow ? flightShadowDist(g) : g.shadowDist;
+  const half = Math.max(flightShadow ? flightShadowDist(g) : g.shadowDist, 0.8 * lookSpan);
   if (half !== boxHalf) {   // depth range: the light stands `dist` back along the sun direction; buildings stand up to ~150 m above the focus
     boxHalf = half; const dist = half + 100, c = sun.shadow.camera;
     Object.assign(c, { left: -half, right: half, top: half, bottom: -half, near: 1, far: dist + half + 40 }); c.updateProjectionMatrix();
@@ -751,17 +761,21 @@ const tgt = { top: new THREE.Color(), bot: new THREE.Color(), cloud: new THREE.C
 const DAY_NOW: { hour: number; grade: Grade | null } = { hour: 14.5, grade: null };
 const WX_TAU = 3.2;
 let farVis = 1;
+// S0021: the finale look (js/finale-look.ts), blended in and out over the weather and the hour
+let lookMix = 0, lookEnv = 1, lookExp = 1;
+const lk = { sky: new THREE.Color(), ground: new THREE.Color(), mid: new THREE.Color(), sun: new THREE.Vector3(), buf: new THREE.Vector2() };
+const HEMI_GROUND = new THREE.Color(0x4a5a3a);
 const lerpLog = (cur: number, goal: number, k: number): number => {
   if (k >= 1) return goal;
   const a = Math.log(Math.max(1, cur)), b = Math.log(Math.max(1, goal));
   return Math.exp(a + (b - a) * k);
 };
 
-export function updateWorld(dt: number, ph: Weather, wind: { x: number; z: number }, focus: THREE.Vector3, flash: number, day: { hour: number; grade: Grade | null } = DAY_NOW, instant = false): void {
+export function updateWorld(dt: number, ph: Weather, wind: { x: number; z: number }, focus: THREE.Vector3, flash: number, day: { hour: number; grade: Grade | null; look?: SkyLook } = DAY_NOW, instant = false): void {
   clock += dt;
-  const cdt = Math.max(0, dt);
-  const k = instant ? 1 : 1 - Math.exp(-cdt / WX_TAU);
-  const kSun = instant ? 1 : 1 - Math.exp(-cdt / (WX_TAU * 1.5));
+  const cdt = Math.max(0, dt), L = day.look, tau = L ? WX_TAU * 0.4 : WX_TAU;   // the evening of the finale comes quickly: the camera leaves the roof after 3 s
+  const k = instant ? 1 : 1 - Math.exp(-cdt / tau);
+  const kSun = instant ? 1 : 1 - Math.exp(-cdt / (tau * 1.5));
   timeOfDay(day.hour);
   const o = Math.min(1, Math.max(0, (ph.cover - 0.6) / 0.3));   // how overcast the weather is
   const bright = 1 - 0.85 * base.night;                           // how much daylight is left to be grey
@@ -780,10 +794,22 @@ export function updateWorld(dt: number, ph: Weather, wind: { x: number; z: numbe
     tgt.top.lerp(tc.setHex(ph.top).multiplyScalar(fl), 0.82); tgt.bot.lerp(tc.setHex(ph.bot).multiplyScalar(fl), 0.82); tgt.cloud.lerp(tc.setHex(ph.cloud).multiplyScalar(fl), 0.82); tgt.sunCol.lerp(tc.setHex(ph.sunCol), 0.7);
     tgt.night = Math.min(1, tgt.night + 0.4 * base.dusk); tgt.hemiI *= 1 + 0.45 * base.night; tgt.dusk *= 0.4;
   }
+  if (L) {
+    tgt.top.setHex(L.top); tgt.bot.setHex(L.warm).lerp(tc.setHex(L.cool), 0.5); tgt.cloud.setHex(L.cloud); tgt.sunCol.setHex(L.sunCol);
+    tgt.sunI = L.sun; tgt.hemiI = L.hemi; tgt.night = L.night; tgt.dusk = L.dusk;
+    const b = L.sunAt[0] * Math.PI / 180, e = L.sunAt[1] * Math.PI / 180;
+    lk.sun.set(Math.sin(b) * Math.cos(e), Math.sin(e), -Math.cos(b) * Math.cos(e)); sunLight.copy(lk.sun); sunTrue.copy(lk.sun);
+    const kc = lookMix < 0.001 ? 1 : k;
+    hazeU.uHzWarm.value.lerp(tc.setHex(L.warm), kc); hazeU.uHzCool.value.lerp(tc.setHex(L.cool), kc); lk.mid.lerp(tc.setHex(L.mid), kc);
+    lk.sky.lerp(tc.setHex(L.skyFill), kc); lk.ground.lerp(tc.setHex(L.groundFill), kc); hazeU.uHzAir.value.set(...L.air); lookEnv = L.env; lookExp = L.exposure;
+  }
+  lookMix += ((L ? 1 : 0) - lookMix) * k; if (!L && lookMix < 0.002) lookMix = 0;
+  hazeU.uHzLook.value = lookMix; lookSpan = L ? camera.position.distanceTo(focus) : 0;
+  if (lookMix > 0) aimHaze(camera, renderer.getDrawingBufferSize(lk.buf).x, lk.buf.y, atm.skySun);
   atm.top.lerp(tgt.top, k); atm.bot.lerp(tgt.bot, k); atm.sunCol.lerp(tgt.sunCol, k); atm.cloud.lerp(tgt.cloud, k);
   if (instant) { atm.sunDir.copy(sunLight); atm.skySun.copy(sunTrue); }
   else { atm.sunDir.lerp(sunLight, kSun).normalize(); atm.skySun.lerp(sunTrue, kSun).normalize(); }
-  atm.night += (tgt.night - atm.night) * k; atm.sunI += (tgt.sunI - atm.sunI) * k; atm.hemiI += (tgt.hemiI - atm.hemiI) * k; atm.cover += (ph.cover - atm.cover) * k;
+  atm.night += (tgt.night - atm.night) * k; atm.sunI += (tgt.sunI - atm.sunI) * k; atm.hemiI += (tgt.hemiI - atm.hemiI) * k; atm.cover += ((L ? L.cover : ph.cover) - atm.cover) * k;
   atm.dusk += (tgt.dusk - atm.dusk) * k; atm.grade = day.grade;
   const duskFog = 1 - 0.3 * tgt.dusk;   // low sun, hazier air
   const baseFogNear = ph.fog[0] * duskFog, baseFogFar = ph.fog[1] * duskFog;
@@ -797,10 +823,10 @@ export function updateWorld(dt: number, ph: Weather, wind: { x: number; z: numbe
   }
   atm.fogNear = lerpLog(atm.fogNear, tgtFogNear, k);
   atm.fogFar = lerpLog(atm.fogFar, tgtFogFar, k);
-  renderer.toneMappingExposure = 1.05 - 0.1 * atm.night + 0.05 * atm.dusk;
+  renderer.toneMappingExposure = (1.05 - 0.1 * atm.night + 0.05 * atm.dusk) * (1 - lookMix) + lookExp * lookMix;
   const u = skyMat.uniforms;
   u.top.value.copy(atm.top); u.bot.value.copy(atm.bot); u.cloudCol.value.copy(atm.cloud); u.sunCol.value.copy(atm.sunCol); u.sunDir.value.copy(atm.skySun);
-  stepDrift(drift, wind, dt); u.drift.value.set(drift.ox, drift.oz); u.cover.value = atm.cover; u.night.value = atm.night;
+  stepDrift(drift, wind, dt); u.drift.value.set(drift.ox, drift.oz); u.cover.value = atm.cover; u.night.value = atm.night; u.mid.value.copy(lk.mid);
   sky.position.copy(camera.position);
   const fog = scene.fog as THREE.Fog;   // set at the top of this file
   fog.color.copy(atm.bot);
@@ -809,8 +835,8 @@ export function updateWorld(dt: number, ph: Weather, wind: { x: number; z: numbe
   fog.near = high * atm.fogNear * (1 + bz.x * (F.lull[0] + (F.gust[0] - F.lull[0]) * bz.y - 1)); fog.far = high * atm.fogFar * (1 + bz.x * (F.lull[1] + (F.gust[1] - F.lull[1]) * bz.y - 1));
   // warmer, more contrasted sun and a bluer fill: shadows pick up the sky colour instead of just going grey
   sun.color.copy(atm.sunCol).multiply(WARM_SUN); sun.intensity = atm.sunI * 1.15; hemi.intensity = (atm.hemiI + flash * 2.5) * (scene.environment ? 0.5 : 0.9);
-  hemi.color.copy(atm.top).lerp(WHITE, 0.65);
-  updateEnvIntensity((1 - 0.85 * atm.night) * 0.35);
+  hemi.color.copy(atm.top).lerp(WHITE, 0.65).lerp(lk.sky, lookMix); hemi.groundColor.copy(HEMI_GROUND).lerp(lk.ground, lookMix);
+  updateEnvIntensity((1 - 0.85 * atm.night) * 0.35 * (1 - lookMix) + lookEnv * lookMix);
   aimSun(focus);
   cloudMat.color.copy(atm.cloud).lerp(WHITE, 0.8 * (1 - atm.night)); cloudMat.emissive.copy(atm.cloud).lerp(WHITE, 0.5 * (1 - atm.night)).multiplyScalar(0.5 - 0.28 * atm.night);   // self-lit so dusk and rain do not turn the puffs into black blobs
   // hills ignore fog, so fade them into the horizon colour at night and in fog instead of letting them turn into black cut-outs

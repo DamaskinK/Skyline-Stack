@@ -31,6 +31,9 @@ import { installDebug } from './debug.js';
 import { DISTRICT_CITIES } from './levels.js';
 import { menuWorld } from './menu-world.js';
 import { CityTiles } from './city-tiles.js';
+import { FINALE_LOOKS } from './finale-look.js';
+import { menuCrane, IDLE_Y, IDLE_SWING, IDLE_HOOK } from './core/menu-crane.js';
+import { standingBox } from './district-towers.js';
 import { Stills } from './plot-stills.js';
 import { FreeCam } from './freecam.js';
 import { CasinoTrip } from './casino-entry.js';
@@ -84,7 +87,7 @@ function hideBuilt(on: boolean): void {
 
 let stormMix = 0, stormSent = 0;
 let lastRunRef: typeof game.run = null, lastState = '', lastPlotId: string | undefined = undefined, lastLoadedPlotId: string | null = null, lastFlying = false;
-let visCraneY = NaN, visHookY = NaN;
+let visCraneY = NaN, visHookY = NaN, menuCraneY = IDLE_Y;
 function render(rdt: number) {
   clock += rdt;
   // main menu: the live 3D menu (js/menu-world.ts); only if it could not be built the pixel picture stands in and nothing is drawn
@@ -118,16 +121,19 @@ function render(rdt: number) {
   }
 
   // crane smoothly climbs after each landed floor (visual only; core physics stays deterministic); in the menu it idles over the demo tower
-  const cx = T ? T.bx : 0, cz = T ? T.bz : 0;
-  const targetCraneY = (playing || (game.state === 'over' && T)) ? Math.max(game.craneY, T ? T.topY() : 0) : CFG.FOUND_H + CFG.H * 10;
+  // S0021: in the menu it stands clear of the tower the player built there, whatever its height and lean (js/core/menu-crane.ts)
+  const mc = game.state === 'menu' && !flying && !fin ? menuCrane(standingBox(game.loadedPlotId)) : null;
+  const cx = T ? T.bx : mc ? mc.cx : 0, cz = T ? T.bz : mc ? mc.cz : 0;
+  const targetCraneY = (playing || (game.state === 'over' && T)) ? Math.max(game.craneY, T ? T.topY() : 0) : mc ? mc.y : IDLE_Y;
   const kCrane = 1 - Math.exp(-Math.max(0, rdt) * 11);
-  if (runChanged || targetCraneY < visCraneY - 6 || !Number.isFinite(visCraneY)) visCraneY = targetCraneY;
+  const craneSnap = runChanged || (!!mc && mc.y !== menuCraneY); if (mc) menuCraneY = mc.y;
+  if (craneSnap || targetCraneY < visCraneY - 6 || !Number.isFinite(visCraneY)) visCraneY = targetCraneY;
   else visCraneY += (targetCraneY - visCraneY) * kCrane;
   const jibY = visCraneY + CFG.dropGap + CFG.H + CFG.ropeLen;
-  const hx = playing && game.hook ? game.hook.x : fin ? cx - 10 : cx + Math.sin(clock * 1.2) * 2;
+  const hx = playing && game.hook ? game.hook.x : fin ? cx - 10 : cx + Math.sin(clock * 1.2) * IDLE_SWING;
   const hz = playing && game.hook ? game.hook.z : fin ? cz - 2 : cz;
-  const targetHookY = b && b.state === 'hang' ? b.y + CFG.H / 2 + 1.2 : (playing ? targetCraneY + CFG.dropGap + CFG.H + 1.6 : visCraneY + 6);
-  if ((b && b.state === 'hang') || runChanged || !Number.isFinite(visHookY) || targetHookY < visHookY - 6) visHookY = targetHookY;
+  const targetHookY = b && b.state === 'hang' ? b.y + CFG.H / 2 + 1.2 : (playing ? targetCraneY + CFG.dropGap + CFG.H + 1.6 : visCraneY + IDLE_HOOK);
+  if ((b && b.state === 'hang') || craneSnap || !Number.isFinite(visHookY) || targetHookY < visHookY - 6) visHookY = targetHookY;
   else visHookY += (targetHookY - visHookY) * kCrane;
   updateCrane(cx, cz, jibY, hx, visHookY, hz, b && b.state === 'hang' ? b : null, b && bv ? bv.mesh : null, clock);
   const top = T && T.n ? T.top() : { x: cx, z: cz };
@@ -183,7 +189,7 @@ function render(rdt: number) {
   CasinoTrip.syncButton(game);
   const focus = FreeCam.active ? FreeCam.focus : camLook;
 
-  const day = fin ? { hour: xmasOn() ? CHRISTMAS.fireworks.hour : STORY.sunsetHour, grade: game.run?.level?.grade ?? null }
+  const day = fin ? { hour: xmasOn() ? CHRISTMAS.fireworks.hour : STORY.sunsetHour, grade: null, look: xmasOn() ? FINALE_LOOKS.xmas : FINALE_LOOKS.normal }
     : !flying && game.state !== 'menu' && game.run ? dayAt(game.run.level, n, game.run.endless) : undefined;
   updateWorld(rdt, ph, (flying || fin) ? FLIGHT_WIND : game.wind, focus, game.flashV, day, wxSnap);
   game.flashV = Math.max(0, game.flashV - rdt * 2.5);

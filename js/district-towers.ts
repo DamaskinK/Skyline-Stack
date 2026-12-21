@@ -10,6 +10,7 @@ import { makeBlockMesh, makeFoundation, makeCrown } from './entities.js';
 import { plotOffset } from './level-scene.js';
 import { terrainY } from './far-ring.js';
 import { HAZE_FOG_GLSL } from './baked-facades.js';
+import type { TowerBox } from './core/menu-crane.js';
 import { cityById } from './levels.js';
 import { plotOf } from './core/district.js';
 import { People } from './fx.js';
@@ -36,6 +37,14 @@ function dispose(g: THREE.Object3D): void {
 /** Shows or hides all district towers (real and far boxes) without touching the scene graph: the flights of S0006 22 show none. */
 export function setDistrictTowersVisible(on: boolean): void { group.visible = on; }
 export function clearDistrictTowers(): void { dispose(group); for (const c of [...group.children]) { scene.remove(c); group.remove(c); } }
+
+/** Bounds of the tower the player built on plot `plotId`, when it stands in the scene (S0021: the menu crane keeps clear of it); measured once per tower. */
+export function standingBox(plotId: string | null): TowerBox | null {
+  const g = plotId ? group.getObjectByName(`district-tower-${plotId}`) : null;
+  if (!g) return null;
+  if (!g.userData.box) { const b = new THREE.Box3().setFromObject(g); g.userData.box = { x0: b.min.x, x1: b.max.x, z0: b.min.z, z1: b.max.z, y1: b.max.y } satisfies TowerBox; }
+  return g.userData.box as TowerBox;
+}
 
 // Merges every mesh below `src` into one mesh per material (the tower is static): a 30-floor tower is a handful of draw calls instead of
 // hundreds. Multi-material meshes (the foundation box) are split by their groups. Positions are baked relative to `src`.

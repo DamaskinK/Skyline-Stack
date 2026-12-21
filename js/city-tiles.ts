@@ -168,6 +168,34 @@ function mergeFar(group: THREE.Object3D, proxies: Map<number, THREE.Mesh[]>): vo
   }
 }
 
+// ── the long shadows of the finale (S0021) ──
+// In play the shadow boxes reach at most 280 m and the corridor casts nothing. In the finale they reach over the whole city (js/csm.ts, `span`), so its houses, the far city
+// and the far trees cast, and the far ground takes, shadows for that time. A shadow pass draws depth with a material of its own: it needs the same relief and folding.
+const depthMat = (): THREE.MeshDepthMaterial => new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+let houseDepth: THREE.Material | null = null, farDepth: THREE.Material | null = null;
+const castDepth = (): { house: THREE.Material; far: THREE.Material } => {
+  if (!houseDepth) houseDepth = drape(depthMat(), { ground: false, key: 'depth' });
+  if (!farDepth) { farDepth = depthMat(); foldFar(farDepth); }
+  return { house: houseDepth, far: farDepth };
+};
+const CASTS = new Set(['ct-facades', 'ct-tiles']);   // not the flat roofs: light through a flat-roofed house always leaves by a wall, and the walls cast
+let longShadows = false, longFar: THREE.Object3D[] = [];
+function setLongShadows(on: boolean): void {
+  longShadows = on;
+  const D = on ? castDepth() : null;
+  for (const ch of chunks.values()) for (const m of ch.base) if (CASTS.has(m.name)) { m.castShadow = on; if (D) m.customDepthMaterial = D.house; }
+  if (on) {
+    longFar = [];
+    farRoot?.traverse((o) => { if (/^(terrain|city-flight-|far-trees)/.test(o.name)) longFar.push(o); });
+  }
+  for (const o of longFar) {
+    o.receiveShadow = on;
+    if (/^terrain/.test(o.name)) continue;
+    o.castShadow = on; if (D && /^city-flight-/.test(o.name)) o.customDepthMaterial = D.far;
+  }
+  if (!on) longFar = [];
+}
+
 // ── materials: the near ring's, with the drape ──
 interface Mats {
   earth: THREE.Material; lawn: THREE.Material; square: THREE.Material; setts: THREE.Material; water: THREE.Material; road: THREE.Material; lot: THREE.Material;
@@ -219,6 +247,7 @@ const chunks = new Map<number, Chunk>();
 let building: { c: number; gen: Generator<void, Chunk | null> } | null = null, loading: number | null = null;
 let root: THREE.Group | null = null, active = false, kitRef: LevelAssets | null = null, demRef: unknown = null;
 let off: Pt2 = { x: 0, z: 0 }, far: FarProxies | null = null;
+let farRoot: THREE.Object3D | null = null;
 const farByGroup = new WeakMap<THREE.Object3D, FarProxies>();
 let maskTex: THREE.DataTexture | null = null;
 const warmQueue: THREE.Mesh[] = [], warmed: THREE.Mesh[] = [];
@@ -564,7 +593,8 @@ export const CityTiles = {
     U.uCtBit.value = idx >= 0 ? 2 ** idx : 0;
     for (const m of Object.values(mats)) { const u = (m as THREE.Material | null)?.userData.ctUv as { uv: { value: THREE.Vector2 }; scale: number } | undefined; if (u?.scale) u.uv.value.set(-off.x / u.scale, -off.z / u.scale); }
     // the far city of this scene in buckets per chunk (made once per scene), the far terrain and river with the hole for shown chunks
-    far = null;
+    if (longShadows) setLongShadows(false);
+    far = null; farRoot = o.far;
     if (o.far) {
       let fp = farByGroup.get(o.far);
       if (!fp) {
@@ -613,6 +643,7 @@ export const CityTiles = {
   update(cam: THREE.Vector3, m: 'play' | 'flight' | 'finale'): void {
     if (!root || !active) return;
     mode = m;
+    if ((m === 'finale') !== longShadows && settings.quality !== 'low') setLongShadows(m === 'finale');
     for (const w of warmed.splice(0)) { w.frustumCulled = true; w.visible = visibleNow(w); }
     if (m === 'play') step(CITY_TILES.budget);
     camCity.set(cam.x + off.x, cam.y, cam.z + off.z);
@@ -691,6 +722,7 @@ function seed(): void {
     geo.setAttribute('aMow', new THREE.Float32BufferAttribute([0, 0, 0], 1));
     for (const a of ['aCell', 'aPer', 'aPlaster', 'aAccent']) geo.setAttribute(a, new THREE.Float32BufferAttribute(new Array(3 * (a === 'aCell' ? 4 : 3)).fill(0), a === 'aCell' ? 4 : 3));
     const me = new THREE.Mesh(geo, m as THREE.Material); me.name = `ct-seed-${k}`; g.add(me);
+    if (k === 'facade' && settings.quality !== 'low') { me.castShadow = true; me.customDepthMaterial = castDepth().house; const f = me.clone(); f.name = 'ct-seed-far'; f.customDepthMaterial = castDepth().far; g.add(f); }
   }
   root.add(g);
 }
