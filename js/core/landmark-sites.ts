@@ -45,6 +45,11 @@ export const KOSICE_LANDMARKS: Record<string, number[]> = {
   // S0008 09 (model scripts/blender/urban-mall.py): the Urban shopping centre (way 25720725, inset 0.6 m); outside every plot, so only the far city and the corridor show it.
   'urban-mall': [-123.1, -502.2, -119.2, -503.7, -117.2, -504.4, -110.5, -507.0, -101.0, -510.7, -91.8, -514.2, -89.0, -515.3, -84.7, -517.0, -83.7, -517.3, -81.1, -518.4, -79.6, -518.9, -78.1, -519.5, -66.1, -524.1, -63.8, -517.8, -57.5, -499.9, -57.1, -499.0, -71.2, -493.3, -84.1, -488.0, -108.1, -478.2, -124.2, -471.6, -126.7, -477.8, -128.4, -481.9, -129.8, -485.4, -132.4, -491.7, -134.8, -497.6],
   'osloboditelov': [214.8, 449.7, 222.4, 445.1, 231.9, 458.7, 235.1, 464.0, 243.0, 478.7, 235.4, 483.3],
+  // S0020 (model scripts/blender/duett-csob.py): DUETT I (way 796273681), DUETT II (698024849) and the white CSOB Leasing building (50000824), each inset 0.6 m;
+  // the garage way 580124594 under the towers overlaps both, so the plan drops it with them.
+  'duett-1': [542.0, 408.2, 514.3, 422.0, 506.2, 405.6, 533.9, 391.9],
+  'duett-2': [581.4, 400.7, 567.9, 407.5, 555.0, 381.5, 568.5, 374.8],
+  'csob-leasing': [448.7, 472.3, 404.0, 495.0, 384.4, 456.5, 429.1, 433.8],
 };
 /** S0006 44: the tie canopy of Kulturpark (scripts/blender/kulturpark-square.py): centre in the city frame, rotation about y in radians (the park grid, 10.7 degrees), 34 x 28 m between the pillars, 8.6 m tall. */
 export const KULTURPARK_CANOPY = { x: -80.6, z: 733.7, rot: 10.7 * Math.PI / 180 };

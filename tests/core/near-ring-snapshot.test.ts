@@ -25,8 +25,9 @@ const planHash = (id: string): string => {
   return createHash('sha256').update(JSON.stringify(plan, full)).digest('hex').slice(0, 16);
 };
 
+// S0020: three new footprints (duett-1, duett-2, csob-leasing). Without them the plan still has the S0015 hashes; on the other four plots only the list of landmarks grew.
 const FROZEN: Record<string, string> = {
-  terasa: '5d362c65d91a6885', 'hlavna-south': '1bef2872d2d2d403', kulturpark: 'd1a3c45b432863ab', juzna: '40106306e25369a3', cathedral: '7687bbe7047f280f',
+  terasa: 'b905791b997b67bb', 'hlavna-south': '3991f0e7d7e16632', kulturpark: '49f4dbc5d3f4862c', juzna: '58ad146a24d9a954', cathedral: 'ed369a55c8660fbe',
 };
 
 describe('near-ring plan snapshot (S0015 05)', () => {
