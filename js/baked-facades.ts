@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { glowMats, facGlow } from './world.js';
 import { aniso } from './aniso.js';
+import { HAZE_FOG_GLSL } from './haze.js';
 import type { LevelAssets } from './types.js';
 
 export interface Cell { rect: [number, number, number, number]; bays: number; h: number }
@@ -12,14 +13,7 @@ interface Meta { size: [number, number]; bay: number; storey: number; cells: Rec
 export const BAY = 3, STOREY = 3.4;
 export type FacadeStyle = 'old' | 'panel' | 'mid' | 'barracks' | 'resi' | 'office';
 
-/** Fog of the far rings (S0005 05): in clear weather the haze never reaches 100 %, so distant blocks and hills stay a faint silhouette; in thick fog and rain (fogFar < 500 m) it is the plain fog. */
-export const HAZE_FOG_GLSL = `
-  #ifdef USE_FOG
-    float fogFactor = smoothstep(fogNear, fogFar, vFogDepth);
-    float hazeCap = 0.30 + 0.36 * clamp((vFogDepth - 1500.0) / 3000.0, 0.0, 1.0) + 0.14 * clamp((vFogDepth - 6000.0) / 12000.0, 0.0, 1.0);
-    fogFactor = min(fogFactor, mix(1.0, hazeCap, step(500.0, fogFar)));
-    gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, fogFactor);
-  #endif`;
+export { HAZE_FOG_GLSL } from './haze.js';   // S0021: one haze for every material
 
 let meta: Meta | null = null, material: THREE.MeshStandardMaterial | null = null;
 /** The atlas of the level that is being built, or null when its files are missing (the callers then keep the old flat plates / canvas facades). */
