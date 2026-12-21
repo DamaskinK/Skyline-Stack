@@ -11,7 +11,8 @@ const FUNCS = `uniform float uSnow; uniform float uWet; uniform mat4 uInvView;
 float wxH(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float wxN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(wxH(i), wxH(i + vec2(1.0, 0.0)), f.x), mix(wxH(i + vec2(0.0, 1.0)), wxH(i + vec2(1.0, 1.0)), f.x), f.y); }
 void main() {`;
-const makeColor = (dust: boolean): string => `float wxPud = 0.0, wxUp = 0.0, wxCov = 0.0;
+type SnowMode = 'surface' | 'dust' | 'road';
+const makeColor = (mode: SnowMode): string => `float wxPud = 0.0, wxUp = 0.0, wxCov = 0.0;
 if (uSnow + uWet > 0.001) {
 #ifdef FLAT_SHADED
   vec3 wxCr = cross(dFdx(vViewPosition), dFdy(vViewPosition));
@@ -23,25 +24,28 @@ if (uSnow + uWet > 0.001) {
   wxUp = smoothstep(0.6, 0.85, wxD);
   vec3 wxW = (uInvView * vec4(-vViewPosition, 1.0)).xyz;
   float wxn = wxN(wxW.xz * 0.35) * 0.65 + wxN(wxW.xz * 1.3) * 0.35;
-  ${dust
+  ${mode === 'dust'
     ? 'float wxSn = smoothstep(0.34, 0.80, wxD) * (0.68 + 0.32 * wxn); wxCov = clamp(uSnow * 0.96, 0.0, 0.92) * wxSn;'
-    : 'float wxSn = smoothstep(0.15, 0.36, wxD); wxCov = clamp(uSnow * 1.15, 0.0, 0.98) * wxSn;'}   // snow also lies on steep pitched tile roofs; normal foliage gets a lighter dusting
+    : mode === 'road'
+      ? 'float wxSn = smoothstep(0.15, 0.36, wxD) * smoothstep(0.72, 0.95, wxN(wxW.xz * 0.09) * 0.55 + wxn * 0.45); wxCov = clamp(uSnow, 0.0, 1.0) * wxSn * 0.5;'
+      : 'float wxSn = smoothstep(0.15, 0.36, wxD); wxCov = clamp(uSnow * 1.15, 0.0, 0.98) * wxSn;'}   // snow also lies on steep pitched tile roofs; normal foliage gets a lighter dusting; roads are ploughed: only a few slush patches
   wxPud = uWet * smoothstep(0.66 - 0.22 * uWet, 0.74 - 0.22 * uWet, wxn) * wxUp;
-  diffuseColor.rgb *= 1.0 - 0.2 * uWet * wxUp - 0.25 * wxPud;
+  diffuseColor.rgb *= 1.0 - 0.2 * uWet * wxUp - 0.25 * wxPud${mode === 'road' ? ' - 0.3 * clamp(uSnow, 0.0, 1.0) * wxUp' : ''};   // a ploughed road under snow is wet and dark
   vec3 wxSnowCol = vec3(0.68, 0.72, 0.79) * (0.95 + 0.05 * wxn);
   diffuseColor.rgb = mix(diffuseColor.rgb, wxSnowCol, wxCov);
 }
 #include <alphamap_fragment>`;
-const COLOR = makeColor(false), COLOR_DUST = makeColor(true);
-const ROUGH = `#include <roughnessmap_fragment>
-roughnessFactor = mix(roughnessFactor, 0.38, wxPud); roughnessFactor *= 1.0 - 0.25 * uWet * wxUp;
+const COLOR: Record<SnowMode, string> = { surface: makeColor('surface'), dust: makeColor('dust'), road: makeColor('road') };
+const makeRough = (road: boolean): string => `#include <roughnessmap_fragment>
+roughnessFactor = mix(roughnessFactor, 0.38, wxPud); roughnessFactor *= 1.0 - 0.25 * uWet * wxUp;${road ? '\nroughnessFactor = mix(roughnessFactor, 0.4, 0.75 * clamp(uSnow, 0.0, 1.0) * wxUp);   // wet asphalt shines' : ''}
 roughnessFactor = mix(roughnessFactor, 0.88, wxCov);`;
+const ROUGH = makeRough(false), ROUGH_ROAD = makeRough(true);
 const patched = new WeakMap<object, (s: unknown, r: unknown) => void>();
-function patch(shader: { fragmentShader: string; uniforms: Record<string, { value: unknown }> }, dust: boolean): void {
+function patch(shader: { fragmentShader: string; uniforms: Record<string, { value: unknown }> }, mode: SnowMode): void {
   const f = shader.fragmentShader;
   if (f.includes('uniform float uSnow') || !f.includes('#include <alphamap_fragment>') || !f.includes('varying vec3 vViewPosition') || !f.includes('void main() {')) return;
   Object.assign(shader.uniforms, U);
-  shader.fragmentShader = f.replace('void main() {', FUNCS).replace('#include <alphamap_fragment>', dust ? COLOR_DUST : COLOR).replace('#include <roughnessmap_fragment>', ROUGH);
+  shader.fragmentShader = f.replace('void main() {', FUNCS).replace('#include <alphamap_fragment>', COLOR[mode]).replace('#include <roughnessmap_fragment>', mode === 'road' ? ROUGH_ROAD : ROUGH);
 }
 // Every material's onBeforeCompile is wrapped, also the ones that set their own: the wrapper runs theirs first, then the patch.
 Object.defineProperty(THREE.Material.prototype, 'onBeforeCompile', {
@@ -50,8 +54,9 @@ Object.defineProperty(THREE.Material.prototype, 'onBeforeCompile', {
     let w = patched.get(this);
     if (!w) {
       const own = (this as unknown as { _own?: (s: unknown, r: unknown) => void })._own;
-      const fn = function (this: THREE.Material, s: never, r: never) { own?.call(this, s, r); if (!this.userData?.noSnow) patch(s, !!this.userData?.snowDust); patchCsm(s, U.uInvView); };
-      fn.toString = () => `${own ? own.toString() : ''}#${this.userData?.noSnow ? 'no-snow' : this.userData?.snowDust ? 'weather-dust' : 'weather-surface'}#csm`;   // the default program cache key is this text: keep materials with different own code apart
+      const mode = (m: THREE.Material): SnowMode => (m.userData?.snowRoad ? 'road' : m.userData?.snowDust ? 'dust' : 'surface');   // S0017 04: `snowRoad` roads are ploughed
+      const fn = function (this: THREE.Material, s: never, r: never) { own?.call(this, s, r); if (!this.userData?.noSnow) patch(s, mode(this)); patchCsm(s, U.uInvView); };
+      fn.toString = () => `${own ? own.toString() : ''}#${this.userData?.noSnow ? 'no-snow' : `weather-${mode(this)}`}#csm`;   // the default program cache key is this text: keep materials with different own code apart
       w = fn as (s: unknown, r: unknown) => void; patched.set(this, w);
     }
     return w as (s: never, r: never) => void;
