@@ -3,14 +3,18 @@
 Copied from the Alium repo. Spend the expensive model where judgement matters and the cheap ones everywhere else.
 Agents live in `.claude/agents/`; each sets its own model.
 
+Generation since 2026-12-21 (developer): **Sonnet 5.6** builds, **Opus 5.6** does everything Opus did before. The agent files use the aliases
+`sonnet` and `opus`. Check the `model` field of a new agent's transcript; if an alias still resolves to 5.5, put the full model id in the agent file.
+
 | Work | Agent | Model | Why |
 |------|-------|-------|-----|
 | Find code, list callers, summarise a large file | `skyline-scout` | haiku | read-only, short answers keep big files out of the main session |
 | Run tests and browser checks, download listed assets, fill data | `skyline-runner` | haiku | a recipe, no decisions |
-| Build a ticket: code, tests, checks, commit | `skyline-builder` | sonnet | the bulk of the work |
-| Make or improve 3D models in Blender (landmarks, house kit, trams, crowns, baked facades) | `skyline-modeler` | opus | models are what everything is built on (developer, 2026-11-24) |
-| Review a milestone's commits | `skyline-reviewer` | opus | catches what the builder missed; reads only the diff |
-| Talk to the developer, grilling, plan, tickets, ideas, choosing what is next | main session | opus | keeps the thread, stays thin |
+| Build a ticket: code, tests, checks, commit | `skyline-builder` | sonnet (5.6) | the bulk of the work |
+| Show-piece effects the developer asks Opus for (e.g. the blizzard, S0022) and the course documentation (S0018) | `skyline-builder`, started with model opus | opus (5.6) | asked for by the developer, 2026-12-21 |
+| Make or improve 3D models in Blender (landmarks, house kit, trams, crowns, baked facades) | `skyline-modeler` | opus (5.6) | models are what everything is built on (developer, 2026-11-24) |
+| Review a milestone's commits | `skyline-reviewer` | opus (5.6) | catches what the builder missed; reads only the diff |
+| Talk to the developer, grilling, plan, tickets, ideas, choosing what is next | main session | opus (5.6) | keeps the thread, stays thin |
 
 Run a builder at opus only when the ticket says `**Model:** opus (reason)` or a sonnet builder stopped after two failed attempts.
 
