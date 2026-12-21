@@ -458,7 +458,11 @@ export function createUI(game: Game): GameUi {
   }
 
   // ── help ──
-  $('#helpBlocks').innerHTML = Object.values(BTYPES).filter((b) => b.hint).map((b) => `<li><span class="swatch" style="background:${hex(b.color)}"></span><span class="blk-txt"><b>${b.label}</b>${b.hint}</span></li>`).join('');
+  // S0019 02: a special block's swatch is a small floor in its trim (css .swatch.blk-*), as the block is the plot's floor with that trim
+  function blockSwatch(kind: string, color: number): string {
+    return kind === 'normal' ? `<span class="swatch" style="background:${hex(color)}"></span>` : `<span class="swatch blk blk-${kind}"></span>`;
+  }
+  $('#helpBlocks').innerHTML = Object.entries(BTYPES).filter(([, b]) => b.hint).map(([k, b]) => `<li>${blockSwatch(k, b.color)}<span class="blk-txt"><b>${b.label}</b>${b.hint}</span></li>`).join('');
   $('#helpTypes').innerHTML = Object.values(BUILDING_TYPES).map((t) => `<li><b>${t.label}</b>${t.hint}</li>`).join('');
   $('#helpWeather').innerHTML = Object.values(WEATHER).map((p) => `<li class="wx-item">${WX_ICONS[p.name]}<div class="wx-txt"><b>${p.name}</b><span>${p.text}</span></div></li>`).join('') + `<li class="wx-note">${UI['help.weatherNote']}</li>`;
 
@@ -695,8 +699,8 @@ export function createUI(game: Game): GameUi {
       stBtn.disabled = !stReady;
       stBtn.classList.toggle('ready', stReady);
       stBtn.classList.toggle('active', stActive);
-      const nt = BTYPES[game.goldenNext ? 'golden' : specialFor(n + (game.block ? 2 : 1))];
-      setHTML('hNext', `<span class="swatch" style="background:${hex(nt.color)}"></span><span class="mid">${nt.label}</span>`);
+      const nk = game.goldenNext ? 'golden' : specialFor(n + (game.block ? 2 : 1)), nt = BTYPES[nk];
+      setHTML('hNext', `${blockSwatch(nk, nt.color)}<span class="mid">${nt.label}</span>`);
       const cb = game.block ? BTYPES[game.block.type] : null;
       const bty = game.run && buildingTypeById(game.run.buildingType);
       setText('hType', bty ? bty.label : '');

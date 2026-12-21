@@ -19,6 +19,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 import { TAAPass } from './taa.js';
+import { patchGtaoShader } from './core/gtao-shader.js';
 import { fadeStep } from './core/fade.js';
 import { renderer, scene, camera, atm, renderCsm } from './world.js';
 import { settings, gfx } from './settings.js';
@@ -104,6 +105,8 @@ function build(q: QualityId, aaMode: AaId): void {
     gtao = new GTAOPass(scene, camera, size.x, size.y);
     // Reuse RenderPass's full-res hardware depth texture (reconstructing view-space normals in GTAO/PD shaders) -> zero extra scene or shadow-map render passes
     gtao.setGBuffer(composer.renderTarget1.depthTexture ?? undefined, undefined);
+    // S0019 01: positions on depth texel centres, so flat surfaces do not shade themselves, and a fade with view distance (js/core/gtao-shader.ts)
+    gtao.gtaoMaterial.fragmentShader = patchGtaoShader(gtao.gtaoMaterial.fragmentShader);
     gtao.gtaoMaterial.needsUpdate = true;
     gtao.pdMaterial.needsUpdate = true;
     (gtao as GTAOPass & { normalRenderTarget?: THREE.WebGLRenderTarget }).normalRenderTarget?.setSize(1, 1);

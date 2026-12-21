@@ -228,6 +228,14 @@ table.hs .empty { color: var(--dim); text-align: center; padding: 18px; }
 .keys b { font-family: var(--f-disp); font-size: 8px; margin-right: 4px; }
 #helpBlocks li { display: flex; align-items: flex-start; gap: 8px; }
 #helpBlocks .swatch { flex: none; width: 15px; height: 15px; margin: 1px 0 0; }
+/* S0019 02: special blocks are the plot's floor with their own trim: a wall with two windows, framed in the trim colour */
+.swatch.blk { --wall: #d9c4a3; --win: #4d6680; --trim: #ffc94f; border-color: var(--trim); box-shadow: 0 0 0 1px #000;
+  background: linear-gradient(180deg, var(--wall) 0 22%, transparent 22% 74%, var(--wall) 74%),
+    linear-gradient(90deg, var(--wall) 0 14%, var(--win) 14% 42%, var(--wall) 42% 58%, var(--win) 58% 86%, var(--wall) 86%); }
+.swatch.blk-heavy { --wall: #8a7e6d; --win: #2c3846; --trim: #3b414b; }
+.swatch.blk-light { --wall: #f1ece2; --win: #bcd3e3; --trim: #f6f8fb; }
+.swatch.blk-bouncy { --trim: #ff3f93; }
+.swatch.blk-golden { --win: #ffcf7a; --trim: #ffc94f; }
 #helpBlocks .blk-txt { min-width: 0; }
 .help-weather { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 12px; margin-top: 8px; }
 .help-weather li.wx-item { display: flex; align-items: center; gap: 9px; background: #0f1533; border: 1px solid rgba(44, 58, 120, .85); padding: 5px 8px; min-width: 0; }
