@@ -14,7 +14,7 @@ point with no rotation. References (Wikimedia Commons, looked at, not stored; li
          slabs (8 and 9 storeys) with window bands between storey ledges and brown fins, blank travertine ends, a three-storey wing with deep framed
          windows along Sturova, the glazed stair hall at the entrance, a four-storey arm along the east side, flat dark roofs.
   arena  "Steel Arena Kosice.jpg", "Kosice, Steel arena, kompletni pohled.jpg", "U.S. Steel arena - panoramio.jpg": the hall under a silver standing-seam
-         barrel vault with blue edge arches, the east stand (2006) under a saw-tooth canopy of blue folded plates on blue V columns, blue lattice
+         roof (see build_arena), the east stand (2006) under a saw-tooth canopy of blue folded plates on blue V columns, blue lattice
          cantilevers at its ends, grey clad base with a dark glazed band.
   bck3   ref/photo-modern-corner-block.webp, "Business Centre Kosice III - vystavba.jpg" (OSM way 698024848, building:levels 12; Business Centre Kosice III,
          Sturova / Nerudova): a white render tower with ribbon windows and a curved corner at the tram junction, the dark glass office along Sturova
@@ -253,8 +253,8 @@ def build_court():
     tiles = {}
     if FULL:
         tiles['stone'] = dict(paths=fk.panel_texture(WORK, 'trav', 512, 4.8, 1.2, 0.6, 0xeadcbc, 0xe0d0ac, joint=0xc2b08e, joint_m=0.008, seed=11, pores=0.4, veins=0.1, rough=0.72, var=0.025), ao=True)
-        tiles['win'] = dict(paths=fk.curtain_texture(WORK, 'win', 512, 5, 2, 1.3, ST, 0x404c56, 0x56636c, 0x4b3a2d, spandrel=0x5c4636, sp_h=0.85, mid=2.4,
-                                                     seed=13, lit=0.45, var=0.08, dark_p=0.04, light_p=0.03, rough=(0.08, 0.16), metal=0.45, blind_p=0.35, mull_m=0.08))
+        tiles['win'] = dict(paths=fk.curtain_texture(WORK, 'win', 512, 5, 2, 1.3, ST, 0x5d707e, 0x72858f, 0x4b3a2d, spandrel=0x5c4636, sp_h=0.85, mid=2.4,
+                                                     seed=13, lit=0.45, var=0.08, dark_p=0.04, light_p=0.03, rough=(0.08, 0.16), metal=0.3, sky=(0xd6dfe2, 0.55, 4), blind_p=0.35, mull_m=0.08))
     VIEWS = {
         'front': ((-20, 25, 150), (5, 12, 20), 34),                     # from across Sturova
         'aerial': ((-40, 120, 210), (5, 5, 0), 36),                     # like the developer's photo
@@ -265,87 +265,137 @@ def build_court():
 
 # ================================================================== Steel Arena
 def build_arena():
+    """S0023: rebuilt from the three photos. The roof is no plain barrel vault: a wide blue arch band runs along the hall (crown 32 m) down to the low buildings at both ends, and two
+    ribbed metal shells hang between it and the high long sides (22 m). So the ends show a valley: a blue truss arch falls from each upper corner to the foot of the band, a clad gable
+    under it. East: the stand of 2006, a wall raking outward over the street, blue struts, a saw-tooth canopy of pale glass and blue folded plates, lattice cantilevers, a covered stair."""
     fk.define_roles({
-        'clad': dict(col=0x8d9195, col2=0x7f8387, noise=3.0, rough=0.55, metal=0.3, density=0.7),
-        'blue': dict(col=0x1d4ea6, rough=0.4, metal=0.5, density=0.5),
-        'bglass': dict(col=0x3274d0, rough=0.12, metal=0.6, density=0.4),
-        'dark': dict(col=0x23292f, rough=0.15, metal=0.5, emit=(0xffc477, 0.6), density=0.3),
-        'roof': dict(col=0x6f7375, rough=0.85, density=0.3),
-        'white': dict(col=0xd9dcdd, rough=0.5, metal=0.2, density=0.4),
-        'metal': dict(col=0xb5bcc2, rough=0.35, metal=0.8, tile=dict(pu=4.8, pv=4.8)),
+        'clad': dict(col=0xb4b8ba, col2=0xa8adb0, noise=3.0, rough=0.6, metal=0.1, density=0.6),
+        'soff': dict(col=0x9da2a5, col2=0x92979b, noise=2.0, rough=0.65, metal=0.1, density=0.5),
+        'base': dict(col=0x686d72, col2=0x5f6469, noise=4.0, rough=0.7, density=0.5),
+        'blue': dict(col=0x2456b4, rough=0.45, metal=0.15, density=0.4),
+        'band': dict(col=0x2f6ad6, col2=0x2559c4, noise=5.0, rough=0.4, metal=0.1, density=0.4),
+        'band2': dict(col=0x3c78dc, col2=0x3470d6, noise=5.0, rough=0.4, metal=0.1, density=0.4),
+        'fold': dict(col=0x4d8fd0, col2=0x427fc0, noise=1.5, rough=0.35, metal=0.15, density=0.4),
+        'bglass': dict(col=0x9fcdea, col2=0x8cbfe2, noise=2.5, rough=0.2, metal=0.1, density=0.4),
+        'dark': dict(col=0x34465a, rough=0.15, metal=0.3, emit=(0xffc477, 0.6), density=0.3),
+        'roof': dict(col=0x8a8e90, col2=0x7d8183, noise=3.0, rough=0.88, density=0.3),
+        'white': dict(col=0xe4e6e6, rough=0.55, metal=0.1, density=0.4),
+        'red': dict(col=0xb8323a, rough=0.6, density=0.4),
+        'metal': dict(col=0xc6cbcf, rough=0.55, metal=0.4, tile=dict(pu=4.8, pv=4.8)),
     })
     fb = FB('arena')
     XW, XS, XE, ZN, ZS = -28.2, 21.0, 32.3, -59.0, 54.6
-    EAVE, CROWN = 14.5, 32.0
+    BASE, EDGE, CROWN = 9.0, 22.0, 32.0; Z0, Z1 = -47.5, 44.5; XC = (XW + XS) / 2; HB = 4.6; HWD = (XS - XW) / 2
+    zm, hl = (Z0 + Z1) / 2, (Z1 - Z0) / 2
+    hc = lambda z: BASE - 0.4 + (CROWN - BASE + 0.4) * (1 - abs((z - zm) / hl) ** 2.1)
+    def h(z, v):                                                              # v: 0 at the band's edge .. 1 at the long side
+        c = hc(z); return c + (EDGE - c) * (v * v if c > EDGE else math.sin(v * PI / 2))
     with fb.at(0, 0, 0, math.radians(-13.1)):
-        # base box of the hall with a dark glazed concourse band
+        # hall and the low buildings at both ends
         base = ccw([(XW, ZN), (XS, ZN), (XS, ZS), (XW, ZS)])
-        fb.prism(base, 0, 6.0, 'clad'); fb.prism(base, 6.0, 8.6, 'dark'); fb.prism(base, 8.6, EAVE, 'clad')
-        # barrel vault across the width (axis along z), standing-seam metal, 1.2 m overhang at the ends
-        N = 24; span = XS + 1.0 - (XW - 1.0); rise = CROWN - EAVE; R = (span * span / 4 + rise * rise) / (2 * rise); xc = (XW - 1.0 + XS + 1.0) / 2; yc = CROWN - R
-        a0 = math.asin((span / 2) / R)
-        prof = [(xc + R * math.sin(-a0 + 2 * a0 * k / N), yc + R * math.cos(-a0 + 2 * a0 * k / N)) for k in range(N + 1)]
-        z0, z1 = ZN - 1.2, ZS + 1.2; sacc = 0.0
-        for k in range(N):
-            (xa, ya), (xb, yb) = prof[k], prof[k + 1]; l = math.hypot(xb - xa, yb - ya)
-            nx, ny = (yb - ya) / l, -(xb - xa) / l
-            if ny < 0: nx, ny = -nx, -ny
-            role = 'metal'
-            fb.face([(xa, ya, z0), (xb, yb, z0), (xb, yb, z1), (xa, ya, z1)], [(z0 / 4.8, sacc / 4.8), (z0 / 4.8, (sacc + l) / 4.8), (z1 / 4.8, (sacc + l) / 4.8), (z1 / 4.8, sacc / 4.8)], role, (nx, ny, 0))
-            fb.face([(xa, ya - 0.4, z0), (xb, yb - 0.4, z0), (xb, yb - 0.4, z1), (xa, ya - 0.4, z1)], [(0, 0)] * 4, 'clad', (-nx, -ny, 0))
-            sacc += l
-        # gable walls under the vault, set 1 m in from the roof edge, and the blue edge arches
-        for zg, sg in ((ZN, -1), (ZS, 1)):
-            inner = [(x, y - 0.4, zg) for x, y in prof if XW < x < XS]
-            gp = [(XW, EAVE, zg), (XS, EAVE, zg)] + inner[::-1]
-            fb.face(gp, [(p[0], p[1]) for p in gp], 'clad', (0, 0, sg))
-            for k in range(N):
-                (xa, ya), (xb, yb) = prof[k], prof[k + 1]
-                fb.beam((xa, ya + 0.1, zg + sg * 1.25), (xb, yb + 0.1, zg + sg * 1.25), 0.9, 1.1, 'blue', up=(0, 0, 1))
-        # blue glazed band along the east side of the vault
-        for k in range(N - 4, N - 1):
-            (xa, ya), (xb, yb) = prof[k], prof[k + 1]; l = math.hypot(xb - xa, yb - ya); nx, ny = (yb - ya) / l, -(xb - xa) / l
-            if ny < 0: nx, ny = -nx, -ny
-            fb.face([(xa + nx * 0.06, ya + ny * 0.06, ZN + 8), (xb + nx * 0.06, yb + ny * 0.06, ZN + 8), (xb + nx * 0.06, yb + ny * 0.06, ZS - 8), (xa + nx * 0.06, ya + ny * 0.06, ZS - 8)], [(0, 0)] * 4, 'bglass', (nx, ny, 0))
-        # east stand under the saw-tooth canopy
-        zs0 = -43.2
-        stand = ccw([(XS, zs0), (XE, zs0), (XE, ZS), (XS, ZS)])
-        fb.prism(stand, 0, 4.5, 'clad', top=None); fb.prism(offset(stand, -0.3), 4.5, 7.0, 'dark', top='clad')
-        # raked seating seen under the canopy: a sloping grey plane from the canopy back down to the front
-        fb.face([(XE - 0.4, 7.0, zs0 + 0.5), (XE - 0.4, 7.0, ZS - 0.5), (XS + 0.2, 15.0, ZS - 0.5), (XS + 0.2, 15.0, zs0 + 0.5)], [(0, 0)] * 4, 'clad', (0.7, 0.7, 0))
-        nmod = 9; w = (ZS - zs0) / nmod; yb_, yf_ = 22.0, 17.0; xf = XE + 3.5
-        for i in range(nmod):
-            za, zb = zs0 + i * w, zs0 + (i + 1) * w; zc = (za + zb) / 2
-            bl, br, fl, fr, ap = (XS, yb_, za), (XS, yb_, zb), (xf, yf_, za), (xf, yf_, zb), (xf - 2.2, yf_ + 4.2, zc)
-            fb.face([bl, br, ap], [(0, 0), (1, 0), (0.5, 1)], 'blue', (0.3, 1, 0))
-            fb.face([bl, ap, fl], [(0, 0), (1, 0), (0.5, 1)], 'blue', (0, 1, -1))
-            fb.face([ap, br, fr], [(0, 0), (1, 0), (0.5, 1)], 'blue', (0, 1, 1))
-            fb.face([fl, ap, fr], [(0, 0), (1, 0), (0.5, 1)], 'bglass', (1, 0.4, 0))
-            fb.face([bl, fl, fr, br], [(0, 0)] * 4, 'clad', (0, -1, 0))
-            with fb.detail(2):                                                  # V columns from one foot to two canopy points
-                foot = (XE + 1.2, 0.0, za)
-                fb.beam(foot, (xf - 0.6, yf_ - 0.2, za - w * 0.3), 0.45, 0.45, 'blue'); fb.beam(foot, (xf - 0.6, yf_ - 0.2, za + w * 0.3), 0.45, 0.45, 'blue')
-        with fb.detail(2):                                                      # lattice cantilevers at both ends of the stand
-            for zz in (zs0 - 0.5, ZS + 0.5):
-                top0, top1, bot0 = (XS - 4, 26.0, zz), (XE + 10, 22.5, zz), (XS - 2, 18.0, zz)
-                fb.beam(top0, top1, 0.5, 0.5, 'blue'); fb.beam(bot0, top1, 0.5, 0.5, 'blue')
-                for k in range(1, 6):
-                    f = k / 6; pt = (top0[0] + (top1[0] - top0[0]) * f, top0[1] + (top1[1] - top0[1]) * f, zz)
-                    pb = (bot0[0] + (top1[0] - bot0[0]) * f, bot0[1] + (top1[1] - bot0[1]) * f, zz)
-                    fb.beam(pt, pb, 0.25, 0.25, 'blue')
-        # north entrance block (four storeys, billboard band)
-        nb = ccw([(XW + 6, ZN - 4.0), (XS - 4, ZN - 4.0), (XS - 4, ZN + 0.5), (XW + 6, ZN + 0.5)])
-        fb.prism(nb, 0, 3.6, 'dark'); fb.prism(nb, 3.6, 14.0, 'clad', top='roof')
+        fb.prism(base, 0, 0.6, 'soff'); fb.prism(base, 0.6, BASE, 'base', top='roof'); fb.band(offset(base, -0.3), offset(base, 0.15), BASE - 0.1, BASE + 0.5, 'soff', inner=True)
+        for x, n in ((XW, -1), (XS, 1)):
+            a_, b_ = ((x, Z1), (x, Z0)) if n > 0 else ((x, Z0), (x, Z1))
+            fb.wall(a_, b_, BASE, 12.6, 'clad', nrm=(n, 0)); fb.wall(a_, b_, 12.6, 14.4, 'dark', nrm=(n, 0)); fb.wall(a_, b_, 14.4, EDGE, 'clad', nrm=(n, 0))
+        NZ, NV = 26, 6; zs = [Z0 - 1.6 + (Z1 - Z0 + 3.2) * k / NZ for k in range(NZ + 1)]
+        X = lambda sg, v: XC + sg * (HB - 0.3 + (HWD + 0.9 - HB + 0.3) * v)
+        cl = lambda z: min(max(z, Z0), Z1)
+        for sg in (-1, 1):
+            for i in range(NZ):
+                acc = 0.0
+                for j in range(NV):
+                    v0, v1 = j / NV, (j + 1) / NV; xa, xb = X(sg, v0), X(sg, v1); za, zb = zs[i], zs[i + 1]
+                    q = [(xa, h(cl(za), v0), za), (xb, h(cl(za), v1), za), (xb, h(cl(zb), v1), zb), (xa, h(cl(zb), v0), zb)]
+                    l = abs(xb - xa) * 1.08
+                    fb.face(q[:3], [(acc / 4.8, za / 4.8), ((acc + l) / 4.8, za / 4.8), ((acc + l) / 4.8, zb / 4.8)], 'metal', (0, 1, 0))
+                    fb.face([q[0], q[2], q[3]], [(acc / 4.8, za / 4.8), ((acc + l) / 4.8, zb / 4.8), (acc / 4.8, zb / 4.8)], 'metal', (0, 1, 0)); acc += l
+            # ends: clad gable, soffit of the overhang and the blue truss arch from the upper corner down to the band
+            for ze, zo, n in ((Z0, zs[0], -1), (Z1, zs[-1], 1)):
+                pts = [(X(sg, k / 12), h(ze, k / 12)) for k in range(13)]
+                for (xa, ya), (xb, yb) in zip(pts, pts[1:]):
+                    xb_ = max(min(xb, XS), XW); xa_ = max(min(xa, XS), XW)
+                    if max(ya, yb) > BASE: fb.face([(xa_, BASE, ze), (xb_, BASE, ze), (xb_, max(yb, BASE), ze), (xa_, max(ya, BASE), ze)], [(xa, BASE), (xb, BASE), (xb, yb), (xa, ya)], 'clad', (0, 0, n))
+                    fb.face([(xa, ya - 0.05, ze), (xb, yb - 0.05, ze), (xb, yb - 0.05, zo), (xa, ya - 0.05, zo)], [(xa, 0), (xb, 0), (xb, 1.6), (xa, 1.6)], 'soff', (0, -1, 0))
+                    fb.beam((xa, ya + 0.05, zo), (xb, yb + 0.05, zo), 0.5, 0.8, 'blue', up=(0, 0, 1))
+                with fb.detail(2):
+                    low = [(x, y - 1.9 * min(1, k / 3)) for k, (x, y) in enumerate(pts)]
+                    for k in range(1, 12):
+                        fb.beam((*low[k], zo), (*low[k + 1], zo), 0.4, 0.4, 'blue', up=(0, 0, 1)); fb.beam((*low[k], zo), (*pts[k + 1], zo), 0.22, 0.22, 'blue', up=(0, 0, 1))
+        # the arch band, 9 m wide, 0.7 m above the shells, panels in two blues
+        NB = 30; zb_ = [Z0 - 2.4 + (Z1 - Z0 + 4.8) * k / NB for k in range(NB + 1)]
+        yb_ = [hc(cl(z)) + 0.75 - (0.0 if Z0 <= z <= Z1 else 0.9) for z in zb_]
+        for i in range(NB):
+            za, zb, ya, yb = zb_[i], zb_[i + 1], yb_[i], yb_[i + 1]
+            for j in range(3):
+                xa, xb = XC - HB + j * HB * 2 / 3, XC - HB + (j + 1) * HB * 2 / 3
+                fb.face([(xa, ya, za), (xb, ya, za), (xb, yb, zb), (xa, yb, zb)], [(xa, za), (xb, za), (xb, zb), (xa, zb)], 'band2' if (i * 2 + j) % 5 == 0 else 'band', (0, 1, 0))
+            for sg in (-1, 1):
+                x = XC + sg * HB; fb.face([(x, ya - 1.6, za), (x, yb - 1.6, zb), (x, yb, zb), (x, ya, za)], [(za, 0), (zb, 0), (zb, 1), (za, 1)], 'white', (sg, 0, 0))
+        for i, n in ((0, -1), (NB, 1)): fb.box(XC - HB, XC + HB, BASE, max(yb_[i], BASE + 0.4), zb_[i] - 0.3, zb_[i] + 0.3, 'white')
+        # east stand: wall, glazed strip, raking soffit with ribs, canopy
+        zs0 = -43.2; xw, xf, yf = XE - 1.0, XE + 3.2, 17.4; NM = 8; w = (ZS - zs0) / NM
+        stand = ccw([(XS, zs0), (xw, zs0), (xw, ZS), (XS, ZS)])
+        fb.prism(offset(stand, 0.2), 0, 1.0, 'soff', top='soff'); fb.prism(stand, 1.0, 4.4, 'clad'); fb.prism(offset(stand, -0.25), 4.4, 6.4, 'dark'); fb.prism(stand, 6.4, 9.2, 'clad', bottom='clad')
+        fb.face([(xw, 9.2, zs0), (xw, 9.2, ZS), (xf, yf - 0.6, ZS), (xf, yf - 0.6, zs0)], [(zs0, 0), (ZS, 0), (ZS, 9), (zs0, 9)], 'soff', (1, -0.6, 0))
+        for zz, n in ((zs0, -1), (ZS, 1)):
+            q = [(XS, 9.2, zz), (xw, 9.2, zz), (xf, yf - 0.6, zz), (xf, yf, zz), (XS, EDGE, zz)]
+            fb.face(q, [(p[0], p[1]) for p in q], 'clad', (0, 0, n)); fb.beam((xf, yf - 0.2, zz), (XS, EDGE, zz), 0.5, 0.9, 'blue')
+        fb.wall((xf, ZS), (xf, zs0), yf - 0.6, yf + 0.1, 'blue', nrm=(1, 0))
+        for i in range(NM):
+            za, zb = zs0 + i * w, zs0 + (i + 1) * w; zq = za + 0.42 * w
+            fb.face([(XS, EDGE, zq), (XS, EDGE, zb), (xf, yf + 0.1, zb), (xf, yf + 0.1, zq)], [(zq, 0), (zb, 0), (zb, 16), (zq, 16)], 'bglass', (0.3, 1, 0))
+            ap = (xf + 2.6, yf + 4.0, (za + zq) / 2); bl, br, fl, fr = (XS, EDGE, za), (XS, EDGE, zq), (xf, yf + 0.1, za), (xf, yf + 0.1, zq)
+            fb.face([bl, br, ap], [(0, 0), (5, 0), (2.5, 16)], 'fold', (-0.1, 1, 0)); fb.face([bl, ap, fl], [(0, 0), (16, 4), (14, 0)], 'blue', (0, 0.3, -1)); fb.face([ap, br, fr], [(16, 4), (0, 0), (14, 0)], 'blue', (0, 0.3, 1))
+            fb.face([fl, ap, fr], [(0, 0), (2.5, 4), (5, 0)], 'fold', (1, 0.4, 0))
+            with fb.detail(1):
+                for zz in (zq + (zb - zq) * k / 3 for k in (0, 1, 2, 3)): fb.beam((XS + 0.3, EDGE + 0.1, zz), (xf, yf + 0.22, zz), 0.16, 0.2, 'blue')
+                for k in range(1, 5):
+                    zz = za + w * k / 5; fb.beam((xw + 0.05, 9.3, zz), (xf - 0.05, yf - 0.7, zz), 0.25, 0.3, 'clad')
+            with fb.detail(2):                                                  # struts: a leaning post at the wall, a branch out to the canopy
+                foot = (xw + 1.7, 0.0, za + 0.4); knee = (xw + 0.5, 9.6, za + 0.4)
+                fb.beam(foot, knee, 0.55, 0.7, 'blue'); fb.beam(knee, (xf - 0.2, yf - 0.6, za + 0.4), 0.45, 0.55, 'blue'); fb.beam((xw + 0.9, 6.6, za + 0.4), (xf - 0.3, yf - 0.7, za + w * 0.5), 0.3, 0.35, 'blue')
+        # lattice cantilevers at the four upper corners, pointing out along the gables
         with fb.detail(2):
-            for x0 in (XW + 2, XW + 14, XS - 12):
-                fb.box(x0, x0 + 4, EAVE - 0.6, EAVE + 1.6, ZS - 6, ZS - 2, 'white')
+            for (xx, sg) in ((XS + 1.5, 1), (XW - 0.5, -1)):
+                for zz, n in ((Z0 - 1.2, -1), (Z1 + 1.2, 1)):
+                    tip = (xx + sg * 5.5, EDGE + 2.4, zz + n * 14.5); L_ = [[(xx + dx, y_, zz)] for dx, y_ in ((-1.4, EDGE + 0.6), (1.4, EDGE + 0.6), (0.0, EDGE - 4.6))]
+                    for c_ in L_:
+                        fb.beam(c_[0], tip, 0.36, 0.36, 'blue')
+                    at = lambda c_, f: tuple(c_[0][m] + (tip[m] - c_[0][m]) * f for m in range(3))
+                    for k in range(6):
+                        f0, f1 = k / 7, (k + 1) / 7
+                        for up_ in (0, 1): fb.beam(at(L_[up_], f0), at(L_[2], f1), 0.18, 0.18, 'blue'); fb.beam(at(L_[2], f1), at(L_[up_], f1), 0.18, 0.18, 'blue')
+                        fb.beam(at(L_[0], f1), at(L_[1], f1), 0.16, 0.16, 'blue')
+        # covered stair from the stand down to the street, beside the north low building
+        with fb.detail(2):
+            sx0, sx1 = XS + 0.2, XS + 4.6
+            for (za, ya, zb, yb) in ((zs0, 6.4, zs0 - 5.5, 4.2), (zs0 - 5.5, 4.2, zs0 - 8.0, 4.2), (zs0 - 8.0, 4.2, zs0 - 14.5, 0.6)):
+                fb.face([(sx0, ya + 3.0, za), (sx1, ya + 3.0, za), (sx1, yb + 3.0, zb), (sx0, yb + 3.0, zb)], [(0, za), (4.4, za), (4.4, zb), (0, zb)], 'white', (0, 1, -0.3))
+                fb.face([(sx1, max(ya - 0.8, 0), za), (sx1, max(yb - 0.8, 0), zb), (sx1, yb + 3.0, zb), (sx1, ya + 3.0, za)], [(za, ya), (zb, yb), (zb, yb + 3), (za, ya + 3)], 'clad', (1, 0, 0))
+                fb.face([(sx1 + 0.03, ya + 0.9, za - 0.3), (sx1 + 0.03, yb + 0.9, zb + 0.3), (sx1 + 0.03, yb + 2.2, zb + 0.3), (sx1 + 0.03, ya + 2.2, za - 0.3)], [(0, 0), (1, 0), (1, 1), (0, 1)], 'dark', (1, 0, 0))
+            fb.wall((sx1, zs0 - 14.5), (sx0, zs0 - 14.5), 0, 3.6, 'dark', nrm=(0, -1))
+        # low buildings: blue fins, window strips, roof fans; the corner block and the entrances of the north front
+        with fb.detail(2):
+            for zz, n in ((ZN, -1), (ZS, 1)):
+                fb.wall((XS - 3, zz + n * 0.06), (XW + 3, zz + n * 0.06), 5.4, 7.0, 'dark', nrm=(0, n))
+                for k in range(9):
+                    x = XW + 2.5 + k * (XS - XW - 5) / 8
+                    if n > 0: fb.beam((x, 0, zz + 1.5), (x, 7.6, zz + 0.2), 0.35, 0.5, 'blue')
+                    fb.box(x - 1.1, x + 1.1, BASE, BASE + 1.7, zz - n * 3.4 - 0.9, zz - n * 3.4 + 0.9, 'white')
+        fb.prism(ccw([(XW, ZN - 0.2), (XW + 13, ZN - 0.2), (XW + 13, ZN + 9), (XW, ZN + 9)]), BASE, 14.6, 'clad', top='roof')
+        with fb.detail(2):
+            fb.wall((XW + 12, ZN - 0.26), (XW + 1, ZN - 0.26), 10.4, 13.4, 'dark', nrm=(0, -1))
+            fb.box(XW + 1.5, XS - 1.5, 3.2, 3.6, ZN - 3.4, ZN, 'blue', bottom=True); fb.wall((XS - 2, ZN - 0.08), (XW + 2, ZN - 0.08), 0.0, 3.2, 'dark', nrm=(0, -1))
+            fb.face([(XW + 14, 3.6, ZN - 2.6), (XW + 24, 3.6, ZN - 2.6), (XW + 24, 5.2, ZN - 0.1), (XW + 14, 5.2, ZN - 0.1)], [(0, 0), (10, 0), (10, 3), (0, 3)], 'red', (0, 1, -1))
+            for k in range(6): fb.beam((XW + 2.5 + k * 8.6, 0, ZN - 3.0), (XW + 2.5 + k * 8.6, 3.3, ZN - 3.0), 0.35, 0.35, 'blue')
     tiles = {}
     if FULL:
-        tiles['metal'] = dict(paths=fk.seam_texture(WORK, 'seam', 512, 4.8, 0.6, 0xbfc5ca, 0xa9b0b6), ao=True, density=0.25)
+        tiles['metal'] = dict(paths=fk.seam_texture(WORK, 'seam', 512, 4.8, 0.6, 0xd2d6d9, 0xbfc5c9, rough=0.5, metal=0.35), ao=True, density=0.25)
     VIEWS = {
-        'east': ((150, 16, 120), (0, 12, 0), 34),                         # like "Steel Arena Kosice.jpg": from the tram street, south-east
-        'north': ((-40, 10, -190), (0, 12, 0), 34),
+        'east': ((105, 9, -120), (6, 11, -10), 34),                       # like "Steel Arena Kosice.jpg": from the street at the corner of the stand
+        'north': ((-40, 10, -150), (0, 12, 0), 34),
         'aerial': ((110, 110, 110), (0, 8, 0), 38),
+        'flight': ((-20, 62, 120), (0, 12, 0), 34),
         'game': ((200, 90, 280), (0, 10, 0), 30),
     }
     return fb, tiles, VIEWS, 1024
