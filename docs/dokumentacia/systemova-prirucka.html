@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="sk">
+<head>
+<meta charset="utf-8">
+<title>Skyline Stack – Systémová príručka</title>
+<link rel="stylesheet" href="doc.css">
+</head>
+<body>
+
+<section class="title-page">
+  <div class="school">Katedra počítačov a informatiky<br>Fakulta elektrotechniky a informatiky<br>Technická univerzita v Košiciach</div>
+  <div class="middle">
+    <p class="project">Skyline Stack</p>
+    <p class="subject">Počítačová grafika</p>
+    <p class="kind">Systémová príručka</p>
+  </div>
+  <div class="foot">
+    <span>Šk. rok: 2026/2027</span><span></span><span class="k">Autor:</span><span>Kostiantyn Damaskin</span>
+    <span>Meno učiteľa: [doplniť meno vyučujúceho]</span><span></span><span></span><span></span>
+  </div>
+</section>
+
+<h1 class="cont" data-notoc>1. Obsah</h1>
+<ol class="toc" id="toc"></ol>
+
+<h1>Zoznam obrázkov</h1>
+<ol class="toc" id="lof"></ol>
+
+<!-- ═══════════════════════════════ 2 ═══════════════════════════════ -->
+<h1>2. Funkcia programu</h1>
+<p>Skyline Stack je trojrozmerná webová hra, v ktorej hráč stavia vežu z blokov nad modelom skutočného mesta Košice. Žeriav nesie blok na lane,
+ktoré sa kýve ako kyvadlo; hráč blok pustí a ten padá na vrch veže. Presnosť dopadu určuje skóre, kombo a náklon veže. Veža sa kýve ako tlmený
+oscilátor, ovplyvňuje ju vietor a počasie a pri prílišnom posune ťažiska sa jej horná časť zrúti. Okolo parcely sa vykresľuje mesto
+z údajov OpenStreetMap s cestami, električkovými traťami, autami, autobusmi, električkami a chodcami, ktorí sa riadia vlastnou simuláciou.</p>
+<p>Z pohľadu predmetu Počítačová grafika program rieši najmä tieto úlohy:</p>
+<ul>
+  <li>deterministickú simuláciu s pevným časovým krokom (veža, žeriav, vietor, doprava), oddelenú od vykresľovania,</li>
+  <li>fyzikálne založené vykresľovanie (PBR materiály Three.js) s tónovým mapovaním ACES, kaskádovými tieňovými mapami, ambientnou oklúziou GTAO,
+      žiarou (bloom) a časovým vyhladzovaním TAA,</li>
+  <li>procedurálne vytvorenie mesta z geografických údajov (pôdorysy budov, cesty, jazdné pruhy, priechody, zeleň, výškový model terénu),</li>
+  <li>postupné načítavanie (streamovanie) koridoru mesta po dlaždiciach, úrovne detailov (LOD) a inštancované vykresľovanie,</li>
+  <li>kamerové lety po hladkých krivkách, počasie meniace vzhľad sveta (sneh na plochách otočených nahor, mokrá zem) a hudbu, ktorá reaguje na priebeh hry.</li>
+</ul>
+<p>Program je napísaný v jazyku TypeScript nad knižnicou Three.js r160 a beží v prehliadači bez inštalácie. Ovládanie hry opisuje
+používateľská príručka; táto príručka opisuje riešenie, algoritmy, moduly a preklad programu.</p>
+
+<!-- ═══════════════════════════════ 3 ═══════════════════════════════ -->
+<h1>3. Popis programu</h1>
+<h2>3.1. Popis riešenia</h2>
+<h3>3.1.1. Architektúra a prípady použitia</h3>
+<p>Riešenie je rozdelené na dve vrstvy (<span data-fig="f-mod"></span>). <b>Čisté jadro</b> (adresár <code>js/core/</code> a súbory
+<code>js/physics.ts</code>, <code>js/config.ts</code>, <code>js/levels.ts</code>) obsahuje pravidlá hry, fyziku, počasie, plán ciest, simuláciu
+dopravy, plánovanie mesta a kamerové dráhy. Nepoužíva Three.js ani DOM, takže sa dá testovať v prostredí Node.js (Vitest) a pri rovnakých
+vstupoch dáva vždy rovnaký výsledok. <b>Adaptér a vykresľovanie</b> (ostatné súbory v <code>js/</code>) premieta stav jadra do scény Three.js,
+načítava údaje, kreslí rozhranie a spracúva vstup. Rozhodnutia o architektúre sú zapísané v <code>docs/adr/</code> (napr. ADR 0001 o zostavení do adresára
+s údajmi načítavanými po úrovniach, ADR 0003 o tvorbe modelov v Blenderi). Prípady použitia programu ukazuje <span data-fig="f-uc"></span>.</p>
+<figure id="f-uc"><img class="diagram" src="img/d-usecase.svg" alt="" style="max-height:115mm"><figcaption>Diagram prípadov použitia (Use Case Diagram)</figcaption></figure>
+
+<h3>3.1.2. Herná slučka s pevným krokom</h3>
+<p>Vykresľovanie beží s frekvenciou obrazovky (<code>requestAnimationFrame</code>), simulácia však postupuje v pevných krokoch
+Δt = 1/120 s (<code>CFG.DT</code>). Uplynulý čas snímky sa obmedzí na 0,1 s, vynásobí sa časovou mierkou (spomalenie: 0,4) a pripočíta
+sa do akumulátora; simulácia potom vykoná toľko celých krokov, koľko sa do akumulátora zmestí, najviac 24 za snímok [1]:</p>
+<div class="formula">a ← a + min(0,1; t<sub>snímka</sub>) · k<sub>čas</sub>; &nbsp;&nbsp; kým a ≥ Δt a kroky &lt; 24: krok(Δt), a ← a − Δt <span class="n">(1)</span></div>
+<p>Ak sa vyčerpá 24 krokov, zvyšok akumulátora sa zahodí, takže hra po zaseknutí nedobieha zmeškaný čas. Skrytá karta prehliadača nesimuluje ani
+nevykresľuje. Výsledok simulácie preto nezávisí od počtu snímok za sekundu: rovnaká postupnosť vstupov dá rovnakú vežu. Doprava má vlastný
+pevný krok 1/30 s (kap. 3.1.8). Priebeh jednej snímky ukazuje <span data-fig="f-loop"></span>.</p>
+<figure id="f-loop"><img class="diagram" src="img/d-loop.svg" alt="" style="max-height:150mm"><figcaption>Herná slučka: pevný krok simulácie a vykreslenie snímky</figcaption></figure>
+
+<h3>3.1.3. Fyzika žeriava, bloku a veže</h3>
+<p>Fyzika je zjednodušený, ale spojitý model navrhnutý tak, aby sa hra dala čítať: každá veličina je funkciou času <i>t</i> a počtu poschodí <i>n</i>
+a všetky konštanty sú v objekte <code>CFG</code> súboru <code>js/config.ts</code>. Jednotkou dĺžky je meter (blok má šírku W = 4 m a výšku H = 2,8 m).</p>
+<p><b>Vietor.</b> Rýchlosť vetra je súčet základnej rýchlosti počasia <i>v</i><sub>0</sub> a nárazov s amplitúdou <i>v</i><sub>g</sub>; nárazy sú
+súčtom troch sínusoviek s nesúdeliteľnými frekvenciami, takže sa neopakujú v krátkom čase. Smer vetra sa pomaly otáča:</p>
+<div class="formula">g(t) = 0,5 sin(0,37t) + 0,3 sin(0,91t + 1,3) + 0,2 sin(2,1t + 0,4)<span class="n">(2)</span><br>
+v(t) = max(0; v<sub>0</sub> + v<sub>g</sub> · g(t)) · m<sub>poč</sub> · k<sub>obť</sub>, &nbsp;&nbsp; α(t) = 1,2 sin(0,031t) + 0,4 sin(0,13t + 2)<span class="n">(3)</span></div>
+<p>kde <i>m</i><sub>poč</sub> je sila daného úseku počasia a <i>k</i><sub>obť</sub> násobok vetra podľa obťažnosti (Easy 0,38, Normal 1, Hard 1,5).</p>
+<p><b>Kyvadlo háku.</b> Hák sa pohybuje po Lissajousovej krivke: v osi <i>x</i> s periódou <i>T</i>, ktorá sa s výškou skracuje, od 15. poschodia aj v osi
+<i>z</i> s frekvenciou ω/1,37, takže sa dráha neuzavrie. K polohe sa pridá náklon vetrom, ktorý rastie s rýchlosťou vetra a nasýti sa
+(funkcia tanh), a je obmedzený tak, aby sa dopad Perfect dal vždy dosiahnuť (<code>capLean</code>, <code>js/core/wind-cap.ts</code>):</p>
+<div class="formula">k = min(1; n/60), &nbsp; T = (2,4 − 1,1k) / s<sub>obť</sub>, &nbsp; ω = 2π/T<span class="n">(4)</span><br>
+x<sub>h</sub>(t) = x<sub>0</sub> + A<sub>x</sub> sin(ωt) + L<sub>x</sub>, &nbsp;&nbsp; z<sub>h</sub>(t) = z<sub>0</sub> + A<sub>z</sub> sin(ωt/1,37 + 0,5) + L<sub>z</sub><span class="n">(5)</span><br>
+A<sub>x</sub> = W (0,55 + 0,95k) a<sub>obť</sub>, &nbsp;&nbsp; L = 1,6 · tanh(v/4) / m · (cos α, sin α)<span class="n">(6)</span></div>
+<p>Schopnosť Steady násobí amplitúdu a náklon plynulým faktorom, ktorý počas 8 s narastie a zas klesne funkciou <i>smoothstep</i> s(u) = u²(3 − 2u)
+(amplitúda klesne na 35 %, náklon na 25 %).</p>
+<p><b>Pád bloku.</b> Po pustení si blok ponechá 35 % rýchlosti háku a padá s tiažovým zrýchlením G = 30 m/s² (väčším ako skutočné, aby pád trval
+približne pol sekundy); vietor ho unáša nepriamo úmerne jeho hmotnosti. Integrácia je polo-implicitná Eulerova metóda:</p>
+<div class="formula">v<sub>y</sub> ← v<sub>y</sub> − G Δt, &nbsp; <b>v</b><sub>xz</sub> ← <b>v</b><sub>xz</sub> + 0,6 · <b>w</b> / m · Δt, &nbsp; <b>p</b> ← <b>p</b> + <b>v</b> Δt<span class="n">(7)</span></div>
+<p>Keď spodok bloku dosiahne vrch veže, vypočíta sa posun voči hornému poschodiu <i>d</i> = max(|Δx|, |Δz|). Ak <i>d</i> ≥ 0,98 W, blok vežu minul.
+Inak sa k posunu pridá šmyk úmerný štvorcu relatívnej rýchlosti a nepriamo úmerný treniu strechy μ podľa počasia (jasno 0,9, dážď 0,5, sneh 0,3):</p>
+<div class="formula">s = min(0,6 W; 0,0045 · k<sub>šmyk</sub> · v<sub>r</sub>² / μ), &nbsp;&nbsp; o = max(|Δx + s<sub>x</sub>|, |Δz + s<sub>z</sub>|) / W<span class="n">(8)</span></div>
+<p>Relatívny posun <i>o</i> rozhoduje o hodnotení: Perfect pri o ≤ 0,08, Good pri o ≤ 0,25, pri o &gt; 0,5 blok skĺzne (okná sa menia s obťažnosťou).
+Dopad Perfect blok vycentruje a utlmí kývanie (rýchlosť × 0,85); ostatné dopady dajú veži impulz úmerný relatívnej rýchlosti.</p>
+<p><b>Kývanie veže.</b> Veža sa modeluje ako jeden tlmený harmonický oscilátor s výchylkou vrcholu <b>s</b>; poschodie vo výške <i>y</i> sa vychýli
+o <b>s</b>·(y/H<sub>veže</sub>)². Vlastná frekvencia klesá s výškou a s krivosťou veže, rovnovážna poloha sa posúva podľa ťažiska a sily vetra:</p>
+<div class="formula">ω<sub>0</sub> = 2π / (1,6 + 0,035n), &nbsp; ω = ω<sub>0</sub> · max(0,4; 1 − 0,6 min(1; r))<span class="n">(9)</span><br>
+<b>a</b> = −ω²(<b>s</b> − <b>s</b><sub>eq</sub>) − 2ζω<b>v</b>, &nbsp; <b>v</b> ← <b>v</b> + <b>a</b>Δt, &nbsp; <b>s</b> ← <b>s</b> + <b>v</b>Δt, &nbsp; ζ = 0,035<span class="n">(10)</span><br>
+<b>s</b><sub>eq</sub> = 0,25 · n/30 · <b>c</b> + 0,006 · k<sub>kyv</sub> · <b>w</b>|<b>w</b>| · n/50<span class="n">(11)</span></div>
+<p>kde <b>c</b> je vodorovná poloha ťažiska veže a <b>w</b> vektor vetra. Po zlatom bloku (na 5 s) a po zrútení (na 2,5 s) sa útlm zvýši na ζ = 0,6
+a vietor neposúva rovnováhu; kotva na 3 s vynuluje rýchlosť.</p>
+<p><b>Stabilita a zrútenie.</b> Pre každé poschodie <i>k</i> sa vypočíta ťažisko všetkých poschodí nad ním (s hmotnosťami blokov) a porovná sa so stredom
+poschodia <i>k</i>. Pomer</p>
+<div class="formula">r<sub>k</sub> = max(|x<sub>T</sub> − x<sub>k</sub>|, |z<sub>T</sub> − z<sub>k</sub>|) / (W/2)<span class="n">(12)</span></div>
+<p>vyjadruje, ako ďaleko je ťažisko od okraja (r = 1 je okraj). Ak najväčší pomer prekročí 1 dlhšie ako 0,3 s, časť veže nad týmto poschodím spadne
+a stratí sa život. Ukazovateľ <i>Stability</i> v HUD zobrazuje 1 − r pre aktuálne vychýlenú vežu. Postup jedného kroku behu ukazuje <span data-fig="f-phys"></span> v kap. 3.2.1.</p>
+
+<h3>3.1.4. Kamera a kamerové lety</h3>
+<p>Herná kamera sleduje vrch veže. Cieľová poloha je bod nad vrcholom posunutý o vektor zvoleného pohľadu (spredu, zboku, zhora) otočený podľa parcely;
+kamera sa k nemu približuje exponenciálnym vyhladením, ktoré nezávisí od počtu snímok:</p>
+<div class="formula">p ← p + (p* − p) · min(1; k · t<sub>snímka</sub>), &nbsp;&nbsp; k = 3 pre polohu a bod pohľadu, k = 2,5 pre výšku<span class="n">(13)</span></div>
+<p>Pri nízkej veži sa zorný uhol mierne zväčší (základný je 50°), aby bolo vidieť panorámu mesta. Otrasy obrazu sú krátke sínusové posuny polohy.
+Lety medzi parcelami a let finále sú čisté funkcie času (<code>js/core/flight-path.ts</code>, <code>js/core/finale-path.ts</code>): poloha kamery
+je jedna hladká krivka – kubická Hermitova krivka cez riadiace body parametrizovaná dĺžkou tetivy a prevzorkovaná po metroch, odkiaľ sa
+čítajú body Catmull-Romovou interpoláciou [2]. Kamera po nej letí s plynulo meniacou sa rýchlosťou (pomaly pri štarte, pri významných miestach
+a na konci). Smer pohľadu sa vyhladzuje v uhloch otočenia a sklonu, bez náklonu, takže uhlová rýchlosť a zrýchlenie neprekročia limity
+v <code>FLIGHT</code> (<code>js/config.ts</code>).</p>
+
+<h3>3.1.5. Vykresľovanie</h3>
+<p>Scénu vykresľuje <code>THREE.WebGLRenderer</code> knižnice Three.js r160 [3] nad WebGL 2. Väčšina povrchov používa materiál
+<code>MeshStandardMaterial</code>, ktorý implementuje fyzikálne založený model osvetlenia (PBR) s parametrami farba, drsnosť a kovovosť:
+difúzna zložka podľa Lamberta a zrkadlová zložka podľa mikrofazetového modelu Cook-Torrance s distribúciou GGX [4]. Svetlo tvorí slnko
+(smerové svetlo), pologuľové svetlo oblohy a mapa prostredia z HDR obrázka oblohy (<code>sky_1k.hdr</code>) predfiltrovaná generátorom
+<code>PMREMGenerator</code> pre obrazové osvetlenie odrazov. Denná doba sa posúva s výškou veže po „dennom oblúku“ parcely (napr. od 16:30 do 20:30),
+z hodiny sa určí smer a farba slnka, obloha, hmla a rozsvietené okná.</p>
+<p>Scéna sa kreslí do textúry s plávajúcou rádovou čiarkou (HalfFloat), teda v lineárnom rozsahu HDR, a do zobraziteľného rozsahu ju prevedie
+tónové mapovanie ACES Filmic [5] s expozíciou 1,05 (v noci −0,1, za súmraku +0,05) a prevod do sRGB. Za tým nasleduje farebná korekcia
+(grade) danej úrovne. Reťaz post-processingu (<code>js/post.ts</code>, <span data-fig="f-pipe"></span>) závisí od predvoľby kvality:</p>
+<figure id="f-pipe"><img class="diagram" src="img/d-pipeline.svg" alt=""><figcaption>Reťaz vykresľovania a post-processingu pre predvoľby Low, Medium a High</figcaption></figure>
+<p><b>Tiene.</b> Na kvalite Low sú tiene vypnuté, na Medium kreslí slnko jednu tieňovú mapu 2048² s filtrom PCF. Na kvalite High sa
+používajú kaskádové tieňové mapy (CSM, <code>js/csm.ts</code>) [6]: priestor pred kamerou sa rozdelí na tri pásma a každé má vlastnú tieňovú mapu
+2048² s inou veľkosťou pokrytia, takže blízke objekty majú jemný tieň a vzdialené aspoň hrubý (tab. 1). Pomocné svetlá vzdialených kaskád
+sa do scény nepridávajú, kreslia iba tieň, takže scéna nie je osvetlená dvakrát. Pri lete kamery sa pásma zväčšia.</p>
+<table>
+  <caption>Tab. 1 Kaskády tieňov na kvalite High</caption>
+  <tr><th>Kaskáda</th><th>Pokrytie (hrana štvorca)</th><th>Rozlíšenie</th><th>Veľkosť texelu</th><th>Pokrytie pri lete</th></tr>
+  <tr><td>0 – blízka</td><td>26 m</td><td>2048²</td><td>2,5 cm</td><td>44 m</td></tr>
+  <tr><td>1 – stredná</td><td>90 m</td><td>2048²</td><td>8,8 cm</td><td>asi 130 m</td></tr>
+  <tr><td>2 – vzdialená</td><td>250 m</td><td>2048²</td><td>24,4 cm</td><td>280 m</td></tr>
+</table>
+<p><b>Ambientná oklúzia GTAO.</b> Na kvalite High sa počíta horizontová ambientná oklúzia GTAO [7] (<code>GTAOPass</code> z doplnkov Three.js) iba z hĺbkovej
+textúry, ktorú už zapísal hlavný prechod, bez ďalšieho vykreslenia scény. Pre každý pixel sa v obrazovom priestore hľadá v niekoľkých smeroch
+najvyšší horizont okolitej geometrie a z uhla medzi horizontom a normálou sa odhadne, aká časť pologule nad bodom je zakrytá. Výpočet beží
+v polovičnom rozlíšení (najviac 1440 × 810 pixelov), s polomerom 1,15 m a 12 vzorkami, potom sa výsledok vyhladí odšumovacím filtrom
+a primieša sa so silou 0,85. Tenké a priehľadné objekty (laná, sprite) sa z oklúzie vynechávajú.</p>
+<p><b>Žiara (bloom).</b> Na kvalitách Medium a High sa jasné časti obrazu (prah 0,88) rozmažú v niekoľkých úrovniach rozlíšenia a pripočítajú
+k obrazu (<code>UnrealBloomPass</code>, sila 0,42, polomer 0,45); tak žiaria svetlá okien, lampy a ohňostroj.</p>
+<p><b>Vyhladzovanie hrán.</b> Low používa FXAA [12], Medium SMAA [11]. High používa vlastné časové vyhladzovanie TAA (<code>js/taa.ts</code>) [8]:
+projekčná matica sa v každej snímke posunie o zlomok pixela podľa 8 bodov Haltonovej postupnosti so základmi 2 a 3 [9], výsledok sa zmieša
+s históriou predchádzajúcich snímok premietnutou pomocou hĺbky. História sa číta 5-bodovým Catmull-Romovým filtrom a orezáva do rozsahu farieb
+okolia v priestore YCoCg (variance clipping), čo potláča „duchov“ pri pohybe. Váha novej snímky je</p>
+<div class="formula">α = 0,14 + (0,45 − 0,14) · smoothstep(0,5; 16; |Δ<sub>px</sub>|), &nbsp;&nbsp; c = (1 − α) h<sub>orez</sub> + α c<sub>nová</sub><span class="n">(14)</span></div>
+<p>kde |Δ<sub>px</sub>| je pohyb pixela medzi snímkami. Nakoniec sa obraz mierne zaostrí filtrom RCAS [10]. TAA odstraňuje blikanie tenkých
+lán žeriava, okenných rámov a čiar na ceste. Ak hráč na kvalite High zvolí iné vyhladzovanie ako MSAA ×4, TAA sa nepoužije.</p>
+<p><b>Rozlíšenie.</b> Pomer pixelov vykresľovania je <i>render scale</i>/100 (75 – 150 %); pod 100 % sa použije presne, nad 100 % najviac 2.
+Dohľadnosť kamery (<i>draw distance</i>) je najviac 4, 12 alebo 30 km.</p>
+
+<h3>3.1.6. Mesto z údajov OpenStreetMap</h3>
+<p>Mesto sa skladá z troch prstencov. <b>Blízky prstenec</b> (<code>js/near-ring.ts</code>) parcely obsahuje skutočné ulice, pôdorysy budov, parky
+a vodu z OpenStreetMap [13]. Údaje sa nesťahujú za behu hry: skript <code>scripts/build-osm-level.mjs</code> ich raz stiahne cez Overpass API [14]
+a uloží do kompaktných súborov JSON v adresári <code>assets/levels/kosice/</code>. Zemepisné súradnice sa prevádzajú do lokálnej rovinnej sústavy
+v metroch s počiatkom v mieste stavby (x na východ, z na juh) ekvidistantným priemetom, ktorý na ploche mesta stačí:</p>
+<div class="formula">x = (λ − λ<sub>0</sub>) · 111 320 · cos φ<sub>0</sub>, &nbsp;&nbsp; z = −(φ − φ<sub>0</sub>) · 111 320 &nbsp; [m]<span class="n">(15)</span></div>
+<p>Výška budovy sa berie zo značky <code>height</code>, inak z počtu podlaží (<code>building:levels</code> · 3,1 m + 1,5 m). Budovy sa podľa značiek triedia
+(panelák, kancelárska budova, historické jadro, rodinný dom…) a podľa triedy dostanú fasádu: steny z modulov stavebnice domov z Blenderu
+(<code>js/house-kit.ts</code>, modul je jedno pole šírky 3 m a výšky podlažia 3,4 m), alebo „zapečené“ textúry fasád s oknami, ktoré sa za súmraku rozsvietia.
+Strechy sa trianguláciou mnohouholníka (<code>THREE.ShapeUtils</code>) vyplnia ako plochy. Pre cesty sa z čiar OSM vytvorí plán ciest
+(<code>js/core/road-plan.ts</code>): vozovky so šírkou podľa počtu pruhov, vyplnenie križovatiek, chodníky, obrubníky, priechody, stopčiary,
+vodorovné značenie, cyklopruhy a električkové pásy.</p>
+<p><b>Stredný a vzdialený prstenec</b> (<code>js/far-ring.ts</code>, <code>js/far-city.ts</code>) tvorí skutočný reliéf Košickej kotliny z výškových máp
+(14 km podrobne, 40 km zhruba, zo služby AWS Terrain Tiles [16], skript <code>scripts/build-dem.mjs</code>), rieka Hornád a všetky budovy z OSM
+do vzdialenosti 6 km od mesta. Pôdorysy vzdialených budov sa zjednodušia algoritmom Douglas-Peucker [15] na najviac 8 vrcholov (tolerancia začína
+na 0,9 m a zväčšuje sa 1,4-krát, kým sa počet vrcholov nezmestí) a uložia do binárneho súboru <code>far.bin</code> (súradnice ako 16-bitové celé čísla
+v polmetroch). Celé vzdialené mesto sa kreslí iba dvoma sieťami: budovy so zapečenými fasádami a ostatné budovy s farbami vo vrcholoch.
+Ručne modelované pamiatky (Dóm sv. Alžbety, Štátne divadlo, Aupark, OC Galéria, Dargov, Steel aréna, Kulturpark, Magistrát…) vznikli skriptmi v Blenderi (<code>scripts/blender/</code>)
+a načítajú sa ako súbory glTF/GLB [17] komprimované metódou Draco [18].</p>
+
+<h3>3.1.7. Koridor mesta, úrovne detailov a inštancovanie</h3>
+<p>Medzi parcelami príbehu leží <b>koridor mesta</b> – územie 2660 × 1500 m (ZONE = [−1980, −320, 680, 1180] v sústave mesta), ktoré sa kreslí rovnako
+podrobne ako parcela. Je rozdelené na mriežku 11 × 7 dlaždíc po 250 m; po 2 × 2 dlaždiciach tvoria <b>chunky</b> (6 × 4 = 24 chunkov), ktoré sú
+jednotkou vykresľovania. Plánovanie dlaždíc (rovnakým kódom ako blízky prstenec parcely, <code>planNearRing</code>) prebieha vopred skriptom
+<code>scripts/corridor-bake.mjs</code> a výsledok je v súboroch <code>assets/levels/kosice/corridor/&lt;i&gt;_&lt;j&gt;.json</code>; prehliadač
+iba skladá siete (<code>js/city-tiles.ts</code>, čisté výpočty v <code>js/core/city-tiles.ts</code>).</p>
+<ul>
+  <li>Siete chunkov sa stavajú na pozadí počas hry s rozpočtom 4 ms na snímok, najbližší chunk ako prvý; pred letom alebo finále sa za načítavačom
+      počká (<code>CityTiles.ensure</code>), kým nie sú postavené všetky chunky, ktoré kamera na dráhe uvidí (<code>CityTiles.need</code>).</li>
+  <li>Zobrazujú sa chunky do vzdialenosti dohľadu (High 900 m, Medium 800 m, Low 650 m), drobné detaily (obrubníky, značenie, koľajnice) iba do
+      vzdialenosti detailu (High 700 m, Medium 500 m, Low žiadne). Postavené siete zostávajú v pamäti do konca relácie a používajú ich všetky parcely.</li>
+  <li>Reliéf sa na siete koridoru nanáša až vo vertex shaderi z výškovej mapy, preto sa pri zmene parcely iba posunie koreň scény.
+      Kde je chunk zobrazený, vertex shader vzdialeného mesta „zloží“ jeho domy pod zem a skryje terén pod ním, takže sa budovy neprekrývajú.</li>
+</ul>
+<p>Počet vykresľovacích volaní (draw calls) udržiava <b>inštancovanie</b>: steny domov zo stavebnice, lampy, kríky, zaparkované aj idúce autá,
+chodci a vianočná výzdoba sú objekty <code>InstancedMesh</code> – jedna sieť na modul a materiál, poloha a farba každého kusu je v matici a farbe inštancie.
+<b>Úrovne detailov</b> (LOD): auto sa do 80 m (High) alebo 55 m (Medium) kreslí plným modelom, ďalej obalom s 300 trojuholníkmi; vianočné girlandy
+majú zjednodušené siete <code>_lod</code>; vzdialené mesto má jednoduché kvádre. Počet chodcov a áut závisí od kvality (napr. na High až 36 chodcov,
+90 idúcich a 560 zaparkovaných áut, na Low 14 chodcov a 24 áut) a rastie s počtom dokončených parciel.</p>
+<figure id="f-q"><img class="half" src="img/s-quality-low.jpg" alt=""> <img class="half" src="img/s-quality-high.jpg" alt=""><figcaption>Rovnaký pohľad na kvalite Low (vľavo) a High (vpravo)</figcaption></figure>
+
+<h3>3.1.8. Doprava a chodci</h3>
+<p>Doprava (<code>js/core/road-traffic.ts</code>) je mikroskopická simulácia na pláne ciest parcely. Jazdný pruh je úsek medzi dvoma križovatkami;
+prejazd križovatkou je Bézierova krivka z jedného pruhu do druhého (bez otáčania do protismeru). Simulácia má pevný krok 1/30 s, najviac 6 krokov za snímok,
+a pri rovnakom pláne a semene dáva vždy rovnakú premávku. Pri načítaní parcely beží 60 s naprázdno, aby sa vytvorili kolóny na semaforoch.</p>
+<p>Rýchlosť auta je najmenšia z cestovnej rýchlosti, rýchlosti pre zákrutu <i>v</i> = √(a<sub>lat</sub> R) s a<sub>lat</sub> = 2,2 m/s² a <b>bezpečnej rýchlosti</b>
+za vozidlom vpredu. Bezpečná rýchlosť vychádza z modelu Gippsa [19]: vodič s reakčným časom τ zastaví za vozidlom vpredu, aj keď to začne brzdiť
+so spomalením <i>b</i>:</p>
+<div class="formula">v<sub>bezp</sub> = −bτ + √( (bτ)² + v<sub>l</sub>² + 2b(d − s<sub>0</sub>) ), &nbsp;&nbsp; s<sub>0</sub> = 2 m, τ = 0,6 s, b = 3,2 m/s²<span class="n">(16)</span></div>
+<p>kde <i>d</i> je medzera k vozidlu vpredu a <i>v</i><sub>l</sub> jeho rýchlosť. Auto zrýchľuje s 2,5 m/s², plánovane brzdí s 3 m/s² a najviac s 8 m/s².
+Vstup do križovatky je <b>rezervácia</b>: auto do nej vojde, iba ak má zelenú (žltú iba vtedy, keď už nedokáže zastaviť), nikto s krížiacim sa pohybom
+nie je v spoločnom úseku, cieľový pruh má za posledným autom miesto, na priechode nie je chodec a nejde električka. Keďže nikto nečaká na niekoho,
+kto čaká naňho, križovatky sa nezablokujú. Semafory majú cyklus 34 s (zelená 14 s, žltá 2 s), druhá skupina beží o pol cyklu posunutá.
+Autobusy a električky sú vozidlá tej istej simulácie na pevnej trase, vypúšťané podľa cestovného poriadku, so zastávkami na zastávkach.</p>
+<p><b>Chodci</b> chodia po chodníkoch s pravidlom pravej strany (<code>js/core/walker-steer.ts</code>): plynulo sa vyhýbajú a predbiehajú, udržujú osobný
+priestor a dolná hranica rýchlosti bráni ich vzájomnému zablokovaniu. Cez vozovku prechádzajú iba po priechodoch (<code>js/core/crossings.ts</code>):
+na semafore len počas zeleného svetla pre chodcov s dostatočnou rezervou času, na priechode bez semafora iba vtedy, keď nejde auto, ktoré by nezastavilo;
+čakajúci chodec núti autá spomaliť.</p>
+
+<h3>3.1.9. Počasie</h3>
+<p>Počasie behu (<code>js/core/weather.ts</code>) je postupnosť úsekov po poschodiach, vylosovaná zo semena generátorom mulberry32. Prvých 10 poschodí
+je jasno; potom sa každých 3 až 5 poschodí losuje nové počasie podľa váh profilu parcely, pričom sa počasie môže iba udržať alebo zhoršiť
+(s 12 % pravdepodobnosťou sa vyjasní). Každý druh počasia určuje základný vietor a nárazy (rovnica 3), trenie strechy μ, hmlu, oblačnosť, svetlo slnka
+a oblohy. Vzhľad sveta mení úprava shaderov materiálov (<code>js/weather-look.ts</code>), vložená pred ich prvú kompiláciu: na plochách otočených
+nahor (podľa zložky normály y) pribúda sneh a za dažďa tmavne a leskne sa zem s mlákami. Dážď a sneh sú častice okolo kamery,
+pri búrke sa obloha rozsvecuje bleskami.</p>
+
+<h3>3.1.10. Zvuk a hudba</h3>
+<p>Zvuk používa Web Audio API [20]. Zvukové efekty (<code>js/audio.ts</code>) sa prehrávajú zo súborov MP3; ak sa súbor nenačíta, zvuk sa syntetizuje
+oscilátormi. Hudobný režisér (<code>js/music.ts</code>) prehráva skladbu ponuky a úrovne v slučke bez medzery a mení stav podľa hry: pokoj (jemná
+dolná priepusť), séria dopadov Perfect (plný zvuk), nebezpečenstvo pri stabilite pod 30 % (hlasnejšie, s doplnkovou vrstvou napätia), výpadok a výhra.
+Za dažďa a búrky sa hudba stlmí dolnou priepusťou. Vo vianočnej téme hrajú vianočné skladby z verejnej domény.</p>
+
+<h2>3.2. Popis algoritmov a údajových štruktúr, globálnych premenných</h2>
+<h3>3.2.1. Algoritmus kroku behu</h3>
+<p>Jeden krok simulácie vykoná metóda <code>Run.step(dt)</code> (<span data-fig="f-phys"></span>). Poradie je pevné: počasie a vietor, poloha háku,
+let bloku a jeho dopad, kývanie veže a kontrola stability. Krok nevolá grafiku; všetko podstatné zapíše do zoznamu udalostí
+(napr. <code>land</code>, <code>miss</code>, <code>slip</code>, <code>collapse</code>, <code>weather</code>, <code>target</code>), ktorý si adaptér
+<code>Game</code> po kroku vyzdvihne a premení na siete, zvuky, častice a hlásenia.</p>
+<figure id="f-phys"><img class="diagram" src="img/d-physics.svg" alt="" style="max-height:185mm"><figcaption>Vývojový diagram jedného kroku behu (Run.step)</figcaption></figure>
+
+<h3>3.2.2. Algoritmus ťahu hráča</h3>
+<p>Ťah sa začína novým blokom na háku a končí ďalším blokom, splnením parcely alebo koncom behu (<span data-fig="f-turn"></span>).
+Skóre za dopad sa počíta podľa vzťahu</p>
+<div class="formula">S ← S + zaokr( (10 + 15 · [Perfect]) · min(5; 1 + 0,5 · c) · k<sub>zlatý</sub> · k<sub>obť</sub> )<span class="n">(17)</span></div>
+<p>kde <i>c</i> je počet po sebe idúcich dopadov Perfect vrátane aktuálneho, <i>k</i><sub>zlatý</sub> je 2 pre zlatý blok (inak 1) a <i>k</i><sub>obť</sub>
+násobok obťažnosti (0,75; 1; 1,6).</p>
+<figure id="f-turn"><img class="diagram" src="img/d-turn.svg" alt="" style="max-height:195mm"><figcaption>Vývojový diagram ťahu: pustenie, dopad, skóre a ďalšie poschodie</figcaption></figure>
+
+<h3>3.2.3. Algoritmus kroku dopravy</h3>
+<p>Metóda <code>RoadTraffic.advance(dt)</code> zhromaždí čas snímky a vykoná celé kroky po 1/30 s (<span data-fig="f-traf"></span>). V každom kroku sa
+najprv pre všetky vozidlá naplánuje rýchlosť zo stavu predchádzajúceho kroku a až potom sa vozidlá posunú, takže výsledok nezávisí od poradia
+vykresľovania. Kreslí sa poloha interpolovaná medzi poslednými dvoma krokmi, preto je pohyb plynulý aj pri inej frekvencii obrazovky.</p>
+<figure id="f-traf"><img class="diagram" src="img/d-traffic.svg" alt="" style="max-height:170mm"><figcaption>Vývojový diagram kroku simulácie dopravy</figcaption></figure>
+
+<h3>3.2.4. Algoritmus streamovania koridoru mesta</h3>
+<p>Postupnosť volaní pri štarte parcely a počas letu ukazuje <span data-fig="f-stream"></span>. Funkcia <code>chunksNear</code> vyberie chunky, ktorých
+obdĺžnik leží bližšie než dohľad od niektorého bodu dráhy, v poradí, v akom ich dráha míňa; <code>ensure</code> ich po jednom stiahne a postaví v častiach
+s časovým rozpočtom, aby sa počas načítavania dala kresliť animácia načítavača.</p>
+<figure id="f-stream"><img class="diagram" src="img/d-streaming.svg" alt="" style="max-height:165mm"><figcaption>Sekvenčný diagram streamovania koridoru mesta</figcaption></figure>
+
+<h3>3.2.5. Údajové štruktúry</h3>
+<p>Typy spoločné pre viac modulov sú v súbore <code>js/types.ts</code>. Najdôležitejšie štruktúry uvádza tab. 2.</p>
+<table>
+  <caption>Tab. 2 Hlavné údajové štruktúry</caption>
+  <tr><th style="width:26%">Štruktúra (súbor)</th><th>Obsah</th></tr>
+  <tr><td><code>Block</code> (<code>js/types.ts</code>)</td><td>padajúci blok: stav (<code>hang</code>, <code>fall</code>), druh, hmotnosť <code>m</code>, príznaky <code>bouncy</code> a <code>golden</code>, poloha <code>x, y, z</code>, rýchlosť <code>vx, vy, vz</code></td></tr>
+  <tr><td><code>Tower</code> (<code>js/physics.ts</code>)</td><td>pole poschodí <code>f</code> (posun <code>x, z</code>, hmotnosť), výchylka <code>s</code> a rýchlosť <code>v</code> kývania, časovače upokojenia, kotvy a nestability</td></tr>
+  <tr><td><code>Run</code> (<code>js/core/run.ts</code>)</td><td>celý stav behu: veža, blok, hák, vietor, životy, skóre, kombo, schopnosti, čas a zoznam udalostí</td></tr>
+  <tr><td><code>Level</code>, <code>District</code>, <code>Plot</code> (<code>js/types.ts</code>, údaje v <code>js/levels.ts</code>)</td><td>mesto, jeho štvrť s cieľom obyvateľov a parcely: poloha, typ budovy, cieľ poschodí, podmienka, vietor, viditeľné pamiatky</td></tr>
+  <tr><td><code>WeatherSegment</code> (<code>js/types.ts</code>)</td><td>úsek počasia: prvé poschodie a druh počasia</td></tr>
+  <tr><td><code>RoadPlan</code> (<code>js/core/road-plan.ts</code>)</td><td>graf ciest parcely: vozovky s pruhmi, križovatky, značenie, priechody a svetlá</td></tr>
+  <tr><td><code>Seg</code>, <code>Net</code> (<code>js/core/road-traffic.ts</code>)</td><td>jazdný pruh alebo prejazd križovatkou ako lomená čiara s kumulovanou dĺžkou; <code>Net</code> je zoznam úsekov a ich konfliktov</td></tr>
+  <tr><td><code>Gfx</code> (<code>js/core/gfx.ts</code>)</td><td>nastavenie grafiky: dosah a rozlíšenie tieňov, vyhladzovanie, mierka vykresľovania, dohľadnosť</td></tr>
+</table>
+
+<h3>3.2.6. Globálne premenné a konštanty</h3>
+<p>Program nepoužíva globálne premenné v zmysle spoločného menného priestoru; každý súbor je ES modul a vyváža iba svoje rozhranie.
+Spoločný stav tvoria jedináčikovia modulov uvedení v tab. 3. Na objekte <code>window</code> sú iba pomôcky pre automatické
+kontroly v prehliadači (nastavujú ich najmä <code>js/main.ts</code> a <code>js/debug.ts</code>).</p>
+<table>
+  <caption>Tab. 3 Zdieľané objekty a konštanty</caption>
+  <tr><th style="width:36%">Názov (súbor)</th><th>Význam</th></tr>
+  <tr><td><code>CFG</code>, <code>DIFFICULTY</code>, <code>WEATHER_DRAW</code>, <code>CITY_TILES</code> (<code>js/config.ts</code>)</td><td>všetky herné a technické konštanty</td></tr>
+  <tr><td><code>LEVELS</code>, <code>NEWTOWN</code> (<code>js/levels.ts</code>)</td><td>definície miest a parciel</td></tr>
+  <tr><td><code>PRESETS</code> (<code>js/core/gfx.ts</code>)</td><td>predvoľby kvality Low, Medium, High</td></tr>
+  <tr><td><code>renderer</code>, <code>scene</code>, <code>camera</code> (<code>js/world.ts</code>)</td><td>vykresľovač, scéna a kamera Three.js</td></tr>
+  <tr><td><code>settings</code> (<code>js/settings.ts</code>)</td><td>nastavenia hráča načítané z <code>localStorage</code></td></tr>
+  <tr><td><code>CityTiles</code>, <code>Music</code>, <code>Sfx</code>, <code>FX</code>, <code>People</code></td><td>správcovia koridoru mesta, hudby, zvukov, častíc a chodcov</td></tr>
+  <tr><td><code>UI</code>, <code>S</code>, <code>ABOUT</code> (<code>js/strings.ts</code>)</td><td>všetky texty rozhrania na jednom mieste</td></tr>
+</table>
+
+<h2>3.3. Popis modulov, tried a podprogramov</h2>
+<p>Závislosti hlavných modulov ukazuje <span data-fig="f-mod"></span>. Šípka vedie od modulu, ktorý volá, k modulu, ktorý je volaný. Moduly jadra
+nikdy nevolajú moduly vykresľovania; smerom von komunikujú iba návratovými hodnotami a zoznamom udalostí.</p>
+<figure id="f-mod"><img class="diagram" src="img/d-modules.svg" alt=""><figcaption>Diagram modulov a ich závislostí (graf volaní)</figcaption></figure>
+
+<h3>3.3.1. Modul js/main.ts</h3>
+<p>Vstupný bod programu. Vytvorí hru a rozhranie, spustí slučku snímok a vykresľuje.</p>
+<table>
+  <tr><th style="width:34%">Podprogram</th><th>Funkcia, vstupy a výstupy</th></tr>
+  <tr><td><code>frame(now)</code></td><td>spätné volanie <code>requestAnimationFrame</code>; vstupom je čas v ms. Vypočíta čas snímky, vykoná kroky simulácie a zavolá vykreslenie</td></tr>
+  <tr><td><code>render(rdt)</code></td><td>vstupom je čas snímky v sekundách; nastaví kameru, žeriav, počasie, dopravu, chodcov, koridor mesta a hudbu, zavolá <code>renderFrame</code> a obnoví HUD</td></tr>
+</table>
+
+<h3>3.3.2. Modul js/core/run.ts – trieda Run</h3>
+<p>Pravidlá jedného behu. Trieda nepozná grafiku ani zvuk; používajú ju hra, testy aj automatický hráč (<code>js/core/bot.ts</code>).</p>
+<table>
+  <tr><th style="width:34%">Metóda</th><th>Funkcia, vstupy a výstupy</th></tr>
+  <tr><td><code>constructor(diff, options)</code></td><td>obťažnosť a voľby behu: poloha, úroveň, typ budovy, sila vetra, profil a semeno počasia</td></tr>
+  <tr><td><code>step(dt)</code></td><td>jeden krok simulácie o dĺžke <code>dt</code> sekúnd (obr. v kap. 3.2.1)</td></tr>
+  <tr><td><code>drop()</code>, <code>useAnchor()</code>, <code>useSteady()</code></td><td>vstupy hráča; vracajú <code>true</code>, ak sa akcia vykonala</td></tr>
+  <tr><td><code>timeScale(rdt, held)</code></td><td>vracia mierku času (1 alebo 0,4) a zároveň míňa alebo dopĺňa zásobu spomalenia</td></tr>
+  <tr><td><code>drain()</code></td><td>vráti nahromadené udalosti a zoznam vyprázdni</td></tr>
+  <tr><td><code>scoreLanding(…)</code>, <code>loseLife(…)</code>, <code>completeLevel()</code>, <code>end(…)</code></td><td>vnútorné kroky: skóre a schopnosti po dopade, strata života, splnenie cieľa, výsledok behu</td></tr>
+</table>
+
+<h3>3.3.3. Modul js/physics.ts – trieda Tower</h3>
+<table>
+  <tr><th style="width:34%">Podprogram</th><th>Funkcia, vstupy a výstupy</th></tr>
+  <tr><td><code>gustAt(t)</code>, <code>windAt(t, n, …)</code></td><td>nárazy a vektor vetra v čase <code>t</code> na poschodí <code>n</code> (rovnice 2 a 3)</td></tr>
+  <tr><td><code>hookAt(t, n, …)</code></td><td>poloha a rýchlosť háku (rovnice 4 – 6)</td></tr>
+  <tr><td><code>ratios(n, poseFn, massFn, base)</code></td><td>najväčší pomer stability, poschodie, na ktorom nastal, a smer (rovnica 12)</td></tr>
+  <tr><td><code>Tower.fly(b, dt, wind)</code></td><td>posun padajúceho bloku; vráti <code>null</code> alebo výsledok <code>miss</code>, <code>bounce</code>, <code>land</code></td></tr>
+  <tr><td><code>Tower.place(b, dx, dz, perfect)</code></td><td>pridá poschodie a dá veži impulz</td></tr>
+  <tr><td><code>Tower.step(dt, wind)</code></td><td>krok kývania veže (rovnice 9 – 11)</td></tr>
+  <tr><td><code>Tower.checkCollapse(dt)</code></td><td>vráti poschodia, ktoré spadnú, ak nestabilita trvá príliš dlho, inak <code>null</code></td></tr>
+</table>
+
+<h3>3.3.4. Modul js/game.ts – trieda Game</h3>
+<p>Adaptér medzi jadrom a scénou. Vlastní jeden beh (<code>Run</code>) a jeho siete.</p>
+<table>
+  <tr><th style="width:34%">Metóda</th><th>Funkcia, vstupy a výstupy</th></tr>
+  <tr><td><code>loadPlot(cityId, plotId, onProgress)</code></td><td>načíta súbory a postaví scénu parcely; vracia zoznam súborov, ktoré sa nepodarilo načítať</td></tr>
+  <tr><td><code>startPlot(…)</code>, <code>startCustom(…)</code></td><td>začne beh na parcele príbehu alebo vlastnú hru</td></tr>
+  <tr><td><code>step(dt)</code></td><td>krok behu, spracovanie udalostí a krok trosiek</td></tr>
+  <tr><td><code>handle(ev)</code></td><td>jedna udalosť jadra → sieť, častice, zvuk, hlásenie</td></tr>
+  <tr><td><code>finishPlot(result)</code>, <code>gameOver(result)</code></td><td>uloženie postupu a obrazovka výsledku</td></tr>
+</table>
+
+<h3>3.3.5. Modul js/core/road-traffic.ts – trieda RoadTraffic</h3>
+<table>
+  <tr><th style="width:34%">Podprogram</th><th>Funkcia, vstupy a výstupy</th></tr>
+  <tr><td><code>buildNet(plan, half, lights, rails)</code></td><td>z plánu ciest vytvorí sieť pruhov, prejazdov križovatkami a ich konfliktov</td></tr>
+  <tr><td><code>safeSpeed(d, vl)</code></td><td>bezpečná rýchlosť za vozidlom vo vzdialenosti <code>d</code> s rýchlosťou <code>vl</code> (rovnica 16)</td></tr>
+  <tr><td><code>RoadTraffic.advance(dt, each)</code></td><td>celé kroky za čas snímky; vracia ich počet, po každom zavolá <code>each</code></td></tr>
+  <tr><td><code>RoadTraffic.step()</code></td><td>jeden krok: zoradenie, plán, pohyb, parkoviská, linky, vstup nových áut</td></tr>
+  <tr><td><code>RoadTraffic.pose(i, alpha, out)</code></td><td>poloha a smer vozidla <code>i</code> medzi poslednými dvoma krokmi pre vykreslenie</td></tr>
+</table>
+
+<h3>3.3.6. Moduly js/city-tiles.ts a js/core/city-tiles.ts</h3>
+<table>
+  <tr><th style="width:34%">Podprogram</th><th>Funkcia, vstupy a výstupy</th></tr>
+  <tr><td><code>chunksNear(path, R)</code></td><td>čísla chunkov bližších než <code>R</code> metrov od dráhy, v poradí dráhy</td></tr>
+  <tr><td><code>clipTris(t, box)</code>, <code>gridSlice(t, S, …)</code></td><td>orezanie trojuholníkov obdĺžnikom a ich rozrezanie podľa mriežky reliéfu</td></tr>
+  <tr><td><code>CityTiles.attach(o)</code></td><td>pripojí koridor k scéne parcely (posun, výškový model, výrez okolo parcely)</td></tr>
+  <tr><td><code>CityTiles.need(path)</code>, <code>ensure(list, onProgress)</code></td><td>zoznam potrebných chunkov a čakanie na ich postavenie</td></tr>
+  <tr><td><code>CityTiles.update(cam, mode)</code></td><td>každá snímka: viditeľnosť chunkov a detailov, stavba na pozadí</td></tr>
+</table>
+
+<h3>3.3.7. Moduly vykresľovania js/world.ts, js/post.ts, js/csm.ts, js/taa.ts</h3>
+<table>
+  <tr><th style="width:34%">Podprogram</th><th>Funkcia, vstupy a výstupy</th></tr>
+  <tr><td><code>applyQuality()</code></td><td>použije nastavenie grafiky: tiene, pomer pixelov, dohľadnosť</td></tr>
+  <tr><td><code>updateWorld(dt, ph, wind, focus, …)</code></td><td>slnko, obloha, hmla, oblaky a premávka pre dané počasie a hodinu</td></tr>
+  <tr><td><code>aimSun(focus)</code>, <code>renderCsm(cam)</code></td><td>zamerá tieňové kamery na vežu a vykreslí tieňové kaskády</td></tr>
+  <tr><td><code>applyPostQuality()</code>, <code>renderFrame()</code></td><td>zostaví reťaz post-processingu podľa kvality a vykreslí snímku</td></tr>
+  <tr><td><code>setGrade(g)</code></td><td>nastaví farebnú korekciu úrovne, obraz k nej plynulo prejde</td></tr>
+  <tr><td>trieda <code>TAAPass</code></td><td>prechod časového vyhladzovania (rovnica 14)</td></tr>
+</table>
+
+<h3>3.3.8. Ostatné moduly</h3>
+<table>
+  <caption>Tab. 4 Ostatné dôležité moduly</caption>
+  <tr><th style="width:36%">Súbor</th><th>Funkcia</th></tr>
+  <tr><td><code>js/ui.ts</code></td><td>obrazovky ponuky, nastavenia, skóre, HUD, klávesnica, spúšťanie parciel</td></tr>
+  <tr><td><code>js/story-ui.ts</code>, <code>js/tutorial-ui.ts</code>, <code>js/dialogue-ui.ts</code></td><td>rozhovory s Ferom, finále a titulky, tutoriál, 3D postava v okne rozhovoru</td></tr>
+  <tr><td><code>js/strings.ts</code></td><td>všetky texty rozhrania vrátane informácií <i>About</i></td></tr>
+  <tr><td><code>js/entities.ts</code></td><td>siete blokov, základov, striech a žeriava</td></tr>
+  <tr><td><code>js/level-scene.ts</code>, <code>js/near-ring.ts</code></td><td>zostavenie scény parcely a jej okolia z údajov OSM</td></tr>
+  <tr><td><code>js/far-ring.ts</code>, <code>js/far-city.ts</code>, <code>js/far-land.ts</code></td><td>reliéf, vzdialené mesto a krajina</td></tr>
+  <tr><td><code>js/fx.ts</code>, <code>js/cars.ts</code>, <code>js/buses.ts</code>, <code>js/trams.ts</code></td><td>častice, dážď a sneh, chodci, vozidlá</td></tr>
+  <tr><td><code>js/weather-look.ts</code></td><td>sneh a mokro v shaderoch materiálov</td></tr>
+  <tr><td><code>js/christmas.ts</code>, <code>js/xmas-snow.ts</code>, <code>js/fireworks.ts</code></td><td>vianočná téma, sneženie a ohňostroj</td></tr>
+  <tr><td><code>js/audio.ts</code>, <code>js/music.ts</code></td><td>zvukové efekty a hudobný režisér</td></tr>
+  <tr><td><code>js/assets.ts</code></td><td>načítanie súborov úrovne podľa <code>manifest.json</code></td></tr>
+  <tr><td><code>js/settings.ts</code></td><td>nastavenia a postup v <code>localStorage</code></td></tr>
+  <tr><td><code>js/core/placement.ts</code>, <code>js/core/road-plan.ts</code></td><td>plán okolia parcely: ktoré budovy a predmety kde stoja, plán ciest</td></tr>
+  <tr><td><code>js/core/weather.ts</code>, <code>js/core/dayarc.ts</code></td><td>losovanie počasia, denná doba podľa poschodia</td></tr>
+  <tr><td><code>js/core/stars.ts</code>, <code>js/core/district.ts</code></td><td>hviezdy, najlepšie skóre, obyvatelia a bonusy štvrte</td></tr>
+  <tr><td><code>js/core/flight-path.ts</code>, <code>js/core/finale-path.ts</code></td><td>dráhy kamerových letov</td></tr>
+</table>
+
+<!-- ═══════════════════════════════ 4 ═══════════════════════════════ -->
+<h1>4. Preklad programu</h1>
+<h2>4.1. Zoznam zdrojových textov</h2>
+<p>Zdrojové texty hry tvorí 154 súborov TypeScript (asi 33 tisíc riadkov), stránka <code>index.html</code> a štýl <code>css/style.css</code>.
+Opis usporiadania a výpis kľúčových modulov obsahuje tretia časť dokumentácie (Zdrojové texty).</p>
+<table>
+  <tr><th style="width:32%">Adresár / súbor</th><th>Obsah</th></tr>
+  <tr><td><code>js/</code></td><td>rozhranie, adaptér a vykresľovanie (vstupný bod <code>js/main.ts</code>)</td></tr>
+  <tr><td><code>js/core/</code></td><td>čisté jadro bez Three.js a DOM</td></tr>
+  <tr><td><code>js/landmarks/</code></td><td>umiestnenie modelov pamiatok a budov</td></tr>
+  <tr><td><code>vendor/</code></td><td>Three.js r160, doplnky a dekodér Draco (nemenené cudzie zdroje)</td></tr>
+  <tr><td><code>scripts/</code></td><td>príprava údajov mesta, vývojový server, nasadenie, dokumentácia; <code>scripts/blender/</code> modely (Python)</td></tr>
+  <tr><td><code>tests/core/</code></td><td>76 súborov testov jadra (Vitest)</td></tr>
+  <tr><td><code>tests/browser/</code></td><td>kontroly hry v prehliadači (Playwright), hlavná je <code>check.mjs</code></td></tr>
+  <tr><td><code>build.mjs</code>, <code>tsconfig.json</code>, <code>vitest.config.mjs</code></td><td>zostavenie, nastavenie prekladača a testov</td></tr>
+</table>
+
+<h2>4.2. Požiadavky na technické prostriedky pri preklade</h2>
+<p>Na preklad stačí bežný počítač so systémom macOS, Linux alebo Windows, na ktorom beží Node.js; vývoj prebiehal na počítači so systémom macOS.
+Údaje hry v adresári <code>assets/</code> zaberajú asi 70 MB, k tomu treba priestor na nainštalované závislosti. Kontroly v prehliadači vyžadujú grafickú kartu s podporou WebGL 2.</p>
+
+<h2>4.3. Požiadavky na programové prostriedky pri preklade</h2>
+<table>
+  <caption>Tab. 5 Nástroje potrebné na preklad (verzie z <code>package.json</code>)</caption>
+  <tr><th>Nástroj</th><th>Verzia</th><th>Použitie</th></tr>
+  <tr><td>Node.js a npm [21]</td><td>overené s 24.21</td><td>beh skriptov a inštalácia závislostí</td></tr>
+  <tr><td>TypeScript [22]</td><td>^7.0.2</td><td>typová kontrola (<code>tsc --noEmit</code>, prísny režim)</td></tr>
+  <tr><td>esbuild [23]</td><td>^0.24.0</td><td>preklad TypeScriptu a zostavenie jedného súboru <code>game.js</code></td></tr>
+  <tr><td>Vitest [24]</td><td>^2.1.9</td><td>testy jadra</td></tr>
+  <tr><td>Playwright [25]</td><td>^1.65.1</td><td>kontroly v prehliadači, tvorba PDF dokumentácie</td></tr>
+  <tr><td>Google Chrome</td><td>overené so 159</td><td>prehliadač pre kontroly a PDF</td></tr>
+  <tr><td>Blender [26]</td><td>5.3 (podľa ADR 0003)</td><td>iba pri zmene 3D modelov; hotové modely sú súčasťou repozitára</td></tr>
+</table>
+
+<h2>4.4. Vlastný preklad</h2>
+<p>Závislosti sa nainštalujú raz, potom sa používajú príkazy npm:</p>
+<pre class="listing">npm install            inštalácia vývojových závislostí
+npm run serve          vývojový server http://localhost:8000 (TypeScript sa prekladá pri požiadavke)
+npm run typecheck      typová kontrola
+npm test               typová kontrola a testy jadra
+npm run build          zostavenie do adresára dist/
+npm run preview        server nad dist/ na http://localhost:8001
+npm run check          kontroly v prehliadači (vyžadujú bežiaci server)
+npm run deploy         zostavenie a nasadenie na Vercel (po jednorazovom npx vercel login)
+npm run docs:pdf       vytvorenie PDF tejto dokumentácie</pre>
+<p>Pri zostavení (<code>build.mjs</code>) esbuild zviaže <code>js/main.ts</code> so všetkými modulmi a knižnicou Three.js do jedného minifikovaného
+súboru <code>dist/game.js</code> (formát ES modul, cieľ ES2020), skopíruje štýl, údaje a dekodér Draco, upraví <code>index.html</code> a zapíše
+service worker s číslom zostavenia. Adresár <code>dist/</code> je statická stránka, ktorú môže poskytovať ľubovoľný webový server.</p>
+<p>Údaje mesta sa pri bežnom preklade negenerujú. Ak sa zmenia, postupuje sa skriptmi <code>scripts/build-osm-level.mjs</code> (parcely a koridor),
+<code>scripts/build-far-city.mjs</code>, <code>scripts/build-dem.mjs</code>, <code>scripts/build-river.mjs</code> a <code>scripts/build-far-land.mjs</code>;
+tieto skripty potrebujú pripojenie na internet.</p>
+
+<!-- ═══════════════════════════════ 5 ═══════════════════════════════ -->
+<h1>5. Nadväznosť na iné programové produkty</h1>
+<ul>
+  <li><b>Three.js r160</b> [3] – vykresľovacia knižnica nad WebGL 2 (licencia MIT); je uložená v repozitári, takže hra nezávisí od cudzieho servera.
+      Z doplnkov sa používajú načítanie glTF a Draco a prechody RenderPass, GTAOPass, UnrealBloomPass, SMAAPass a OutputPass.</li>
+  <li><b>OpenStreetMap</b> [13] a <b>Overpass API</b> [14] – zdroj údajov mesta. Údaje sú pod licenciou ODbL a autorstvo je uvedené v <code>CREDITS.md</code>
+      aj v titulkoch hry.</li>
+  <li><b>AWS Terrain Tiles</b> [16] – výškové údaje pre reliéf kotliny.</li>
+  <li><b>Blender</b> [26] – modely pamiatok, vozidiel, žeriava a stavebnice domov vznikajú skriptmi v Pythone (<code>scripts/blender/</code>), ktoré model
+      zostavia, vypočítajú textúry (Cycles) a uložia ako GLB s kompresiou Draco. Model sa tak dá kedykoľvek znova vytvoriť.</li>
+  <li><b>Vercel</b> [27] – hosting zverejnenej verzie. Nastavenie hlavičiek vyrovnávacej pamäte je v <code>vercel.json</code>.</li>
+  <li><b>Webový prehliadač</b> – používa sa WebGL 2, Web Audio, <code>localStorage</code>, service worker a manifest webovej aplikácie.</li>
+  <li>Písma Press Start 2P a VT323 sa načítavajú zo služby Google Fonts; bez pripojenia sa použije náhradné písmo.</li>
+  <li>Hudba, zvuky a textúry s licenciami CC0, CC-BY a verejnou doménou; úplný zoznam je v <code>CREDITS.md</code>.</li>
+</ul>
+
+<!-- ═══════════════════════════════ 6 ═══════════════════════════════ -->
+<h1>6. Zhodnotenie riešenia</h1>
+<p>Výsledkom je hrateľná hra s príbehom, vlastnou hrou, vianočnou kampaňou a otvoreným mestom, ktoré vychádza zo skutočných údajov Košíc.
+Za najdôležitejší prínos riešenia sa považuje oddelenie deterministického jadra od vykresľovania: pravidlá, fyzika, doprava aj plán mesta
+sú overené automatickými testami bez prehliadača a vykresľovanie sa dalo meniť bez vplyvu na hru.</p>
+<h2>6.1. Nedoriešené časti a známe nedostatky</h2>
+<ul>
+  <li>Fyzika veže je zjednodušený model s jedným stupňom voľnosti kývania na os; bloky sa počas stavby neotáčajú a navzájom nedeformujú.</li>
+  <li>Úder blesku do veže, zemetrasenie a nárazy piesočnej búrky sú v jadre hotové, žiadna súčasná úroveň ich však nezapína.</li>
+  <li>Tlačidlá <i>Restart</i> a <i>Quit to menu</i> v pauze nežiadajú potvrdenie.</li>
+  <li>Výkon na telefónoch nebol systematicky meraný.</li>
+  <li>Program nemá vlastné hlásenie pre prehliadač bez WebGL 2.</li>
+  <li>V repozitári zostal modul <code>js/corridor.ts</code> zo staršieho riešenia detailu mesta, ktorý už žiadny modul nepoužíva.</li>
+  <li>Koridor mesta pokrýva iba územie medzi parcelami príbehu; mimo neho sú budovy zjednodušené.</li>
+</ul>
+<h2>6.2. Možnosti ďalšieho vývoja</h2>
+<ul>
+  <li>preklad rozhrania do slovenčiny (všetky texty sú na to pripravené v jednom súbore),</li>
+  <li>spoločná online tabuľka výsledkov; deterministické jadro umožňuje overiť výsledok opakovaním behu so zaznamenanými vstupmi,</li>
+  <li>zapnutie udalostí počasia na vybraných parcelách a ďalšie parcely alebo mestá,</li>
+  <li>systematické meranie a optimalizácia výkonu na mobilných zariadeniach.</li>
+</ul>
+
+<!-- ═══════════════════════════════ 7 ═══════════════════════════════ -->
+<h1>7. Zoznam použitej literatúry</h1>
+<ol class="bib">
+  <li>FIEDLER, Glenn. <i>Fix Your Timestep!</i> [online]. Gaffer On Games, 2004 [cit. 2026-12-21]. Dostupné na: https://gafferongames.com/post/fix_your_timestep/</li>
+  <li>CATMULL, Edwin – ROM, Raphael. A class of local interpolating splines. In: <i>Computer Aided Geometric Design</i>. New York: Academic Press, 1974, s. 317 – 326. DOI 10.1016/B978-0-12-079050-0.50020-5.</li>
+  <li><i>Three.js Documentation</i> [online]. three.js authors [cit. 2026-12-21]. Dostupné na: https://threejs.org/docs/</li>
+  <li>KARIS, Brian. <i>Real Shading in Unreal Engine 4</i> [online]. SIGGRAPH 2013 Course: Physically Based Shading in Theory and Practice, 2013 [cit. 2026-12-21]. Dostupné na: https://blog.selfshadow.com/publications/s2013-shading-course/karis/s2013_pbs_epic_notes_v2.pdf</li>
+  <li>NARKOWICZ, Krzysztof. <i>ACES Filmic Tone Mapping Curve</i> [online]. 2016 [cit. 2026-12-21]. Dostupné na: https://knarkowicz.wordpress.com/2016/01/06/aces-filmic-tone-mapping-curve/</li>
+  <li>DIMITROV, Rouslan. <i>Cascaded Shadow Maps</i> [online]. NVIDIA Corporation, 2007 [cit. 2026-12-21]. Dostupné na: https://developer.download.nvidia.com/SDK/10.5/opengl/src/cascaded_shadow_maps/doc/cascaded_shadow_maps.pdf</li>
+  <li>JIMENEZ, Jorge et al. <i>Practical Realtime Strategies for Accurate Indirect Occlusion</i> [online]. Activision, 2016 [cit. 2026-12-21]. Dostupné na: https://www.iryoku.com/downloads/Practical-Realtime-Strategies-for-Accurate-Indirect-Occlusion.pdf</li>
+  <li>KARIS, Brian. <i>High-Quality Temporal Supersampling</i> [online]. SIGGRAPH 2014 Course: Advances in Real-Time Rendering in Games, 2014 [cit. 2026-12-21]. Dostupné na: https://advances.realtimerendering.com/s2014/</li>
+  <li>HALTON, John H. On the efficiency of certain quasi-random sequences of points in evaluating multi-dimensional integrals. In: <i>Numerische Mathematik</i>. 1960, roč. 2, s. 84 – 90. DOI 10.1007/BF01386213.</li>
+  <li><i>AMD FidelityFX Super Resolution</i> [online]. AMD GPUOpen [cit. 2026-12-21]. Dostupné na: https://gpuopen.com/fidelityfx-superresolution/</li>
+  <li>JIMENEZ, Jorge et al. <i>SMAA: Enhanced Subpixel Morphological Antialiasing</i> [online]. 2012 [cit. 2026-12-21]. Dostupné na: https://www.iryoku.com/smaa/</li>
+  <li>LOTTES, Timothy. <i>FXAA</i> [online]. NVIDIA Corporation, 2009 [cit. 2026-12-21]. Dostupné na: https://developer.download.nvidia.com/assets/gamedev/files/sdk/11/FXAA_WhitePaper.pdf</li>
+  <li><i>OpenStreetMap: Copyright and License</i> [online]. OpenStreetMap Foundation [cit. 2026-12-21]. Dostupné na: https://www.openstreetmap.org/copyright</li>
+  <li><i>Overpass API</i> [online]. OpenStreetMap Wiki [cit. 2026-12-21]. Dostupné na: https://wiki.openstreetmap.org/wiki/Overpass_API</li>
+  <li>DOUGLAS, David H. – PEUCKER, Thomas K. Algorithms for the reduction of the number of points required to represent a digitized line or its caricature. In: <i>Cartographica</i>. 1973, roč. 10, č. 2, s. 112 – 122. DOI 10.3138/FM57-6770-U75U-7727.</li>
+  <li><i>Terrain Tiles</i> [online]. Registry of Open Data on AWS [cit. 2026-12-21]. Dostupné na: https://registry.opendata.aws/terrain-tiles/</li>
+  <li><i>glTF 2.0 Specification</i> [online]. The Khronos Group [cit. 2026-12-21]. Dostupné na: https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html</li>
+  <li><i>Draco 3D Data Compression</i> [online]. Google [cit. 2026-12-21]. Dostupné na: https://github.com/google/draco</li>
+  <li>GIPPS, Peter G. A behavioural car-following model for computer simulation. In: <i>Transportation Research Part B: Methodological</i>. 1981, roč. 15, č. 2, s. 105 – 111. DOI 10.1016/0191-2615(81)90037-0.</li>
+  <li><i>Web Audio API</i> [online]. W3C [cit. 2026-12-21]. Dostupné na: https://www.w3.org/TR/webaudio/</li>
+  <li><i>Node.js Documentation</i> [online]. OpenJS Foundation [cit. 2026-12-21]. Dostupné na: https://nodejs.org/docs/latest/api/</li>
+  <li><i>TypeScript Documentation</i> [online]. Microsoft [cit. 2026-12-21]. Dostupné na: https://www.typescriptlang.org/docs/</li>
+  <li><i>esbuild</i> [online]. [cit. 2026-12-21]. Dostupné na: https://esbuild.github.io/</li>
+  <li><i>Vitest Guide</i> [online]. [cit. 2026-12-21]. Dostupné na: https://vitest.dev/guide/</li>
+  <li><i>Playwright Documentation</i> [online]. Microsoft [cit. 2026-12-21]. Dostupné na: https://playwright.dev/docs/intro</li>
+  <li><i>Blender Python API</i> [online]. Blender Foundation [cit. 2026-12-21]. Dostupné na: https://docs.blender.org/api/current/</li>
+  <li><i>Vercel Documentation</i> [online]. Vercel Inc. [cit. 2026-12-21]. Dostupné na: https://vercel.com/docs</li>
+</ol>
+
+<!-- ═══════════════════════════════ 8 ═══════════════════════════════ -->
+<h1>8. Zoznam príloh</h1>
+<ul>
+  <li>Príloha A – Používateľská príručka (<code>docs/dokumentacia/pouzivatelska-prirucka.pdf</code>)</li>
+  <li>Príloha B – Zdrojové texty (<code>docs/dokumentacia/zdrojove-texty.pdf</code>)</li>
+  <li>Príloha C – elektronická verzia projektu: repozitár so zdrojovými textami, údajmi, testami a dokumentáciou</li>
+  <li>Príloha D – zverejnená verzia hry: https://skyline-stack-mocha.vercel.app</li>
+</ul>
+<script src="doc.js"></script>
+</body>
+</html>

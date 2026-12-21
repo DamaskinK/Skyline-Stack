@@ -95,7 +95,7 @@ ${rest.map(node).join('\n')}
 
 // ─── 2. module (dependency) diagram: main imports only, straight arrows (the full table is in the system manual) ───
 {
-  const m = (id, x, y, t, kind, w = 140, h = 44) => ({ id, x, y, w, h, t, kind, size: 11 });
+  const m = (id, x, y, t, kind, w = 140, h = 44) => ({ id, x, y, w, h, t, kind, size: 12 });
   diagram('d-modules.svg', 960, 640, [
     { shape: 'lane', x: 480, y: 80, w: 940, h: 104, t: 'Vstup a rozhranie (DOM)', fill: '#fbf8ff' },
     { shape: 'lane', x: 480, y: 250, w: 940, h: 222, t: 'Adaptér a vykresľovanie (Three.js)', fill: '#f7f9ff' },
@@ -104,7 +104,7 @@ ${rest.map(node).join('\n')}
     m('index', 100, 90, 'index.html\n(obrazovky, HUD)', 'skin'), m('main', 300, 90, 'main.ts\nslučka snímok', 'skin'),
     m('ui', 500, 90, 'ui.ts\nmenu, vstup', 'skin'), m('story', 700, 90, 'story-ui.ts,\ntutorial-ui.ts', 'skin'), m('strings', 880, 90, 'strings.ts\nvšetky texty', 'skin', 120),
     m('game', 130, 205, 'game.ts\nadaptér behu', 'box'), m('world', 370, 205, 'world.ts\nrenderer, obloha', 'box'), m('post', 590, 205, 'post.ts, csm.ts,\ntaa.ts', 'box'), m('audio', 820, 205, 'audio.ts,\nmusic.ts', 'box'),
-    m('ent', 60, 305, 'entities.ts\nbloky, žeriav', 'box', 120), m('level', 210, 305, 'level-scene.ts\nscéna parcely', 'box', 130), m('near', 400, 305, 'near-ring.ts, far-ring.ts,\nfar-city.ts', 'box', 170),
+    m('ent', 75, 305, 'entities.ts\nbloky, žeriav', 'box', 116), m('level', 215, 305, 'level-scene.ts\nscéna parcely', 'box', 130), m('near', 400, 305, 'near-ring.ts, far-ring.ts,\nfar-city.ts', 'box', 170),
     m('fx', 600, 305, 'fx.ts, cars.ts,\nbuses.ts, trams.ts', 'box', 170), m('tiles', 820, 305, 'city-tiles.ts\nkoridor mesta', 'box'),
     m('run', 130, 440, 'core/run.ts\npravidlá behu', 'core'), m('phys', 320, 440, 'physics.ts\nveža, žeriav, vietor', 'core'), m('wx', 500, 440, 'core/weather.ts\npočasie', 'core'),
     m('road', 680, 440, 'core/road-plan.ts,\nroad-traffic.ts', 'core'), m('ctiles', 860, 440, 'core/city-tiles.ts,\nplacement.ts', 'core'),
@@ -220,7 +220,7 @@ diagram('d-turn.svg', 760, 940, [
     ['ct', 'gpu', 330, 'meshe chunku (pár na materiál),\nupload textúr, kompilácia shaderov'], ['ct', 'ui', 380, 'Promise splnený → let začína', true],
     ['ui', 'ct', 440, 'každý snímok: update(pozícia kamery, mód)'], ['ct', 'gpu', 480, 'zobraziť chunky v dosahu (view),\ndetail (obrubníky, koľajnice) do detail m'],
     ['ct', 'gpu', 540, 'skryť far-city domy pod zobrazeným chunkom\n(vertex shader) a terén pod ním'], ['ct', 'ct', 600, 'na pozadí: ďalšie chunky, budget 4 ms/snímok'],
-    ['ct', 'gpu', 660, 'po lete: uvoľniť detail chunkov ďalej ako 900 m'],
+    ['ct', 'gpu', 660, 'po lete: posunúť koreň koridoru na novú parcelu'],
   ];
   const X = Object.fromEntries(cols.map(([id, x]) => [id, x]));
   const edges = [];
@@ -235,30 +235,29 @@ diagram('d-turn.svg', 760, 940, [
 
 // ─── 8. the dialogue tree of the menus (user manual) ───
 {
-  const b = (id, x, y, t, w = 150) => ({ id, x, y, w, h: 40, t, size: 11 });
+  const b = (id, x, y, t, w = 150) => ({ id, x, y, w, h: 42, t, size: 12 });
   diagram('d-dialog-tree.svg', 940, 640, [
     { id: 'boot', shape: 'round', x: 470, y: 30, w: 220, h: 36, t: 'Spustenie: načítanie (boot)' },
     b('title', 470, 100, 'Hlavná ponuka (sTitle)', 200),
     b('new', 120, 190, 'Play → New Game'), b('sc', 360, 190, 'High scores'), b('set', 580, 190, 'Settings'), b('help', 800, 190, 'How to play\n(+ About)'),
-    b('cust', 60, 285, 'Custom run:\nmiesto, počasie,\nposchodia', 130), b('dist', 210, 285, 'Districts: Kosice,\nNewtown, Christmas', 150),
-    b('diff', 60, 370, 'Difficulty\nEasy/Normal/Hard', 130), b('map', 210, 370, 'District map\n(5 parciel)', 150),
+    { ...b('cust', 72, 285, 'Custom run:\nmiesto, počasie,\nposchodia', 130), h: 56 }, b('dist', 222, 285, 'Districts: Kosice,\nNewtown, Christmas', 150),
+    b('diff', 72, 370, 'Difficulty\nEasy/Normal/Hard', 130), b('map', 222, 370, 'District map\n(5 parciel)', 150),
     b('load', 300, 455, 'Plot loader'), b('fly', 470, 455, 'Let kamery\n(Space preskočí)'), b('story', 640, 455, 'Briefing Fera /\ntutoriál'),
     b('play', 470, 535, 'Herná scéna (HUD)', 200),
-    b('pause', 140, 535, 'Pause: Resume,\nRestart, Settings, Quit', 190), b('free', 800, 535, 'Voľná kamera (F)'),
+    b('pause', 140, 535, 'Pause: Resume, Restart,\nSettings, Quit → hl. ponuka', 200), b('free', 800, 535, 'Voľná kamera (F)'),
     b('res', 300, 610, 'Plot result:\nNext / Map / Retry', 170), b('over', 520, 610, 'Game over:\nmeno, Play again, Menu', 190), b('fin', 770, 610, 'Finále a titulky\n(po poslednej parcele)', 190),
   ], [
     { from: 'boot', to: 'title' }, { from: 'title', to: 'new' }, { from: 'title', to: 'sc' }, { from: 'title', to: 'set' }, { from: 'title', to: 'help' },
     { from: 'new', to: 'cust' }, { from: 'new', to: 'dist' }, { from: 'cust', to: 'diff' }, { from: 'dist', to: 'map' },
-    { from: 'diff', to: 'load', label: 'Start game', via: [[60, 455]] }, { from: 'map', to: 'load', label: 'Play' }, { from: 'load', to: 'fly' }, { from: 'fly', to: 'story' },
+    { from: 'diff', to: 'load', label: 'Start game', via: [[72, 455]] }, { from: 'map', to: 'load', label: 'Play' }, { from: 'load', to: 'fly' }, { from: 'fly', to: 'story' },
     { from: 'story', to: 'play', via: [[640, 535]] }, { from: 'fly', to: 'play' }, { from: 'play', to: 'pause', label: 'P / Esc' }, { from: 'play', to: 'free' },
     { from: 'play', to: 'res', label: 'príbeh' }, { from: 'play', to: 'over', label: 'Custom run' }, { from: 'res', to: 'fin', via: [[300, 640], [770, 640]], dash: true },
-    { from: 'pause', to: 'title', label: 'Quit to menu', dash: true, via: [[140, 100]] },
   ]);
 }
 
 // ─── 9. the render pipeline per preset ───
 {
-  const p = (id, x, y, t, kind = 'box', w = 120) => ({ id, x, y, w, h: 42, t, kind, size: 11 });
+  const p = (id, x, y, t, kind = 'box', w = 138) => ({ id, x, y, w, h: 46, t, kind, size: 13 });
   diagram('d-pipeline.svg', 960, 330, [
     { shape: 'lane', x: 480, y: 70, w: 940, h: 90, t: 'Low' }, { shape: 'lane', x: 480, y: 170, w: 940, h: 90, t: 'Medium' }, { shape: 'lane', x: 480, y: 270, w: 940, h: 90, t: 'High' },
     p('l1', 130, 80, 'RenderPass\n(bez tieňov)'), p('l2', 290, 80, 'OutputPass\nACES, sRGB'), p('l3', 450, 80, 'FXAA'),
