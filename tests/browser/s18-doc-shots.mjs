@@ -42,7 +42,10 @@ const botOn = (page, tol = 0.15, bad = false) => page.evaluate(([tol, bad]) => {
   clearInterval(window.__bot);
   window.__bot = setInterval(() => {
     const g = window.__game, b = g.block, T = g.tower; if (!b || b.state !== 'hang' || g.state !== 'play' || g.paused || g.intro) return;
-    const top = T.n ? T.top() : { x: T.bx, z: T.bz }, d = Math.max(Math.abs(b.x - top.x), Math.abs(b.z - top.z));
+    const now = performance.now(), last = window.__botLast; window.__botLast = { x: b.x, z: b.z, t: now };
+    const dt = last ? (now - last.t) / 1000 : 0, vx = dt > 0 ? (b.x - last.x) / dt : 0, vz = dt > 0 ? (b.z - last.z) / dt : 0;
+    const top = T.n ? T.top() : { x: T.bx, z: T.bz }, lead = bad ? 0 : 0.35 * 0.48;
+    const d = Math.max(Math.abs(b.x + vx * lead - top.x), Math.abs(b.z + vz * lead - top.z));
     if (bad ? d > 4.2 : d < tol) g.drop();
   }, 8);
 }, [tol, bad]);
@@ -178,6 +181,22 @@ const SCENES = {
     await botOff(page);
     await shot(page, 'u21-plot-result', 1500);
     await done(o, 'play');
+  },
+  // a plot built to its target on Easy: the result screen of a counted plot
+  async result() {
+    const o = await open({ settings: { difficulty: 'easy' }, store: { skyline_story_v1: { v: 1, seen: ['prologue', 'start:terasa'] }, skyline_tutorial_v1: true } }, '?story=1&tutorial=0');
+    const { page } = o;
+    await toMap(page);
+    await page.click('[data-play="terasa"]');
+    await finishFlight(page);
+    await page.waitForTimeout(3000);
+    for (let k = 0; k < 8 && (await lineOf(page)) !== null; k++) await nextLine(page);
+    await botOn(page, 0.12);
+    await page.waitForSelector('#sPlot:not([hidden])', { timeout: 300000 });
+    await botOff(page);
+    await shot(page, 'u21-plot-result', 1500);
+    ok(/Terasa/.test(await page.textContent('#plotTitle')) && !/not counted/i.test(await page.textContent('#plotTitle')), `plot counted: ${await page.textContent('#plotTitle')}`);
+    await done(o, 'result');
   },
   // the weather looks on one plot
   async weather() {
