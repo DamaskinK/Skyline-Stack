@@ -97,7 +97,7 @@ export const WEATHER = Object.fromEntries([...PHASES, ...EXTRA_WEATHER].map((w) 
 /** Share of the walkers who stay out in a weather kind (S0006 13): fewer people in a storm; missing = all. Crossing walkers always stay (cars wait for them). */
 export const CROWD_SHARE: Partial<Record<WeatherKind, number>> = { rain: 0.7, snow: 0.8, storm: 0.35, typhoon: 0.3, fog: 0.85 };
 /** How far the music low-pass closes in a weather kind, 0..1 (S0006 13, Music.setStorm); missing = open. */
-export const MUSIC_STORM: Partial<Record<WeatherKind, number>> = { rain: 0.3, storm: 1, typhoon: 1 };
+export const MUSIC_STORM: Partial<Record<WeatherKind, number>> = { rain: 0.3, snow: 0.35, storm: 1, typhoon: 1 };
 export const SEGMENT_LEN = 15;
 // Severity of each kind for the weather draw (S0006 13): the draw only stays or moves to the same or a higher number (plus a small chance to clear up).
 export const SEVERITY: Record<DrawKind, number> = { clear: 0, partly: 1, overcast: 2, fog: 3, drizzle: 3, snow: 3, rain: 4, storm: 5 };

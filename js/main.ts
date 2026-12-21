@@ -201,7 +201,7 @@ function render(rdt: number) {
   Trams.update((game.paused && !FreeCam.active) ? 0 : rdt);
   StopLife.update((game.paused && !FreeCam.active) ? 0 : rdt, !!ph.rain);
   SiteLife.update((game.paused && !FreeCam.active) ? 0 : rdt, game.state === 'play' && !!game.hook, game.hook ? [game.hook.x, game.hook.z] : null);
-  Sfx.ambience(game.wind, ph, game.state === 'play' && !game.paused);
+  Sfx.ambience(game.wind, ph, game.state === 'play' && !game.paused); Sfx.blizzard(stormNow.storm, stormNow.gust, FreeCam.active || (game.state === 'play' && !game.paused), clock);
   Music.update();
   renderFrame();
   Stills.grab(renderer.domElement);
