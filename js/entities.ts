@@ -11,8 +11,8 @@ import { setCraneHint } from './birds.js';
 import { facade, roofTex, specialRoofTex, lobbyTexture, latticeTex, canvas2d, toTex } from './textures.js';
 import { roomGlass } from './house-kit.js';
 import { settings } from './settings.js';
-import { PLOT_KIT_IDS, floorNodeName, kitMaterialKind } from './core/tower-kits.js';
-import type { KitMaterialKind } from './core/tower-kits.js';
+import { PLOT_KIT_IDS, floorNodeName, kitMaterialKind, isSpecialKind, specialFloorNode, specialPartLook, SPECIAL_TRIM, SPECIAL_BODY, SPECIAL_BODY_RECOLOUR, recolourVertex } from './core/tower-kits.js';
+import type { KitMaterialKind, SpecialKind, SpecialLook } from './core/tower-kits.js';
 
 // Blender models of tower blocks: default panel kit (tower.glb) plus one themed kit per Kosice plot (S0006 28/29).
 // Without a kit (another city, or before the level assets load) the textured boxes below stand in.
@@ -105,11 +105,54 @@ function materialForPart(p: Part): THREE.Material {
   return towerBody as THREE.Material;
 }
 
-function towerParts(g: THREE.Object3D, kit: TowerKit | null | undefined, name: string): boolean {
+// S0019 02: the materials of heavy, light and bouncy floors (js/core/tower-kits.ts): the gold floor's trim in the kind's trim (the gold trim's
+// shading kept as luminance), room glass or pale glass for its panes, the body darker (heavy) or paler (light)
+const specialMats = new Map<SpecialLook, THREE.Material>();
+const AU_LUMA = 0.636;                                     // linear luminance of the gold trim's main vertex colour (0xffc94f)
+function specialMaterial(look: SpecialLook, p: Part): THREE.Material {
+  if (look === 'brick') return materialForPart(p);
+  const hit = specialMats.get(look); if (hit) return hit;
+  let m: THREE.MeshStandardMaterial;
+  if (look === 'glass') return towerGlass as THREE.Material;
+  if (look === 'pale-glass') {
+    m = roomGlass();
+    const prev = m.onBeforeCompile;
+    m.onBeforeCompile = (sh, r) => { prev.call(m, sh, r); sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', 'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.60, 0.72, 0.80), 0.55);\n#include <emissivemap_fragment>'); };
+    m.customProgramCacheKey = () => 'kit-glass-pale';
+    m.roughness = 0.12; m.metalness = 0.25; m.userData.envScale = 2.4;
+  } else if (look.startsWith('trim-')) {
+    const t = SPECIAL_TRIM[look.slice(5) as SpecialKind];
+    m = new THREE.MeshStandardMaterial({ vertexColors: true, color: t.color, metalness: t.metalness, roughness: t.roughness, emissive: t.color, emissiveIntensity: t.glow });
+    m.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>\n diffuseColor.rgb = diffuse * clamp(dot(vColor.rgb, vec3(0.2126, 0.7152, 0.0722)) / ${AU_LUMA}, 0.0, 1.3);`); };
+    m.customProgramCacheKey = () => `kit-${look}`;
+    m.userData.envScale = t.metalness > 0.4 ? 2.4 : 1.4;
+  } else {
+    const b = look === 'body-heavy' ? SPECIAL_BODY.heavy : look === 'body-light' ? SPECIAL_BODY.light : SPECIAL_BODY.bouncy;
+    if (b.k === 1 && b.pale === 0) return towerBody as THREE.Material;
+    m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: look === 'body-heavy' ? 0.78 : 0.8 });
+    m.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>\n diffuseColor.rgb = mix(diffuseColor.rgb * ${b.k.toFixed(3)}, vec3(0.86), ${b.pale.toFixed(3)});`); };
+    m.customProgramCacheKey = () => `kit-${look}`;
+  }
+  specialMats.set(look, m); return m;
+}
+
+// the body of a special floor of a plot whose gold floor changed the wall colour gets the normal wall back (js/core/tower-kits.ts), cloned once
+const recoloured = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>();
+function specialBodyGeo(geo: THREE.BufferGeometry, plotId: string | null | undefined): THREE.BufferGeometry {
+  const pairs = plotId ? SPECIAL_BODY_RECOLOUR[plotId] : undefined, col = geo.getAttribute('color');
+  if (!pairs || !col) return geo;
+  const hit = recoloured.get(geo); if (hit) return hit;
+  const out = geo.clone(), c = out.getAttribute('color');
+  for (let i = 0; i < c.count; i++) { const v = recolourVertex(c.getX(i), c.getY(i), c.getZ(i), pairs); if (v) c.setXYZ(i, v[0], v[1], v[2]); }
+  recoloured.set(geo, out); return out;
+}
+
+function towerParts(g: THREE.Object3D, kit: TowerKit | null | undefined, name: string, special?: SpecialKind, plotId?: string | null): boolean {
   const parts = kit?.get(name); if (!parts || !parts.length) return false;
   for (const p of parts) {
     const isGlass = p.kind === 'glass' || p.kind === 'warmglass';
-    const m = new THREE.Mesh(p.geo, materialForPart(p));
+    const geo = special && p.kind === 'detail' ? specialBodyGeo(p.geo, plotId) : p.geo;
+    const m = new THREE.Mesh(geo, special ? specialMaterial(specialPartLook(special, p.kind), p) : materialForPart(p));
     m.castShadow = !isGlass; m.receiveShadow = true; g.add(m);
   }
   return true;
@@ -194,7 +237,8 @@ function panelRelief() {
 export function makeBlockMesh(hex: number, golden: boolean | undefined, variant = 0, style = '', lod = settings.quality === 'low' ? 1 : 0, plotId: string | null = null) {
   const g = new THREE.Group();
   const plotKit = kitFor(plotId);
-  if (plotKit && towerParts(g, plotKit, floorNodeName(variant, !!golden, lod))) {
+  const special = !golden && isSpecialKind(style) ? style : undefined;
+  if (plotKit && towerParts(g, plotKit, special ? specialFloorNode(special, lod) : floorNodeName(variant, !!golden, lod), special, plotId)) {
     const warn = new THREE.LineSegments(warnGeo, warnMat); warn.visible = false; g.add(warn);
     g.userData.warn = warn; scene.add(g); return g;
   }

@@ -33,10 +33,11 @@ describe('the built tower of a plot', () => {
       expect(p.cities.kosice.plots.terasa.tower).toBeUndefined();
     }
   });
-  it('dresses each floor as the run did: special blocks in their own colour, normal ones in the plot theme', () => {
+  it('dresses each floor as the run did: every floor in the plot theme, special blocks set apart by their style (S0019 02)', () => {
     expect(floorLook('normal', 0, 'panel')).toEqual({ color: 0x4f7cff, golden: false, style: 'panel', themed: true });
     expect(floorLook('normal', 12, 'panel').color).toBe(0xf0eadb);
-    expect(floorLook('heavy', 3, 'panel')).toEqual({ color: 0x3a404c, golden: false, style: 'heavy', themed: false });
+    expect(floorLook('heavy', 3, 'panel')).toEqual({ color: 0x3a404c, golden: false, style: 'heavy', themed: true });
+    expect(floorLook('bouncy', 3, 'glass')).toEqual({ color: 0xff5fa2, golden: false, style: 'bouncy', themed: true });
     expect(floorLook('golden', 3, 'glass')).toEqual({ color: 0xffc531, golden: true, style: '', themed: true });
   });
 });

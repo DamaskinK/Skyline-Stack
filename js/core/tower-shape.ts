@@ -29,6 +29,6 @@ export function floorLook(kind: BlockKind, i: number, facade: string): { color: 
     color: kind !== 'normal' ? bt.color : ENDLESS_COLORS[Math.floor(i / 5) % ENDLESS_COLORS.length],
     golden,
     style: kind === 'normal' ? facade : golden ? '' : kind,
-    themed: kind === 'normal' || golden,
+    themed: true,                                                    // S0019 02: special floors are the plot's own floor too
   };
 }

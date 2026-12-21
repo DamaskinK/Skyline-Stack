@@ -200,9 +200,8 @@ export class Game {
       case 'spawn': {
         const bt = BTYPES[ev.block];
         const color = ev.block !== 'normal' ? bt.color : ENDLESS_COLORS[Math.floor(ev.floor / 5) % ENDLESS_COLORS.length];
-        const themed = ev.block === 'normal' || !!bt.golden;
-        const style = ev.block === 'normal' ? this.facadeStyle() : bt.golden ? '' : ev.block;
-        this.blockView = { mesh: makeBlockMesh(color, bt.golden, ev.floor % 3, style, undefined, themed ? this.plotId : null), appear: 0 };
+        const style = ev.block === 'normal' ? this.facadeStyle() : bt.golden ? '' : ev.block;   // S0019 02: special floors are the plot's own floor too
+        this.blockView = { mesh: makeBlockMesh(color, bt.golden, ev.floor % 3, style, undefined, this.plotId), appear: 0 };
         break;
       }
       case 'drop': Sfx.drop(); this.clearPadDebris(); break;
