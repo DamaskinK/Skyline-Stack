@@ -8,8 +8,10 @@ import * as THREE from 'three';
 import type { LevelAssets } from '../types.js';
 
 export const ORIGIN = { x: 495.0, z: 430.0 };
-const HEIGHT: Record<string, number> = { 'duett-1': 37.4, 'duett-2': 37.4, 'csob-leasing': 16.5 };
+const HEIGHT: Record<string, number> = { 'duett-1': 36.5, 'duett-2': 36.5, 'csob-leasing': 16.5 };
 const LOD_DIST = [0, 260, 650];
+/** The street faces look north, away from the sun: the sky lights them more than the common level, so that the glass mirrors a bright sky and the frame reads slate, not black. */
+const ENV_SCALE: Record<string, number> = { duettcsob_sheet: 4.2, duettcsob_atlas: 3, duettcsob_cglass: 3, duettcsob_tile: 1.6 };
 
 /** OSM ways replaced by the model in the far city and the corridor: both towers, the garage under their plaza and the CSOB building. Kept: Herna/KLAS 50000748. */
 export const FAR_IDS = [796273681, 698024849, 580124594, 50000824];
@@ -28,6 +30,7 @@ export function buildDuettCsob(assets: LevelAssets | undefined, model: (src: THR
   const glb = (assets as Record<string, THREE.Object3D | undefined> | undefined)?.duettcsob;
   if (!glb) return root;
   const g = new THREE.Group(); g.name = 'duettcsob'; g.position.set(ORIGIN.x, 0, ORIGIN.z);
-  const lod = model(glb, 'duettcsob', LOD_DIST); g.add(lod); g.userData.tris = lod.userData.tris; root.add(g);
+  const lod = model(glb, 'duettcsob', LOD_DIST);
+  lod.traverse((o) => { if (o instanceof THREE.Mesh) { const m = o.material as THREE.MeshStandardMaterial; m.userData.envScale = ENV_SCALE[m.name] ?? 1; } }); g.add(lod); g.userData.tris = lod.userData.tris; root.add(g);
   return root;
 }

@@ -29,9 +29,9 @@ const POSES = {
   'site': [[o[0], camY + o[1], o[2]], [0, camY + 4.5, 0]],                              // the start view of the plot
   'site-offices': [C(300, 24, 530), C(470, 14, 430)],                                    // from the crane height over the site toward the three buildings
   'duett-street': [C(525, 1.8, 356), C(541, 17, 390)],                                   // like ref 29
-  'duett-jantar': [C(612, 1.8, 338), C(560, 19, 396)],                                   // like ref 28
-  'csob-street': [C(391, 1.6, 413), C(410, 9, 446)],                                     // like ref 31
-  'csob-left': [C(440, 1.6, 400), C(410, 8, 452)],                                       // like ref 30
+  'duett-jantar': [C(487, 2.2, 371), C(521, 17, 401)],                                   // like ref 28: DUETT I with its short side, DUETT II behind
+  'csob-street': [C(372, 5, 418), C(404, 8.5, 449)],                                     // like ref 31
+  'csob-left': [C(433, 5, 411), C(410, 8, 446)],                                       // like ref 30
   'aupark-air': [C(430, 45, 320), C(490, 12, 430)],
   'above': [C(480, 190, 470), C(480, 0, 428)],
 };
