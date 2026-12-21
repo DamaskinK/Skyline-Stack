@@ -2,6 +2,15 @@
 // Static texts in index.html carry data-t="key" (inner HTML) or data-t-aria="key" (aria-label); applyStrings() fills them.
 // Dynamic texts are the functions at the bottom. Voice: short, plain, sentence case; buttons say what they do.
 
+/** The About information of the semester project (S0018 01): shown on How to play and in the finale credits. Names without diacritics, like the rest of the UI. */
+export const ABOUT: readonly string[] = [
+  'Author: Kostiantyn Damaskin',
+  'Semester project, course Computer Graphics (Pocitacova grafika), school year 2026/2027',
+  'Department of Computers and Informatics',
+  'Faculty of Electrical Engineering and Informatics',
+  'Technical University of Kosice',
+];
+
 export const UI: Record<string, string> = {
   'common.back': 'Back',
   'title.tagline': 'Stack. Balance. Beat the weather.',
@@ -41,7 +50,8 @@ export const UI: Record<string, string> = {
     + '<li><b class="c-ok">Good</b> close enough</li>'
     + '<li><b class="c-bad">Risky</b> the offset makes the tower lean</li>'
     + '<li>More than half a block off and it slips. That costs a life.</li>',
-  'help.weatherNote': 'Each city has its own weather by floor and its own events. A warning comes before every hit.',
+  'help.about': 'About', 'help.aboutList': ABOUT.map((l) => `<li>${l}</li>`).join(''),
+  'help.weatherNote':'Each city has its own weather by floor and its own events. A warning comes before every hit.',
 
   'load.title': 'Loading',
   'boot.title': 'Building Kosice',
@@ -253,7 +263,7 @@ export const S = {
     // the credits (from CREDITS.md): every author whose music, sound, texture or data the game uses
     credits: [
       { h: 'Author', lines: ['Kostiantyn Damaskin'] },
-      { h: 'The project', lines: ['A university project', 'Built with Three.js (MIT)'] },
+      { h: 'The project', lines: [...ABOUT.slice(1), 'Built with Three.js (MIT)'] },
       { h: 'Foreman Fero and the crew', lines: ['Original characters, models and story', 'Models of Kosice, the cathedral, trams, buses, cars and the tower: own work'] },
       {
         h: 'Music',
