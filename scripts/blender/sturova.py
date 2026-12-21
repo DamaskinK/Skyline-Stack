@@ -154,8 +154,10 @@ def build_bck():
                             [(0, 0), (1, 0), (1, 1)], 'white', (0, 1, 0))
     tiles = {}
     if FULL:
-        tiles['glass'] = dict(paths=fk.curtain_texture(WORK, 'glass', 1024, 9, 4, 1.6, ST, 0x3f8b81, 0x4a968b, 0x1f2a29, mid=1.0, seed=3, lit=0.4, var=0.045, dark_p=0.025, light_p=0.012))
-        tiles['lens'] = dict(paths=fk.curtain_texture(WORK, 'lens', 1024, 12, 4, 1.2, ST, 0x1c2c2d, 0x23383a, 0x111718, spandrel=0x121a1b, sp_h=0.9, seed=5, lit=0.3, var=0.06))
+        tiles['glass'] = dict(paths=fk.curtain_texture(WORK, 'glass', 1024, 9, 4, 1.6, ST, 0x31857f, 0x2d7083, 0x1f3a39, mid=1.0, seed=3, lit=0.4, var=0.07, dark_p=0.05, light_p=0.03,
+                                                       metal=0.3, sky=(0xb4e0d8, 0.5, 3), low=0x62b0a2, blind_p=0.06))
+        tiles['lens'] = dict(paths=fk.curtain_texture(WORK, 'lens', 1024, 12, 4, 1.2, ST, 0x27474a, 0x2f585a, 0x16201f, spandrel=0x1b2f30, sp_h=0.9, seed=5, lit=0.3, var=0.08,
+                                                      metal=0.35, sky=(0x86b6b4, 0.5, 4)))
         tiles['stone'] = dict(paths=fk.panel_texture(WORK, 'stone', 512, 3.6, 1.2, 0.9, 0xbcbdb9, 0xaeafab, joint=0x9a9b98, joint_m=0.008, seed=7, pores=0.1, rough=0.55, var=0.015), ao=True)
     VIEWS = {
         'front': ((22, 20, 160), (-6, 20, 0), 40),                     # like the developer's photo: from the junction, above the street
@@ -350,65 +352,98 @@ def build_arena():
 
 # ================================================================== Business Centre Kosice III
 def build_bck3():
+    """S0023: masses recounted from ref/photo-modern-corner-block.webp (finished) and "Business Centre Kosice III - vystavba.jpg" (frame): a white tower of a dark ground floor
+    and ten storeys with a curved face; a black-clad head of eight storeys with a rounded end, joined to the tower by a bridge over the passage; from the head a five-storey
+    wing of mirror glass along Sturova, one storey lower at its end; south of the tower flats that step down a storey every 9.6 m, white floor plates with glass rails in front of taupe walls."""
     fk.define_roles({
         'render': dict(col=0xe9e8e3, col2=0xdfded8, noise=5.0, rough=0.75, density=1.0),
-        'clad': dict(col=0x8e8176, col2=0x83776c, noise=3.0, rough=0.6, density=0.8),
-        'frame': dict(col=0x1d2023, rough=0.45, metal=0.5, density=0.3),
-        'rail': dict(col=0x8fa3ab, rough=0.12, metal=0.35, density=0.3),
-        'roof': dict(col=0x606362, col2=0x6d706e, noise=2.0, rough=0.9, density=0.4),
-        'green': dict(col=0x5f7a3c, col2=0x4f6a34, noise=1.5, rough=0.95, density=0.4),
-        'glass': dict(col=0x2b333a, rough=0.07, metal=0.85, tile=dict(pu=10 * 1.35, bay=1.35, storeys=4, storey=3.6)),
+        'clad': dict(col=0x9a8b7d, col2=0x8d7f72, noise=3.0, rough=0.6, density=0.8),
+        'black': dict(col=0x3c434a, col2=0x343b41, noise=4.0, rough=0.4, metal=0.25, density=0.6),
+        'frame': dict(col=0x343b41, rough=0.45, metal=0.4, density=0.3),
+        'rail': dict(col=0xa9c4cb, rough=0.12, metal=0.25, density=0.3),
+        'roof': dict(col=0x8b8d8b, col2=0x7b7e7c, noise=2.0, rough=0.9, density=0.4),
+        'pave': dict(col=0xb3aca0, col2=0xa69f93, noise=1.2, rough=0.88, density=0.4),
+        'green': dict(col=0x6f8a45, col2=0x5a763a, noise=1.5, rough=0.95, density=0.4),
+        'hedge': dict(col=0x47692f, col2=0x3a5827, noise=0.8, rough=0.95, density=0.5),
+        'plant': dict(col=0xa4a9ab, col2=0x989da0, noise=2.0, rough=0.6, metal=0.2, density=0.4),
+        'glass': dict(col=0x7fa3b5, rough=0.07, metal=0.3, tile=dict(pu=10 * 1.35, bay=1.35, storeys=4, storey=3.6)),
     })
     fb = FB('bck3'); OUT_ = ccw(L(OSM['BCK3']))
-    RS, OS = 3.2, 3.6
+    RS, OS = 3.5, 3.6
     with fb.at(0, 0, 0, math.radians(6.4)):
         # the outline in this rotated frame (the masses below are designed in it)
         c, s = math.cos(math.radians(6.4)), math.sin(math.radians(6.4))
         Lo = ccw(simplify([(x * c - z * s, x * s + z * c) for x, z in OUT_], 0.3))
-        inside = lambda P: ccw(_clip_to(P, offset(Lo, -0.2)))
-        # podium: three storeys over the whole lot (glazed shopfront toward Sturova on the north, white with ribbon windows elsewhere)
-        H0 = fb.punched(offset(Lo, -0.2), 0, 3, 3.6, 'render', 'glass', bay=3.0, win=2.6, sill=0.9, head=3.0, depth=0.3, top_band=0.5)
-        fb.cap(offset(Lo, -0.5), H0 - 0.1, 'green')
-        # dark glass office along the north edge (10 storeys), a quarter-round corner toward the white tower
-        north = lambda x: -26.4 + (x + 42.4) * (-44.7 + 26.4) / (37.0 + 42.4)
-        x0, x1, dep = -40.5, 15.0, 17.0
-        OFF = [(x0, north(x0) + 0.6), (x1 - 6, north(x1 - 6) + 0.6)] + [(x1 - 6 + 6 * math.sin(k * PI / 12), north(x1 - 6) + 0.6 + 6 - 6 * math.cos(k * PI / 12)) for k in range(1, 7)] + [(x1, north(x0) + 0.6 + dep), (x0, north(x0) + 0.6 + dep)]
-        OFF = ccw(simplify(OFF, 0.05))
-        fb.curtain(OFF, 0, 10 * OS, OS, 'glass', 'frame', depth=0.16, parapet=1.2)
-        # white render tower on the junction corner: 12 storeys, ribbon windows, a big curve on its north-east corner
-        tx0, tz0, tx1, tz1, R = 19.0, north(19.0) + 0.5, 41.0, -6.0, 14.0
+        M = (-44.7 + 26.4) / (37.0 + 42.4); north = lambda x: -26.4 + (x + 42.4) * M + 0.5
+        strip = lambda xa, xb, d0, d1: ccw([(xa, north(xa) + d0), (xb, north(xb) + d0), (xb, north(xb) + d1), (xa, north(xa) + d1)])      # along Sturova, d metres back from the street line
+        DEP = 16.0
+        # podium: three storeys behind the office strip, white bands with wide windows; its deck is the court
+        POD = clip(offset(Lo, -0.2), -M, 1.0, 26.4 - 0.5 - 42.4 * M - DEP + 0.6)
+        H0 = fb.punched(ccw(POD), 0, 3, 3.6, 'render', 'glass', bay=4.4, win=3.8, sill=0.95, head=3.05, depth=0.35, top_band=0.5, jamb=2)
+        fb.cap(offset(ccw(POD), -0.35), H0 - 0.15, 'pave'); fb.band(offset(ccw(POD), -0.35), ccw(POD), H0 - 0.15, H0, 'render', inner=True, front=False, bottom=False)
+        # black head: eight storeys, its end toward the passage rounded
+        hx0, hx1, R = -5.5, 15.0, 7.0; Hh = 8 * OS + 1.4
+        zc = lambda x, d: north(x) + d
+        HD = [(hx0, zc(hx0, 0)), (hx1 - R, zc(hx1 - R, 0))] + [(hx1 - R + R * math.sin(k * PI / 16), zc(hx1 - R, 0) + R - R * math.cos(k * PI / 16) - 0.9 * math.sin(k * PI / 16)) for k in range(1, 9)] + [(hx1, zc(hx1, DEP)), (hx0, zc(hx0, DEP))]
+        HD = ccw(simplify(HD, 0.02))
+        fb.prism(offset(HD, -1.2), 0, OS + 0.1, 'glass'); fb.cap(HD, OS, 'black', up=False)
+        yh = fb.punched(HD, OS, 7, OS, 'black', 'glass', bay=3.4, win=2.75, sill=0.95, head=2.95, depth=0.4, top_band=1.4, base=0.95, jamb=2)
+        fb.cap(offset(HD, -0.4), yh - 0.9, 'roof'); fb.band(offset(HD, -0.4), HD, yh - 0.9, yh, 'black', inner=True, front=False, bottom=False)
+        # mirror-glass wing along the street
+        fb.curtain(strip(-30.0, hx0 + 0.1, 0.5, DEP - 0.4), 0, 5 * OS, OS, 'glass', 'frame', depth=0.16, parapet=1.1, mid=1.0)
+        W2 = strip(-41.9, -29.9, 0.5, DEP - 0.4); fb.curtain(W2, 0, 4 * OS, OS, 'glass', 'frame', depth=0.16, parapet=0.3, mid=1.0, roof='pave')
+        # white tower: dark glazed ground floor behind columns, eleven storeys above, a big curve toward the junction
+        tx0, tx1, tz1, R = 19.0, 41.0, -15.0, 14.0; tz0 = north(19.0)
         TW = [(tx0, tz0), (tx1 - R, tz0)] + arc(tx1 - R, tz0 + R, R, -PI / 2, 0, 10)[1:] + [(tx1, tz1), (tx0, tz1)]
         TW = ccw(simplify(TW, 0.05))
-        Ht = fb.punched(TW, 0, 12, RS, 'render', 'glass', bay=3.6, win=2.9, sill=0.95, head=2.8, depth=0.32, top_band=0.9, ybase=0.0)
-        fb.cap(offset(TW, -0.32), Ht - 0.2, 'roof'); fb.band(offset(TW, -0.32), TW, Ht - 0.2, Ht, 'render', inner=True, front=False, bottom=False)
-        # bridge between office and tower over the passage (floors 4-10)
-        BR = ccw([(x1 - 0.5, -30.0), (tx0 + 0.5, -30.0), (tx0 + 0.5, -18.0), (x1 - 0.5, -18.0)])
-        fb.curtain(BR, 3 * OS, 10 * OS - 0.3, OS, 'glass', 'frame', depth=0.16, parapet=0.6)
-        fb.cap(BR, 3 * OS, 'frame', up=False)
-        # residential wing stepping down to the south along the east edge: taupe cladding, glass rails on every terrace
-        steps = [(-6.0, 8.0, 10), (8.0, 20.0, 8), (20.0, 32.0, 6), (32.0, 43.0, 4)]
-        for za, zb, ns in steps:
-            P = ccw([(24.0, za), (40.6, za), (40.9, zb), (24.0, zb)]) if zb < 43 else ccw([(24.0, za), (40.9, za), (39.0, zb), (24.0, zb)])
-            Hs = fb.punched(P, H0 - 0.5, ns - 3, RS, 'clad', 'glass', bay=2.9, win=2.4, sill=0.1, head=2.6, depth=0.5, top_band=0.6, base=0.4)
-            fb.cap(offset(P, -0.5), Hs - 0.1, 'roof')
-            with fb.detail(2):
-                fb.band(offset(P, -0.15), offset(P, -0.05), Hs, Hs + 1.05, 'rail', inner=True)
-        # south wing along Nerudova: six storeys of white render with ribbon windows
-        SW = ccw([(-24.0, 30.0), (23.6, 30.0), (23.6, 43.6), (-23.9, 45.8)])
-        Hw = fb.punched(SW, H0 - 0.5, 4, RS, 'render', 'glass', bay=3.0, win=2.5, sill=0.85, head=2.75, depth=0.3, top_band=0.7, base=0.5)
-        fb.cap(offset(SW, -0.3), Hw - 0.1, 'roof')
+        fb.prism(offset(TW, -1.8), 0, 3.7, 'glass'); fb.cap(TW, 3.6, 'render', up=False)
         with fb.detail(2):
-            fb.band(offset(SW, -0.15), offset(SW, -0.05), Hw, Hw + 1.05, 'rail', inner=True)
-            for (bx, bz, by) in ((-20, -18, 10 * OS + 1.2), (0, -22, 10 * OS + 1.2), (30, -30, Ht)):
-                fb.box(bx, bx + 5, by, by + 2.6, bz, bz + 4, 'render')
+            for P_, k_ in ((offset(TW, -0.5), 'render'), (offset(HD, -0.4), 'black')):
+                for (p, t, n, corner) in fb._bays(P_, True, 5.4):
+                    if p[1] < -19.0: fb.cyl(p[0], p[1], 0.32, 0, 3.6, k_, 8, top=False)
+        Ht = fb.punched(TW, 3.6, 10, RS, 'render', 'glass', bay=4.4, win=3.7, sill=1.05, head=2.8, depth=0.35, top_band=1.3, base=0.95, jamb=2)
+        fb.cap(offset(TW, -0.35), Ht - 0.8, 'roof'); fb.band(offset(TW, -0.35), TW, Ht - 0.8, Ht, 'render', inner=True, front=False, bottom=False)
+        # bridge over the passage (fifth to eighth storey), black cladding
+        BR = ccw([(hx1 - 0.6, north(hx1) + 7.5), (tx0 + 0.4, north(hx1) + 7.5), (tx0 + 0.4, north(hx1) + 15.0), (hx1 - 0.6, north(hx1) + 15.0)])
+        yb = fb.punched(BR, 4 * OS, 4, OS, 'black', 'glass', bay=2.6, win=2.1, sill=0.95, head=2.95, depth=0.3, top_band=0.6, base=0.95, jamb=2)
+        fb.cap(BR, 4 * OS, 'black', up=False); fb.cap(offset(BR, -0.05), yb, 'roof')
+        # flats stepping down to the south: every storey a white plate with a glass rail, the taupe wall 1.7 m behind it
+        for j in range(6):
+            end = 43.0 - 9.6 * j; y = H0 + j * RS; ex = 36.4 if end > 19 else 38.7
+            fb.punched(ccw([(24.0, tz1 - 0.1), (ex, tz1 - 0.1), (ex, end - 1.0), (24.0, end - 1.0)]), y - 0.2, 1, RS, 'clad', 'glass', bay=3.4, win=2.7, sill=0.25, head=2.65, depth=0.3, top_band=0.0, base=0.25, jamb=2)
+            east = [(40.6, tz1 - 0.1), (40.6, 19.0), (38.1, 19.0), (39.1, end)] if end > 19 else [(40.6, tz1 - 0.1), (40.6, end)]
+            fb.prism(ccw([(23.9, tz1 - 0.1)] + east + [(23.9, end)]), y + RS - 0.45, y + RS, 'render', top='roof' if j == 5 else 'pave', bottom='render')
+            with fb.detail(2):
+                line = east + [(23.9, end)]; fb.band(offset(line, -0.15, False), offset(line, -0.1, False), y + RS, y + RS + 1.05, 'rail', closed=False, inner=True, bottom=False)
+            if j < 5:
+                with fb.detail(1):                                              # planters on the terraces
+                    for x_ in (26.0, 31.0, 36.0): fb.box(x_, x_ + 2.6, y + RS, y + RS + 0.75, end - 1.3, end - 0.5, 'hedge')
+        line = [(42.0, tz1), (42.0, 19.0), (38.2, 19.2), (39.2, 42.9), (24.0, 43.6)]
+        with fb.detail(2): fb.band(offset(line, -0.2, False), offset(line, -0.15, False), H0, H0 + 0.9, 'rail', closed=False, inner=True, bottom=False)
+        # south wing along Nerudova: white render with ribbon windows
+        SW = ccw([(-24.0, 30.0), (23.6, 30.0), (23.6, 43.6), (-23.9, 45.8)])
+        Hw = fb.punched(SW, H0 - 0.5, 4, RS, 'render', 'glass', bay=3.0, win=2.5, sill=0.85, head=2.75, depth=0.3, top_band=0.7, base=0.5, jamb=2)
+        fb.cap(offset(SW, -0.3), Hw - 0.5, 'roof'); fb.band(offset(SW, -0.3), SW, Hw - 0.5, Hw, 'render', inner=True, front=False, bottom=False)
+        # the court on the podium deck: lawns between paved paths, hedges, two long roof lights
+        yc = H0 - 0.15; dk = lambda x: north(x) + DEP + 1.6
+        for x0_, x1_, z0_, z1_ in ((-37.5, -21.0, None, 0.5), (-37.5, -21.0, 3.5, 16.0), (-18.0, -2.0, None, -4.0), (1.0, 20.5, None, -7.5), (-18.0, 2.0, 8.0, 27.0), (5.0, 21.0, 8.0, 27.0)):
+            Q = ccw([(x0_, dk(x0_) if z0_ is None else z0_), (x1_, dk(x1_) if z0_ is None else z0_), (x1_, z1_), (x0_, z1_)])
+            fb.prism(Q, yc, yc + 0.35, 'render', top='green')
+            with fb.detail(1):
+                I = offset(Q, -0.5); J_ = offset(Q, -1.3); fb.band(J_, I, yc + 0.35, yc + 1.0, 'hedge', inner=True, bottom=False)
+        with fb.detail(2):
+            for x_ in (-17.0, 4.0): fb.box(x_, x_ + 14.0, yc, yc + 0.8, 0.0, 3.6, 'plant'); fb.box(x_ + 0.4, x_ + 13.6, yc + 0.8, yc + 1.15, 0.4, 3.2, 'rail')
+            for (bx, bz, by, w, h) in ((-0.5, -29.0, yh - 0.9, 7.0, 2.6), (-3.5, -21.5, yh - 0.9, 3.0, 1.4), (24.0, -26.0, Ht - 0.8, 6.5, 2.8), (32.0, -16.0, Ht - 0.8, 3.5, 1.6), (-26.0, -24.0, 5 * OS, 8.0, 1.7), (-14.0, -26.5, 5 * OS, 5.0, 1.4), (-12, 34, Hw - 0.5, 5.0, 1.6), (8, 34, Hw - 0.5, 4.0, 1.4)):
+                fb.box(bx, bx + w, by, by + h, bz, bz + 3.6, 'plant')
     tiles = {}
     if FULL:
-        tiles['glass'] = dict(paths=fk.curtain_texture(WORK, 'glass', 1024, 10, 4, 1.35, OS, 0x2a3239, 0x3a444d, 0x16191c, spandrel=0x14171a, sp_h=1.0, seed=21,
-                                                       lit=0.4, var=0.08, rough=(0.05, 0.1), metal=0.85, blind_p=0.15))
+        tiles['glass'] = dict(paths=fk.curtain_texture(WORK, 'glass', 1024, 10, 4, 1.35, OS, 0x6d90a6, 0x587b93, 0x2b3339, spandrel=0x3f5563, sp_h=0.55, mid=1.0, seed=21,
+                                                       lit=0.4, var=0.1, rough=(0.05, 0.1), metal=0.3, blind_p=0.16, sky=(0xe6ecee, 0.8, 4), dark_p=0.12))
     VIEWS = {
         'corner': ((95, 3, -95), (10, 18, -10), 30),                     # like the developer's photo: from the tram junction north-east of the block
-        'north': ((-10, 10, -150), (0, 15, 0), 34),
+        'north': ((-70, 12, -130), (0, 12, 0), 34),
         'aerial': ((120, 120, 120), (0, 10, 0), 38),
+        'west': ((-120, 55, -40), (0, 12, 0), 34),
         'game': ((250, 80, -250), (0, 15, 0), 30),
     }
     return fb, tiles, VIEWS, 1024

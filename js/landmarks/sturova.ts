@@ -18,6 +18,8 @@ const RINGS: Record<Id, number[][]> = {
   arena: [[-657.4, 620.7, -679.4, 714.9, -738.3, 700.9, -740.2, 709.3, -742.7, 708.8, -739.9, 697.4, -736.3, 698.3, -711.4, 591.7, -664.9, 602.7, -668.3, 618.2]],
   bck3: [[-539.3, 586.0, -543.3, 586.7, -539.5, 610.0, -601.8, 620.6, -606.4, 593.0, -609.8, 593.6, -609.5, 595.4, -611.7, 595.8, -612.1, 594.0, -622.4, 595.7, -624.6, 582.8, -622.0, 582.4, -627.4, 550.8, -549.8, 523.6]],
 };
+/** S0023: the painted glass and the cladding mirror more of the sky than the common level, as in js/landmarks/duettcsob.ts, so that they do not read black. */
+const ENV_SCALE: Record<string, number> = { bck_glass: 2.3, bck_lens: 2.4, bck3_glass: 3.2, bck3_atlas: 1.25, court_win: 2.6 };
 const LOD_DIST: Record<Id, number[]> = { bck: [0, 230, 560], court: [0, 210, 500], arena: [0, 230, 520], bck3: [0, 210, 500] };
 
 for (const id of Object.keys(RINGS) as Id[]) RINGS[id].forEach((r, i) => { KOSICE_LANDMARKS[`${NAME[id]}${i ? '-' + i : ''}`] = r; });
@@ -37,7 +39,8 @@ export function buildSturova(assets: LevelAssets | undefined, model: (src: THREE
     const glb = (assets as Record<string, THREE.Object3D | undefined> | undefined)?.[id];
     if (!glb) continue;
     const g = new THREE.Group(); g.name = NAME[id]; g.position.set(ORIGIN[id].x, 0, ORIGIN[id].z);
-    const lod = model(glb, id, LOD_DIST[id]); g.add(lod); g.userData.tris = lod.userData.tris; root.add(g);
+    const lod = model(glb, id, LOD_DIST[id]);
+    lod.traverse((o) => { if (o instanceof THREE.Mesh) { const m = o.material as THREE.MeshStandardMaterial; m.userData.envScale = ENV_SCALE[m.name] ?? 1; } }); g.add(lod); g.userData.tris = lod.userData.tris; root.add(g);
   }
   return root;
 }

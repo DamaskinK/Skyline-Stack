@@ -258,7 +258,7 @@ class FB:
         self.band(I, offset(P, 0.0, closed), top, top + 0.06, frame, closed, bottom=False)
         self.walls(I[::-1] if closed else I, roof_y or y1, top, frame, closed)
         if closed and roof: self.cap(I, roof_y or y1, roof)
-    def punched(self, P, y0, storeys, storey, wall, glass, bay, win, sill, head, depth=0.25, closed=True, top_band=0.6, base=None, ybase=None, pier_role=None):
+    def punched(self, P, y0, storeys, storey, wall, glass, bay, win, sill, head, depth=0.25, closed=True, top_band=0.6, base=None, ybase=None, pier_role=None, jamb=None):
         """Wall with windows: glass sheet `depth` behind P; on P solid bands from each head to the next sill and piers between windows (`win` wide
         within each `bay`). base: height of a solid plinth below the first sill (default sill). Returns the top height."""
         ybase = y0 if ybase is None else ybase
@@ -280,7 +280,8 @@ class FB:
                     yf = y0 + k * storey; ya, yb = yf + (sill if k or base is None else base), yf + head
                     if k == 0 and base is not None: ya = y0 + base
                     self.wall(a, b, ya, yb, pr, nrm=n)
-                    self.wall(ai, a, ya, yb, pr, nrm=(-t[0], -t[1])); self.wall(b, bi, ya, yb, pr, nrm=t)
+                    with self.detail(self.lod if jamb is None else max(jamb, self.lod)):          # jamb: detail level of the pier sides (S0023: far LODs drop them)
+                        self.wall(ai, a, ya, yb, pr, nrm=(-t[0], -t[1])); self.wall(b, bi, ya, yb, pr, nrm=t)
         return ytop
 
     def object(self):
@@ -300,11 +301,13 @@ def _pernoise(px, cells, seed, octaves=3):
     return _periodic_noise(px, cells, seed, octaves)
 
 def curtain_texture(folder, name, px, bays, storeys, bay_m, storey, glass, glass2, mull, spandrel=None, sp_h=0.0, mid=None, mull_m=0.07, seed=1,
-                    lit=0.35, var=0.10, dark_p=0.06, light_p=0.05, rough=(0.05, 0.12), metal=0.85, warp=1.0, blind_p=0.0, tr_m=0.09):
+                    lit=0.35, var=0.10, dark_p=0.06, light_p=0.05, rough=(0.05, 0.12), metal=0.85, warp=1.0, blind_p=0.0, tr_m=0.09, sky=None, low=None):
     """Glass facade texture: `bays` x `storeys` cells of bay_m x storey metres; mullions `mull_m` wide, a floor transom, optional `mid` transom
     (metres above the floor) and an opaque spandrel band of `sp_h` m (colour `spandrel`). Per pane: brightness variation, a few dark or light panes,
     a slight tilt in the normal map (reflections break up pane by pane as on a real curtain wall). Emission: about `lit` of the bays lit warm with a
-    brighter strip under the ceiling. Returns the file paths."""
+    brighter strip under the ceiling. Returns the file paths.
+    sky (S0023): (cloud colour, strength 0..1, noise cells): a cloudy sky mirrored in the glass, jumping a little from pane to pane; use it with a light glass colour
+    and metal about 0.3 (a dark glass at metal 0.85 mirrors the dim environment of the game and reads black). low: glass colour of the lowest pane of each storey (with `mid`)."""
     rng = np.random.default_rng(seed); U, V = _grid(px)
     cu, cv = U * bays, V * storeys; iu, iv = np.floor(cu).astype(int), np.floor(cv).astype(int); fu, fv = cu - iu, cv - iv
     ym = fv * storey; xm = fu * bay_m
@@ -315,6 +318,12 @@ def curtain_texture(folder, name, px, bays, storeys, bay_m, storey, glass, glass
     tu, tv = rng.normal(0, 1, ncell), rng.normal(0, 1, ncell)
     g1, g2 = rgb(glass), rgb(glass2)
     col = g1[None, None] * (1 - mixk[key][..., None]) + g2[None, None] * mixk[key][..., None]
+    if low is not None: col = np.where((pane_row == 0)[..., None], rgb(low)[None, None] * (0.94 + 0.12 * mixk[key])[..., None], col)
+    if sky:
+        cl = _pernoise(px, sky[2], seed + 31, 5); cl = np.clip((cl - np.percentile(cl, 42)) / (np.percentile(cl, 96) - np.percentile(cl, 42)), 0, 1)
+        r2 = np.random.default_rng(seed + 77); sh = r2.integers(0, max(1, px // 12), ncell); w = r2.uniform(0.35, 1.0, ncell)       # own generator: the other looks keep their panes
+        cl = cl[np.arange(px)[:, None], (np.arange(px)[None] + sh[key]) % px] * w[key] * sky[1]
+        col = col * (1 - cl[..., None]) + rgb(sky[0])[None, None] * cl[..., None]
     col = col * tint[key][..., None]
     dk = kind[key] < dark_p; col[dk] *= 0.55
     lt = kind[key] > 1 - light_p; col[lt] = col[lt] * 1.3 + 0.03
