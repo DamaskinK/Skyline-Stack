@@ -20,11 +20,13 @@ export function isCsmActive(quality: QualityId, shadowSize: number): boolean {
   return quality === 'high' && shadowSize >= 2048;
 }
 
-/** Pure cascade frustum and bias math for all 3 cascades. */
-export function csmCascades(g: Gfx, flight: boolean): CsmConfig {
-  const half0 = flight ? 44 : 26;
-  const half1 = flight ? Math.max(130, Math.round(g.shadowDist * 1.55)) : Math.max(90, g.shadowDist);
-  const half2 = flight ? 280 : 250;
+/** Pure cascade frustum and bias math for all 3 cascades. `span` (S0021, the finale): metres from the camera to what it looks at; the boxes grow with it, in steps of 12 % so
+ *  the shadow texels stand still between two steps while the camera climbs. */
+export function csmCascades(g: Gfx, flight: boolean, span = 0): CsmConfig {
+  const s = span > 0 ? 1.12 ** Math.ceil(Math.log(Math.max(1, span)) / Math.log(1.12)) : 0;
+  const half0 = Math.max(flight ? 44 : 26, 0.1 * s);
+  const half1 = Math.max(flight ? Math.max(130, Math.round(g.shadowDist * 1.55)) : Math.max(90, g.shadowDist), 0.35 * s);
+  const half2 = Math.max(flight ? 280 : 250, span > 0 ? Math.max(700, 1.05 * s) : 0);
 
   const dist0 = Math.max(150, half0 + 110);
   const far0 = dist0 + half0 + 60;
@@ -121,6 +123,7 @@ let lastMidCalls = 0;
 let lastFarCalls = 0;
 let focusNearSite = true;
 let flightMode = false;
+let coarse = false;   // S0021: the finale looks from afar and the helper boxes are hundreds of metres wide: the pieces of the building site are smaller than their texels
 
 // Staggered cadence: Cascade 0 (the sun) renders every frame; Cascade 1 every 2nd frame, Cascade 2 every 4th, on frames that never
 // coincide. A cascade renders at once when forced (enable, plot change, debug snap, flight toggle, new extents), when the focus has moved
@@ -180,7 +183,7 @@ export function aimCsm(focus: THREE.Vector3, sunDir: THREE.Vector3, cfg: CsmConf
   lastCfg = cfg;
   focusNearSite = Math.hypot(focus.x, focus.z) < 12;
   if (flight !== flightMode) invalidateCsm();   // the caster filter depends on the flight
-  flightMode = flight;
+  flightMode = flight; coarse = cfg.half1 > 300;
   if (cfg.half1 !== midHalf) {
     midHalf = cfg.half1;
     const c = csmMid.shadow.camera;
@@ -243,7 +246,7 @@ function collectSkips(obj: THREE.Object3D, inSite: boolean): void {
     if (
       small
       || MACRO_SKIP_NAMES.has(obj.name)
-      || (site && (focusNearSite || SITE_TINY_PARENTS.has(pname)))
+      || (site && (coarse || focusNearSite || SITE_TINY_PARENTS.has(pname)))
       || (pname === 'cars' && !flightMode && isLod1Car(obj))
     ) {
       _skip1.push(obj);

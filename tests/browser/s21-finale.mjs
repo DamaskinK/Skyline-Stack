@@ -1,5 +1,5 @@
 // S0021: frames of the finale flyover at fixed times, normal and Christmas, High and Low, with the credits on screen; draw calls at each.
-// node tests/browser/s21-finale.mjs [--app URL] [--quality high|low] [--xmas 0|1] [--t 3,8,15,25,35,48,58] [--out dir] [--tag after] [--js "code run in the page before the shots"]
+// node tests/browser/s21-finale.mjs [--app URL] [--quality high|low] [--xmas 0|1] [--t 3,8,15,25,35,48,58] [--out dir] [--tag after] [--keep 1: the full-size PNG too] [--js "code run in the page before the shots"]
 import { chromium } from 'playwright';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, unlinkSync } from 'node:fs';
@@ -28,14 +28,15 @@ await page.waitForFunction(() => window.__game.finale, null, { timeout: 120000 }
 if (js) console.log('js:', JSON.stringify(await page.evaluate(js)));
 const calls = [], t0 = Date.now();
 for (const t of times) {
-  // the weather and light ease in over seconds: a frame is taken only after as much real time as in a real run (at most 16 s), held near its time until then
-  await page.evaluate((t) => { window.__game.finale.t = t; }, Math.max(0, t - 1));
-  for (let k = 0; k < 4 || Date.now() - t0 < Math.min(t, 16) * 1000; k++) { await page.waitForTimeout(250); await page.evaluate((t) => { window.__game.finale.t = t; }, t - 0.05); }
+  // the camera glides over the last second to its place and stands there (a jump would leave the anti-aliasing a smeared history); the light eases in over seconds: a
+  // frame is taken only after as much real time as in a real run (at most 16 s)
+  await page.evaluate((t) => { const f = window.__game.finale; let v = Math.max(0, t - 1); Object.defineProperty(f, 't', { configurable: true, get: () => v, set: (x) => { v = Math.min(t, x); } }); }, t);
+  for (let k = 0; k < 8 || Date.now() - t0 < Math.min(t, 16) * 1000; k++) await page.waitForTimeout(250);
   const png = join(out, `${tag}-${quality}-${xmas ? 'xmas' : 'normal'}-${String(t).padStart(2, '0')}s.png`);
   await page.screenshot({ path: png });
   calls.push(await page.evaluate(() => window.__debug.info().calls));
   execFileSync('sips', ['-Z', '1200', '-s', 'format', 'jpeg', '-s', 'formatOptions', '82', png, '--out', png.replace(/png$/, 'jpg')], { stdio: 'ignore' });
-  unlinkSync(png);
+  if (opt('keep', '0') !== '1') unlinkSync(png);
 }
 console.log(`${tag} ${quality} ${xmas ? 'xmas' : 'normal'} calls ${calls.join(' ')}${errors.length ? ' ERRORS ' + errors.slice(0, 2).join(' | ') : ''}`);
 await browser.close();

@@ -19,7 +19,7 @@ export const hazeU = {
 };
 
 /** Share of the haze colour that lies towards the sun, for the cosine between the (horizontal) view and sun directions. Shared by the sky dome. */
-export const HAZE_WARM_GLSL = 'float hzWarm(float c) { return pow(0.5 + 0.5 * c, 1.8); }';
+export const HAZE_WARM_GLSL = 'float hzWarm(float c) { return pow(0.5 + 0.5 * c, 3.0); }';
 
 const DECL = `#ifdef USE_FOG
 uniform float uHzLook; uniform vec3 uHzWarm; uniform vec3 uHzCool; uniform vec3 uHzSun; uniform vec3 uHzUp; uniform vec4 uHzRay; uniform vec3 uHzAir;

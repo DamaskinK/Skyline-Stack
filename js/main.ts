@@ -23,6 +23,7 @@ import { installDebug } from './debug.js';
 import { DISTRICT_CITIES } from './levels.js';
 import { menuWorld } from './menu-world.js';
 import { CityTiles } from './city-tiles.js';
+import { FINALE_LOOKS } from './finale-look.js';
 import { menuCrane, IDLE_Y, IDLE_SWING, IDLE_HOOK } from './core/menu-crane.js';
 import { standingBox } from './district-towers.js';
 import { Stills } from './plot-stills.js';
@@ -180,7 +181,7 @@ function render(rdt: number) {
   CasinoTrip.syncButton(game);
   const focus = FreeCam.active ? FreeCam.focus : camLook;
 
-  const day = fin ? { hour: xmasOn() ? CHRISTMAS.fireworks.hour : STORY.sunsetHour, grade: game.run?.level?.grade ?? null }
+  const day = fin ? { hour: xmasOn() ? CHRISTMAS.fireworks.hour : STORY.sunsetHour, grade: null, look: xmasOn() ? FINALE_LOOKS.xmas : FINALE_LOOKS.normal }
     : !flying && game.state !== 'menu' && game.run ? dayAt(game.run.level, n, game.run.endless) : undefined;
   updateWorld(rdt, ph, (flying || fin) ? FLIGHT_WIND : game.wind, focus, game.flashV, day, wxSnap);
   game.flashV = Math.max(0, game.flashV - rdt * 2.5);
