@@ -12,6 +12,7 @@ import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 import { TAAPass } from './taa.js';
 import { fadeStep } from './core/fade.js';
+import { stormU } from './storm-shader.js';
 import { renderer, scene, camera, atm, renderCsm } from './world.js';
 import { settings, gfx } from './settings.js';
 import type { AaId } from './core/gfx.js';
@@ -46,6 +47,7 @@ const GradeShader = {
 
 let aa: ShaderPass | SMAAPass | null = null, taa: TAAPass | null = null, composer: EffectComposer | null = null, gtao: GTAOPass | null = null, bloom: UnrealBloomPass | null = null, grade: ShaderPass | null = null, mode = '', lastPr = 0;
 const size = new THREE.Vector2();
+const aoFog = { uAoFog: { value: new THREE.Vector3() } };   // fog near, far, storm 0..1
 const savedProjInv = new THREE.Matrix4();
 
 function makeDepthTex(w: number, h: number): THREE.DepthTexture {
@@ -96,6 +98,9 @@ function build(q: QualityId, aaMode: AaId): void {
     gtao = new GTAOPass(scene, camera, size.x, size.y);
     // Reuse RenderPass's full-res hardware depth texture (reconstructing view-space normals in GTAO/PD shaders) -> zero extra scene or shadow-map render passes
     gtao.setGBuffer(composer.renderTarget1.depthTexture ?? undefined, undefined);
+    // S0022: in a blizzard the haze lies in front of the far houses; without this their creases were drawn on top of it as dark speckles
+    Object.assign(gtao.gtaoMaterial.uniforms, aoFog);
+    gtao.gtaoMaterial.fragmentShader = gtao.gtaoMaterial.fragmentShader.replace('void main() {', 'uniform vec3 uAoFog;\nvoid main() {').replace('gl_FragColor = FRAGMENT_OUTPUT;', 'ao = mix(ao, 1.0, uAoFog.z * smoothstep(uAoFog.x * 0.5, uAoFog.y * 0.75, -viewPos.z));\n      gl_FragColor = FRAGMENT_OUTPUT;');
     gtao.gtaoMaterial.needsUpdate = true;
     gtao.pdMaterial.needsUpdate = true;
     (gtao as GTAOPass & { normalRenderTarget?: THREE.WebGLRenderTarget }).normalRenderTarget?.setSize(1, 1);
@@ -201,11 +206,13 @@ let gradeSrc: Grade | null = null;
 function tuneFrame() {
   const now = performance.now(); gradeT = gradeT ? Math.min(0.1, (now - gradeT) / 1000) : 0; const gdt = gradeT; gradeT = now; stepGrade(gdt);
   if (atm.grade !== gradeSrc) { gradeSrc = atm.grade; setGrade(gradeSrc || DEFAULT_GRADE); }
+  const fog = scene.fog as THREE.Fog, st = stormU.uBz.value.x; aoFog.uAoFog.value.set(fog.near, fog.far, st);
   if (!grade) return;
   const g = currentGrade, d = atm.dusk, u = grade.uniforms;
   u.gain.value.set(g.gain[0] * (1 + 0.06 * d), g.gain[1], g.gain[2] * (1 - 0.05 * d));
   u.saturation.value = g.saturation * (1 + 0.08 * d);
-  (bloom as UnrealBloomPass).strength = 0.42 + 0.28 * atm.night; (bloom as UnrealBloomPass).threshold = 0.88 - 0.12 * atm.night;
+  if (st > 0) { u.gain.value.x *= 1 - 0.1 * st; u.gain.value.y *= 1 - 0.025 * st; u.gain.value.z *= 1 + 0.07 * st; u.saturation.value *= 1 - 0.2 * st; }   // S0022: cold, flat storm light
+  (bloom as UnrealBloomPass).strength = 0.42 + (0.28 + 0.12 * st) * atm.night; (bloom as UnrealBloomPass).threshold = 0.88 - 0.12 * atm.night;
 }
 export function renderFrame() {
   renderer.info.reset();

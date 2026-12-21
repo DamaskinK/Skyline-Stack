@@ -314,7 +314,7 @@ export function makeRoof(pos: THREE.Vector3, typeId: string = 'panel', plotId: s
 const latMat = (t: THREE.Texture) => stretchFog(new THREE.MeshStandardMaterial({ map: t, transparent: true, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.6 }));
 // the crane stretches its fog distance (craneFog, world.ts) and stays clean of blotchy snow patches on thin lattice steel
 const stretchFog = <M extends THREE.Material>(m: M): M => {
-  m.userData.noSnow = true;
+  m.userData.noSnow = true; m.userData.snowSteel = true;   // (S0022: only a blizzard lays snow on its upper sides)
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uCraneFog = craneFog;
     sh.vertexShader = sh.vertexShader.replace('void main() {', 'uniform float uCraneFog;\nvoid main() {').replace('#include <fog_vertex>', '#include <fog_vertex>\n#ifdef USE_FOG\n vFogDepth *= uCraneFog;\n#endif');

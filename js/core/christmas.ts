@@ -386,10 +386,3 @@ export function panelBalconies(p: number[], sign: number, storeys: number, seed:
   }
   return out;
 }
-
-/** S0017 03: how hard the festive snowfall of Christmas Kosice falls (0..1). It is only a look (no friction, no wind): it gives way to rain and
- *  fades as the weather's own snow takes over, so the two never stack. */
-export function festiveSnow(xmas: boolean, look: { rainAmt: number; snowAmt: number }): number {
-  if (!xmas) return 0;
-  return Math.max(0, Math.min(1, 1 - look.rainAmt * 2.5) - Math.min(1, look.snowAmt));
-}

@@ -78,20 +78,16 @@ export const FX: FxApi = {
   },
 };
 
-// ── rain, snow and wind streaks follow the camera target ──
+// ── rain, leaves and wind streaks follow the camera target (snow: js/blizzard.ts) ──
 function linePool(n: number, color: number, op: number): [THREE.LineSegments<THREE.BufferGeometry, THREE.LineBasicMaterial>, Float32Array] {
   const p = new Float32Array(n * 6);
   const m = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(p, 3)), new THREE.LineBasicMaterial({ color, transparent: true, opacity: op }));
   m.frustumCulled = false; m.visible = false; scene.add(m); return [m, p];   // hidden until updateWeather runs (it is skipped while the menu shows its still picture)
 }
-const RAIN_N = 1100, SNOW_N = 1000, STREAK_N = 70;
+const RAIN_N = 1100, STREAK_N = 70;
 const [rain, rainPos] = linePool(RAIN_N, 0xbfd6ff, 0.5);
 const [streaks, streakPos] = linePool(STREAK_N, 0xffffff, 0.35);
-const snowPos = new Float32Array(SNOW_N * 3);
-const snow = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(snowPos, 3)), new THREE.PointsMaterial({ color: 0xffffff, size: 0.22, map: puffTex, transparent: true, depthWrite: false }));
-snow.frustumCulled = false; snow.visible = false; scene.add(snow);
 for (let i = 0; i < RAIN_N; i++) { rainPos[i * 6] = (Math.random() - .5) * 50; rainPos[i * 6 + 1] = Math.random() * 40; rainPos[i * 6 + 2] = (Math.random() - .5) * 50; }
-for (let i = 0; i < SNOW_N; i++) { snowPos[i * 3] = (Math.random() - .5) * 50; snowPos[i * 3 + 1] = Math.random() * 40; snowPos[i * 3 + 2] = (Math.random() - .5) * 50; }
 for (let i = 0; i < STREAK_N; i++) { streakPos[i * 6] = (Math.random() - .5) * 40; streakPos[i * 6 + 1] = Math.random() * 30; streakPos[i * 6 + 2] = (Math.random() - .5) * 30; }
 // leaves blown by the wind (S0006 13): a small pool of brown-green points that drifts with the gusts
 const LEAF_N = 60, leafPos = new Float32Array(LEAF_N * 3);
@@ -104,13 +100,12 @@ let snowNow = false;
 let crowdKeep = 1;
 /** S0006 13: the share of the walkers who are out (1 = all); set by main.ts from the weather. */
 export function setCrowdShare(k: number): void { crowdKeep = k; }
-// S0006 13: `look` carries how hard rain and snow fall now (0..1, blended over a few seconds, see weather-look.ts): drizzle is a thin curtain, a storm the full pool.
+// S0006 13: `look` carries how hard the rain falls now (0..1, blended over a few seconds, see weather-look.ts): drizzle is a thin curtain, a storm the full pool.
 export function updateWeather(dt: number, look: { rainAmt: number; snowAmt: number }, w: Wind, c: Vec3, active: boolean, clock: number) {
   const lo = settings.quality === 'low';
-  rain.visible = look.rainAmt > 0.02 && active; snow.visible = look.snowAmt > 0.02 && active; snowNow = snow.visible;
+  rain.visible = look.rainAmt > 0.02 && active; snowNow = look.snowAmt > 0.02 && active;
   rain.geometry.setDrawRange(0, Math.ceil((lo ? RAIN_N / 2 : RAIN_N) * Math.min(1, look.rainAmt * 1.15)) * 2);
   rain.material.opacity = 0.18 + 0.4 * Math.min(1, look.rainAmt);
-  snow.geometry.setDrawRange(0, Math.ceil((lo ? SNOW_N / 2 : SNOW_N) * Math.min(1, look.snowAmt * 1.2)));
   if (rain.visible) {
     for (let i = 0; i < RAIN_N; i++) {
       const j = i * 6; rainPos[j + 1] -= 34 * dt; rainPos[j] += w.x * 0.7 * dt; rainPos[j + 2] += w.z * 0.7 * dt;
@@ -119,14 +114,7 @@ export function updateWeather(dt: number, look: { rainAmt: number; snowAmt: numb
     }
     rain.geometry.attributes.position.needsUpdate = true;
   }
-  if (snow.visible) {
-    for (let i = 0; i < SNOW_N; i++) {
-      const j = i * 3; snowPos[j + 1] -= 3 * dt; snowPos[j] += (w.x * 0.6 + Math.sin(i + clock)) * dt; snowPos[j + 2] += (w.z * 0.6 + Math.cos(i * 1.3 + clock)) * dt;
-      snowPos[j] = wrap(snowPos[j], c.x, 25); snowPos[j + 1] = wrap(snowPos[j + 1], c.y, 20); snowPos[j + 2] = wrap(snowPos[j + 2], c.z, 25);
-    }
-    snow.geometry.attributes.position.needsUpdate = true;
-  }
-  leaves.visible = active && w.speed > 3 && !snow.visible;
+  leaves.visible = active && w.speed > 3 && !snowNow;
   if (leaves.visible) {
     const lc = lo ? LEAF_N / 2 : LEAF_N; leaves.geometry.setDrawRange(0, lc);
     leaves.material.opacity = Math.min(0.9, (w.speed - 3) * 0.25);
@@ -137,7 +125,7 @@ export function updateWeather(dt: number, look: { rainAmt: number; snowAmt: numb
     }
     leaves.geometry.attributes.position.needsUpdate = true;
   }
-  streaks.visible = active && w.speed > 3.5;
+  streaks.visible = active && w.speed > 3.5 && !snowNow;       // (the driven snow shows the wind itself: js/blizzard.ts)
   if (streaks.visible) {
     const sp = Math.max(1, w.speed), ux = w.x / sp, uz = w.z / sp, L = 1 + sp * 0.25;
     streaks.material.opacity = Math.min(0.5, (w.speed - 3.5) * 0.08);

@@ -66,7 +66,7 @@ export const PHASES: Weather[] = [
     sunDir: [0.35, 0.45, -0.82], text: 'Calm air. Learn the swing.' },
   { kind: 'rain', name: 'Rain', mu: 0.5, base: 3, gust: 3, top: 0x46566f, bot: 0x95a3b5, cover: 0.85, cloud: 0x8c95a5, sun: 0.6, sunCol: 0xdfe6ff, hemi: 0.8, night: 0.35, fog: [60, 200], rain: true, precip: 0.8, wet: 0.8,
     sunDir: [0.35, 0.45, -0.82], text: 'Wet roofs: blocks slide the way they move.' },
-  { kind: 'snow', name: 'Snow', mu: 0.3, base: 5, gust: 4, top: 0x7f97b4, bot: 0xe6eef7, cover: 0.8, cloud: 0xe9eef5, sun: 0.9, sunCol: 0xffffff, hemi: 1.0, night: 0.15, fog: [45, 170], snow: true, precip: 0.8, snowy: 1,
+  { kind: 'snow', name: 'Snow', mu: 0.3, base: 5, gust: 4, top: 0x7587a0, bot: 0xb9c6d6, cover: 0.93, cloud: 0xb9c2cc, sun: 0.6, sunCol: 0xe6eeff, hemi: 0.88, night: 0.3, fog: [45, 170], snow: true, precip: 0.8, snowy: 1,
     sunDir: [0.35, 0.35, -0.82], text: 'Ice: even more sliding, stronger wind.' },
   { kind: 'storm', name: 'Storm', mu: 0.5, base: 7.5, gust: 7, top: 0x0b0f1c, bot: 0x2a3247, cover: 0.95, cloud: 0x2c3242, sun: 0.25, sunCol: 0x9fb2ff, hemi: 0.45, night: 1, fog: [45, 180], rain: true, lightning: true, precip: 1, wet: 1,
     sunDir: [-0.4, 0.5, -0.7], text: 'Thunderstorm. Lightning, heavy rain and gusts.' },
@@ -206,6 +206,23 @@ export const WINTER_TREES = {
   tints: [0xffffff, 0xf6f9ff, 0xeef3fa, 0xfaf7ef] as number[],   // whiter than the green tints: the snow on the trees stays white
 };
 
+// The falling snow (S0022, js/blizzard.ts): one system for the calm festive snow of Christmas Kosice and the blizzard of `snow` weather. A look only:
+// no number here touches the wind, the friction or the tower.
+export const SNOWFALL = {
+  /** Share of the flakes (0..1) that fall by weather in Christmas Kosice; `snow` weather is always 1, in every mode. Rain and storms melt it. */
+  festive: { clear: 0.16, partly: 0.2, overcast: 0.28, fog: 0.2, drizzle: 0.08, rain: 0, storm: 0, typhoon: 0, heatHaze: 0, sandstorm: 0, snow: 1 } as Record<WeatherKind, number>,
+  fade: { fall: 4, storm: 5, build: 55, thaw: 30, turn: 2.5, gust: 0.35 },   // s: the full range of the flakes, of the storm, of the drifts building up and melting; how slowly the drawn wind turns and swells
+  gust: { from: -0.5, to: 0.72 },                                        // the raw gust curve of the physics (-1..1, js/physics.ts gustAt) between a lull (0) and a full gust (1)
+  wind: { calm: 0.5, lull: 8, gust: 27 }, fallSpeed: { calm: 1.25, storm: 3 },   // m/s as drawn: the calm fall, the storm in a lull and in a gust
+  flakes: {                                                              // per layer: fine far snow, the middle, blurred flakes at the lens
+    high: { fine: 11000, mid: 6500, lens: 300 }, medium: { fine: 7000, mid: 4500, lens: 180 }, low: { fine: 2600, mid: 2000, lens: 60 },
+  } as Record<string, { fine: number; mid: number; lens: number }>,
+  plume: { high: { top: 260, roofs: 60, each: 26 }, medium: { top: 180, roofs: 40, each: 22 }, low: { top: 80, roofs: 16, each: 14 } } as Record<string, { top: number; roofs: number; each: number }>,   // snow blown off the tower's top and off roof edges
+  halo: { high: { lamps: 40, cars: 30 }, medium: { lamps: 40, cars: 24 }, low: { lamps: 24, cars: 12 } } as Record<string, { lamps: number; cars: number }>,
+  fog: { lull: [0.8, 0.82], gust: [0.55, 0.5] },                          // times the weather's fog (near, far): the far city sinks in a gust and comes back
+  reduced: 0.4,                                                          // "reduce motion": times the wind as drawn, the gust held steady
+};
+
 // Christmas Kosice (S0006 14): market, tree, rink, garlands, Santa hat, fireworks. Rules in js/core/christmas.ts, scene in js/christmas.ts.
 // Auto is on from 1 December to 6 January (local date); the URL flag ?xmas=1 / 0 / auto beats the setting (tests use it: under automation Auto stays off).
 export const CHRISTMAS = {
@@ -230,9 +247,6 @@ export const CHRISTMAS = {
     balconies: { high: 60, medium: 36, low: 16 } as Record<string, number>,
     lodDist: 150,                                                 // beyond this many metres (and on Low) the `_lod` meshes are used
   },
-  // S0017 03: the festive snowfall, a look only (js/xmas-snow.ts): flakes per preset in a box of `box` m round the camera, falling `fall` m/s,
-  // drifting `drift` m, `size` m across. One draw call; the flakes move on the GPU.
-  snowfall: { flakes: { high: 7000, medium: 5000, low: 2200 } as Record<string, number>, box: 56, fall: 1.7, drift: 1.4, size: 0.45 },
   snow: 0.85,                                                     // S0013 09: snow cover (0..1) the ground, lawns and roofs keep while the theme is on, whatever the weather
   glow: { stall: 1.2, tree: 2.2 },                                // night glow: times the street glow, like the winter trees
   sleigh: {                                                       // S0012 04: Santa's sleigh replaces the hot-air balloon (clockwise orbit, radius clears tower/crane/buildings)

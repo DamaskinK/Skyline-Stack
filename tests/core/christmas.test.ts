@@ -1,7 +1,7 @@
 // Christmas Kosice (S0006 14): the date rule and the setting, the plan of the market on the real cathedral plot (clear of traffic and the build site, deterministic),
 // garlands on the streets of a plot, the balcony bays, and the fireworks as a function of time.
 import { describe, expect, it } from 'vitest';
-import { festiveSnow, inSeason, parseFlag, xmasActive, sanitizeMode, planMarket, planGarlands, panelBalconies, pickBalconies, spaceOf, clearOf, stallRing, rinkRing, hutRing, treeRing, rayWall, toSolid, spanPose, skaterAt, visitorAt } from '../../js/core/christmas.js';
+import { inSeason, parseFlag, xmasActive, sanitizeMode, planMarket, planGarlands, panelBalconies, pickBalconies, spaceOf, clearOf, stallRing, rinkRing, hutRing, treeRing, rayWall, toSolid, spanPose, skaterAt, visitorAt } from '../../js/core/christmas.js';
 import { planShow, burstSize, burstLive, litAt, framedAt, sparkAt, sparkVelocity, KINDS } from '../../js/core/fireworks.js';
 import { CHRISTMAS } from '../../js/config.js';
 import { need } from './helpers.js';
@@ -188,16 +188,5 @@ describe('fireworks (S0017 02: the New Year show along the finale)', () => {
     expect(Math.min(...top)).toBeLessThan(0);   // even the highest sparks come down
     expect(sparkAt({ ...b, kind: 'willow' }, v, b.t0 + 3.8)).not.toBeNull(); expect(sparkAt(b, v, b.t0 + 3.8)).toBeNull();
     expect(burstLive(b, b.t0 - 0.5)).toBe(true); expect(burstLive(b, b.t0 + 9)).toBe(false);
-  });
-});
-
-describe('festive snowfall (S0017 03)', () => {
-  const dry = { rainAmt: 0, snowAmt: 0 };
-  it('falls only in Christmas Kosice', () => { expect(festiveSnow(false, dry)).toBe(0); expect(festiveSnow(true, dry)).toBe(1); });
-  it('gives way to rain and to the weather\'s own snow, so the two never stack', () => {
-    expect(festiveSnow(true, { rainAmt: 1, snowAmt: 0 })).toBe(0);
-    expect(festiveSnow(true, { rainAmt: 0.3, snowAmt: 0 })).toBeLessThan(0.5);
-    expect(festiveSnow(true, { rainAmt: 0, snowAmt: 1 })).toBe(0);
-    expect(festiveSnow(true, { rainAmt: 0, snowAmt: 0.5 })).toBeCloseTo(0.5);
   });
 });
