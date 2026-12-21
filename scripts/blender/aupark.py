@@ -76,7 +76,7 @@ fk.define_roles({
     'alu': dict(col=0xc6cacd, rough=0.4, metal=0.55, density=0.3),
     'frame': dict(col=0x2c3136, rough=0.45, metal=0.6, density=0.3),
     'shop': dict(col=0x9cb0b3, col2=0x8ea3a8, noise=2.0, rough=0.1, metal=0.4, emit=(0xfff0d6, 1.1), density=0.25),
-    'green': dict(col=0x5b8a6c, col2=0x527f63, noise=3.0, rough=0.12, metal=0.55, emit=(0xffd9a0, 0.35), density=0.2),
+    'green': dict(col=0x7fae48, col2=0x6f9d3e, noise=3.0, rough=0.12, metal=0.1, emit=(0xffd9a0, 0.35), density=0.2),
     'dglass': dict(col=0x1f2b38, rough=0.06, metal=0.8, tile=dict(pu=4 * 1.5, bay=1.5, storeys=4, storey=1.6)),
     'skyl': dict(col=0x7f97a6, rough=0.08, metal=0.5, emit=(0xffe2b0, 0.5), density=0.12),
     'plant': dict(col=0x9fa4a7, col2=0x959a9d, noise=2.0, rough=0.6, metal=0.3, density=0.15),
@@ -630,17 +630,17 @@ def tower_texture(folder, name, px, bays=8, storeys=4, bay_m=1.35, storey=4.0, s
     rng = np.random.default_rng(seed); U, V = _grid(px)
     cu, cv = U * bays, V * storeys; iu, iv = np.floor(cu).astype(int) % bays, np.floor(cv).astype(int) % storeys
     xm = (cu - np.floor(cu)) * bay_m; ym = (cv - np.floor(cv)) * storey
-    SP = 1.7                                                             # spandrel band at the bottom of each storey
+    SP = 1.9                                                             # spandrel band at the bottom of each storey
     ncell = bays * storeys; cell = iv * bays + iu
     green = np.zeros(ncell, bool)
-    for r in range(storeys):
-        for b in range(bays):
-            below = green[((r - 1) % storeys) * bays + b] if r else False
-            green[r * bays + b] = rng.random() < (0.6 if below else 0.3)
-    gw = 0.42 + 0.2 * rng.random(ncell)
+    for r in range(storeys):                                             # S0023, counted in "Aupark Tower - juh.jpg": one green panel in about three panes, stepping sideways from storey to storey
+        for b in ((0, 3, 6), (1, 4, 7), (0, 2, 5), (1, 3, 6))[r % 4]: green[r * bays + b] = True
+    gw = np.full(ncell, 0.6)
     tint = 1 + rng.normal(0, 0.05, ncell)
-    glass = np.array([0x2c, 0x3a, 0x46]) / 255.0; spand = rgb(0x22262a); grn = rgb(0x6d9c3e); mull = rgb(0x15181b)
-    col = np.where((ym < SP)[..., None], spand[None, None], glass[None, None] * tint[cell][..., None])
+    glass = rgb(0x5d7f9b); spand = rgb(0x2f3f55); grn = rgb(0x7fb52f); mull = rgb(0x1e262e)
+    cl = _pernoise(px, 4, seed + 9, 5); cl = np.clip((cl - np.percentile(cl, 45)) / (np.percentile(cl, 96) - np.percentile(cl, 45)), 0, 1); sh = rng.integers(0, px // 10, ncell)
+    cl = cl[np.arange(px)[:, None], (np.arange(px)[None] + sh[cell]) % px] * rng.uniform(0.3, 1.0, ncell)[cell] * 0.75
+    col = np.where((ym < SP)[..., None], spand[None, None], (glass[None, None] * (1 - cl[..., None]) + rgb(0xe8eef0)[None, None] * cl[..., None]) * tint[cell][..., None])
     sky = np.clip((ym - SP) / (storey - SP), 0, 1)
     col = np.where((ym >= SP)[..., None], col * (0.85 + 0.3 * sky)[..., None], col)
     g = green[cell] & (xm < gw[cell])
@@ -648,8 +648,8 @@ def tower_texture(folder, name, px, bays=8, storeys=4, bay_m=1.35, storey=4.0, s
     du = np.minimum(xm, bay_m - xm); dv = np.minimum(np.abs(ym - SP), np.minimum(ym, storey - ym))
     fr = (du < 0.035) | (dv < 0.04)
     col[fr] = mull
-    orm = np.zeros((px, px, 3)); orm[..., 0] = 1; orm[..., 1] = np.where(ym < SP, 0.35, 0.06); orm[..., 2] = np.where(ym < SP, 0.5, 0.85)
-    orm[g, 1] = 0.4; orm[g, 2] = 0.35; orm[fr, 1] = 0.45; orm[fr, 2] = 0.6
+    orm = np.zeros((px, px, 3)); orm[..., 0] = 1; orm[..., 1] = np.where(ym < SP, 0.35, 0.06); orm[..., 2] = np.where(ym < SP, 0.2, 0.3)
+    orm[g, 1] = 0.4; orm[g, 2] = 0.05; orm[fr, 1] = 0.45; orm[fr, 2] = 0.6
     h = np.where(fr, -0.5, 0.0) + np.where(g, 0.3, 0.0)
     emit = np.zeros((px, px, 3)); lit = (rng.random(ncell) < 0.5)[cell] & (ym > SP + 0.1) & ~g & ~fr
     emit[lit] = rgb(0xffcf8a) * (0.55 + 0.35 * (ym[lit] > storey - 0.7))[..., None]
@@ -671,13 +671,13 @@ with fb.at(S0[0] - ORIGIN[0], 0.0, S0[1] - ORIGIN[1], RY):
 
 tiles = {}
 if FULL:
-    tiles['glass'] = dict(paths=fk.curtain_texture(WORK, 'glass', 1024, 4, 4, 2.9, 2.1, 0x4c6c84, 0x506f87, 0x2a2f35, mull_m=0.07, tr_m=0.07, seed=26, lit=0.7,
-                                                   var=0.025, dark_p=0.015, light_p=0.02, rough=(0.05, 0.1), metal=0.7, warp=0.5))
+    tiles['glass'] = dict(paths=fk.curtain_texture(WORK, 'glass', 1024, 4, 4, 2.9, 2.1, 0x5789a2, 0x62969f, 0x39434a, mull_m=0.07, tr_m=0.07, seed=26, lit=0.7,
+                                                   var=0.05, dark_p=0.05, light_p=0.04, rough=(0.05, 0.1), metal=0.3, warp=0.5, sky=(0xdce9ec, 0.6, 3)))
     tiles['tglass'] = dict(paths=tower_texture(WORK, 'tglass', 1024))
-    tiles['dglass'] = dict(paths=fk.curtain_texture(WORK, 'dglass', 512, 4, 4, 1.5, 1.6, 0x2f4157, 0x34495f, 0x15191d, mull_m=0.06, tr_m=0.06, seed=7, lit=0.0,
-                                                    var=0.03, dark_p=0.0, light_p=0.0, rough=(0.03, 0.06), metal=0.85, warp=1.2))
-    tiles['dpanel'] = dict(paths=fk.panel_texture(WORK, 'dpanel', 512, 6.0, 3.0, 1.5, 0x454a4f, 0x3f4449, joint=0x2a2e32, joint_m=0.014, seed=33, rough=0.5,
-                                                  metal=0.3, var=0.02), ao=True, density=0.25)
+    tiles['dglass'] = dict(paths=fk.curtain_texture(WORK, 'dglass', 512, 4, 4, 1.5, 1.6, 0x41639c, 0x4a6ea6, 0x1f2835, mull_m=0.06, tr_m=0.06, seed=7, lit=0.0,
+                                                    var=0.03, dark_p=0.0, light_p=0.0, rough=(0.03, 0.06), metal=0.3, warp=1.2, sky=(0xa9c4e6, 0.5, 3)))
+    tiles['dpanel'] = dict(paths=fk.panel_texture(WORK, 'dpanel', 512, 6.0, 3.0, 1.5, 0x5c6268, 0x555b61, joint=0x3a3f44, joint_m=0.014, seed=33, rough=0.5,
+                                                  metal=0.15, var=0.02), ao=True, density=0.25)
     tiles['panel'] = dict(paths=fk.panel_texture(WORK, 'panel', 512, 6.0, 3.0, 1.5, 0xe6e8e8, 0xdcdfe0, joint=0x9da2a5, joint_m=0.012, seed=31, rough=0.4,
                                                  metal=0.15, var=0.012), ao=True, density=0.3)
 
