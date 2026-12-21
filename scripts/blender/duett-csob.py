@@ -61,7 +61,7 @@ REC = 0.3                     # glass behind the frame face
 PIL_F, CU_F = 0.105, 0.10     # half widths of a pilaster and of a copper panel, as fractions of the bay
 
 fk.define_roles({
-    'frame': dict(col=0x76838e, col2=0x6d7a85, noise=2.0, rough=0.5, metal=0.1, density=0.25),         # DUETT pilasters and bands: slate grey sheet metal
+    'frame': dict(col=0x5f6b74, col2=0x58636c, noise=2.0, rough=0.5, metal=0.1, density=0.25),         # DUETT pilasters and bands: slate grey sheet metal
     'groove': dict(col=0x2f363d, rough=0.6, density=0.1),
     'spand': dict(col=0x3a454f, rough=0.3, metal=0.15, density=0.2),                                  # the dark band at mid cell
     'copper': dict(col=0xb8704a, col2=0xa8623f, noise=1.5, rough=0.5, metal=0.1, density=0.25),
@@ -122,7 +122,7 @@ def paint_sheet(folder, seed=7):
         tint = 1 + rng.normal(0, 0.09, npane); sh = rng.integers(0, PX, npane); kind = rng.random(npane)
         cl = clouds[sl][np.arange(n)[:, None], (np.arange(PX)[None] + sh[pane] // 6) % PX]                       # the clouds jump a little from pane to pane
         cl = cl * np.where(kind[pane] < 0.25, 0.25, 1.0)
-        glass = rgb(0x7fabd4)[None, None] * (1 - cl[..., None]) + rgb(0xeaf2f8)[None, None] * cl[..., None]
+        glass = rgb(0x8db0c9)[None, None] * (1 - cl[..., None]) + rgb(0xf4f3ee)[None, None] * cl[..., None]
         glass = glass * (0.8 + 0.25 * pv)[..., None] * tint[pane][..., None]
         glass = np.where((kind[pane] > 0.88)[..., None], glass * 0.62, glass)                                          # a few panes one sees into
         if lobby: glass = np.where((row == 0)[..., None], glass * 0.42, glass * 0.8)
@@ -133,7 +133,7 @@ def paint_sheet(folder, seed=7):
         cj = isc & (np.abs((Y % 1.7) - 0.85) < 0.012)
         c = np.where(iss[..., None], rgb(0x3a454f) * (0.94 + 0.1 * noise[sl])[..., None], c)
         c = np.where(isc[..., None], rgb(0xb8704a) * (0.9 + 0.16 * noise[sl])[..., None] * np.where(cj, 0.6, 1)[..., None], c)
-        c = np.where(isf[..., None], rgb(0x76838e) * (0.95 + 0.08 * noise[sl])[..., None], c)
+        c = np.where(isf[..., None], rgb(0x5f6b74) * (0.95 + 0.08 * noise[sl])[..., None], c)
         isg = ~(isf | iss | isc); lit = rng.random(npane) < (0.85 if lobby else 0.4); lv = 0.4 + 0.35 * rng.random(npane)
         em = np.where(isg & lit[pane], lv[pane] * (0.6 + 0.5 * (pv > 0.85)), 0.0) * (1 - J) * np.where(bl, 1.25, 1.0)
         ecol = np.where(bl[..., None], warm, 0.75 * warm + 0.25 * cool)
