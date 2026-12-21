@@ -206,7 +206,7 @@ so spomalením <i>b</i>:</p>
 Vstup do križovatky je <b>rezervácia</b>: auto do nej vojde, iba ak má zelenú (žltú iba vtedy, keď už nedokáže zastaviť), nikto s krížiacim sa pohybom
 nie je v spoločnom úseku, cieľový pruh má za posledným autom miesto, na priechode nie je chodec a nejde električka. Keďže nikto nečaká na niekoho,
 kto čaká naňho, križovatky sa nezablokujú. Semafory majú cyklus 34 s (zelená 14 s, žltá 2 s), druhá skupina beží o pol cyklu posunutá.
-Autobusy a električky sú vozidlá tej istej simulácie na pevnej trase, vypúšťané podľa cestovného poriadku, so zastávkami na zastávkach.</p>
+Autobusy a električky sú vozidlá tej istej simulácie na pevnej trase, vypúšťané podľa cestovného poriadku; na zastávkach zastavujú.</p>
 <p><b>Chodci</b> chodia po chodníkoch s pravidlom pravej strany (<code>js/core/walker-steer.ts</code>): plynulo sa vyhýbajú a predbiehajú, udržujú osobný
 priestor a dolná hranica rýchlosti bráni ich vzájomnému zablokovaniu. Cez vozovku prechádzajú iba po priechodoch (<code>js/core/crossings.ts</code>):
 na semafore len počas zeleného svetla pre chodcov s dostatočnou rezervou času, na priechode bez semafora iba vtedy, keď nejde auto, ktoré by nezastavilo;

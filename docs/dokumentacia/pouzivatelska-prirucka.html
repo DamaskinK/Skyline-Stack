@@ -40,7 +40,7 @@ v tejto príručke sú preto názvy tlačidiel a obrazoviek uvedené v pôvodnom
 <ul>
   <li><b>Príbeh (Story / Districts)</b> – kampaň v štvrti Košice s piatimi parcelami (Terasa, Business centre, Kulturpark, Južná trieda,
       Cathedral square). Každá parcela má cieľový počet poschodí a hodnotí sa jednou až troma hviezdami. Hráča sprevádza majster Fero
-      v krátkych rozhovoroch a pri prvom hraní aj v tutoriáli. Po poslednej parcele nasleduje finále s ohňostrojom a záverečnými titulkami.
+      v krátkych rozhovoroch a pri prvom hraní aj v tutoriáli. Po poslednej parcele nasleduje finále so záverečnými titulkami.
       Okrem Košíc je k dispozícii fiktívna štvrť Newtown a po dohraní príbehu aj vianočná kampaň <i>Christmas Kosice</i>.</li>
   <li><b>Vlastná hra (Custom Run)</b> – hráč si sám zvolí miesto, počasie, počet poschodí (12, 16, 20, 30, 50 alebo bez konca) a obťažnosť.
       Pri konečnom počte poschodí sa beh hodnotí hviezdami, pri voľbe <i>Infinite</i> sa skóre zapisuje do tabuľky najlepších výsledkov.</li>
@@ -305,11 +305,10 @@ spustí rovnakú hru znova, <b>Menu</b> vráti hráča do hlavnej ponuky.</p>
 
 <h3>4.1.16. Finále a záverečné titulky</h3>
 <p>Keď hráč prvýkrát započíta poslednú parcelu príbehu (Cathedral square), Fero sa rozlúči v epilógu a nasleduje <b>finále</b>
-(<span data-fig="f-fin"></span>): kamera preletí nad mestom so všetkými postavenými vežami, nad strechami vybuchuje ohňostroj
-a po obrazovke plynú záverečné titulky (<span data-fig="f-cred"></span>) s autorom, údajmi o projekte, hudbou a použitými zdrojmi.
-Finále sa dá preskočiť tlačidlom <b>Skip</b>. Vo vianočnej kampani je finále v noci, ohňostroj je bohatší a hrá pieseň <i>Jingle Bells</i>
+(<span data-fig="f-fin"></span>): kamera preletí nad mestom so všetkými postavenými vežami a po obrazovke plynú záverečné titulky (<span data-fig="f-cred"></span>) s autorom, údajmi o projekte, hudbou a použitými zdrojmi.
+Finále sa dá preskočiť tlačidlom <b>Skip</b>. Vo vianočnej kampani je finále v noci, nad mestom vybuchuje ohňostroj a hrá pieseň <i>Jingle Bells</i>
 (<span data-fig="f-finx"></span>).</p>
-<figure id="f-fin"><img src="img/u24-finale.jpg" alt=""><figcaption>Finále príbehu: let nad mestom s ohňostrojom</figcaption></figure>
+<figure id="f-fin"><img src="img/u24-finale.jpg" alt=""><figcaption>Finále príbehu: let nad mestom so záverečnými titulkami</figcaption></figure>
 <figure id="f-cred"><img src="img/u24b-credits.jpg" alt=""><figcaption>Záverečné titulky s údajmi o projekte</figcaption></figure>
 <figure id="f-finx"><img src="img/u25-finale-xmas.jpg" alt=""><figcaption>Finále vianočnej kampane</figcaption></figure>
 
@@ -366,11 +365,10 @@ Vstupné údaje hry na serveri majú tieto formáty:</p>
 <table>
   <caption>Tab. 4 Formáty vstupných súborov v adresári <code>assets/</code></caption>
   <tr><th style="width:24%">Formát</th><th>Použitie</th></tr>
-  <tr><td>GLB (glTF 2.0, binárny), čiastočne s kompresiou Draco</td><td>3D modely: žeriav, bloky veže, pamiatky Košíc, stavebnica domov, autá, autobusy, električky, Fero, vianočná výzdoba</td></tr>
+  <tr><td>GLB (glTF 2.0), časť s kompresiou Draco</td><td>3D modely: žeriav, bloky veže, pamiatky Košíc, stavebnica domov, autá, autobusy, električky, Fero, vianočná výzdoba</td></tr>
   <tr><td>JSON</td><td>zoznamy súborov úrovní (<code>manifest.json</code>), výrezy OpenStreetMap pre každú parcelu (budovy, cesty, chodníky, zeleň), dlaždice koridoru mesta</td></tr>
   <tr><td>BIN (binárne polia)</td><td>výškový model terénu, budovy vzdialeného mesta, krajina okolia</td></tr>
-  <tr><td>WEBP, JPG, PNG, HDR</td><td>textúry fasád a striech, obloha (HDR), ikony aplikácie a obrázok ponuky</td></tr>
-  <tr><td>MP3</td><td>hudba a zvukové efekty</td></tr>
+  <tr><td>WEBP, JPG, PNG, HDR, MP3</td><td>textúry fasád a striech, obloha (HDR), ikony, obrázok ponuky, hudba a zvuky</td></tr>
 </table>
 
 <!-- ═══════════════════════════════ 6 ═══════════════════════════════ -->
@@ -422,7 +420,7 @@ alebo na načítavacej obrazovke (<span data-fig="f-err"></span>):</p>
       spomalením (<kbd>Shift</kbd>) a kotvou (<kbd>A</kbd>), po piatich dopadoch Perfect za sebou schopnosťou Steady (<kbd>S</kbd>).</li>
   <li>Po dosiahnutí 12 poschodí sa zobrazí výsledok parcely s hviezdami a počtom obyvateľov (<span data-fig="f-result2"></span>).
       Tlačidlo <i>Next plot</i> pokračuje na ďalšiu parcelu Business centre.</li>
-  <li>Po postavení všetkých piatich parciel nasleduje epilóg, finále s ohňostrojom a záverečné titulky (<span data-fig="f-fin"></span>, <span data-fig="f-cred"></span>)
+  <li>Po postavení všetkých piatich parciel nasleduje epilóg, finále a záverečné titulky (<span data-fig="f-fin"></span>, <span data-fig="f-cred"></span>)
       a na obrazovke <i>New Game</i> sa odomkne vianočná kampaň (<span data-fig="f-xmas"></span>).</li>
 </ol>
 <figure id="f-brief2"><img src="img/u13b-briefing-terasa.jpg" alt=""><figcaption>Fero pred prvou stavbou na parcele Terasa</figcaption></figure>
