@@ -69,13 +69,16 @@ const COLOR: Record<SnowMode, string> = { surface: makeColor('surface'), dust: m
 const makeRough = (road: boolean): string => `#include <roughnessmap_fragment>
 roughnessFactor = mix(roughnessFactor, 0.38, wxPud); roughnessFactor *= 1.0 - 0.25 * uWet * wxUp;${road ? '\nroughnessFactor = mix(roughnessFactor, 0.4, 0.75 * clamp(uSnow, 0.0, 1.0) * wxUp);   // wet asphalt shines' : ''}
 roughnessFactor = mix(roughnessFactor, 0.88, wxCov);`;
+// S0023: snow also hides the dim night glow of a floodlit roof or ledge (the emission of the landmarks shone through the blanket: a bare turquoise or brown roof); windows, lamps and signs are brighter and stay lit.
+const EMIT = `#include <emissivemap_fragment>
+totalEmissiveRadiance *= 1.0 - 0.9 * wxCov * (1.0 - smoothstep(0.12, 0.35, max(totalEmissiveRadiance.r, max(totalEmissiveRadiance.g, totalEmissiveRadiance.b))));`;
 const ROUGH = makeRough(false), ROUGH_ROAD = makeRough(true);
 const patched = new WeakMap<object, (s: unknown, r: unknown) => void>();
 function patch(shader: { fragmentShader: string; uniforms: Record<string, { value: unknown }> }, mode: SnowMode): void {
   const f = shader.fragmentShader;
   if (f.includes('uniform float uSnow') || !f.includes('#include <alphamap_fragment>') || !f.includes('varying vec3 vViewPosition') || !f.includes('void main() {')) return;
   Object.assign(shader.uniforms, U, stormU);
-  shader.fragmentShader = f.replace('void main() {', FUNCS).replace('#include <alphamap_fragment>', COLOR[mode]).replace('#include <roughnessmap_fragment>', mode === 'road' ? ROUGH_ROAD : ROUGH);
+  shader.fragmentShader = f.replace('void main() {', FUNCS).replace('#include <alphamap_fragment>', COLOR[mode]).replace('#include <roughnessmap_fragment>', mode === 'road' ? ROUGH_ROAD : ROUGH).replace('#include <emissivemap_fragment>', EMIT);
 }
 // Every material's onBeforeCompile is wrapped, also the ones that set their own: the wrapper runs theirs first, then the patch.
 Object.defineProperty(THREE.Material.prototype, 'onBeforeCompile', {

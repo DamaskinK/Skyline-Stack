@@ -17,6 +17,8 @@ const HEIGHT: Record<string, number> = {
   'aupark-canopy': 20.6,
   osloboditelov: 10.9,
 };
+/** S0023: the painted glass and the dark panels mirror more of the sky than the common level, as in js/landmarks/duettcsob.ts, so that they do not read black. */
+const ENV_SCALE: Record<string, number> = { aupark_glass: 3, aupark_tglass: 3, aupark_dglass: 2.6, aupark_dpanel: 1.6, aupark_atlas: 1.4 };
 const LOD_DIST: Record<Id, number[]> = {
   aupark: [0, 300, 700],
   osloboditelov: [0, 120, 300],
@@ -45,7 +47,8 @@ export function buildAupark(assets: LevelAssets | undefined, model: (src: THREE.
     const glb = (assets as Record<string, THREE.Object3D | undefined> | undefined)?.[id];
     if (!glb) continue;
     const g = new THREE.Group(); g.name = id; g.position.set(ORIGIN[id].x, 0, ORIGIN[id].z);
-    const lod = model(glb, id, LOD_DIST[id]); g.add(lod); g.userData.tris = lod.userData.tris; root.add(g);
+    const lod = model(glb, id, LOD_DIST[id]);
+    lod.traverse((o) => { if (o instanceof THREE.Mesh) { const m = o.material as THREE.MeshStandardMaterial; m.userData.envScale = ENV_SCALE[m.name] ?? 1; } }); g.add(lod); g.userData.tris = lod.userData.tris; root.add(g);
   }
   return root;
 }

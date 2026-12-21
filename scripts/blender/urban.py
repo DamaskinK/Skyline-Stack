@@ -21,7 +21,7 @@ PI = math.pi
 STYLES['stone'].update(c1=0xeeebe3, c2=0xe7e3d9, mortar=0xe7e3d9, bw=4.0, rh=1.6, msize=0.0, nz=0.18)           # white plaster of the shaft
 STYLES['stone2'].update(c1=0xe3dcc8, c2=0xd7cfb8, mortar=0xcbc3ab, bw=2.0, rh=0.9, msize=0.0, nz=0.25)         # pale plaster of the arcade, trim
 PALETTE['copper'] = 0xa94c2e; PALETTE['copperDark'] = 0x8a3c26; PALETTE['copperLight'] = 0xc9703c
-ROLES['copper'].update(rough=0.7, metal=0.0)
+ROLES['copper'].update(rough=0.7, metal=0.0, emit=(0x2a150c, 1.0))      # S0023: a red tile roof, so a dim terracotta glow at night (it kept the green floodlight of the copper role, which shone through the snow)
 body = Build('body'); cut = Build('cut'); inl = Build('inlay')
 
 GW, GD = 16.0, 15.4                    # gallery outer width (x) and depth (z)

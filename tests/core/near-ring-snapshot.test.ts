@@ -26,8 +26,9 @@ const planHash = (id: string): string => {
 };
 
 // S0020: three new footprints (duett-1, duett-2, csob-leasing). Without them the plan still has the S0015 hashes; on the other four plots only the list of landmarks grew.
+// S0023: the csob-view keep-clear strip; without it the hashes are still those of S0020. On Juzna it takes away the two trees in front of the leasing building's portal; on the other plots only the list of landmarks grew.
 const FROZEN: Record<string, string> = {
-  terasa: 'b905791b997b67bb', 'hlavna-south': '3991f0e7d7e16632', kulturpark: '49f4dbc5d3f4862c', juzna: '58ad146a24d9a954', cathedral: 'ed369a55c8660fbe',
+  terasa: '805cbc2eee944cd5', 'hlavna-south': '16d8d09a7ec46b52', kulturpark: '6a3dae0c16900da4', juzna: 'd193738eb310a217', cathedral: '38a45b5119e6ce4d',
 };
 
 describe('near-ring plan snapshot (S0015 05)', () => {

@@ -34,6 +34,6 @@ export function buildCasinoHotel(assets: LevelAssets | undefined, model: (src: T
   if (!glb) return root;
   const g = new THREE.Group(); g.name = 'casinohotel'; g.position.set(ORIGIN.x, 0, ORIGIN.z);
   const lod = model(glb, 'casinohotel', LOD_DIST); g.add(lod);
-  lod.traverse((o) => { if (o instanceof THREE.Mesh) for (const m of Array.isArray(o.material) ? o.material : [o.material]) { m.clippingPlanes = DOOR_CLIP; m.clipIntersection = true; } }); g.userData.tris = lod.userData.tris; root.add(g);
+  lod.traverse((o) => { if (o instanceof THREE.Mesh) for (const m of Array.isArray(o.material) ? o.material : [o.material]) { m.clippingPlanes = DOOR_CLIP; m.clipIntersection = true; if (m.name === 'casinohotel_sheet') m.userData.envScale = 2.4; } }); g.userData.tris = lod.userData.tris; root.add(g);
   return root;
 }
