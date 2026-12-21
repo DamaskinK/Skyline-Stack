@@ -669,6 +669,7 @@ Other scripts (by file header; one-off or topic checks, many named after tickets
 | `s6-07-tutorial.mjs`, `s6-08-story.mjs` | Tutorial steps and Fero pointing; story, subtitles, finale and credits. |
 | `s6-13-weather.mjs`, `s6-14-christmas.mjs`, `s6-53-winter.mjs` | A shot of every weather and its frame time; Christmas setting, market clear of traffic, finale; winter trees. |
 | `s6-23-settings.mjs`, `s6-30-freecam.mjs` | Graphics rows and presets survive reload; free camera limits and exact resume. |
+| `s24-pause-confirm.mjs` | The pause asks before Restart and Quit to menu throw a run away: mouse, keyboard, touch, Cancel, Esc, no block placed, pause opened again. |
 | `plot-run.mjs`, `newtown-run.mjs`, `district-life.mjs` | Scripted district runs, result screen, finished towers on the next plot. |
 | others (`s5-*`, `s6-*`, `*-shots.mjs`) | Screenshot and review tools for tickets. Not all are checks. |
 

@@ -238,6 +238,7 @@
       <div class="row"><span class="rl" data-t="set.xmas"></span><div class="seg" data-set="xmas"><button type="button" data-v="on" data-t="set.on"></button><button type="button" data-v="off" data-t="set.off"></button></div></div>
       <div class="row sub" id="xmasWarn" role="alert" hidden><span class="rl" data-t="set.xmasWarn"></span><div class="seg"><button type="button" id="xmasRestart" data-t="set.xmasRestart"></button><button type="button" id="xmasCancel" data-t="set.xmasCancel"></button></div></div>
       <div class="row"><span class="rl" data-t="set.tutorial"></span><button type="button" class="btn sm" id="btnTutorial" data-t="set.tutorialReplay"></button></div>
+      <div class="row sub" id="tutorialAsk" role="alert" hidden><span class="rl" id="tutorialAskText"></span><div class="seg"><button type="button" data-ask="yes"></button><button type="button" data-ask="no" aria-describedby="tutorialAskText" data-t="pause.cancel"></button></div></div>
       <div class="row"><span class="rl" data-t="set.story"></span><button type="button" class="btn sm" id="btnStory" data-t="set.storyReplay"></button></div>
       <div class="row"><span class="rl" data-t="set.scores"></span><button type="button" class="btn sm danger" id="btnReset" data-t="set.reset"></button></div>
     </div>
@@ -312,6 +313,7 @@
       <button type="button" class="mi" data-go="sSettings" data-t="menu.settings"></button>
       <button type="button" class="mi" id="btnQuit" data-t="pause.quit"></button>
     </nav>
+    <div class="row sub ask" id="pauseAsk" role="alert" hidden><span class="rl" id="pauseAskText"></span><div class="seg"><button type="button" data-ask="yes"></button><button type="button" data-ask="no" aria-describedby="pauseAskText" data-t="pause.cancel"></button></div></div>
   </div>
 </section>
 

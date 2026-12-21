@@ -66,6 +66,11 @@ export const UI: Record<string, string> = {
   'plotload.title': 'Loading the plot',
   'intro.skip': 'Space or click to skip',
   'pause.title': 'Paused', 'pause.resume': 'Resume', 'pause.restart': 'Restart', 'pause.quit': 'Quit to menu',
+  // S0024: the question before a run is thrown away. Nothing of an unfinished run is saved; an Endless run (`...Endless`) has no level, only a score.
+  'pause.askRestart': 'Restart this level? Progress of this run is lost.', 'pause.askRestartEndless': 'Restart this run? The tower and its score are lost.',
+  'pause.askQuit': 'Quit to menu? Progress of this run is lost.', 'pause.askQuitEndless': 'Quit to menu? The tower and its score are lost.',
+  'pause.askTutorial': 'Start the tutorial? Progress of this run is lost.', 'pause.askTutorialEndless': 'Start the tutorial? The tower and its score are lost.',
+  'pause.yesRestart': 'Restart', 'pause.yesQuit': 'Quit', 'pause.yesTutorial': 'Start', 'pause.cancel': 'Cancel',
   'plot.next': 'Next plot', 'plot.toMap': 'Back to district map', 'plot.retry': 'Retry',
   'over.record': 'New record', 'over.name': 'Your name for the high scores', 'over.save': 'Save', 'over.menu': 'Menu',
 

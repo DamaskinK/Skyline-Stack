@@ -197,6 +197,10 @@ body.xmas .tagline { color: #ffd34d; }
 .row.sub .rl { color: var(--dim); }
 .row.sub .seg button { padding: 8px 8px; }
 .rl { font-size: 22px; }
+.row.ask { grid-template-columns: 1fr; gap: 16px; padding: 0; border-bottom: 0; }   /* S0024: the question in the narrow pause panel */
+.row.ask .rl { color: var(--ink); }
+.row.ask .seg { grid-column: 1; justify-self: start; }
+.row.ask .seg button { font-size: 12px; padding: 14px 18px; color: var(--ink); }
 .seg { display: flex; box-shadow: 3px 3px 0 #000; }
 .seg button { font-family: var(--f-disp); font-size: 9px; padding: 9px 10px; border: 2px solid var(--line); margin-left: -2px; background: var(--panel-2); color: var(--dim); cursor: pointer; }
 .seg button[aria-pressed="true"] { background: var(--amber); color: var(--night); border-color: #000; }

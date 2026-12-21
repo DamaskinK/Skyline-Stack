@@ -69,6 +69,25 @@ export function createUI(game: Game): GameUi {
   let stack: string[] = [];
   let xmasPending: XmasSetting | null = null;       // S0013 03: the Christmas setting waiting for the restart warning
   function xmasClose(): void { xmasPending = null; $('#xmasWarn').hidden = true; }
+  // S0024: a run in progress is thrown away only after a question, in the look of the Christmas warning. One question at a time, Cancel has the focus.
+  // In the pause the question takes the place of the menu, so the keys and the mouse reach nothing else; in Settings it opens under its row.
+  let ask: { row: HTMLElement; opener: HTMLElement; act: () => void } | null = null;
+  function askClose(cancel = false): void {
+    if (!ask) return;
+    const { row, opener } = ask; ask = null; row.hidden = true; $('#sPause .menu').hidden = false;
+    if (cancel) { Sfx.uiBack(); opener.focus({ preventScroll: true }); }
+  }
+  function askLeave(what: 'Restart' | 'Quit' | 'Tutorial', row: HTMLElement, opener: HTMLElement, act: () => void): void {
+    askClose(); xmasClose();
+    if (game.state !== 'play' || !game.run?.landings) { act(); return; }   // no block placed yet: nothing to lose
+    ask = { row, opener, act };
+    (row.querySelector('.rl') as HTMLElement).textContent = UI[`pause.ask${what}${game.levelDef ? '' : 'Endless'}`];
+    (row.querySelector('[data-ask="yes"]') as HTMLElement).textContent = UI[`pause.yes${what}`];
+    $('#sPause .menu').hidden = row.id === 'pauseAsk'; row.hidden = false;
+    (row.querySelector('[data-ask="no"]') as HTMLElement).focus(); Sfx.ui();
+  }
+  for (const b of $$('[data-ask="no"]')) b.onclick = () => askClose(true);
+  for (const b of $$('[data-ask="yes"]')) b.onclick = (e) => { if (e.detail > 1) return; const act = ask?.act; askClose(); act?.(); };   // the second click of a double click on the opener is no answer
   const screens = $$('.screen');
   // The menu screens sit over one fixed pre-rendered picture (#menuBg); the 3D city loads only when a plot starts. Other screens keep what shows.
   const MENU_SCREENS = new Set(['sTitle', 'sNew', 'sMap', 'sScores', 'sSettings', 'sHelp']);
@@ -78,6 +97,7 @@ export function createUI(game: Game): GameUi {
     for (const s of screens) s.hidden = s.id !== id;
     if (id !== 'sLoading') menuBg(MENU_SCREENS.has(id));
     if (push) stack.push(id);
+    askClose();
     const s = $('#' + id);
     s.style.animation = 'none'; void s.offsetWidth; s.style.animation = '';
     if (id === 'sScores') renderScores($('#hsTable'), 'kosice');
@@ -89,7 +109,7 @@ export function createUI(game: Game): GameUi {
       (target || s).focus({ preventScroll: true });
     }, 30);
   }
-  function hideScreens() { for (const s of screens) s.hidden = true; menuBg(false); }
+  function hideScreens() { askClose(); for (const s of screens) s.hidden = true; menuBg(false); }
   function back() {
     if (current()?.id === 'sNew' && isPhoneNew() && newStep !== 'choose') {
       newStep = 'choose';
@@ -124,7 +144,11 @@ export function createUI(game: Game): GameUi {
     const go = target.closest<HTMLElement>('[data-go]'); if (go) { Sfx.init(); Sfx.uiOk(); show(go.dataset.go as string); return; }
     if (target.closest('[data-back]')) back();
   });
-  for (const b of $$('.mi, .card-opt, .chip-opt, .seg button, .tabs button')) b.addEventListener('pointerenter', () => { if (document.activeElement !== b) { b.focus({ preventScroll: true }); Sfx.ui(); } });
+  // S0024: when the pause swaps its menu and its question under a mouse that rests, the browser reports an "enter" too; that is no choice and must not take the focus
+  let mx = NaN, my = NaN;
+  for (const ev of ['pointermove', 'pointerdown'] as const) window.addEventListener(ev, (e) => { mx = e.clientX; my = e.clientY; }, { capture: true, passive: true });
+  const still = (e: PointerEvent): boolean => Math.abs(e.clientX - mx) < 1 && Math.abs(e.clientY - my) < 1;
+  for (const b of $$('.mi, .card-opt, .chip-opt, .seg button, .tabs button')) b.addEventListener('pointerenter', (e) => { if (b.closest('#sPause') && still(e)) return; if (document.activeElement !== b) { b.focus({ preventScroll: true }); Sfx.ui(); } });
 
   // ── new game (desktop: all sections on one page; phones <= 720px: 2-step mode choice -> Story / Districts or Custom Run + difficulty) ──
   type NewStep = 'choose' | 'story' | 'custom';
@@ -408,7 +432,7 @@ export function createUI(game: Game): GameUi {
       let v: string | number | boolean = b.dataset.v as string; if (v === 'true') v = true; else if (v === 'false') v = false; else if (/^\d+$/.test(v)) v = +v;
       // the Christmas theme loads with the page: in a run the switch asks first (progress is lost), in the menu it is saved and the page reloads
       if (key === 'xmas' && settings.xmas === v) { xmasClose(); syncSettings(); return; }
-      if (key === 'xmas' && game.state === 'play') { xmasPending = v as XmasSetting; $('#xmasWarn').hidden = false; ($('#xmasRestart') as HTMLElement).focus(); Sfx.ui(); return; }
+      if (key === 'xmas' && game.state === 'play') { xmasPending = v as XmasSetting; askClose(); $('#xmasWarn').hidden = false; ($('#xmasRestart') as HTMLElement).focus(); Sfx.ui(); return; }
       if (key === 'xmas') { setSetting('xmas', v as XmasSetting); Sfx.ui(); location.reload(); return; }
       setSetting(key, v as never); Sfx.ui();   // the buttons of a segment carry valid values for its own setting
       syncSettings();
@@ -478,6 +502,8 @@ export function createUI(game: Game): GameUi {
     if (scr) {
       if (scr.id === 'sIntro') { if (e.code === 'Space' || e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); game.intro?.done(); } return; }
       if (e.key === 'Escape' || e.key === 'Backspace') {
+        if (ask) { askClose(true); e.preventDefault(); return; }
+        if (scr.id === 'sPause' && e.repeat) { e.preventDefault(); return; }   // a held Esc that closed the question must not also resume
         if (scr.id === 'sPause') { togglePause(); e.preventDefault(); return; }
         back(); e.preventDefault(); return;
       }
@@ -523,7 +549,7 @@ export function createUI(game: Game): GameUi {
   }
   $('#btnFree').onclick = toggleFree; $('#btnFreeBack').onclick = () => FreeCam.exit();
   $('#btnPause').onclick = togglePause; $('#btnResume').onclick = togglePause;
-  $('#btnRestart').onclick = () => { game.paused = false; restart(); };
+  $('#btnRestart').onclick = () => askLeave('Restart', $('#pauseAsk'), $('#btnRestart'), () => { game.paused = false; void restart(); });
   function syncMute() { $('#muteX').toggleAttribute('hidden', !settings.muted); $('#muteWave').toggleAttribute('hidden', settings.muted); $('#btnMute').setAttribute('aria-label', settings.muted ? S.muteOff : S.muteOn); }
   function toggleMute() { setSetting('muted', !settings.muted); syncMute(); }
   function cycleCam() { game.camMode = (game.camMode + 1) % 3; setSetting('camera', game.camMode); }
@@ -537,7 +563,7 @@ export function createUI(game: Game): GameUi {
     clearDistrictTowers();
     stack = []; show('sTitle');
   }
-  $('#btnQuit').onclick = () => { Sfx.uiBack(); toMenu(); };
+  $('#btnQuit').onclick = () => askLeave('Quit', $('#pauseAsk'), $('#btnQuit'), () => { Sfx.uiBack(); toMenu(); });
   $('#btnMenu').onclick = () => { Sfx.uiBack(); toMenu(); };
   $('#btnAgain').onclick = restart;
   $('#btnPlotRetry').onclick = restart;
@@ -566,7 +592,7 @@ export function createUI(game: Game): GameUi {
 
   const tutorial = createTutorial(game); game.onEvent = tutorial.event;
   const story = createStory(game);
-  $('#btnTutorial').onclick = () => { Sfx.uiOk(); tutorial.replay(); void startGame('plot', settings.difficulty, TUTORIAL.cityId, TUTORIAL.plotId); };
+  $('#btnTutorial').onclick = () => askLeave('Tutorial', $('#tutorialAsk'), $('#btnTutorial'), () => { Sfx.uiOk(); tutorial.replay(); void startGame('plot', settings.difficulty, TUTORIAL.cityId, TUTORIAL.plotId); });
   let storyArm: number | null = null;
   $('#btnStory').onclick = () => {
     Sfx.uiOk(); story.replay();
