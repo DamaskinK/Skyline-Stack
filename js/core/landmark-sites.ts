@@ -50,6 +50,7 @@ export const KOSICE_LANDMARKS: Record<string, number[]> = {
   'duett-1': [542.0, 408.2, 514.3, 422.0, 506.2, 405.6, 533.9, 391.9],
   'duett-2': [581.4, 400.7, 567.9, 407.5, 555.0, 381.5, 568.5, 374.8],
   'csob-leasing': [448.7, 472.3, 404.0, 495.0, 384.4, 456.5, 429.1, 433.8],
+  'csob-view': [386.4, 426.5, 397.0, 424.2, 397.3, 425.8, 386.8, 428.0],   // S0023: keep-clear strip on the green across the street, where two OSM trees hid its portal (open ground, no model; too narrow to touch a road)
 };
 /** S0006 44: the tie canopy of Kulturpark (scripts/blender/kulturpark-square.py): centre in the city frame, rotation about y in radians (the park grid, 10.7 degrees), 34 x 28 m between the pillars, 8.6 m tall. */
 export const KULTURPARK_CANOPY = { x: -80.6, z: 733.7, rot: 10.7 * Math.PI / 180 };
