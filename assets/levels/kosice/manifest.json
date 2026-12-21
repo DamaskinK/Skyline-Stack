@@ -134,6 +134,12 @@
       "bytes": 1348224
     },
     {
+      "id": "duettcsob",
+      "type": "gltf",
+      "url": "assets/levels/kosice/duettcsob.glb",
+      "bytes": 2473292
+    },
+    {
       "id": "urban-mall",
       "type": "gltf",
       "url": "assets/levels/kosice/urban-mall.glb",

@@ -76,10 +76,10 @@ fk.define_roles({
     'water': dict(col=0x2f4d57, rough=0.05, metal=0.2, density=0.15),
     'skyl': dict(col=0x5c7f99, rough=0.1, metal=0.5, emit=(0xfff0d0, 0.35), density=0.15),
     'white': dict(col=0xe6e3dc, col2=0xdcd8cf, noise=2.5, rough=0.65, density=0.3),                   # smooth white render (CSOB soffits, slabs)
-    'win': dict(col=0x3d5566, rough=0.1, metal=0.5, emit=(0xffd49a, 0.6), density=0.35),            # CSOB windows, lit at night
+    'win': dict(col=0x3d5566, rough=0.1, metal=0.5, emit=(0xffd49a, 0.32), density=0.35),           # CSOB windows, lit at night
     'wind': dict(col=0x34495a, rough=0.1, metal=0.5, emit=(0x0d1014, 1.0), density=0.35),           # CSOB windows, dark at night
     'rail': dict(col=0xd5d8d8, rough=0.35, metal=0.6, density=0.4),
-    'stairg': dict(col=0x7fa3a6, rough=0.08, metal=0.3, emit=(0xe8f0ff, 0.3), density=0.3),          # the glass stair tower
+    'stairg': dict(col=0x7fa3a6, rough=0.08, metal=0.3, emit=(0xe8f0ff, 0.1), density=0.3),          # the glass stair tower
     'sheet': dict(col=0x35506a, rough=0.1, metal=0.5, tile=dict(pu=1.0, pv=1.0)),                     # DUETT glass cells (painted)
     'tile': dict(col=0xe8e5de, rough=0.6, tile=dict(pu=3.0, pv=3.0)),                                 # CSOB white tiles 0.6 m
     'cglass': dict(col=0x3f6070, rough=0.08, metal=0.8, tile=dict(pu=1.6 * 6, pv=3.4 * 2, bay=1.6)),  # CSOB atrium curtain wall
@@ -119,7 +119,7 @@ def paint_sheet(folder, seed=7):
         pane = (I * 2 + row) * 2 + side; npane = BAYS * 4
         tint = 1 + rng.normal(0, 0.06, npane); sky = rng.random(npane); blind = rng.random(npane) < 0.18
         lo = np.where(row == 0, rows[0][0], rows[1][0]); hi = np.where(row == 0, rows[0][1], rows[1][1]); pv = np.clip((Y - lo) / (hi - lo), 0, 1)
-        glass = rgb(0x3e5a72)[None, None] * (1 - 0.45 * sky[pane][..., None]) + rgb(0x86a7c0)[None, None] * (0.45 * sky[pane][..., None])
+        glass = rgb(0x4a6c8a)[None, None] * (1 - 0.6 * sky[pane][..., None]) + rgb(0x9ebdd4)[None, None] * (0.6 * sky[pane][..., None])
         glass = glass * (0.82 + 0.22 * pv)[..., None] * tint[pane][..., None]
         if lobby: glass = np.where((row == 0)[..., None], rgb(0x2a3a44) * (0.85 + 0.2 * pv)[..., None], glass)
         bl = blind[pane] & (pv > 0.45) & ~((row == 0) & lobby); glass = np.where(bl[..., None], glass * 0.5 + rgb(0xc9c4b8) * 0.42, glass)
@@ -137,7 +137,7 @@ def paint_sheet(folder, seed=7):
         em = np.where(isg & lit[pane], lv[pane] * (0.6 + 0.5 * (pv > 0.82)), 0.0) * (1 - J) * np.where(bl, 1.3, 1.0)
         if lobby: em = np.where(row == 0, em * 1.6, em)
         ecol = np.where(bl[..., None], warm, 0.8 * warm + 0.2 * cool)
-        C[sl] = c; R[sl] = np.where(isg, 0.06, np.where(isc, 0.4, 0.45)); M[sl] = np.where(isg, 0.75, np.where(isc, 0.6, 0.5)); E[sl] = ecol * em[..., None]
+        C[sl] = c; R[sl] = np.where(isg, 0.06, np.where(isc, 0.4, 0.45)); M[sl] = np.where(isg, 0.55, np.where(isc, 0.6, 0.5)); E[sl] = ecol * em[..., None]
         H[sl] = -J + 0.8 * (isf | isc) + 0.3 * iss; TX_[sl] = rng.normal(0, 1, npane)[pane] * isg; TY[sl] = rng.normal(0, 1, npane)[pane] * isg
     up = lambda a: a[::-1]
     N = fk._normal_from_height(up(H), 0.7); N[..., 0] += 0.006 * up(TX_); N[..., 1] += 0.006 * up(TY)
@@ -198,7 +198,7 @@ def letters(side, s, y, d, txt, height, role):
         fb.face(pts, [(v[0] * k, v[1] * k) for v in vs], role, (side.t[0] * nr[0] + side.n[0] * nr[2], nr[1], side.t[1] * nr[0] + side.n[1] * nr[2]))
 
 # ------------------------------------------------------------------ DUETT: a tower on x 0..W, z -D..0, the street face at z = 0
-GRD = 0.06                                                  # the plaza on the garage roof
+GRD = 0.0                                                   # the garage roof round the towers is the ground
 DOOR_H = 3.0; DOOR_D = 1.6                                  # the recessed entrance under the sign band
 
 def duett_face(f, L, fi, door=None):
@@ -214,7 +214,6 @@ def duett_face(f, L, fi, door=None):
             f.sheet(d0, d1, DOOR_H, y1, -REC, strip, off + d0 / bw, off + d1 / bw, DOOR_H)
             f.quad(d0, d1, GRD, DOOR_H, -REC - DOOR_D, 'lobby'); f.ledge(d0, d1, -REC - DOOR_D, -REC, DOOR_H, False, 'dark')
             f.cheek(d0, -REC - DOOR_D, -REC, GRD, DOOR_H, True, 'frame'); f.cheek(d1, -REC - DOOR_D, -REC, GRD, DOOR_H, False, 'frame')
-            f.ledge(d0, d1, -REC - DOOR_D, -REC, GRD, True, 'pave')
             with fb.detail(1):                              # door leaves: dark frames on the lit glass
                 n = round((d1 - d0) / 1.2)
                 for i in range(1, n): s = d0 + (d1 - d0) * i / n; f.bar(s - 0.04, s + 0.04, GRD, DOOR_H, -REC - DOOR_D, -REC - DOOR_D + 0.06, 'dark', top=False, bottom=False)
@@ -391,7 +390,7 @@ with at(F2):
     duett(F2[2], F2[3], 'DUETT II.', (3, 2), [(5.0, 11.0, -18.0, -12.0, 3.2, 'plant'), (3.0, 13.0, -27.0, -21.0, 1.7, 'plant'), (4.0, 9.0, -8.0, -4.0, 1.4, 'dark')])
 with at(FC):
     csob_block(FC[2], FC[3]); csob_front(FC[2])
-PZ = ccw([(x - ORIGIN[0], z - ORIGIN[1]) for x, z in PODIUM]); fb.cap(PZ, GRD, 'pave'); fb.walls(PZ, -1.5, GRD, 'plinth')
+# the garage roof round the towers is ground level: the game draws its paving, lawns and car park (a slab here would fight with them)
 
 def G(F, x, y, z): c = city(F[0], F[1], x, z); return (c[0] - ORIGIN[0], y, c[1] - ORIGIN[1])
 def C(x, y, z): return (x - ORIGIN[0], y, z - ORIGIN[1])
@@ -429,4 +428,4 @@ def ring(P): return ', '.join(f'{x:.1f}, {z:.1f}' for x, z in P)
 def hull(F, inset=0.6): return [city(F[0], F[1], x, z) for x, z in offset(rect(0, F[2], -F[3], 0), -inset)]
 log('ORIGIN', ORIGIN)
 log('hull duett-1 (OSM 796273681, inset 0.6)', ring(hull(F1))); log('hull duett-2 (OSM 698024849, inset 0.6)', ring(hull(F2)))
-log('hull csob-leasing (OSM 50000824, inset 0.6)', ring(hull(FC))); log('keep-clear duett-plaza (OSM 580124594)', ring(PODIUM))
+log('hull csob-leasing (OSM 50000824, inset 0.6)', ring(hull(FC)))
