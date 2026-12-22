@@ -56,9 +56,9 @@ Hru je možné kedykoľvek pozastaviť; simulácia sa počas pauzy zastaví a po
 <table>
   <tr><th style="width:32%">Súbor / adresár</th><th>Obsah</th></tr>
   <tr><td><code>index.html</code>, <code>css/style.css</code></td><td>stránka hry so všetkými obrazovkami ponuky a herným rozhraním (HUD), štýly</td></tr>
-  <tr><td><code>js/</code></td><td>zdrojové texty hry v jazyku TypeScript (161 súborov), v podadresári <code>js/core/</code> čisté jadro bez grafiky</td></tr>
+  <tr><td><code>js/</code></td><td>zdrojové texty hry v jazyku TypeScript (174 súborov), v podadresári <code>js/core/</code> čisté jadro bez grafiky</td></tr>
   <tr><td><code>vendor/</code></td><td>knižnica Three.js r160 a jej doplnky (načítanie GLB, Draco, post-processing)</td></tr>
-  <tr><td><code>assets/</code></td><td>údaje hry (asi 77 MB): 3D modely GLB, údaje mesta z OpenStreetMap, textúry, hudba a zvuky</td></tr>
+  <tr><td><code>assets/</code></td><td>údaje hry (asi 80 MB): 3D modely GLB, údaje mesta z OpenStreetMap, textúry, hudba a zvuky</td></tr>
   <tr><td><code>scripts/</code></td><td>pomocné skripty: vývojový server, príprava údajov mesta, modely v Blenderi, nasadenie, tvorba tejto dokumentácie</td></tr>
   <tr><td><code>tests/</code></td><td>automatické testy jadra (Vitest) a kontroly hry v prehliadači (Playwright)</td></tr>
   <tr><td><code>docs/</code></td><td>projektová dokumentácia, rozhodnutia (ADR) a táto dokumentácia (<code>docs/dokumentacia/</code>)</td></tr>
@@ -97,7 +97,7 @@ npm run serve</pre>
 
 <h2>3.5. Spustenie DEMO verzie</h2>
 <p>Hra nemá samostatnú DEMO verziu; ako ukážka slúži verzia zverejnená online. Najrýchlejšou ukážkou je <i>Play → Custom Run → Start game</i>,
-ktorá bez príbehu ihneď spustí hru na zvolenom mieste. Vianočná téma mesta (sneh, sneženie, trh a výzdoba pri Dóme, vianočná hudba)
+ktorá bez príbehu a bez letu kamery ihneď spustí hru na zvolenom mieste. Vianočná téma mesta (sneh, sneženie, trh a výzdoba pri Dóme, vianočná hudba)
 sa dá vyskúšať aj bez dohrania príbehu, ak sa k adrese pridá parameter <code>?xmas=1</code> (napr. <code>http://localhost:8000/?xmas=1</code>);
 parameter <code>?xmas=0</code> ju naopak vypne. Samotná vianočná kampaň s vlastnými parcelami sa sprístupní až po dohraní príbehu (kap. 4.1.4).</p>
 
@@ -110,8 +110,8 @@ aj klávesnicou: v ponukách sa medzi položkami prechádza šípkami, výber sa
 
 <h2>4.1. Popis funkcií a podfunkcií programu</h2>
 <h3>4.1.1. Hlavná ponuka (Main menu)</h3>
-<p>Hlavná ponuka (<span data-fig="f-title"></span>) sa zobrazí nad živou 3D scénou: kamera pomaly preletúva nad mestom, ktoré hráč hral naposledy,
-a v uliciach jazdia autá a električky. Na dokončených parcelách stoja veže, ktoré hráč postavil. Ponuka obsahuje štyri tlačidlá:</p>
+<p>Hlavná ponuka (<span data-fig="f-title"></span>) sa zobrazí nad živou 3D scénou: kamera pomaly preletúva nad Košicami,
+pričom sa postupne vystrieda všetkých päť parciel, a v uliciach jazdia autá a električky. Na dokončených parcelách stoja veže, ktoré hráč postavil. Ponuka obsahuje štyri tlačidlá:</p>
 <ul>
   <li><b>Play</b> – otvorí obrazovku <i>New Game</i> s výberom spôsobu hry (kap. 4.1.2),</li>
   <li><b>High scores</b> – tabuľka najlepších výsledkov vlastných hier (kap. 4.1.6),</li>
@@ -119,7 +119,7 @@ a v uliciach jazdia autá a električky. Na dokončených parcelách stoja veže
   <li><b>How to play</b> – stručný návod na ovládanie a informácie o projekte (kap. 4.1.7).</li>
 </ul>
 <p>V spodnej časti obrazovky je pripomienka ovládania ponuky klávesnicou. Ak sa živú scénu ponuky nepodarí vytvoriť, zobrazí sa namiesto nej
-statický obrázok mesta a ponuka funguje ďalej.</p>
+statický obrázok mesta (pri vianočnej téme iba tmavé pozadie) a ponuka funguje ďalej.</p>
 <figure id="f-title"><img src="img/u02-title.jpg" alt=""><figcaption>Hlavná ponuka nad živou scénou mesta</figcaption></figure>
 
 <h3>4.1.2. Nová hra (New Game)</h3>
@@ -132,6 +132,9 @@ statický obrázok mesta a ponuka funguje ďalej.</p>
 <p>Druhá časť, <b>Districts</b>, spúšťa príbeh: karta <i>Kosice</i> (5 parciel, cieľ 740 obyvateľov) a karta <i>Newtown</i> (5 parciel, cieľ 800 obyvateľov)
 otvoria mapu štvrte. Karta <i>Christmas Kosice</i> je zamknutá, kým hráč nedokončí príbeh Košíc. Tretia časť, <b>Difficulty</b>, určuje obťažnosť
 (tab. 1). Tlačidlo <b>Start game</b> spustí vlastnú hru s vybraným miestom, počasím, počtom poschodí a obťažnosťou.</p>
+<p>Na úzkej obrazovke (do 720 pixelov, typicky telefón) je výber rozdelený na dva kroky. Hráč si najprv zvolí spôsob hry,
+<i>Story / Districts</i> alebo <i>Custom Run</i>, a až potom sa zobrazia príslušné voľby spolu s obťažnosťou. Pri voľbe
+<i>Story / Districts</i> tlačidlo <i>Start game</i> otvorí mapu štvrte.</p>
 <figure id="f-new"><img src="img/u03-new.jpg" alt=""><figcaption>Obrazovka New Game: vlastná hra, štvrte a obťažnosť</figcaption></figure>
 <table>
   <caption>Tab. 1 Obťažnosti hry (hodnoty z <code>js/config.ts</code>, objekt <code>DIFFICULTY</code>)</caption>
@@ -160,7 +163,7 @@ a tretia aspoň 60 % dopadov <i>Perfect</i>. Cieľ štvrte je 1300 obyvateľov. 
 takže neprepíše výsledky bežného príbehu. Po dokončení poslednej parcely nasleduje vianočné finále s ohňostrojom.</p>
 <figure id="f-xmas"><img src="img/u05-xmas-card.jpg" alt=""><figcaption>Odomknutá karta Christmas Kosice na obrazovke New Game</figcaption></figure>
 <p>Počas vianočnej kampane má aj hlavná ponuka vianočný vzhľad s vlastným podnadpisom (<span data-fig="f-xmas-title"></span>) a herná scéna
-ukazuje zasnežené ulice, stromy a pokojne padajúci sneh (<span data-fig="f-xmas-play"></span>); v daždi a búrke tento sneh prestane padať a pri počasí
+ukazuje zasnežené ulice, zimné stromy (zasnežené smreky, holé listnaté stromy a niekoľko ozdobených stromčekov) a pokojne padajúci sneh (<span data-fig="f-xmas-play"></span>); v daždi a búrke tento sneh prestane padať a pri počasí
 <i>Snow</i> sa zmení na snehovú búrku (kap. 4.1.13). Cieľ parcely Terasa je tu 18 poschodí.</p>
 <figure id="f-xmas-title"><img src="img/u05c-xmas-title.jpg" alt=""><figcaption>Hlavná ponuka vo vianočnej kampani</figcaption></figure>
 <figure id="f-xmas-play"><img src="img/u05d-xmas-play.jpg" alt=""><figcaption>Herná scéna vo vianočnej kampani na parcele Terasa</figcaption></figure>
@@ -207,10 +210,14 @@ Tie isté údaje sa zobrazujú aj v záverečných titulkoch po dohraní príbeh
 <figure id="f-about"><img src="img/u09-about.jpg" alt=""><figcaption>Blok About s informáciami o semestrálnom projekte</figcaption></figure>
 
 <h3>4.1.8. Načítanie parcely a let kamery</h3>
-<p>Po stlačení <i>Play</i> na mape štvrte (alebo <i>Start game</i> pri vlastnej hre) sa zobrazí načítavač parcely (<span data-fig="f-load"></span>)
-s názvom parcely, jej cieľom, priebehom načítania a tipmi. Počas neho sa pripraví scéna parcely a okolité štvrte mesta, ktorými povedie let kamery.
+<p>Po stlačení <i>Play</i> na mape štvrte sa zobrazí načítavač parcely (<span data-fig="f-load"></span>)
+s názvom parcely, jej cieľom (počet poschodí, napr. <i>Goal: 12 floors</i>), priebehom načítania a tipmi. Na pozadí je rozmazaný obrázok parcely
+z poslednej návštevy (bežné a vianočné Košice majú vlastný); ak vianočný ešte neexistuje, zobrazí sa kreslená zimná krajina.
+Počas načítania sa pripraví scéna parcely a okolité štvrte mesta, ktorými povedie let kamery.
 Potom kamera preletí nad mestom k parcele (<span data-fig="f-fly"></span>); titulky pomenúvajú parcelu a štítky ukazujú významné miesta po ceste.
-Let je možné preskočiť klávesom <kbd>Space</kbd> alebo kliknutím. Na konci letu sa kamera ustáli pri žeriave a začne hra.</p>
+Let je možné preskočiť klávesom <kbd>Space</kbd>, <kbd>Enter</kbd> alebo <kbd>Esc</kbd>, prípadne kliknutím.
+Na konci letu sa kamera ustáli pri žeriave a začne hra. Vlastná hra (<i>Custom run</i>) sa začne bez letu, hneď pri žeriave;
+pred ňou sa podľa potreby ukáže iba priebeh načítania.</p>
 <figure id="f-load"><img src="img/u10-plot-loader.jpg" alt=""><figcaption>Načítavač parcely Terasa</figcaption></figure>
 <figure id="f-fly"><img src="img/u11-flight.jpg" alt=""><figcaption>Let kamery nad mestom k parcele so štítkom miesta</figcaption></figure>
 
@@ -306,7 +313,8 @@ keď je karta prehliadača skrytá, hra sa nesimuluje ani nevykresľuje a po ná
 <b>Next plot</b> (preletieť na ďalšiu parcelu), <b>Back to district map</b> a <b>Retry</b> (zopakovať parcelu). Výsledok sa zobrazí aj vtedy, keď
 hráč stratí všetky životy alebo nesplní podmienku parcely; vtedy má nadpis <i>not counted</i> a uvádza, čo chýbalo (<span data-fig="f-result"></span>).</p>
 <figure id="f-result"><img src="img/u21b-plot-failed.jpg" alt=""><figcaption>Výsledok parcely Terasa, ktorá sa nezapočítala (nedosiahnutý cieľ)</figcaption></figure>
-<p>Vlastná hra <i>Infinite</i> končí stratou posledného života obrazovkou <b>Game Over</b> (<span data-fig="f-over"></span>) so skóre, výškou,
+<p>Vlastná hra s cieľovým počtom poschodí končí obrazovkou s nápisom <i>complete</i> alebo <i>failed</i> za názvom miesta, so skóre, výškou, hviezdami a obyvateľmi;
+meno sa tu nezadáva. Vlastná hra <i>Infinite</i> končí stratou posledného života obrazovkou <b>Game Over</b> (<span data-fig="f-over"></span>) so skóre, výškou,
 počtom obyvateľov a najhorším počasím behu. Hráč zadá meno do poľa <i>Your name for the high scores</i> (najviac 12 znakov, prázdne meno
 sa uloží ako <i>Player</i>) a uloží ho tlačidlom <b>Save</b>; pri novom rekorde sa zobrazí nápis <i>New record</i>. Tlačidlo <b>Play again</b>
 spustí rovnakú hru znova, <b>Menu</b> vráti hráča do hlavnej ponuky.</p>
@@ -324,8 +332,8 @@ vrhajú domy dlhé tiene cez celé mesto. Vianočné finále má modré svetlo z
 
 <h2>4.2. Popis dialógu s používateľom</h2>
 <p>Prechody medzi obrazovkami programu zobrazuje strom dialógov (<span data-fig="f-tree"></span>). Z hlavnej ponuky vedú štyri vetvy;
-hra sa spúšťa buď cez mapu štvrte (príbeh), alebo cez vlastnú hru. Každá herná scéna začína načítaním parcely a letom kamery
-a končí výsledkom parcely, obrazovkou Game Over alebo finále. Kláves <kbd>Esc</kbd> alebo tlačidlo so šípkou vľavo hore vracia na predchádzajúcu obrazovku.</p>
+hra sa spúšťa buď cez mapu štvrte (príbeh), alebo cez vlastnú hru. Parcela príbehu sa začína načítaním a letom kamery,
+vlastná hra hneď pri žeriave; hra sa končí výsledkom parcely, obrazovkou Game Over alebo finále. Kláves <kbd>Esc</kbd> alebo tlačidlo so šípkou vľavo hore vracia na predchádzajúcu obrazovku.</p>
 <figure id="f-tree"><img class="diagram" src="img/d-dialog-tree.svg" alt="" style="max-height:120mm"><figcaption>Strom dialógov programu</figcaption></figure>
 <p>Program kladie používateľovi otázku alebo vyžaduje potvrdenie v týchto prípadoch:</p>
 
@@ -368,8 +376,7 @@ meno dlhšie ako 12 znakov sa skráti. Výsledok sa dá uložiť iba raz, potom 
 
 <!-- ═══════════════════════════════ 5 ═══════════════════════════════ -->
 <h1>5. Popis vstupných/výstupných a pracovných súborov</h1>
-<p>Program nečíta ani nezapisuje žiadne súbory na disku používateľa. Všetky vstupné údaje sa načítavajú z webového servera spolu s hrou
-a všetky výstupné údaje sa ukladajú do úložiska prehliadača <code>localStorage</code> (trvalé, pre danú adresu) alebo <code>sessionStorage</code>
+<p>Program nečíta ani nezapisuje žiadne súbory na disku používateľa. Vstupné údaje sa načítavajú z webového servera, výstupné sa ukladajú do úložiska prehliadača <code>localStorage</code> (trvalé, pre danú adresu) alebo <code>sessionStorage</code>
 (iba počas otvorenej karty). Vymazaním údajov stránky v prehliadači sa hra vráti do počiatočného stavu.</p>
 <h2>5.1. Zoznam použitých formátov pracovných súborov</h2>
 <table>
@@ -379,23 +386,22 @@ a všetky výstupné údaje sa ukladajú do úložiska prehliadača <code>localS
   <tr><td><code>skyline_progress_v3</code></td><td>tabuľky najlepších výsledkov (10 záznamov na mesto: meno, skóre, poschodia, obťažnosť, dátum)</td></tr>
   <tr><td><code>skyline_district_v1</code>, <code>skyline_district_xmas_v1</code></td><td>postup v štvrti: hviezdy, najlepšia výška a obyvatelia každej parcely (bežný a vianočný príbeh)</td></tr>
   <tr><td><code>skyline_story_v1</code>, <code>skyline_story_xmas_v1</code></td><td>zoznam už zobrazených rozhovorov príbehu</td></tr>
-  <tr><td><code>skyline_tutorial_v1</code></td><td>príznak, že tutoriál už prebehol</td></tr>
-  <tr><td><code>skyline_xmas_unlock_v1</code></td><td>príznak odomknutej vianočnej kampane</td></tr>
+  <tr><td><code>skyline_tutorial_v1</code>, <code>skyline_xmas_unlock_v1</code></td><td>príznaky: tutoriál už prebehol, vianočná kampaň je odomknutá</td></tr>
   <tr><td><code>skyline_custom_v1</code></td><td>posledný výber vlastnej hry (miesto, počasie, poschodia)</td></tr>
   <tr><td><code>skyline_name_v1</code>, <code>skyline_last_city_v1</code></td><td>naposledy zadané meno hráča (text) a mesto poslednej hry</td></tr>
-  <tr><td><code>skyline_still_v1_&lt;parcela&gt;</code></td><td>malý obrázok parcely 480 × 270 pre načítavač (JPEG ako data URL)</td></tr>
+  <tr><td><code>skyline_still_v2_normal_&lt;parcela&gt;</code>, <code>skyline_still_v2_xmas_&lt;parcela&gt;</code></td><td>malý obrázok parcely 480 × 270 pre načítavač (JPEG ako data URL), pre bežné a vianočné mesto</td></tr>
   <tr><td><code>skyline_zeus</code></td><td>stav skrytej automatovej hry (herné mince)</td></tr>
-  <tr><td><code>skyline_campaign</code> (sessionStorage)</td><td>práve hraná kampaň (<code>xmas</code> počas vianočnej kampane)</td></tr>
+  <tr><td><code>skyline_campaign</code>, <code>skyline_campaign_go</code>, <code>skyline_xmas_resume</code> (sessionStorage)</td><td>práve hraná kampaň (<code>xmas</code> počas vianočnej) a čo sa má otvoriť po opätovnom načítaní stránky: mapa kampane alebo rozohraná parcela</td></tr>
 </table>
 <p>Kľúče zo starších verzií hry (<code>tb3d_*</code>) sa pri prvom spustení raz skopírujú do nových kľúčov, aby sa nestratil postup.
 Vstupné údaje hry na serveri majú tieto formáty:</p>
 <table>
   <caption>Tab. 4 Formáty vstupných súborov v adresári <code>assets/</code></caption>
-  <tr><th style="width:24%">Formát</th><th>Použitie</th></tr>
-  <tr><td>GLB (glTF 2.0), časť s kompresiou Draco</td><td>3D modely: žeriav, bloky veže, pamiatky Košíc, stavebnica domov, autá, autobusy, električky, Fero, vianočná výzdoba</td></tr>
-  <tr><td>JSON</td><td>zoznamy súborov úrovní (<code>manifest.json</code>), výrezy OpenStreetMap pre každú parcelu (budovy, cesty, chodníky, zeleň), dlaždice koridoru mesta</td></tr>
+  <tr><th style="width:27%">Formát</th><th>Použitie</th></tr>
+  <tr><td>GLB (glTF 2.0), časť s kompresiou Draco</td><td>3D modely: žeriav, bloky veže, pamiatky, stavebnica domov, vozidlá, Fero, vianočná výzdoba</td></tr>
+  <tr><td>JSON</td><td>zoznamy súborov, výrezy OpenStreetMap parciel, dlaždice koridoru mesta</td></tr>
   <tr><td>BIN (binárne polia)</td><td>výškový model terénu, budovy vzdialeného mesta, krajina okolia</td></tr>
-  <tr><td>WEBP, JPG, PNG, HDR, MP3</td><td>textúry fasád a striech, obloha (HDR), ikony, obrázok ponuky, hudba a zvuky</td></tr>
+  <tr><td>WEBP, JPG, PNG, SVG, HDR, MP3</td><td>textúry, ikony, obrázky ponuky a načítavača, obloha (HDR), hudba, zvuky</td></tr>
 </table>
 
 <!-- ═══════════════════════════════ 6 ═══════════════════════════════ -->
@@ -407,6 +413,7 @@ Vstupné údaje hry na serveri majú tieto formáty:</p>
       ukladá (vo zverejnenej verzii), takže ďalšie spustenia sú rýchlejšie.</li>
   <li>Kvalita <i>High</i> je náročná na grafickú kartu (kaskádové tiene, GTAO, TAA, rozlíšenie 150 %); na slabšom zariadení sa odporúča <i>Medium</i> alebo <i>Low</i>.
       Výkon na telefónoch nebol systematicky meraný.</li>
+  <li>Mesto je podrobné iba okolo parciel a medzi nimi; ďalej od nich sú budovy zjednodušené. Pri nízkej kvalite sa mimo parcely nekreslia ani drobnosti ulíc, napr. obrubníky.</li>
   <li>Rozhranie hry je iba v angličtine.</li>
   <li>Výsledky a postup sú uložené iba lokálne v jednom prehliadači; neexistuje spoločná online tabuľka ani prenos medzi zariadeniami.</li>
   <li>Tabuľka najlepších výsledkov uchováva 10 záznamov na mesto a obrazovka <i>High scores</i> ukazuje iba Košice.</li>
@@ -421,13 +428,13 @@ Vstupné údaje hry na serveri majú tieto formáty:</p>
 <h1>7. Chybové hlásenia</h1>
 <h2>7.1. Zoznam chybových hlásení</h2>
 <p>Program je navrhnutý tak, aby pri chybe pokračoval s tým, čo sa podarilo načítať. Hlásenia sa zobrazujú v načítavači parcely
-alebo na načítavacej obrazovke (<span data-fig="f-err"></span>):</p>
+alebo na načítavacej obrazovke vlastnej hry (<span data-fig="f-err"></span>) a ostanú viditeľné približne 2 sekundy:</p>
 <table>
   <tr><th style="width:42%">Hlásenie</th><th>Príčina a správanie programu</th></tr>
   <tr><td><i>Some files did not load (názvy súborov). Playing without them.</i></td><td>niektoré súbory úrovne sa nepodarilo stiahnuť (výpadok siete, chýbajúci súbor);
       hra pokračuje bez nich, napr. bez daného modelu</td></tr>
   <tr><td><i>Could not load the city: správa. Playing the basic scene.</i></td><td>údaje mesta sa nepodarilo pripraviť vôbec; hra sa spustí v základnej scéne</td></tr>
-  <tr><td>statický obrázok namiesto živej scény ponuky</td><td>živú 3D scénu hlavnej ponuky sa nepodarilo vytvoriť; ponuka funguje ďalej nad obrázkom mesta</td></tr>
+  <tr><td>statický obrázok namiesto živej scény ponuky</td><td>živú 3D scénu hlavnej ponuky sa nepodarilo vytvoriť; ponuka funguje ďalej nad obrázkom mesta, pri vianočnej téme nad tmavým pozadím</td></tr>
   <tr><td><i>No scores yet. Your first tower goes here.</i> / <i>No records yet. Be the first.</i></td><td>informácia (nie chyba): tabuľka výsledkov je prázdna</td></tr>
 </table>
 <figure id="f-err"><img src="img/u28-load-error.jpg" alt=""><figcaption>Hlásenie o súboroch, ktoré sa nepodarilo načítať (simulovaný výpadok dvoch modelov)</figcaption></figure>

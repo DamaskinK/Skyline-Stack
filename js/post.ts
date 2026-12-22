@@ -24,6 +24,7 @@ import { patchGtaoShader } from './core/gtao-shader.js';
 import { hazeU } from './haze.js';
 import { fadeStep } from './core/fade.js';
 import { stormU } from './storm-shader.js';
+import { airNow } from './weather-air.js';
 import { renderer, scene, camera, atm, renderCsm } from './world.js';
 import { settings, gfx } from './settings.js';
 import type { AaId } from './core/gfx.js';
@@ -39,14 +40,16 @@ export const DEFAULT_GRADE: FullGrade = { lift: [0, 0, 0], gain: [1, 1, 1], cont
 const GradeShader = {
   uniforms: {
     tDiffuse: { value: null }, lift: { value: new THREE.Vector3() }, gain: { value: new THREE.Vector3(1, 1, 1) },
-    contrast: { value: 1 }, saturation: { value: 1 }, vignette: { value: 0 },
+    contrast: { value: 1 }, saturation: { value: 1 }, vignette: { value: 0 }, heat: { value: new THREE.Vector3() },   // heat: how much the air shimmers, where the horizon is on the screen, clock (S0036)
   },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
   fragmentShader: `
-    uniform sampler2D tDiffuse; uniform vec3 lift; uniform vec3 gain; uniform float contrast; uniform float saturation; uniform float vignette;
+    uniform sampler2D tDiffuse; uniform vec3 lift; uniform vec3 gain; uniform float contrast; uniform float saturation; uniform float vignette; uniform vec3 heat;
     varying vec2 vUv;
     void main(){
-      vec4 c = texture2D(tDiffuse, vUv);
+      vec2 uv = vUv;
+      if (heat.x > 0.003) { float b = (vUv.y - heat.y) * 6.0; uv += vec2(sin(vUv.y * 210.0 - heat.z * 6.0 + sin(vUv.x * 17.0 + heat.z)) * 0.0005, sin(vUv.y * 90.0 - heat.z * 4.0 + vUv.x * 11.0) * 0.0005) * heat.x * exp(-b * b); }   // hot air over the far streets
+      vec4 c = texture2D(tDiffuse, uv);
       vec3 col = c.rgb * gain + lift * (1.0 - c.rgb);
       col = (col - 0.5) * contrast + 0.5;
       float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
@@ -222,6 +225,7 @@ export function resizePost() {
 renderer.info.autoReset = false;
 // Each frame: the level's grade, warmed by the sunset glow, and bloom that takes the lit windows up as night comes.
 let gradeSrc: Grade | null = null;
+const heatV = new THREE.Vector3(), calm = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
 function tuneFrame() {
   const now = performance.now(); gradeT = gradeT ? Math.min(0.1, (now - gradeT) / 1000) : 0; const gdt = gradeT; gradeT = now; stepGrade(gdt);
   if (atm.grade !== gradeSrc) { gradeSrc = atm.grade; setGrade(gradeSrc || DEFAULT_GRADE); }
@@ -230,6 +234,8 @@ function tuneFrame() {
   const g = currentGrade, d = atm.dusk, u = grade.uniforms;
   u.gain.value.set(g.gain[0] * (1 + 0.06 * d), g.gain[1], g.gain[2] * (1 - 0.05 * d));
   u.saturation.value = g.saturation * (1 + 0.08 * d);
+  const heat = airNow.look.heat;
+  if (heat > 0.003) { heatV.set(0, 0, -1).applyQuaternion(camera.quaternion).setY(0).normalize().multiplyScalar(500).add(camera.position).project(camera); u.heat.value.set(calm?.matches ? 0 : heat, heatV.y * 0.5 + 0.5, (now / 1000) % 1000); u.gain.value.x *= 1 + 0.05 * heat; u.gain.value.z *= 1 - 0.07 * heat; } else u.heat.value.x = 0;
   if (st > 0) { u.gain.value.x *= 1 - 0.1 * st; u.gain.value.y *= 1 - 0.025 * st; u.gain.value.z *= 1 + 0.07 * st; u.saturation.value *= 1 - 0.2 * st; }   // S0022: cold, flat storm light
   (bloom as UnrealBloomPass).strength = 0.42 + (0.28 + 0.12 * st) * atm.night; (bloom as UnrealBloomPass).threshold = 0.88 - 0.12 * atm.night;
 }

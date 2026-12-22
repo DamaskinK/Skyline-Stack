@@ -1,7 +1,7 @@
 // The crane of the menu keeps clear of the tower the player built on the plot (S0021): any height, any lean, through its whole idle motion.
 import { describe, expect, it } from 'vitest';
 import { CFG } from '../../js/config.js';
-import { menuCrane, craneGap, IDLE_Y, MENU_GAP, type TowerBox } from '../../js/core/menu-crane.js';
+import { menuCrane, craneGap, IDLE_Y, MENU_GAP, type TowerBox, hookRestY, IDLE_HOOK } from '../../js/core/menu-crane.js';
 
 const tower = (floors: number, crown: number, dx = 0, dz = 0): TowerBox => {
   const y1 = CFG.FOUND_H + CFG.H * floors + crown, w = 3.2;                       // the foundation is a little wider than a floor
@@ -28,5 +28,17 @@ describe('the crane of the menu (S0021)', () => {
   it('moves its foot only when it must', () => {
     expect(menuCrane(tower(50, 10, -4, 3)).cx).toBe(0);
     expect(menuCrane(tower(50, 10, -20)).cx).toBeLessThan(-8);
+  });
+});
+
+describe('the hook at game over (S0032 03)', () => {
+  it('hangs its block at least 1 m over the crown, and no higher than it needs', () => {
+    const reach = 0.8;   // metres the hook block of the model hangs under its origin
+    for (let crown = 0; crown <= 8; crown += 0.5) {
+      const top = 40, y = hookRestY(top, top + crown);
+      expect(y - reach - (top + crown)).toBeGreaterThanOrEqual(1);
+      expect(y).toBeLessThanOrEqual(Math.max(top + IDLE_HOOK, top + crown + 2));
+    }
+    expect(hookRestY(40, 40)).toBe(40 + IDLE_HOOK);   // no crown: as before
   });
 });

@@ -7,7 +7,7 @@
  * Purpose: All balance numbers and technical constants of the game.
  */
 // All balance numbers live here. Difficulty presets scale a few of them at runtime.
-import type { DrawKind, WeatherProfile, BlockKind, BlockType, Difficulty, DifficultyId, Weather, WeatherKind, WeatherCycle } from './types.js';
+import type { DrawKind, WeatherProfile, BlockKind, BlockType, Difficulty, DifficultyId, Weather, WeatherKind, WeatherCycle, AirLook, SoundLayer } from './types.js';
 
 // Default camera offsets from the tower top, by camera mode (shared by the camera and the far-ring view clearing)
 export const CAM_OFFSETS: [number, number, number][] = [[-22, 8, -19], [24, 5, 10], [0, 21, 10]];
@@ -58,7 +58,7 @@ export const DIFFICULTY: Record<DifficultyId, Difficulty> = {
   },
   normal: {
     label: 'Normal', lives: 3, perfect: 0.08, good: 0.25, swingAmp: 1, swingSpeed: 1, wind: 1, sway: 1, slide: 1, score: 1,
-    desc: 'The intended balance. Weather starts to bite after floor 30.',
+    desc: 'The intended balance. Weather can turn after floor 10.',
     meters: { crane: 0.6, wind: 0.6, precision: 0.6, lives: 0.6 },
   },
   hard: {
@@ -72,7 +72,7 @@ export const DIFFICULTY: Record<DifficultyId, Difficulty> = {
 export const PHASES: Weather[] = [
   { kind: 'clear', name: 'Clear', mu: 0.9, base: 1, gust: 1, top: 0x2f86e0, bot: 0xc4e6ff, cover: 0.35, cloud: 0xffffff, sun: 1.7, sunCol: 0xfff3dc, hemi: 1.0, night: 0, fog: [110, 320],
     sunDir: [0.35, 0.45, -0.82], text: 'Calm air. Learn the swing.' },
-  { kind: 'rain', name: 'Rain', mu: 0.5, base: 3, gust: 3, top: 0x46566f, bot: 0x95a3b5, cover: 0.85, cloud: 0x8c95a5, sun: 0.6, sunCol: 0xdfe6ff, hemi: 0.8, night: 0.35, fog: [60, 200], rain: true, precip: 0.8, wet: 0.8,
+  { kind: 'rain', name: 'Rain', mu: 0.5, base: 3, gust: 3, top: 0x3b4960, bot: 0x7b899b, cover: 0.85, cloud: 0x727c8b, sun: 0.6, sunCol: 0xdfe6ff, hemi: 0.74, night: 0.35, fog: [60, 200], rain: true, precip: 0.8, wet: 0.8,
     sunDir: [0.35, 0.45, -0.82], text: 'Wet roofs: blocks slide the way they move.' },
   { kind: 'snow', name: 'Snow', mu: 0.3, base: 5, gust: 4, top: 0x7587a0, bot: 0xb9c6d6, cover: 0.93, cloud: 0xb9c2cc, sun: 0.6, sunCol: 0xe6eeff, hemi: 0.88, night: 0.3, fog: [45, 170], snow: true, precip: 0.8, snowy: 1,
     sunDir: [0.35, 0.35, -0.82], text: 'Ice: even more sliding, stronger wind.' },
@@ -91,13 +91,13 @@ const EXTRA_WEATHER: Weather[] = [
     sunDir: [0.35, 0.45, -0.82], text: 'Sun and clouds. A light breeze.' },
   { kind: 'overcast', name: 'Overcast', mu: 0.85, base: 2, gust: 2, top: 0x6e7c8e, bot: 0xb4bec8, cover: 0.9, cloud: 0xaab2bd, sun: 0.8, sunCol: 0xeaf0ff, hemi: 0.95, night: 0.12, fog: [80, 250],
     sunDir: [0.35, 0.45, -0.82], text: 'Grey sky, flat light. The wind picks up.' },
-  { kind: 'drizzle', name: 'Drizzle', mu: 0.65, base: 2.5, gust: 2.5, top: 0x5f6e82, bot: 0xa6b2bf, cover: 0.85, cloud: 0x98a1ae, sun: 0.65, sunCol: 0xdfe6ff, hemi: 0.85, night: 0.25, fog: [50, 190], rain: true, precip: 0.3, wet: 0.5,
+  { kind: 'drizzle', name: 'Drizzle', mu: 0.65, base: 2.5, gust: 2.5, top: 0x6f7c8d, bot: 0xb3bcc6, cover: 0.85, cloud: 0xa6aeb9, sun: 0.65, sunCol: 0xdfe6ff, hemi: 0.85, night: 0.25, fog: [55, 215], rain: true, precip: 0.3, wet: 0.5,
     sunDir: [0.35, 0.45, -0.82], text: 'Fine rain: roofs get slick.' },
   { kind: 'heatHaze', name: 'Heat haze', mu: 0.9, base: 1.5, gust: 1, top: 0x3d8fe0, bot: 0xf3e2b8, cover: 0.15, cloud: 0xfff4d8, sun: 2.0, sunCol: 0xffe7b0, hemi: 1.0, night: 0, fog: [90, 280],
     sunDir: [0.35, 0.6, -0.8], text: 'Hot, bright air. Light wind, glare off the glass.' },
   { kind: 'sandstorm', name: 'Sandstorm', mu: 0.6, base: 6, gust: 6, top: 0x9a6b3c, bot: 0xd8a468, cover: 0.8, cloud: 0xc99a62, sun: 0.7, sunCol: 0xffc27a, hemi: 0.8, night: 0.2, fog: [12, 70], gustEvent: true,
     sunDir: [0.35, 0.35, -0.82], text: 'Sand in the air. Low visibility, gusts push the tower.' },
-  { kind: 'typhoon', name: 'Typhoon', mu: 0.45, base: 9, gust: 8, top: 0x0b0f1c, bot: 0x2a3247, cover: 1, cloud: 0x2c3242, sun: 0.2, sunCol: 0x9fb2ff, hemi: 0.4, night: 1, fog: [35, 150], rain: true, lightning: true,
+  { kind: 'typhoon', name: 'Typhoon', mu: 0.45, base: 9, gust: 8, top: 0x0b0f1c, bot: 0x2a3247, cover: 1, cloud: 0x2c3242, sun: 0.2, sunCol: 0x9fb2ff, hemi: 0.4, night: 1, fog: [35, 150], rain: true, lightning: true, precip: 1, wet: 1,
     sunDir: [-0.4, 0.5, -0.7], text: 'Heavy rain and violent gusts. Hold on.' },
 ];
 // Every weather kind by id, as a level's weather segments name it.
@@ -235,6 +235,66 @@ export const SNOWFALL = {
   reduced: 0.4,                                                          // "reduce motion": times the wind as drawn, the gust held steady
 };
 
+// The air of every other weather (S0036, js/weather-air.ts, js/air-shader.ts): what moves in it and what the ground and the light do. Shares 0..1, a look only.
+//   rain: drops in the air; heavy: 0 hanging drizzle .. 1 a cloudburst; veil: sheets of rain over the city; bank: fog banks that drift; sand: driven sand; shade: cloud shadows on
+//   the city; halo: light round lamps and cars at night; leaf, streak: leaves and wind lines; bend: how far the trees bend in a gust; heat: the air shimmers
+export const AIR = {
+  look: {
+    clear:     { rain: 0,    heavy: 0,    veil: 0,    bank: 0,    sand: 0, shade: 0.28, halo: 0,    leaf: 0.5, streak: 1,    bend: 0.1,  heat: 0 },
+    partly:    { rain: 0,    heavy: 0,    veil: 0,    bank: 0,    sand: 0, shade: 0.88, halo: 0,    leaf: 0.7, streak: 1,    bend: 0.16, heat: 0 },
+    overcast:  { rain: 0,    heavy: 0,    veil: 0,    bank: 0.05, sand: 0, shade: 0.3,  halo: 0,    leaf: 1,   streak: 1,    bend: 0.3,  heat: 0 },
+    drizzle:   { rain: 0.6,  heavy: 0.12, veil: 0.3,  bank: 0.3,  sand: 0, shade: 0,    halo: 0.55, leaf: 0.3, streak: 0.3,  bend: 0.25, heat: 0 },
+    rain:      { rain: 0.8,  heavy: 0.62, veil: 0.7,  bank: 0,    sand: 0, shade: 0,    halo: 0.6,  leaf: 0.3, streak: 0.15, bend: 0.4,  heat: 0 },
+    storm:     { rain: 1,    heavy: 0.88, veil: 0.9,  bank: 0,    sand: 0, shade: 0,    halo: 0.7,  leaf: 0.6, streak: 0,    bend: 0.85, heat: 0 },
+    typhoon:   { rain: 1,    heavy: 1,    veil: 1,    bank: 0,    sand: 0, shade: 0,    halo: 0.7,  leaf: 0.8, streak: 0,    bend: 1.15, heat: 0 },
+    fog:       { rain: 0,    heavy: 0,    veil: 0,    bank: 1,    sand: 0, shade: 0,    halo: 1,    leaf: 0,   streak: 0.35, bend: 0.15, heat: 0 },
+    snow:      { rain: 0,    heavy: 0,    veil: 0,    bank: 0,    sand: 0, shade: 0,    halo: 0,    leaf: 0,   streak: 0,    bend: 0,    heat: 0 },   // js/blizzard.ts draws all of it
+    heatHaze:  { rain: 0,    heavy: 0,    veil: 0,    bank: 0,    sand: 0, shade: 0,    halo: 0,    leaf: 0.2, streak: 0.6,  bend: 0.08, heat: 1 },
+    sandstorm: { rain: 0,    heavy: 0,    veil: 0,    bank: 0,    sand: 1, shade: 0,    halo: 0.6,  leaf: 0.3, streak: 0,    bend: 0.8,  heat: 0 },
+  } as Record<WeatherKind, AirLook>,
+  fade: { all: 4, bend: 2.5, turn: 2, gust: 0.35 },                       // s: the full range of every share; how slowly the drawn wind turns and swells
+  wind: { rain: 0.62, sand: 1.05, max: 28 },                              // the share of the wind (in the m/s of the wind panel, CFG.windShow) that carries drops and sand, the most as drawn
+  fall: { drizzle: 4.5, heavy: 21, sand: 1.2 },                           // m/s
+  drops: {                                                                // per layer: far, middle, at the lens; rings on the ground, rings on the tower's top and the hanging block, leaves, wind lines
+    high:   { far: 5600, mid: 3400, lens: 420, ground: 900, top: 90, leaf: 46, streak: 60 },
+    medium: { far: 3400, mid: 2200, lens: 260, ground: 520, top: 60, leaf: 36, streak: 50 },
+    low:    { far: 1100, mid: 800,  lens: 90,  ground: 150, top: 26, leaf: 22, streak: 32 },
+  } as Record<string, { far: number; mid: number; lens: number; ground: number; top: number; leaf: number; streak: number }>,
+  lights: { high: { lamps: 40, cars: 26 }, medium: { lamps: 34, cars: 20 }, low: { lamps: 20, cars: 10 } } as Record<string, { lamps: number; cars: number }>,
+  reduced: 0.4,                                                           // "reduce motion": times the wind as drawn, the gust held steady
+  // Lightning (js/lightning.ts): s between strikes, metres away, how the sound is stretched to stay with its flash (s at most), the brightness near and far
+  bolt: { first: 2.6, every: [4.5, 11] as [number, number], dist: [350, 3400] as [number, number], delayMax: 5.5, flash: [0.62, 0.12] as [number, number], life: 0.62 },
+};
+
+// The sound of every weather (S0036, js/weather-sound.ts, rules in js/core/weather-sound.ts). Loudness is RMS in thousandths at the sound-effects bus: [calm, full gust]. The
+// calm music of a run is about 10 there and 3.7 as the ear weighs it (dBA), so every weather but the storms stays under that; the blizzard of js/audio.ts, the loudest, is about 30.
+export const SOUND = {
+  mix: {
+    clear:     { city: [4.4, 4.4], birds: [2.2, 2], air: [0.5, 1.6] },
+    partly:    { city: [1.1, 1.1], birds: [0.9, 0.7], air: [2, 4.2] },
+    overcast:  { low: [4.5, 9.5], wind: [1.4, 3.5], city: [1.6, 1.6] },
+    drizzle:   { fine: [2.8, 3.2], low: [0.6, 1.6], city: [0.6, 0.6] },
+    rain:      { rain: [1.8, 2.3], drops: [2.4, 2.8], low: [0.8, 2] },
+    storm:     { rain: [3.8, 6.5], drops: [2.1, 3.2], low: [7, 15], whistle: [0.2, 3.2], wind: [1.2, 3.5] },
+    typhoon:   { low: [10, 22], whistle: [2, 11], rain: [2, 3.2], hiss: [2.6, 7] },
+    fog:       { city: [2.4, 2.4], drip: [2.2, 2.2], horn: [2.8, 2.8], low: [0.6, 1.1] },
+    snow:      { hush: [2.4, 1.6], wind: [0.6, 1] },                      // the soft voice of the lulls; its gusts are the howl of the blizzard
+    heatHaze:  { cicada: [2.8, 2.8], city: [0.7, 0.7], air: [0.4, 1] },
+    sandstorm: { hiss: [2.5, 6.5], grains: [2, 7.5], low: [1.5, 4.5], whistle: [0.1, 1.4] },
+  } as Record<WeatherKind, Partial<Record<SoundLayer, [number, number]>>>,
+  menuCity: 3, festiveHush: 1.5,                                          // the town in the menu; the hush of the festive snow of Christmas Kosice in any other weather
+  cityCut: { clear: 9000, partly: 6000, overcast: 1800, drizzle: 1500, rain: 1200, storm: 900, fog: 480, snow: 700, heatHaze: 3000 } as Partial<Record<WeatherKind, number>>,     // Hz: how much of the town the air lets through
+  /** Filter of a layer: Hz in calm air, Hz more per m/s of wind, type, Q. */
+  filter: {
+    city: [9000, 0, 'lowpass', 0.5], birds: [1100, 0, 'highpass', 0.5], air: [380, 16, 'bandpass', 0.8], wind: [500, 63, 'lowpass', 0.6], low: [120, 7, 'lowpass', 0.7], whistle: [430, 34, 'bandpass', 13],
+    fine: [2200, 0, 'highpass', 0.5], rain: [90, 0, 'highpass', 0.6], drops: [8000, 0, 'lowpass', 0.5], hiss: [5200, 45, 'bandpass', 0.8], grains: [3500, 0, 'highpass', 0.5], hush: [1250, 0, 'bandpass', 0.45], drip: [2600, 0, 'lowpass', 0.5], horn: [800, 0, 'lowpass', 0.5], cicada: [3000, 0, 'highpass', 0.5],
+  } as Record<SoundLayer, [number, number, BiquadFilterType, number]>,
+  /** Brings every layer, after its filter, to loudness 1 (measured by tests/browser/s36-sound.mjs --norm): then the table above is what is heard. `...Rec`: the recording, which is far quieter than the computed stand-in. */
+  norm: { cityRec: 24.8, birds: 10.1, air: 25.6, windRec: 162, wind: 11.2, low: 12.1, whistle: 105, fine: 15.1, rainRec: 993, rain: 12.2, drops: 9.97, hiss: 18.1, grains: 11.1, hush: 20.9, drip: 16.3, horn: 10.4, cicada: 10.5 } as Record<string, number>,
+  fade: { kind: 4, gate: 0.6 },                                           // s: one weather into the next; pausing and going on
+  thunder: [0.95, 0.42] as [number, number],                                // gain of the recording overhead and at the edge of town
+};
+
 // Christmas Kosice (S0006 14): market, tree, rink, garlands, Santa hat, fireworks. Rules in js/core/christmas.ts, scene in js/christmas.ts.
 // Auto is on from 1 December to 6 January (local date); the URL flag ?xmas=1 / 0 / auto beats the setting (tests use it: under automation Auto stays off).
 export const CHRISTMAS = {
@@ -278,6 +338,8 @@ export const CHRISTMAS = {
     fov: 50, aspect: 16 / 9, aim: 1.0, spread: 0.72, right: 0.3,   // shells are placed in the frame the finale camera has `aim` s after they open, within `spread` of its half width, left of the middle and up to `right` of that on the right (the credits scroll there)
     lowShare: 0.4, low: { above: [50, 95] as [number, number], dist: [200, 380] as [number, number] }, high: { above: [140, 320] as [number, number], dist: [480, 1000] as [number, number] },
     lowest: 45, maxAbove: 420,
+    // S0032 02: from `from` s to the crescendo, sampled every `step` s, at least `min` shells are in the frame; one more is born `lead` s before a thin moment, `dist` m away, the best of `tries` places (one that puts `most` or more in view counts against it)
+    fill: { from: 6, step: 0.25, min: 3, most: 6, lead: 0.3, tries: 40, dist: [300, 900] as [number, number] },
     kinds: {
       peony: { speed: 145, life: 3.0, drag: 1.5, gravity: 10, share: 0.34 },
       ring: { speed: 155, life: 2.7, drag: 1.5, gravity: 8, share: 0.2 },
@@ -308,6 +370,7 @@ export const STORY = {
   towerBack: 150, towerUp: 95,          // metres: the camera passes each tower this far away and this high
   overviewBack: 1.1, overviewUp: 0.55,  // overview shot: times the spread of the towers, behind the cathedral and above ground
   minAbove: 60,                         // metres: the finale camera stays this far above the ground below it
+  longLeg: 700, skyLift: 26,            // metres: at Christmas the look-at rises `skyLift` in the middle of a leg between towers that are farther apart than `longLeg`
   crew: 3,                              // site figures on the roof next to the foreman
 };
 

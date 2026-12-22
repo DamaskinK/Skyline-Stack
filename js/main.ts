@@ -8,18 +8,21 @@
  */
 // Entry point: wires the game to the interface and runs the frame loop (fixed 120 Hz simulation, free-running render).
 import * as THREE from 'three';
-import { updateLook, shownWeather, installWeatherPicker, stormFlash, setSnowFloor, consumeWorldSnap } from './weather-look.js';   // keep this the first game import: it patches the materials before any compiles
+import { updateLook, shownWeather, installWeatherPicker, setSnowFloor, consumeWorldSnap } from './weather-look.js';   // keep this the first game import: it patches the materials before any compiles
 import { xmasOn } from './christmas.js';
 import { updateSnowfall, stormNow } from './blizzard.js';
+import { airNow, updateAir } from './weather-air.js';
+import { updateLightning } from './lightning.js';
 import { updateWinterTrees } from './vegetation.js';
 import { CFG, CHRISTMAS, CROWD_SHARE, MUSIC_STORM, STORY, camOffset, phaseAt } from './config.js';
-import { renderer, scene, camera, applyQuality, resize, updateWorld, setFlightShadow, setFarSight } from './world.js';
+import { atm, renderer, scene, camera, applyQuality, resize, updateWorld, setFlightShadow, setFarSight } from './world.js';
 import { farEase } from './core/far-sight.js';
 import { dayAt } from './core/dayarc.js';
 import { shotAt } from './core/flight-path.js';
 import { updateCrane, updateMarker, setCarriedMesh } from './entities.js';
-import { FX, People, updateWeather, updateBolt, setCrowdShare } from './fx.js';
+import { FX, People, updateBolt, setCrowdShare } from './fx.js';
 import { Sfx } from './audio.js';
+import type { SoundIn } from './core/weather-sound.js';
 import { Music } from './music.js';
 import { Trams } from './trams.js';
 import { StopLife } from './stop-life.js';
@@ -34,7 +37,7 @@ import { menuWorld } from './menu-world.js';
 import { nearPlane } from './core/near-plane.js';
 import { CityTiles } from './city-tiles.js';
 import { FINALE_LOOKS } from './finale-look.js';
-import { menuCrane, IDLE_Y, IDLE_SWING, IDLE_HOOK } from './core/menu-crane.js';
+import { menuCrane, hookRestY, IDLE_Y, IDLE_SWING, IDLE_HOOK } from './core/menu-crane.js';
 import { standingBox } from './district-towers.js';
 import { Stills } from './plot-stills.js';
 import { FreeCam } from './freecam.js';
@@ -47,7 +50,6 @@ declare global {
   interface Window { __music: unknown; __sfx: unknown; __game: unknown; __CFG: unknown; __scene: unknown; __post: unknown; __menu: unknown; __freecam: unknown; __casino: unknown; __zeus: unknown }
 }
 
-const BOOT_HINTS = S.bootHints;
 const game = new Game();
 game.camera = camera;
 installZeus(game);   // S0014 01: the hidden slot; installed first so its capture handler sees the keys before the game's own
@@ -77,6 +79,7 @@ const CFG_LOW_LIFT = 5, CFG_LOW_FOV = 4;   // metres the look-at point rises and
 
 // During a flight (S0006 22) the plot being entered is an empty site with its crane: the last run's floors, foundation, debris and hanging block are hidden. The towers
 // the player finished on the other plots stay on screen (S0017 04). Only `visible` is switched, so nothing is added to or removed from the scene; the flight also sees a clear, calm day.
+const heard: SoundIn = { kind: 'clear', speed: 0, night: 0, snowfall: 0, place: 'menu' };      // S0036: what the weather sounds follow, one object for every frame
 const FLIGHT_WIND = { x: 0.3, z: 0.1 } as typeof game.wind;
 let builtHidden = false;
 function hideBuilt(on: boolean): void {
@@ -89,7 +92,7 @@ function hideBuilt(on: boolean): void {
 
 let stormMix = 0, stormSent = 0;
 let lastRunRef: typeof game.run = null, lastState = '', lastPlotId: string | undefined = undefined, lastLoadedPlotId: string | null = null, lastFlying = false;
-let visCraneY = NaN, visHookY = NaN, menuCraneY = IDLE_Y;
+let visCraneY = NaN, visHookY = NaN, visHookX = NaN, visHookZ = NaN, menuCraneY = IDLE_Y;
 function render(rdt: number) {
   clock += rdt;
   // main menu: the live 3D menu (js/menu-world.ts); only if it could not be built the pixel picture stands in and nothing is drawn
@@ -135,14 +138,20 @@ function render(rdt: number) {
   const jibY = visCraneY + CFG.dropGap + CFG.H + CFG.ropeLen;
   const hx = playing && game.hook ? game.hook.x : fin ? cx - 10 : cx + Math.sin(clock * 1.2) * IDLE_SWING;
   const hz = playing && game.hook ? game.hook.z : fin ? cz - 2 : cz;
-  const targetHookY = b && b.state === 'hang' ? b.y + CFG.H / 2 + 1.2 : (playing ? targetCraneY + CFG.dropGap + CFG.H + 1.6 : visCraneY + IDLE_HOOK);
+  // S0032 03: after a run the hook glides from where it was to its idle swing
+  const glide = game.state === 'over' && !fin && !runChanged && Number.isFinite(visHookX), kHook = 1 - Math.exp(-Math.max(0, rdt) * 4);
+  visHookX = glide ? visHookX + (hx - visHookX) * kHook : hx; visHookZ = glide ? visHookZ + (hz - visHookZ) * kHook : hz;
+  // and waits over the crown; while the last floor of a level falls it lifts that floor higher, so the crown does not appear around it
+  const lastFall = playing && b?.state === 'fall' && !!game.levelDef && T.n + 1 >= game.levelDef.target;
+  const targetHookY = b && b.state === 'hang' ? b.y + CFG.H / 2 + 1.2 : playing ? targetCraneY + CFG.dropGap + CFG.H + 1.6 + (lastFall ? CFG.H : 0)
+    : game.state === 'over' && T ? hookRestY(visCraneY, T.topY() + game.crownH) : visCraneY + IDLE_HOOK;
   if ((b && b.state === 'hang') || craneSnap || !Number.isFinite(visHookY) || targetHookY < visHookY - 6) visHookY = targetHookY;
   else visHookY += (targetHookY - visHookY) * kCrane;
   setCarriedMesh(b && bv ? bv.mesh : null);
-  updateCrane(cx, cz, jibY, hx, visHookY, hz, b && b.state === 'hang' ? b : null, b && bv ? bv.mesh : null, clock);
+  updateCrane(cx, cz, jibY, visHookX, visHookY, visHookZ, b && b.state === 'hang' ? b : null, b && bv ? bv.mesh : null, clock);
   const top = T && T.n ? T.top() : { x: cx, z: cz };
   const markerOn = !!(playing && b) && Math.max(Math.abs(b.x - top.x), Math.abs(b.z - top.z)) < CFG.W;
-  updateMarker(markerOn, b?.x ?? 0, T ? T.topY() + 0.02 : 0, b?.z ?? 0, ph.name === 'Fog' ? 0.45 : 0.22 + 0.2 * stormNow.storm);
+  updateMarker(markerOn, b?.x ?? 0, T ? T.topY() + 0.02 : 0, b?.z ?? 0, ph.kind === 'fog' ? 0.45 : 0.22 + 0.2 * stormNow.storm);
 
   // camera
   if (game.intro) {
@@ -201,10 +210,12 @@ function render(rdt: number) {
   $flash.style.opacity = String(Math.min(0.75, game.flashV * 0.8));
   updateBolt(rdt);
   setSnowFloor(xmasOn() ? CHRISTMAS.snow : 0);   // S0013 09: a white Christmas whatever the weather
-  const look = updateLook(rdt, ph, camera, wxSnap); updateWinterTrees(look.snow); setCrowdShare(CROWD_SHARE[ph.kind] ?? 1);
+  const look = updateLook(rdt, ph, camera, wxSnap); updateWinterTrees(look.snow); setCrowdShare(CROWD_SHARE[ph.kind] ?? 1, look.snowAmt > 0.02 && game.state !== 'menu' && !flying && !fin);
   { const goal = MUSIC_STORM[ph.kind] ?? 0; stormMix = wxSnap ? goal : stormMix + Math.max(-rdt * 0.4, Math.min(rdt * 0.4, goal - stormMix)); if (Math.abs(stormMix - stormSent) > 0.01) { stormSent = stormMix; Music.setStorm(stormMix); } }   // the music closes up in storms over a few seconds
-  if (game.state === 'play' && !game.paused && stormFlash(rdt, look.lightning)) game.flashV = Math.max(game.flashV, 0.9);
-  updateWeather(rdt, look, (flying || fin) ? FLIGHT_WIND : game.wind, focus, game.state !== 'menu' && !flying && !fin, clock);
+  const running = game.state === 'play' && !game.paused, alive = running || FreeCam.active;      // S0036: weather is heard and strikes while the run moves or the free camera looks round
+  game.flashV = Math.max(game.flashV, updateLightning(rdt, look.lightning && alive && !flying && !fin, (d) => Sfx.thunder(d)));
+  updateAir(rdt, ph, look, (flying || fin) ? FLIGHT_WIND : game.wind, running && game.run ? game.run.t : null, wxSnap, game.state !== 'menu' && !flying && !fin,
+    T && !flying && !fin ? { x: top.x, y: T.topY(), z: top.z, block: b && b.state === 'hang' ? { x: b.x, y: b.y + CFG.H / 2, z: b.z } : null } : null);
   updateSnowfall(rdt, ph.kind, xmasOn(), (flying || fin) ? FLIGHT_WIND : game.wind, playing && !game.paused && game.run ? game.run.t : null, clock, wxSnap, T && !flying && !fin ? { x: top.x, y: T.topY(), z: top.z, tower: true } : null);   // S0022: the festive snow and the blizzard (a look, not weather)
 
   // the weakest floor blinks red when the tower is close to tipping
@@ -220,7 +231,8 @@ function render(rdt: number) {
   Trams.update((game.paused && !FreeCam.active) ? 0 : rdt);
   StopLife.update((game.paused && !FreeCam.active) ? 0 : rdt, !!ph.rain);
   SiteLife.update((game.paused && !FreeCam.active) ? 0 : rdt, game.state === 'play' && !!game.hook, game.hook ? [game.hook.x, game.hook.z] : null);
-  Sfx.ambience(game.wind, ph, game.state === 'play' && !game.paused); Sfx.blizzard(stormNow.storm, stormNow.gust, FreeCam.active || (game.state === 'play' && !game.paused), clock);
+  heard.kind = ph.kind; heard.speed = airNow.blow; heard.night = atm.night; heard.snowfall = stormNow.fall * (1 - stormNow.storm); heard.place = flying || fin || game.state === 'menu' ? 'menu' : alive ? 'play' : game.state === 'over' ? 'soft' : 'off';
+  Sfx.weather(rdt, heard, wxSnap); Sfx.blizzard(stormNow.storm, stormNow.gust, FreeCam.active || (game.state === 'play' && !game.paused), clock);
   Music.update();
   renderFrame();
   Stills.grab(renderer.domElement, look.snow);
@@ -247,8 +259,8 @@ requestAnimationFrame(frame);
 {
   const $boot = document.getElementById('boot') as HTMLElement, fill = $boot.querySelector('.bar i') as HTMLElement, hint = document.getElementById('bootHint') as HTMLElement;
   const bar = $boot.querySelector('.bar') as HTMLElement;
-  let hi = Math.floor(Math.random() * BOOT_HINTS.length); hint.textContent = BOOT_HINTS[hi];
-  const timer = setInterval(() => { hi = (hi + 1) % BOOT_HINTS.length; hint.textContent = BOOT_HINTS[hi]; }, 2600);
+  let hi = Math.floor(Math.random() * S.bootHints.length); hint.textContent = S.bootHints[hi];
+  const timer = setInterval(() => { hi = (hi + 1) % S.bootHints.length; hint.textContent = S.bootHints[hi]; }, 2600);
   let shown = 0;
   const setP = (p: number): void => { shown = Math.max(shown, p); fill.style.width = `${(shown * 100).toFixed(0)}%`; bar.setAttribute('aria-valuenow', String(Math.round(shown * 100))); };
   menuWorld.boot(game, setP).then(() => {

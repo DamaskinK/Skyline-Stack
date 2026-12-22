@@ -1,5 +1,6 @@
 // Pixel-art icons: every icon in the HUD and the menus is a small bitmap drawn as SVG rects on a pixel grid, one palette.
 // A bitmap is rows of characters; '.' is empty and every other character is a palette key. Runs of equal pixels become one path piece.
+import type { WeatherKind } from './types.js';
 const PAL: Record<string, string> = {
   k: '#0b1026',   // outline
   R: '#ff4d5e', r: '#a8283a', W: '#ffffff', Y: '#ffd34d', y: '#ffd34d', o: '#ff9a4d', D: '#2c3a78', d: '#1a2148',
@@ -43,7 +44,8 @@ const ICONS: Record<string, Bitmap> = {
   sand: bm(['................', '.ssssssssss.ss..', '............s...', 'ssssssssssssss..', '..............s.', '.ssssssssss.ss..', '................']),
   fog: bm(['................', '..ffffffffff....', '................', '....ffffffffff..', '................', '.ffffffffffff...', '................', '...ffffffffff...']),
 };
-const WX_KEY: Record<string, string> = { Clear: 'sun', 'Partly cloudy': 'partly', Overcast: 'overcast', Drizzle: 'drizzle', Rain: 'rain', Snow: 'snow', Storm: 'storm', 'Heat haze': 'haze', Sandstorm: 'sand', Typhoon: 'typhoon', Fog: 'fog' };
+// by weather kind, never by the shown name (S0037)
+const WX_KEY: Record<WeatherKind, string> = { clear: 'sun', partly: 'partly', overcast: 'overcast', drizzle: 'drizzle', rain: 'rain', snow: 'snow', storm: 'storm', heatHaze: 'haze', sandstorm: 'sand', typhoon: 'typhoon', fog: 'fog' };
 
 // The SVG of a bitmap, centred on a square canvas. `cls` goes to the <svg>.
 function pieces(b: Bitmap, square: boolean): { paths: string; n: number } {
@@ -75,8 +77,8 @@ export function pixelIcon(name: string, cls = ''): string {
 }
 export const heartIcon = (on: boolean): string => pixelIcon(on ? 'heart' : 'heartOff', on ? '' : 'off');
 export const starIcon = (on: boolean): string => pixelIcon(on ? 'star' : 'starOff', on ? '' : 'off');
-export const weatherIcon = (wx: string): string => pixelIcon(WX_KEY[wx] ?? 'sun');
-export const weatherIconNames = Object.keys(WX_KEY);
+export const weatherIcon = (wx: WeatherKind): string => pixelIcon(WX_KEY[wx] ?? 'sun');
+export const weatherIconKinds = Object.keys(WX_KEY) as WeatherKind[];
 export const pixelIconNames = Object.keys(ICONS);
 
 // Speaker with sound waves, or crossed out when muted; both layers are in the SVG so the button can toggle `hidden` on `#muteWave` / `#muteX`.

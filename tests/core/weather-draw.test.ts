@@ -94,3 +94,7 @@ describe('Run with a weather profile', () => {
     expect(worstWeather(a.level, 99)).toBe(worstWeather(b.level, 99));
   });
 });
+
+describe('the difficulty texts (S0032 05)', () => {
+  it('name the floor from which the weather of a run can turn', () => { expect(DIFFICULTY.normal.desc).toContain(`after floor ${WEATHER_DRAW.clearFloors}.`); });
+});

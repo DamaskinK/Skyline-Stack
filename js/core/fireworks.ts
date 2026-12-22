@@ -66,7 +66,41 @@ export function planShow(path: CameraPath, ground: (x: number, z: number) => num
     const col = kind === 'willow' ? GOLD : pick(r, PALETTE), col2 = kind === 'crackle' ? [1, 0.95, 0.8] as V3 : pick(r, PALETTE);
     bursts.push({ t0, at: [x, y, z], ground: g, kind, col, col2, tilt: r() * 1.2 - 0.6, spin: r() * Math.PI * 2 });
   }
-  return { bursts, sparks: F.sparks[quality] ?? F.sparks.high, trail: F.trail[quality] ?? F.trail.high };
+  const show = { bursts, sparks: F.sparks[quality] ?? F.sparks.high, trail: F.trail[quality] ?? F.trail.high };
+  fill(show, path, ground, rng(seed ^ 0x2545f491));
+  return show;
+}
+
+/** S0032 02: a shell is placed for one view, so where the camera sprints and swings between two towers it leaves the frame at once. Before the
+ *  crescendo every moment with fewer than `fill.min` shells in the frame gets more, each the one of `fill.tries` places that stays in view where the
+ *  sky is emptiest. Its own random numbers: the planned shells stay as they are. */
+function fill(show: Show, path: CameraPath, ground: (x: number, z: number) => number, r: () => number): void {
+  const F = CHRISTMAS.fireworks, C = F.fill, cres = path.dur - 1.2 - F.crescendo.sec;
+  const ty = Math.tan(F.fov / 2 * Math.PI / 180), tx = ty * F.aspect, one = (b: Burst, t: number): number => framedAt({ ...show, bursts: [b] }, path, t);
+  const ticks: number[] = []; for (let t = C.from; t < cres; t += C.step) ticks.push(t);
+  const have = ticks.map((t) => framedAt(show, path, t));
+  for (let k = 0; k < ticks.length; k++) {
+    while (have[k] < C.min) {
+      const t = ticks[k], t0 = t - C.lead, { p, l } = path.pose(t + C.lead);
+      const fw = [l[0] - p[0], l[1] - p[1], l[2] - p[2]], fl = Math.hypot(fw[0], fw[1], fw[2]) || 1, f = fw.map((v) => v / fl);
+      const rl = Math.hypot(f[0], f[2]) || 1, rt = [-f[2] / rl, 0, f[0] / rl], up = [rt[1] * f[2] - rt[2] * f[1], rt[2] * f[0] - rt[0] * f[2], rt[0] * f[1] - rt[1] * f[0]];
+      let best: Burst | null = null, most = 0;
+      for (let i = 0; i < C.tries; i++) {
+        const kind = kindOf(r()), d = C.dist[0] + r() * (C.dist[1] - C.dist[0]), sx = (r() * 1.6 - 0.9) * tx * F.spread, sy = (r() * 1.2 - 0.4) * ty;
+        const [x, h, z] = [0, 1, 2].map((a) => p[a] + d * (f[a] + sx * rt[a] + sy * up[a])), g = ground(x, z);
+        const y = Math.max(g + F.lowest, Math.min(g + F.maxAbove, h)), col = kind === 'willow' ? GOLD : pick(r, PALETTE);
+        const b: Burst = { t0, at: [x, y, z], ground: g, kind, col, col2: kind === 'crackle' ? [1, 0.95, 0.8] : pick(r, PALETTE), tilt: r() * 1.2 - 0.6, spin: r() * Math.PI * 2 };
+        if (!one(b, t)) continue;
+        let gain = 0;
+        for (let j = k; j < ticks.length && ticks[j] <= t0 + F.kinds[kind].life; j++) if (one(b, ticks[j])) gain += have[j] < C.min ? C.min - have[j] : have[j] >= C.most ? -1 : 0;
+        if (gain > most) { most = gain; best = b; }
+      }
+      if (!best) break;   // no place in view (the ground fills the frame)
+      show.bursts.push(best);
+      for (let j = k; j < ticks.length; j++) have[j] += one(best, ticks[j]);
+    }
+  }
+  show.bursts.sort((a, b) => a.t0 - b.t0);   // the sound goes through them in order
 }
 
 /** How many bursts are open (sparks alive) at time t with their middle inside the frame of the finale camera (`fov` vertical degrees, `aspect`). */

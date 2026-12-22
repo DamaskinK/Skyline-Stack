@@ -43,6 +43,7 @@ await page.waitForFunction(() => window.__game && (!document.getElementById('boo
 await page.evaluate(() => document.querySelector('[data-go="sSettings"]').click()); await page.waitForTimeout(400);
 ok((await pressed('[data-preset]')).join() === 'custom' && (await pressed('[data-gfx="aa"]')).join() === 'off' && (await pressed('[data-gfx="draw"]')).join() === '4000', 'Custom values survive a reload');
 await click('[data-preset]', 'medium'); await page.waitForTimeout(400);
+await page.click('#graphicsAsk [data-ask="yes"]'); await page.waitForTimeout(400);   // S0032: a preset over Custom values asks first
 ok((await pressed('[data-preset]')).join() === 'medium' && (await pressed('[data-gfx="aa"]')).join() === 'smaa' && (await far()) === 30000, 'picking Medium again resets the Custom fields');
 await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(400); await page.screenshot({ path: join(out, 'settings-medium-phone.png') });
 ok(errors.length === 0, `no page errors ${errors.join(' | ')}`);

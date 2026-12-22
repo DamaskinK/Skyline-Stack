@@ -8,11 +8,11 @@
  */
 // Menus, settings, scores and the in-game HUD. Screens are <section class="screen"> elements shown one at a time.
 import * as THREE from 'three';
-import { BUILDING_TYPES, buildingTypeById } from './building-types.js';
+import { BUILDING_TYPES } from './building-types.js';
 import { CFG, DIFFICULTY, BTYPES, WEATHER, TUTORIAL, specialFor } from './config.js';
 import { createTutorial } from './tutorial-ui.js';
 import { createStory } from './story-ui.js';
-import { NAME_KEY, settings, setSetting, gfx, pickPreset, setGfx, enterCustom, loadScores, addScore, resetScores, loadProgress, saveLastCity, loadCustomConfig, saveCustomConfig } from './settings.js';
+import { NAME_KEY, settings, setSetting, gfx, pickPreset, setGfx, enterCustom, loadScores, addScore, resetScores, loadProgress, saveLastCity, loadCustomConfig, saveCustomConfig, loadStorySeen } from './settings.js';
 import { CUSTOM_LOCATIONS, CUSTOM_WEATHERS, CUSTOM_TARGETS, buildCustomRunSpec, type CustomConfig, type CustomLocationId, type CustomWeatherId, type CustomTarget } from './core/custom.js';
 import { levelById, cityById, nextLevel, DISTRICT_CITIES, LEVELS } from './levels.js';
 import { landmarkSpots, plotOffset } from './level-scene.js';
@@ -29,6 +29,7 @@ import { showDistrictTowers, clearDistrictTowers } from './district-towers.js';
 import { Stills } from './plot-stills.js';
 import { loadDistrictProgress, isXmasUnlocked } from './settings.js';
 import { campaign, switchCampaign, takeGo } from './campaign.js';
+import { runAtStake, scoreAtStake, customAtStake } from './core/confirm.js';
 import { XMAS_GOAL } from './core/xmas-campaign.js';
 import type { XmasSetting } from './core/christmas.js';
 const XMAS_RESUME = 'skyline_xmas_resume';   // sessionStorage: the plot to start again after the reload for the Christmas setting
@@ -38,7 +39,7 @@ import { requirementText } from './district-map.js';
 import { createDistrictMap } from './district-map.js';
 import { Sfx } from './audio.js';
 import { menuWorld } from './menu-world.js';
-import { S, UI, applyStrings } from './strings.js';
+import { S, UI, applyStrings, onLanguage, isDefaultName } from './strings.js';
 import { xmasOn, xmasWouldBe } from './christmas.js';
 import { FreeCam } from './freecam.js';
 import { scene } from './world.js';
@@ -48,8 +49,8 @@ import type { Game, GameUi, GameMode } from './game.js';
 import type { AssetError } from './assets.js';
 import type { Run } from './core/run.js';
 import { shownWeather } from './weather-look.js';
-import { pixelIcon, heartIcon, starIcon, weatherIcon, weatherIconNames, muteIcon, compassIcon } from './pixel-icons.js';
-import type { Level, DifficultyId, District, Plot, QualityId, Settings } from './types.js';
+import { pixelIcon, heartIcon, starIcon, weatherIcon, weatherIconKinds, muteIcon, compassIcon } from './pixel-icons.js';
+import type { Level, DifficultyId, District, Plot, QualityId, Settings, WeatherKind, BlockKind, BuildingTypeId } from './types.js';
 import type { Gfx } from './core/gfx.js';
 
 // The page (index.html) always has the elements the code asks for, so a missing one is a bug and fails loudly later.
@@ -57,9 +58,13 @@ const $ = <T extends HTMLElement = HTMLElement>(s: string): T => document.queryS
 const $$ = <T extends HTMLElement = HTMLElement>(s: string): T[] => [...document.querySelectorAll<T>(s)];
 const esc = (s: unknown): string => String(s).replace(/[<>&"]/g, '');
 
-export const WX_ICONS: Record<string, string> = Object.fromEntries(weatherIconNames.map((n) => [n, weatherIcon(n)]));
+export const WX_ICONS = Object.fromEntries(weatherIconKinds.map((k) => [k, weatherIcon(k)])) as Record<WeatherKind, string>;
 const HEART = heartIcon;
 const STAR = starIcon;
+// the names of the game's data in the chosen language, by id (js/lang/); the data's own name is the fallback
+const cityName = (c: Pick<Level, 'id' | 'city'>): string => S.names.city[c.id] ?? c.city;
+const countryName = (c: Pick<Level, 'id' | 'country'>): string => S.names.country[c.id] ?? c.country;
+const plotName = (p: Pick<Plot, 'id' | 'name'>): string => S.names.plot[p.id] ?? p.name;
 const hex = (c: number): string => '#' + c.toString(16).padStart(6, '0');
 
 export function createUI(game: Game): GameUi {
@@ -70,24 +75,38 @@ export function createUI(game: Game): GameUi {
   let xmasPending: XmasSetting | null = null;       // S0013 03: the Christmas setting waiting for the restart warning
   function xmasClose(): void { xmasPending = null; $('#xmasWarn').hidden = true; }
   // S0024: a run in progress is thrown away only after a question, in the look of the Christmas warning. One question at a time, Cancel has the focus.
-  // In the pause the question takes the place of the menu, so the keys and the mouse reach nothing else; in Settings it opens under its row.
-  let ask: { row: HTMLElement; opener: HTMLElement; act: () => void } | null = null;
+  // In the pause and on the result screen the question takes the place of the buttons, so the keys and the mouse reach nothing else; in Settings it opens under its row.
+  // S0032 01: the same question stands before an unsaved score, the seen story lines and the Custom graphics values.
+  let ask: { row: HTMLElement; opener: HTMLElement; hide: HTMLElement[]; act: () => void } | null = null;
   function askClose(cancel = false): void {
     if (!ask) return;
-    const { row, opener } = ask; ask = null; row.hidden = true; $('#sPause .menu').hidden = false;
+    const { row, opener, hide } = ask; ask = null; row.hidden = true; for (const el of hide) el.hidden = false;
     if (cancel) { Sfx.uiBack(); opener.focus({ preventScroll: true }); }
   }
-  function askLeave(what: 'Restart' | 'Quit' | 'Tutorial', row: HTMLElement, opener: HTMLElement, act: () => void): void {
+  function askFirst(row: HTMLElement, opener: HTMLElement, text: string, yes: string, act: () => void, hide: HTMLElement[] = []): void {
     askClose(); xmasClose();
-    if (game.state !== 'play' || !game.run?.landings) { act(); return; }   // no block placed yet: nothing to lose
-    ask = { row, opener, act };
-    (row.querySelector('.rl') as HTMLElement).textContent = UI[`pause.ask${what}${game.levelDef ? '' : 'Endless'}`];
-    (row.querySelector('[data-ask="yes"]') as HTMLElement).textContent = UI[`pause.yes${what}`];
-    $('#sPause .menu').hidden = row.id === 'pauseAsk'; row.hidden = false;
+    ask = { row, opener, act, hide };
+    (row.querySelector('.rl') as HTMLElement).textContent = text;
+    (row.querySelector('[data-ask="yes"]') as HTMLElement).textContent = yes;
+    for (const el of hide) el.hidden = true; row.hidden = false;
     (row.querySelector('[data-ask="no"]') as HTMLElement).focus(); Sfx.ui();
+  }
+  function askLeave(what: 'Restart' | 'Quit' | 'Tutorial', row: HTMLElement, opener: HTMLElement, act: () => void): void {
+    if (!runAtStake(game.state, game.run?.landings)) { askClose(); xmasClose(); act(); return; }   // no block placed yet: nothing to lose
+    askFirst(row, opener, UI[`pause.ask${what}${game.levelDef ? '' : 'Endless'}`], UI[`pause.yes${what}`], act, row.id === 'pauseAsk' ? [$('#sPause .menu')] : []);
+  }
+  function askScore(opener: HTMLElement, what: 'Menu' | 'Again', act: () => void): void {
+    if (!scoreAtStake(!game.levelDef, game.saved, game.lastResult?.score ?? 0)) { act(); return; }
+    askFirst($('#overAsk'), opener, UI[`over.ask${what}`], UI[`over.yes${what}`], act, [$('#saveForm'), $('#overActions')]);
   }
   for (const b of $$('[data-ask="no"]')) b.onclick = () => askClose(true);
   for (const b of $$('[data-ask="yes"]')) b.onclick = (e) => { if (e.detail > 1) return; const act = ask?.act; askClose(); act?.(); };   // the second click of a double click on the opener is no answer
+  // S0032 01: closing or reloading the tab loses a run with floors, so the browser asks with its own question. Not for the game's own reload.
+  let ownReload = false;
+  window.addEventListener('beforeunload', (e) => {
+    if (ownReload || !runAtStake(game.state, game.run?.landings)) return;
+    e.preventDefault(); e.returnValue = '';
+  });
   const screens = $$('.screen');
   // The menu screens sit over one fixed pre-rendered picture (#menuBg); the 3D city loads only when a plot starts. Other screens keep what shows.
   const MENU_SCREENS = new Set(['sTitle', 'sNew', 'sMap', 'sScores', 'sSettings', 'sHelp']);
@@ -128,7 +147,9 @@ export function createUI(game: Game): GameUi {
   // ── logo ──
   const tileCols = ['#4f7cff', '#e86f4f', '#3fd07a', '#ffc531', '#ff5fa2'];
   // S0017 03: Christmas Kosice dresses the title: snow caps on the logo tiles (css `body.xmas`) and the holiday tagline
-  if (xmasOn()) { document.body.classList.add('xmas'); const tg = document.querySelector('#sTitle .tagline'); if (tg) tg.textContent = S.xmas.tagline; }
+  const xmasTagline = (): void => { const tg = document.querySelector('#sTitle .tagline'); if (tg && xmasOn()) tg.textContent = S.xmas.tagline; };
+  if (xmasOn()) document.body.classList.add('xmas');
+  xmasTagline();
   for (const [top, bot] of [['#logoTop', '#logoBot']]) {   // title logo
     [...'SKYLINE'].forEach((ch, i) => { const d = document.createElement('div'); d.className = 'lt'; d.textContent = ch; d.style.background = tileCols[i % 5]; d.style.animationDelay = `${i * 0.07}s, ${i * 0.15}s`; $(top).appendChild(d); });
     [...'STACK'].forEach((ch, i) => { const d = document.createElement('div'); d.className = 'lt'; d.textContent = ch; d.style.background = tileCols[(i + 2) % 5]; d.style.animationDelay = `${0.5 + i * 0.07}s, ${0.8 + i * 0.15}s`; $(bot).appendChild(d); });
@@ -148,7 +169,7 @@ export function createUI(game: Game): GameUi {
   let mx = NaN, my = NaN;
   for (const ev of ['pointermove', 'pointerdown'] as const) window.addEventListener(ev, (e) => { mx = e.clientX; my = e.clientY; }, { capture: true, passive: true });
   const still = (e: PointerEvent): boolean => Math.abs(e.clientX - mx) < 1 && Math.abs(e.clientY - my) < 1;
-  for (const b of $$('.mi, .card-opt, .chip-opt, .seg button, .tabs button')) b.addEventListener('pointerenter', (e) => { if (b.closest('#sPause') && still(e)) return; if (document.activeElement !== b) { b.focus({ preventScroll: true }); Sfx.ui(); } });
+  for (const b of $$('.mi, .card-opt, .chip-opt, .seg button, .tabs button')) b.addEventListener('pointerenter', (e) => { if (b.closest('#sPause, #sSettings, #sOver') && still(e)) return; if (document.activeElement !== b) { b.focus({ preventScroll: true }); Sfx.ui(); } });
 
   // ── new game (desktop: all sections on one page; phones <= 720px: 2-step mode choice -> Story / Districts or Custom Run + difficulty) ──
   type NewStep = 'choose' | 'story' | 'custom';
@@ -188,34 +209,38 @@ export function createUI(game: Game): GameUi {
       setTimeout(() => (focusTarget as HTMLElement | null)?.focus({ preventScroll: true }), 30);
     };
   }
-  const locEl = $('#customLocs'), wxEl = $('#customWeather'), tgtEl = $('#customTarget');
+  const locEl = $('#customLocs'), wxEl = $('#customWeather'), tgtEl = $('#customTarget'), dc = $('#diffCards');
+  function buildNew(): void {   // again after a change of the language
+    for (const el of [locEl, wxEl, tgtEl, dc]) el.replaceChildren();
   for (const loc of CUSTOM_LOCATIONS) {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'card-opt'; b.dataset.customLoc = loc.id;
-    b.innerHTML = `<b>${esc(loc.label)}</b><span class="sub">${esc(loc.sub)}</span>`;
+    b.innerHTML = `<b>${esc(S.names.location[loc.id].label)}</b><span class="sub">${esc(S.names.location[loc.id].sub)}</span>`;
     b.onclick = () => { pickCustom = { ...pickCustom, location: loc.id as CustomLocationId }; saveCustomConfig(pickCustom); Sfx.ui(); syncNew(); };
     locEl.appendChild(b);
   }
   for (const w of CUSTOM_WEATHERS) {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'chip-opt'; b.dataset.customWeather = w.id;
-    b.innerHTML = `${w.id !== 'auto' ? (WX_ICONS[w.label] ?? '') : ''}<span>${esc(w.label)}</span>`;
+    b.innerHTML = `${w.id !== 'auto' ? WX_ICONS[w.id] : ''}<span>${esc(w.id !== 'auto' ? S.names.weather[w.id].name : S.names.autoWeather)}</span>`;
     b.onclick = () => { pickCustom = { ...pickCustom, weather: w.id as CustomWeatherId }; saveCustomConfig(pickCustom); Sfx.ui(); syncNew(); };
     wxEl.appendChild(b);
   }
   for (const t of CUSTOM_TARGETS) {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'chip-opt';
     b.dataset.customTarget = t.value === null ? 'infinite' : String(t.value);
-    b.textContent = t.label;
+    b.textContent = t.value === null ? S.names.infinite : t.label;
     b.onclick = () => { pickCustom = { ...pickCustom, target: t.value as CustomTarget }; saveCustomConfig(pickCustom); Sfx.ui(); syncNew(); };
     tgtEl.appendChild(b);
   }
-  const dc = $('#diffCards');
-  for (const [k, d] of Object.entries(DIFFICULTY)) {
+  for (const [k, d] of Object.entries(DIFFICULTY) as [DifficultyId, (typeof DIFFICULTY)[DifficultyId]][]) {
+    const nm = S.names.difficulty[k];
     const b = document.createElement('button'); b.type = 'button'; b.className = `card-opt d-${k}`; b.dataset.diff = k;
     const m = d.meters, bar = (v: number): string => `<span class="meter"><i style="width:${v * 100}%"></i></span>`;
-    b.innerHTML = `<b>${d.label}</b><span>${d.desc}</span><span class="meters"><span>${S.meterLbl.crane}</span>${bar(m.crane)}<span>${S.meterLbl.wind}</span>${bar(m.wind)}<span>${S.meterLbl.precision}</span>${bar(m.precision)}<span>${S.meterLbl.lives}</span><span class="hearts">${HEART(true).repeat(d.lives)}</span></span>`;
-    b.onclick = () => { pickDiff = k as DifficultyId; Sfx.ui(); syncNew(); };
+    b.innerHTML = `<b>${nm.label}</b><span>${nm.desc}</span><span class="meters"><span>${S.meterLbl.crane}</span>${bar(m.crane)}<span>${S.meterLbl.wind}</span>${bar(m.wind)}<span>${S.meterLbl.precision}</span>${bar(m.precision)}<span>${S.meterLbl.lives}</span><span class="hearts">${HEART(true).repeat(d.lives)}</span></span>`;
+    b.onclick = () => { pickDiff = k; Sfx.ui(); syncNew(); };
     dc.appendChild(b);
   }
+  }
+  buildNew();
   function syncNew() {
     for (const b of $$('[data-diff]')) b.setAttribute('aria-pressed', String(b.dataset.diff === pickDiff));
     for (const b of $$('[data-custom-loc]')) b.setAttribute('aria-pressed', String(b.dataset.customLoc === pickCustom.location));
@@ -223,9 +248,8 @@ export function createUI(game: Game): GameUi {
     const tgtKey = pickCustom.target === null ? 'infinite' : String(pickCustom.target);
     for (const b of $$('[data-custom-target]')) b.setAttribute('aria-pressed', String(b.dataset.customTarget === tgtKey));
     const loc = CUSTOM_LOCATIONS.find((l) => l.id === pickCustom.location) ?? CUSTOM_LOCATIONS[0];
-    const bty = buildingTypeById(loc.buildingType)?.label ?? loc.buildingType;
-    const wx = CUSTOM_WEATHERS.find((w) => w.id === pickCustom.weather)?.label ?? 'Auto';
-    $('#customNote').textContent = S.customNote(loc.label, bty, wx, pickCustom.target);
+    const wx = pickCustom.weather === 'auto' ? null : S.names.weather[pickCustom.weather].name;
+    $('#customNote').textContent = S.customNote(S.names.location[loc.id].label, S.names.building[loc.buildingType].label, wx, pickCustom.target);
   }
   syncNew();
   // Custom run controls + Districts list.
@@ -234,14 +258,14 @@ export function createUI(game: Game): GameUi {
     syncNew();
     const xm = campaign === 'xmas';
     $('#districtCards').innerHTML = DISTRICT_CITIES.filter((c) => c.built && (!xm || c.id === 'kosice')).map((c) =>
-      `<button type="button" class="card-opt" data-district="${c.id}"><b>${xm ? S.xmasCampaign.name : c.city}</b><span class="sub">${xm ? S.xmasCampaign.open((c.district as District).goal) : S.districtCard(!!c.fictional, c.country, (c.district as District).goal)}</span></button>`).join('');
+      `<button type="button" class="card-opt" data-district="${c.id}"><b>${xm ? S.xmasCampaign.name : cityName(c)}</b><span class="sub">${xm ? S.xmasCampaign.open((c.district as District).goal) : S.districtCard(!!c.fictional, countryName(c), (c.district as District).goal)}</span></button>`).join('');
     // S0012 01: the Christmas campaign opens after the epilogue; before that it shows locked with a hint. In the campaign a card leads back.
     if (xm) $('#districtCards').innerHTML += `<button type="button" class="card-opt" data-leave-xmas><b>${S.xmasCampaign.leave}</b><span class="sub">${S.xmasCampaign.leaveSub}</span></button>`;
     else { const open = isXmasUnlocked(); $('#districtCards').innerHTML += `<button type="button" class="card-opt xmas" data-enter-xmas${open ? '' : ' disabled'}><b>${S.xmasCampaign.name}</b><span class="sub">${open ? S.xmasCampaign.open(XMAS_GOAL) : S.xmasCampaign.locked}</span></button>`; }
     // a city that the goal of the one before opened, but that is not built yet (shown, not playable)
     const opened = loadDistrictProgress().cities;
     $('#districtCards').innerHTML += LEVELS.filter((c) => !c.built && opened[c.id]?.opened).map((c) =>
-      `<button type="button" class="card-opt" disabled><b>${c.city}</b><span class="sub">${S.districtClosed(c.country)}</span></button>`).join('');
+      `<button type="button" class="card-opt" disabled><b>${cityName(c)}</b><span class="sub">${S.districtClosed(countryName(c))}</span></button>`).join('');
     for (const b of $$('[data-district]')) b.onclick = () => { pickDistrict = b.dataset.district as string; Sfx.init(); Sfx.uiOk(); districtMap.render(pickDistrict); show('sMap'); };
     for (const b of $$('[data-enter-xmas]')) b.onclick = () => { Sfx.init(); Sfx.uiOk(); switchCampaign('xmas'); };
     for (const b of $$('[data-leave-xmas]')) b.onclick = () => { Sfx.uiOk(); switchCampaign('normal', false); };
@@ -301,8 +325,8 @@ export function createUI(game: Game): GameUi {
     const city = cityById(cityId) as Level, plots = (city.district as District).plots;
     const xmas = xmasWouldBe(settings.xmas), still = Stills.get(plot.id, xmas);   // S0027: the season of the scene about to load
     document.body.classList.toggle('xmas', xmas);
-    $('#plKicker').textContent = `${city.city} · ${S.introPlot(city.fictional ? S.madeUpCity : city.country, plots.indexOf(plot) + 1, plots.length)}`;
-    $('#plName').textContent = plot.name; $('#plGoal').textContent = S.plotLoadGoal(plot.target);
+    $('#plKicker').textContent = `${cityName(city)} · ${S.introPlot(city.fictional ? S.madeUpCity : countryName(city), plots.indexOf(plot) + 1, plots.length)}`;
+    $('#plName').textContent = plotName(plot); $('#plGoal').textContent = S.plotLoadGoal(plot.target);
     $plStill.style.backgroundImage = still ? `url(${still})` : ''; $plStill.classList.toggle('has', !!still);
     plShown = 0; plProgress(0); plHint(S.plotLoadSteps[0]);
     plTip = Math.floor(Math.random() * S.bootHints.length); plTips();
@@ -322,8 +346,8 @@ export function createUI(game: Game): GameUi {
   }
   async function runIntro(cityId: string, plot: Plot, came: Came, onStart?: () => void): Promise<void> {
     const city = cityById(cityId) as Level, plots = (city.district as District).plots;
-    $('#introKicker').textContent = S.introPlot(city.fictional ? S.madeUpCity : city.country, plots.indexOf(plot) + 1, plots.length);
-    $('#introCity').textContent = city.city; $('#introPlot').textContent = plot.name;
+    $('#introKicker').textContent = S.introPlot(city.fictional ? S.madeUpCity : countryName(city), plots.indexOf(plot) + 1, plots.length);
+    $('#introCity').textContent = cityName(city); $('#introPlot').textContent = plotName(plot);
     const off = plotOffset(cityId, plot), prev = plots.find((q) => q.id === came.plotId), shift = <T extends { x: number; z: number }>(o: T): T => ({ ...o, x: o.x - off.x, z: o.z - off.z });
     // the points of interest and the street route are level data (js/core/flight-data.ts, city frame); a city without them flies over its landmarks in view
     const pois: Poi[] = cityId === 'kosice' && POIS[plot.id] ? POIS[plot.id].map(shift) : landmarkSpots(plot.landmarksInView).map((s, i) => ({ id: `landmark-${i}`, x: s.x, z: s.z, h: 22, dist: 120, up: 46 }));
@@ -348,7 +372,7 @@ export function createUI(game: Game): GameUi {
         const name = shot.kind === 'reveal'
           ? S.poiNames[shot.id]
           : shot.kind === 'route'
-            ? (S.poiNames[shot.id] ?? (shot.id !== 'route' ? shot.id : ''))
+            ? (S.poiNames[shot.id] ?? (shot.id !== 'route' ? S.streets[shot.id] ?? shot.id : ''))
             : '';
         poiBar.textContent = name ?? ''; poiBar.classList.toggle('on', !!name);
         subHook?.(shot, index);
@@ -427,6 +451,7 @@ export function createUI(game: Game): GameUi {
   $('#xmasRestart').onclick = () => {
     const v = xmasPending; if (!v) return; xmasClose(); setSetting('xmas', v); Sfx.uiOk();
     try { if (game.mode === 'plot' && game.cityId && game.plotId) sessionStorage.setItem(XMAS_RESUME, JSON.stringify({ city: game.cityId, plot: game.plotId, diff: game.diffKey })); } catch { /* storage blocked: the menu comes back */ }
+    ownReload = true;   // the player just agreed to lose the run in the warning
     location.reload();
   };
   for (const seg of $$('.seg')) {
@@ -446,12 +471,14 @@ export function createUI(game: Game): GameUi {
   }
   // graphics: the preset row picks Low, Medium or High (fills the detail rows) or Custom; touching a detail row switches to Custom
   for (const b of $$('[data-preset] button')) b.onclick = () => {
-    const v = b.dataset.v as string; if (v === 'custom') enterCustom(); else pickPreset(v as QualityId);
-    Sfx.ui(); syncSettings();
+    const v = b.dataset.v as string;
+    const use = (): void => { if (v === 'custom') enterCustom(); else pickPreset(v as QualityId); Sfx.ui(); syncSettings(); };
+    if (v !== 'custom' && customAtStake(settings.custom, gfx())) { askFirst($('#graphicsAsk'), b, S.askPreset(b.textContent ?? ''), UI['set.yesPreset'], () => { use(); b.focus({ preventScroll: true }); }); return; }
+    askClose(); use();
   };
   for (const seg of $$('[data-gfx]')) for (const b of seg.querySelectorAll('button')) b.onclick = () => {
     const key = seg.dataset.gfx as keyof Gfx, v = b.dataset.v as string;
-    setGfx(key, (key === 'aa' ? v : +v) as never); Sfx.ui(); syncSettings();
+    askClose(); setGfx(key, (key === 'aa' ? v : +v) as never); Sfx.ui(); syncSettings();
   };
   const bindVol = (id: string, key: 'music' | 'sfx'): void => {
     const el = $<HTMLInputElement>(id), out = $(id + 'V');
@@ -481,7 +508,7 @@ export function createUI(game: Game): GameUi {
   function renderScores(el: HTMLElement, cityId: string): void {
     const list = loadScores(cityId).slice(0, 10);
     el.innerHTML = list.length
-      ? list.map((s, i) => `<tr><td class="rk">${i + 1}</td><td>${esc(s.name)}<span class="d ${esc(s.diff || 'normal')}">${esc(UI['diff.' + (s.diff || 'normal')] || s.diff)}</span></td><td>${S.floorsShort(s.floors ?? 0)}</td><td class="sc">${s.score}</td></tr>`).join('')
+      ? list.map((s, i) => `<tr><td class="rk">${i + 1}</td><td>${esc(isDefaultName(String(s.name)) ? S.defaultName : s.name)}<span class="d ${esc(s.diff || 'normal')}">${esc(UI['diff.' + (s.diff || 'normal')] || s.diff)}</span></td><td>${S.floorsShort(s.floors ?? 0)}</td><td class="sc">${s.score}</td></tr>`).join('')
       : `<tr><td class="empty">${S.noScores}</td></tr>`;
   }
 
@@ -490,9 +517,12 @@ export function createUI(game: Game): GameUi {
   function blockSwatch(kind: string, color: number): string {
     return kind === 'normal' ? `<span class="swatch" style="background:${hex(color)}"></span>` : `<span class="swatch blk blk-${kind}"></span>`;
   }
-  $('#helpBlocks').innerHTML = Object.entries(BTYPES).filter(([, b]) => b.hint).map(([k, b]) => `<li>${blockSwatch(k, b.color)}<span class="blk-txt"><b>${b.label}</b>${b.hint}</span></li>`).join('');
-  $('#helpTypes').innerHTML = Object.values(BUILDING_TYPES).map((t) => `<li><b>${t.label}</b>${t.hint}</li>`).join('');
-  $('#helpWeather').innerHTML = Object.values(WEATHER).map((p) => `<li class="wx-item">${WX_ICONS[p.name]}<div class="wx-txt"><b>${p.name}</b><span>${p.text}</span></div></li>`).join('') + `<li class="wx-note">${UI['help.weatherNote']}</li>`;
+  function fillHelp(): void {
+    $('#helpBlocks').innerHTML = (Object.keys(BTYPES) as BlockKind[]).filter((k) => BTYPES[k].hint).map((k) => `<li>${blockSwatch(k, BTYPES[k].color)}<span class="blk-txt"><b>${S.names.block[k].label}</b>${S.names.block[k].hint}</span></li>`).join('');
+    $('#helpTypes').innerHTML = (Object.keys(BUILDING_TYPES) as BuildingTypeId[]).map((k) => `<li><b>${S.names.building[k].label}</b>${S.names.building[k].hint}</li>`).join('');
+    $('#helpWeather').innerHTML = Object.values(WEATHER).map(({ kind }) => `<li class="wx-item">${WX_ICONS[kind]}<div class="wx-txt"><b>${S.names.weather[kind].name}</b><span>${S.names.weather[kind].text}</span></div></li>`).join('') + `<li class="wx-note">${UI['help.weatherNote']}</li>`;
+  }
+  fillHelp();
 
   // ── keyboard ──
   window.addEventListener('keydown', (e) => {
@@ -568,8 +598,8 @@ export function createUI(game: Game): GameUi {
     stack = []; show('sTitle');
   }
   $('#btnQuit').onclick = () => askLeave('Quit', $('#pauseAsk'), $('#btnQuit'), () => { Sfx.uiBack(); toMenu(); });
-  $('#btnMenu').onclick = () => { Sfx.uiBack(); toMenu(); };
-  $('#btnAgain').onclick = restart;
+  $('#btnMenu').onclick = () => askScore($('#btnMenu'), 'Menu', () => { Sfx.uiBack(); toMenu(); });
+  $('#btnAgain').onclick = () => askScore($('#btnAgain'), 'Again', () => void restart());
   $('#btnPlotRetry').onclick = restart;
   // Next plot (S0005 03): the same flight as the map's Play button, from the plot just built to the next open one (or the next city's first).
   let nextRef: PlotRef | null = null;
@@ -598,11 +628,15 @@ export function createUI(game: Game): GameUi {
   const story = createStory(game);
   $('#btnTutorial').onclick = () => askLeave('Tutorial', $('#tutorialAsk'), $('#btnTutorial'), () => { Sfx.uiOk(); tutorial.replay(); void startGame('plot', settings.difficulty, TUTORIAL.cityId, TUTORIAL.plotId); });
   let storyArm: number | null = null;
-  $('#btnStory').onclick = () => {
+  const replayStory = (): void => {
     Sfx.uiOk(); story.replay();
     $('#btnStory').textContent = S.resetDone;
     if (storyArm) clearTimeout(storyArm);
     storyArm = window.setTimeout(() => { $('#btnStory').textContent = UI['set.storyReplay']; storyArm = null; }, 2000);
+  };
+  $('#btnStory').onclick = () => {
+    if (!loadStorySeen().seen.length) { askClose(); replayStory(); return; }   // nothing was seen yet: nothing to forget
+    askFirst($('#storyAsk'), $('#btnStory'), UI['set.askStory'], UI['set.storyReplay'], () => { replayStory(); $('#btnStory').focus({ preventScroll: true }); });
   };
   const ui: GameUi = {
     show, toMenu,
@@ -612,7 +646,7 @@ export function createUI(game: Game): GameUi {
       try { const raw = sessionStorage.getItem(XMAS_RESUME); sessionStorage.removeItem(XMAS_RESUME); r = raw ? JSON.parse(raw) : null; } catch { /* storage blocked: back to the menu */ }
       if (r && typeof r.city === 'string' && typeof r.plot === 'string' && r.diff in DIFFICULTY) void startGame('plot', r.diff, r.city, r.plot);
     },
-    showHud() { hideScreens(); $('#hud').hidden = false; const d = DIFFICULTY[game.diffKey]; $('#hDiff').textContent = d.label; $('#hDiff').className = 'tag ' + game.diffKey; if (!story.maybeStart((played) => tutorial.maybeStart(played), tutorial.willRun())) tutorial.maybeStart(false, story.introDue()); /* S0009 03, S0012 02: unified single Fero visit on first Terasa run */ },
+    showHud() { hideScreens(); $('#hud').hidden = false; $('#hDiff').textContent = S.names.difficulty[game.diffKey].label; $('#hDiff').className = 'tag ' + game.diffKey; if (!story.maybeStart((played) => tutorial.maybeStart(played), tutorial.willRun())) tutorial.maybeStart(false, story.introDue()); /* S0009 03, S0012 02: unified single Fero visit on first Terasa run */ },
     popup(text, color, small) {
       const el = document.createElement('div'); el.className = 'pop' + (small ? ' small' : ''); el.textContent = text; el.style.color = color;
       el.style.marginTop = `${$('#popups').childElementCount * 36}px`;
@@ -621,9 +655,10 @@ export function createUI(game: Game): GameUi {
     banner(text, sec) { bannerText = text; bannerT = sec; },
     // The weather card: a floor before a change (ahead) and when it starts. Sits under the floor counter, clear of the block and the landing popups.
     weather(ph, ahead = false) {
-      $('#wxCardIcon').innerHTML = WX_ICONS[ph.name];
-      $('#wxCardName').textContent = ahead ? (S.wxAhead[ph.kind] ?? ph.name) : ph.name;
-      $('#wxCardText').textContent = ahead ? S.wxAheadSub : settings.hints ? ph.text : '';
+      const wn = S.names.weather[ph.kind];
+      $('#wxCardIcon').innerHTML = WX_ICONS[ph.kind];
+      $('#wxCardName').textContent = ahead ? S.wxAhead[ph.kind] : wn.name;
+      $('#wxCardText').textContent = ahead ? S.wxAheadSub : settings.hints ? wn.text : '';
       const c = $('#wxCard'); c.hidden = true; c.classList.toggle('ahead', ahead); void c.offsetWidth; c.hidden = false; wxTimer = ahead ? 2.6 : 3.2;
     },
     bumpFloor() { const el = $('#floorBig'); el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); },
@@ -634,7 +669,7 @@ export function createUI(game: Game): GameUi {
       if (!p.reached) why.push(S.whyShort(plot.target, r.floors));
       if (p.reached && q.maxLivesLost != null && p.livesLost > q.maxLivesLost) why.push(S.whyLives(p.livesLost, q.maxLivesLost));
       if (p.reached && q.minPerfectShare != null && !(p.landings > 0 && p.perfects / p.landings >= q.minPerfectShare)) why.push(S.whyPerfect(share, Math.round(q.minPerfectShare * 100)));
-      $('#plotTitle').textContent = r.counts ? S.plotBuilt(plot.name) : S.plotNotCounted(plot.name);
+      $('#plotTitle').textContent = r.counts ? S.plotBuilt(plotName(plot)) : S.plotNotCounted(plotName(plot));
       $('#plotCount').className = `verdict ${r.counts ? 'ok' : 'bad'}`;
       $('#plotCount').innerHTML = r.counts
         ? `<b>${S.counted}</b> ${esc(S.metRequirement(requirementText(plot)))}`
@@ -645,12 +680,12 @@ export function createUI(game: Game): GameUi {
       const st = (label: string, v: string): string => `<div><span class="lbl">${label}</span><b>${v}</b></div>`;
       $('#plotStats').innerHTML = st(S.stat.height, S.floorsShort(r.floors)) + st(S.stat.perfects, `${p.perfects}/${p.landings}`) + st(S.stat.livesLost, String(p.livesLost))
         + (r.counts ? st(S.stat.residents, String(r.residents)) + st(S.stat.bonus, bon || S.none) : st(S.stat.bestHere, S.floorsShort(r.best)))
-        + (r.worstWeather ? st(S.stat.worstWeather, WEATHER[r.worstWeather].name) : '');
+        + (r.worstWeather ? st(S.stat.worstWeather, S.names.weather[r.worstWeather].name) : '');
       const t = r.totals, pct = Math.min(100, Math.round(t.residents / t.goal * 100));
-      $('#plotDistrict').innerHTML = `<div class="lbl">${S.districtLine(esc(city.city), t.residents, t.goal)}</div>`
+      $('#plotDistrict').innerHTML = `<div class="lbl">${S.districtLine(esc(cityName(city)), t.residents, t.goal)}</div>`
         + `<div class="bar res" role="progressbar" aria-label="${S.residentsProgress}" aria-valuemin="0" aria-valuemax="${t.goal}" aria-valuenow="${t.residents}"><i style="width:${pct}%"></i></div>`
         + `<div class="lbl">${S.plotsBuilt(t.counted, t.plots, t.stars, t.maxStars)}</div>`
-        + (r.goalReached ? `<div class="verdict ok"><b>${r.goalNew ? S.goalReached : S.goalReachedEarlier}</b> ${r.nextCity ? S.nextCityOpened(esc(r.nextCity.city)) : city.fictional ? S.noNextCity : S.nextCityOpenedPlain}</div>` : '');
+        + (r.goalReached ? `<div class="verdict ok"><b>${r.goalNew ? S.goalReached : S.goalReachedEarlier}</b> ${r.nextCity ? S.nextCityOpened(esc(cityName(r.nextCity))) : city.fictional ? S.noNextCity : S.nextCityOpenedPlain}</div>` : '');
       nextRef = nextPlotOf(loadDistrictProgress(), city, plot.id, nextLevel(city.id));
       $('#btnPlotNext').hidden = !nextRef;
       const present = (): void => {
@@ -665,10 +700,10 @@ export function createUI(game: Game): GameUi {
       $('#hud').hidden = true;
       const lv = !!game.levelDef;   // a finite-target or level run: result screen, no high-score form
       const customFinite = game.mode === 'custom' && lv;
-      const locName = game.customSpec?.location.label ?? (game.levelDef as Level | null)?.city ?? '';
+      const locName = game.customSpec ? S.names.location[game.customSpec.location.id].label : lv ? cityName(game.levelDef as Level) : '';
       $('#overTitle').textContent = customFinite
         ? (r.completed ? S.customComplete(locName) : S.customFailed(locName))
-        : lv ? S.levelFailed((game.levelDef as Level).city) : S.gameOver;
+        : lv ? S.levelFailed(locName) : S.gameOver;
       $('#newRecord').hidden = lv || !record;
       $('#saveForm').hidden = lv; $('#overHs').hidden = lv;
       $('#btnAgain').textContent = (lv && !r.completed) ? S.retry : S.playAgain;
@@ -676,11 +711,11 @@ export function createUI(game: Game): GameUi {
       $('#overStats').innerHTML = customFinite
         ? st(S.stat.score, String(r.score)) + st(S.stat.height, S.floorsShort(r.floors)) + st(S.stat.stars, `${r.stars} / 3`)
           + st(S.stat.residents, String(r.pop)) + st(S.stat.perfects, `${r.perfects}/${r.landings}`)
-          + (r.worstWeather ? st(S.stat.worstWeather, WEATHER[r.worstWeather].name) : '')
+          + (r.worstWeather ? st(S.stat.worstWeather, S.names.weather[r.worstWeather].name) : '')
         : lv ? st(S.stat.height, S.floorsShort(r.floors)) + st(S.stat.stars, '0 / 3')
-        : st(S.stat.score, String(r.score)) + st(S.stat.height, S.floorsShort(r.floors)) + st(S.stat.residents, String(r.pop)) + (r.worstWeather ? st(S.stat.worstWeather, WEATHER[r.worstWeather].name) : '');
+        : st(S.stat.score, String(r.score)) + st(S.stat.height, S.floorsShort(r.floors)) + st(S.stat.residents, String(r.pop)) + (r.worstWeather ? st(S.stat.worstWeather, S.names.weather[r.worstWeather].name) : '');
       $<HTMLButtonElement>('#btnSave').disabled = false; $('#btnSave').textContent = UI['over.save'];
-      try { $<HTMLInputElement>('#name').value = localStorage.getItem(NAME_KEY) || S.defaultName; } catch { /* storage blocked */ }
+      try { const nm = localStorage.getItem(NAME_KEY); $<HTMLInputElement>('#name').value = !nm || isDefaultName(nm) ? S.defaultName : nm; } catch { /* storage blocked */ }
       if (!lv) renderScores($('#overHs'), game.cityId as string);
       stack = []; show('sOver');
       if (record) Sfx.fanfare();
@@ -708,37 +743,44 @@ export function createUI(game: Game): GameUi {
       $('#pips').classList.toggle('gold', !!game.goldenNext);
       setText('hCombo', game.combo > 0 ? S.combo(Math.min(5, 1 + 0.5 * game.combo)) : game.goldenNext ? S.goldenNext : '');
       setHTML('hLives', Array.from({ length: game.diff.lives }, (_, i) => HEART(i < game.lives)).join(''));
-      setText('hWind', `${(w.speed * CFG.windShow).toFixed(1)} m/s`);
+      setText('hWind', S.windSpeed(w.speed * CFG.windShow));
       setText('hTrend', w.trend > 0.08 ? S.trendUp : w.trend < -0.08 ? S.trendDown : S.trendSteady);
       $('#arrow').setAttribute('transform', `rotate(${(Math.round((w.angle - camAz + Math.PI / 2) * 12 / Math.PI) * 15).toFixed(0)} 8.5 8.5)`);
-      setText('hWeather', ph.name);
-      setHTML('wxIcon', WX_ICONS[ph.name]);
+      setText('hWeather', S.names.weather[ph.kind].name);
+      setHTML('wxIcon', WX_ICONS[ph.kind]);
       const nx = game.run ? game.run.nextWeather() : null;
-      setText('hNextWeather', nx ? S.nextWeather(nx.wx.name, nx.left) : '');
+      setText('hNextWeather', nx ? S.nextWeather(S.names.weather[nx.wx.kind].name, nx.left) : '');
       const stab = T ? Math.max(0, Math.min(1, 1 - T.dyn.r)) : 1;
       stabFill.style.width = `${(stab * 100).toFixed(0)}%`;
       stabFill.style.background = stab > 0.6 ? 'var(--ok)' : stab > 0.3 ? 'var(--warn)' : 'var(--bad)';
       $('#stabBar').classList.toggle('danger', stab < 0.3);
       focusFill.style.width = `${(game.focus * 100).toFixed(0)}%`;
       $('#focusBar').classList.toggle('active', game.focusActive());
-      setText('hAnchor', T && T.anchor > 0 ? `${T.anchor.toFixed(1)}s` : String(game.anchors));
+      setText('hAnchor', T && T.anchor > 0 ? S.seconds(T.anchor) : String(game.anchors));
       $<HTMLButtonElement>('#anchorBtn').disabled = !(game.anchors > 0) || !!(T && T.anchor > 0);
       const stActive = game.steadyT > 0, stReady = game.steady > 0 && !stActive;
-      setText('hSteady', stActive ? `${game.steadyT.toFixed(1)}s` : String(game.steady));
+      setText('hSteady', stActive ? S.seconds(game.steadyT) : String(game.steady));
       const stBtn = $<HTMLButtonElement>('#steadyBtn');
       stBtn.disabled = !stReady;
       stBtn.classList.toggle('ready', stReady);
       stBtn.classList.toggle('active', stActive);
-      const nk = game.goldenNext ? 'golden' : specialFor(n + (game.block ? 2 : 1)), nt = BTYPES[nk];
-      setHTML('hNext', `${blockSwatch(nk, nt.color)}<span class="mid">${nt.label}</span>`);
-      const cb = game.block ? BTYPES[game.block.type] : null;
-      const bty = game.run && buildingTypeById(game.run.buildingType);
+      const nk = game.goldenNext ? 'golden' : specialFor(n + (game.block ? 2 : 1)), nt = BTYPES[nk], nn = S.names.block[nk];
+      setHTML('hNext', `${blockSwatch(nk, nt.color)}<span class="mid">${nn.label}</span>`);
+      const cb = game.block ? S.names.block[game.block.type] : null;
+      const bty = game.run?.buildingType ? S.names.building[game.run.buildingType] : null;
       setText('hType', bty ? bty.label : '');
       $('#hType').title = bty ? bty.hint : '';
-      setText('nextHint', !settings.hints ? '' : cb && cb.hint ? S.hintNow(cb.hint) : nt.hint ? S.hintNext(nt.hint) : bty && game.drops < 6 ? `${bty.label}: ${bty.hint}` : '');
+      setText('nextHint', !settings.hints ? '' : cb && cb.hint ? S.hintNow(cb.hint) : nn.hint ? S.hintNext(nn.hint) : bty && game.drops < 6 ? `${bty.label}: ${bty.hint}` : '');
       $('#hint').hidden = !(settings.hints && game.state === 'play' && game.drops < 3 && game.block && game.block.state === 'hang');
     },
   };
+  // S0037: another language (Settings, from the title or the pause of a run): every text that was written once is written again. The HUD writes its own each frame.
+  onLanguage(() => {
+    askClose(); xmasClose(); resetArm = 0;
+    applyStrings(); xmasTagline(); buildNew(); renderModes(); renderNewStep(); fillHelp(); syncMute(); renderTitleBest();
+    if (game.diffKey) $('#hDiff').textContent = S.names.difficulty[game.diffKey].label;
+    bannerT = 0; wxTimer = 0; $('#wxCard').hidden = true;   // a message of a moment is not worth a second showing
+  });
   show('sTitle');
   return ui;
 }

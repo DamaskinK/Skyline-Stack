@@ -4,9 +4,9 @@
  * Author:  Kostiantyn Damaskin
  * Version: 2.0.0
  * Date:    2026-12-21
- * Purpose: Particles, rain and snow, lightning, residents and pedestrians.
+ * Purpose: Particles, the lightning that hits the tower, residents and pedestrians.
  */
-// Particle effects, weather particles, lightning, and the residents who move into each new floor.
+// Particle effects, the lightning strike on the tower, and the residents who move into each new floor.
 import * as THREE from 'three';
 import { CFG, ROAD_TRAMS } from './config.js';
 import { scene, mergeColored, traffic, roadTraffic, camera } from './world.js';
@@ -89,66 +89,11 @@ export const FX: FxApi = {
 };
 scene.add(new SpriteBatch(() => FX.live).group); installLowBatches(scene);
 
-// ── rain, leaves and wind streaks follow the camera target (snow: js/blizzard.ts) ──
-function linePool(n: number, color: number, op: number): [THREE.LineSegments<THREE.BufferGeometry, THREE.LineBasicMaterial>, Float32Array] {
-  const p = new Float32Array(n * 6);
-  const m = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(p, 3)), new THREE.LineBasicMaterial({ color, transparent: true, opacity: op }));
-  m.frustumCulled = false; m.visible = false; scene.add(m); return [m, p];   // hidden until updateWeather runs (it is skipped while the menu shows its still picture)
-}
-const RAIN_N = 1100, STREAK_N = 70;
-const [rain, rainPos] = linePool(RAIN_N, 0xbfd6ff, 0.5);
-const [streaks, streakPos] = linePool(STREAK_N, 0xffffff, 0.35);
-for (let i = 0; i < RAIN_N; i++) { rainPos[i * 6] = (Math.random() - .5) * 50; rainPos[i * 6 + 1] = Math.random() * 40; rainPos[i * 6 + 2] = (Math.random() - .5) * 50; }
-for (let i = 0; i < STREAK_N; i++) { streakPos[i * 6] = (Math.random() - .5) * 40; streakPos[i * 6 + 1] = Math.random() * 30; streakPos[i * 6 + 2] = (Math.random() - .5) * 30; }
-// leaves blown by the wind (S0006 13): a small pool of brown-green points that drifts with the gusts
-const LEAF_N = 60, leafPos = new Float32Array(LEAF_N * 3);
-const leaves = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(leafPos, 3)), new THREE.PointsMaterial({ color: 0x9c8a3a, size: 0.32, transparent: true, depthWrite: false }));
-leaves.frustumCulled = false; leaves.visible = false; scene.add(leaves);
-for (let i = 0; i < LEAF_N; i++) { leafPos[i * 3] = (Math.random() - .5) * 44; leafPos[i * 3 + 1] = Math.random() * 24 - 8; leafPos[i * 3 + 2] = (Math.random() - .5) * 44; }
-const wrap = (v: number, c: number, half: number) => (v < c - half ? v + half * 2 : v > c + half ? v - half * 2 : v);
-
-let snowNow = false;
+// ── who is out in the weather (rain, leaves and wind lines: js/weather-air.ts, snow: js/blizzard.ts) ──
+let snowNow = false;      // S0006 13: it snows, so people dress for the cold
 let crowdKeep = 1;
-/** S0006 13: the share of the walkers who are out (1 = all); set by main.ts from the weather. */
-export function setCrowdShare(k: number): void { crowdKeep = k; }
-// S0006 13: `look` carries how hard the rain falls now (0..1, blended over a few seconds, see weather-look.ts): drizzle is a thin curtain, a storm the full pool.
-export function updateWeather(dt: number, look: { rainAmt: number; snowAmt: number }, w: Wind, c: Vec3, active: boolean, clock: number) {
-  const lo = settings.quality === 'low';
-  rain.visible = look.rainAmt > 0.02 && active; snowNow = look.snowAmt > 0.02 && active;
-  rain.geometry.setDrawRange(0, Math.ceil((lo ? RAIN_N / 2 : RAIN_N) * Math.min(1, look.rainAmt * 1.15)) * 2);
-  rain.material.opacity = 0.18 + 0.4 * Math.min(1, look.rainAmt);
-  if (rain.visible) {
-    for (let i = 0; i < RAIN_N; i++) {
-      const j = i * 6; rainPos[j + 1] -= 34 * dt; rainPos[j] += w.x * 0.7 * dt; rainPos[j + 2] += w.z * 0.7 * dt;
-      rainPos[j] = wrap(rainPos[j], c.x, 25); rainPos[j + 1] = wrap(rainPos[j + 1], c.y, 20); rainPos[j + 2] = wrap(rainPos[j + 2], c.z, 25);
-      rainPos[j + 3] = rainPos[j] - w.x * 0.05; rainPos[j + 4] = rainPos[j + 1] + 0.9; rainPos[j + 5] = rainPos[j + 2] - w.z * 0.05;
-    }
-    rain.geometry.attributes.position.needsUpdate = true;
-  }
-  leaves.visible = active && w.speed > 3 && !snowNow;
-  if (leaves.visible) {
-    const lc = lo ? LEAF_N / 2 : LEAF_N; leaves.geometry.setDrawRange(0, lc);
-    leaves.material.opacity = Math.min(0.9, (w.speed - 3) * 0.25);
-    for (let i = 0; i < lc; i++) {
-      const j = i * 3; leafPos[j] += (w.x * 1.1 + Math.sin(i * 1.7 + clock * 2.3) * 1.2) * dt; leafPos[j + 2] += (w.z * 1.1 + Math.cos(i * 2.1 + clock * 1.9) * 1.2) * dt;
-      leafPos[j + 1] += Math.sin(i * 0.9 + clock * 3.1) * 0.9 * dt - 0.25 * dt;
-      leafPos[j] = wrap(leafPos[j], c.x, 22); leafPos[j + 1] = wrap(leafPos[j + 1], c.y - 8, 12); leafPos[j + 2] = wrap(leafPos[j + 2], c.z, 22);
-    }
-    leaves.geometry.attributes.position.needsUpdate = true;
-  }
-  streaks.visible = active && w.speed > 3.5 && !snowNow;       // (the driven snow shows the wind itself: js/blizzard.ts)
-  if (streaks.visible) {
-    const sp = Math.max(1, w.speed), ux = w.x / sp, uz = w.z / sp, L = 1 + sp * 0.25;
-    streaks.material.opacity = Math.min(0.5, (w.speed - 3.5) * 0.08);
-    for (let i = 0; i < STREAK_N; i++) {
-      const j = i * 6; streakPos[j] += w.x * 3 * dt; streakPos[j + 2] += w.z * 3 * dt;
-      streakPos[j] = wrap(streakPos[j], c.x, 20); streakPos[j + 2] = wrap(streakPos[j + 2], c.z, 15);
-      if (Math.abs(streakPos[j + 1] - c.y) > 15) streakPos[j + 1] = c.y + (Math.random() - 0.5) * 30;
-      streakPos[j + 3] = streakPos[j] - ux * L; streakPos[j + 4] = streakPos[j + 1]; streakPos[j + 5] = streakPos[j + 2] - uz * L;
-    }
-    streaks.geometry.attributes.position.needsUpdate = true;
-  }
-}
+/** S0006 13: the share of the walkers who are out (1 = all) and whether it snows on them; set by main.ts from the weather. */
+export function setCrowdShare(k: number, snows = false): void { crowdKeep = k; snowNow = snows; }
 
 // ── lightning ──
 const boltPos = new Float32Array(3 * 2 * 14);

@@ -85,6 +85,7 @@ export class Game {
   // Both are set by main.js right after the game is made, before anything runs.
   ui = null as unknown as GameUi; camera: THREE.PerspectiveCamera | null = null;
   run: Run | null = null; floorMeshes: Mesh[] = []; floorViews: FloorView[] = []; blockView: BlockView | null = null;
+  crownH = 0;   // metres the crown of a completed tower reaches over its top floor: the hook waits above it
   cityId: string | null = null; plotId: string | null = null; plotDef: Plot | null = null; levelDef: Level | null = null;
   customSpec: CustomRunSpec | null = null;
   onEvent: ((ev: RunEvent) => void) | null = null;   // a listener for every core event (the tutorial, S0006 07)
@@ -187,7 +188,7 @@ export class Game {
     for (const d of this.debris) scene.remove(d.mesh);
     if (this.blockView) scene.remove(this.blockView.mesh);
     People.clear();
-    this.objects = []; this.debris = []; this.floorMeshes = []; this.floorViews = []; this.blockView = null; this.run = null; this.finale = null;
+    this.objects = []; this.debris = []; this.floorMeshes = []; this.floorViews = []; this.blockView = null; this.run = null; this.finale = null; this.crownH = 0;
   }
 
   drop(): void { if (this.state === 'play' && !this.paused && this.run) this.run.drop(); }
@@ -344,7 +345,7 @@ export class Game {
     };
     if (result.completed) {
       const top = this.floorMeshes[this.floorMeshes.length - 1];
-      if (top) { const crown = makeCrown(plot.buildingType, this.plotId); crown.position.y = CFG.H / 2; top.add(crown); }
+      if (top) { const crown = makeCrown(plot.buildingType, this.plotId); crown.position.y = CFG.H / 2; this.crownH = heightOf(crown); top.add(crown); }
     }
     if (counts) Sfx.fanfare(); else Sfx.over();
     setTimeout(() => { if (this.state === 'over') this.ui.plotDone(this.lastResult as PlotGameResult, plot, city); }, 1400);
@@ -361,6 +362,7 @@ export class Game {
         const btype = this.customSpec?.buildingType ?? this.run?.buildingType ?? 'panel';
         const crown = makeCrown(btype, this.customSpec?.themedPlotId ?? null);
         crown.position.y = CFG.H / 2;
+        this.crownH = heightOf(crown);
         top.add(crown);
       }
       Sfx.fanfare();
@@ -371,6 +373,9 @@ export class Game {
     setTimeout(() => { if (this.state === 'over') this.ui.gameOver(this.lastResult as GameResult, canRecord); }, 1400);
   }
 }
+
+// Metres a crown reaches over the roof it stands on (measured before it is added to the floor).
+const heightOf = (crown: THREE.Object3D): number => new THREE.Box3().setFromObject(crown).max.y - crown.position.y;
 
 // Tower shown behind the main menu.
 let demo: THREE.Object3D[] = [];

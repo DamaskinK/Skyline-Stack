@@ -104,3 +104,13 @@ describe('finale path', () => {
     const sum = wps.reduce((a, w) => a + w.w, 0); let at = 0; for (let i = 1; i < wps.length - 1; i++) { at += wps[i].w / sum * DUR; const a = path.pose(at - 0.02).p, b = path.pose(at + 0.02).p; expect(Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) / 0.04).toBeLessThan(25); }
   });
 });
+
+describe('finale camera look-up (S0032 02)', () => {
+  it('raises the look in the middle of a leg that asks for it, not at its ends and not the camera', () => {
+    const at = (lift?: number) => buildFinale([{ p: [0, 100, 0], l: [100, 30, 0], w: 0 }, { p: [1000, 100, 0], l: [1100, 30, 0], w: 1, lift }], 10, () => 0, 60);
+    const a = at(), b = at(24);
+    for (const t of [0, 10]) expect(b.pose(t)).toEqual(a.pose(t));
+    expect(b.pose(5).p).toEqual(a.pose(5).p);
+    expect(b.pose(5).l[1]).toBeCloseTo(a.pose(5).l[1] + 24);
+  });
+});

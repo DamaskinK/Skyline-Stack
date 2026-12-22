@@ -173,6 +173,17 @@ describe('fireworks (S0017 02: the New Year show along the finale)', () => {
       expect(Math.min(...row.map((r) => r.above))).toBeGreaterThanOrEqual(CHRISTMAS.fireworks.lowest - 0.01);
     });
   }
+  // S0032 02: the long leg of the finale: the camera sprints at up to 230 m/s and swings round, so shells leave the frame at once
+  it('keeps shells in the frame while the camera sprints and swings between two towers', () => {
+    const ease = (t: number): number => { const c = Math.min(1, Math.max(0, (t - 53) / 9)); return c * c * c * (c * (c * 6 - 15) + 10); };
+    const sprint = { dur: 80, pose: (t: number) => {
+      const x = ease(t) * 1100, head = (150 + 70 * Math.sin(Math.PI * Math.min(1, Math.max(0, (t - 53) / 9)) * 2) - 20 * ease(t)) * Math.PI / 180;
+      return { p: [x, 150, 0] as [number, number, number], l: [x + Math.cos(head) * 160, 60, Math.sin(head) * 160] as [number, number, number] };
+    } };
+    const sh = planShow(sprint, flat, 'high');
+    for (let t = 6; t < sprint.dur - 1.2 - CHRISTMAS.fireworks.crescendo.sec; t += 0.25) expect(framedAt(sh, sprint, t), `t ${t}`).toBeGreaterThanOrEqual(2);
+    expect(sh.bursts.every((b, i) => i === 0 || b.t0 >= sh.bursts[i - 1].t0)).toBe(true);   // the sound goes through them in order
+  });
   it('costs less on Low: fewer sparks and trail points per shell', () => {
     const low = planShow(path, flat, 'low');
     expect(low.bursts.length).toBe(show.bursts.length);
