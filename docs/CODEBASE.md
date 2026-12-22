@@ -2,12 +2,9 @@
 
 A map of the code for presenting it to a teacher. Plain English, short sentences.
 
-How this guide was made: it was written by reading the code of the worktree `s0009` (branch
-`s/S0009-plots-camera-story`). Where something was not checked, the text says "not verified".
+How this guide was made: it was written by reading the code after S0009 and brought up to date with the code after S0030
+(ticket S0031). Where something was not checked, the text says "not verified".
 Names in `code style` are real file, function or class names.
-
-Important: this tree is the state after S0009. Tickets of S0010 and S0013 are only planned in it
-(see section 8). The README is partly out of date (see the end of section 1).
 
 ## Contents
 
@@ -18,7 +15,7 @@ Important: this tree is the state after S0009. Tickets of S0010 and S0013 are on
 5. Key flows step by step
 6. Data and assets
 7. Tests
-8. Work process and the task list S0001 to S0013
+8. Work process and the task list
 9. Ten likely teacher questions
 
 ---
@@ -28,7 +25,8 @@ Important: this tree is the state after S0009. Tickets of S0010 and S0013 are on
 1. Skyline Stack is a tower-stacking game in the browser. A crane swings a floor block; you drop it on the tower.
 2. Wind, weather and tower sway make each floor harder. A tower that leans too far falls.
 3. The game is set in real Kosice (Slovakia). Streets and buildings come from OpenStreetMap data.
-4. Kosice has five plots (build sites) with a story told by Foreman Fero. A fictional city, Newtown, is a bonus.
+4. Kosice has five plots (build sites) with a story told by Foreman Fero. After the story a second campaign, Christmas Kosice, opens.
+   A fictional city, Newtown, is a bonus.
 5. It is a university project, not for sale. Code is TypeScript with Three.js r160, bundled with esbuild.
 
 ### Commands (from `package.json`)
@@ -42,6 +40,8 @@ Important: this tree is the state after S0009. Tickets of S0010 and S0013 are on
 | `npm run typecheck` | `tsc --noEmit` | type check only |
 | `npm test` | `tsc --noEmit && vitest run` | type check, then unit tests |
 | `npm run check` | `node tests/browser/check.mjs` | browser checks (needs the game served) |
+| `npm run docs:pdf` | `node scripts/docs-listings.mjs && node scripts/build-docs.mjs` | refresh the listings and build the three course PDFs |
+| `npm run deploy` | `node scripts/deploy.mjs` | build and upload `dist/` to Vercel |
 
 Notes:
 
@@ -52,11 +52,7 @@ Notes:
 - Dev tools in `package.json`: typescript, vitest, esbuild, playwright, `@types/three`.
 - Three.js is not an npm dependency. It is vendored in `vendor/three.module.js` (r160).
 
-### README is out of date (be careful)
-
-The README still lists `js/*.js` files, City mode, and an "8 % perfect" table. The real code is `.ts`,
-City mode was removed (ADR 0002), and the perfect windows are in `js/config.ts` (`DIFFICULTY`):
-Easy 0.13, Normal 0.08, Hard 0.058 of the block width. Trust `js/config.ts`, not the README.
+The perfect windows and all other balance numbers are in `js/config.ts` (`DIFFICULTY`): Easy 0.13, Normal 0.08, Hard 0.058 of the block width.
 
 ---
 
@@ -68,15 +64,15 @@ Easy 0.13, Normal 0.08, Hard 0.058 of the block width. Trust `js/config.ts`, not
 | `css/style.css` | All styling of the page. |
 | `js/` | All game code, TypeScript. Entry point is `js/main.ts`. Imports keep `.js` endings; the tools map them to `.ts`. |
 | `js/core/` | The pure, deterministic core. No Three.js, no DOM, no audio. Unit-tested with Vitest. |
-| `js/landmarks/` | One module per city that builds the hand-modelled landmarks (Kosice, Newtown) and places the GLB models. |
+| `js/landmarks/` | One module per city (Kosice, Newtown) and one per group of Kosice buildings; they place the GLB models of the landmarks. |
 | `js/people/` | The low-poly walking figure and clothing styles. |
-| `assets/` | Everything loaded at run time: `levels/<city>/` (GLB models, OSM data, heightmaps), `models/` (shared GLBs), `audio/`, `textures/`, `kits/` (KayKit props), `ui/`. About 56 MB in total. |
+| `assets/` | Everything loaded at run time: `levels/<city>/` (GLB models, OSM data, heightmaps), `models/` (shared GLBs), `audio/`, `textures/`, `kits/` (KayKit props), `ui/`. About 80 MB in total. |
 | `vendor/` | Three.js r160, its addons (`addons/`: loaders, post-processing, shaders), and the Draco decoder (`draco/`). |
-| `scripts/` | Node scripts that build data files: OSM extracts, heightmap, far city, land cover, river, menu picture. Also the dev server and the addon copier. |
+| `scripts/` | Node scripts that build data files: OSM extracts, heightmap, far city, land cover, river, the city tiles and street patches, menu picture. Also the dev server, the addon copier, the deploy and the course documentation (`docs-*.mjs`, `build-docs.mjs`). |
 | `scripts/blender/` | Python scripts that build 3D models in headless Blender (ADR 0003). One script per model plus shared `lib.py` and `pipeline.py`. |
-| `tests/core/` | Vitest unit tests of the core (55 test files, plus `helpers.ts`). |
+| `tests/core/` | Vitest unit tests of the core (88 test files, plus `helpers.ts`). |
 | `tests/browser/` | Playwright scripts that drive the real game in Chrome: checks, soaks, screenshot tools. Output goes to `tests/browser/out*` (git-ignored). |
-| `docs/` | `BRIEF.md` (goals and every decision), `adr/` (hard decisions), `agents/model-routing.md`, `research/music-and-sfx.md`. |
+| `docs/` | `BRIEF.md` (goals and every decision), `adr/` (hard decisions), `agents/model-routing.md`, `research/music-and-sfx.md`, and `dokumentacia/`: the Slovak course documentation (HTML, PDF, diagrams). |
 | `work/` | Process files: `plans/` (specs), `tasks/<ID>-<topic>/NN-*.md` (tickets), plus `STATUS.md`, `HANDOFF*.md`, `instructions/`. |
 | `.claude/` | Agent definitions (`agents/skyline-*.md`) and `launch.json`. Tooling for the AI helpers, not part of the game. |
 | `dist/` | Build output of `npm run build`. Git-ignored. Can be put on any static host. |
@@ -131,7 +127,8 @@ The frame loop is `frame()` in `js/main.ts`. It runs on `requestAnimationFrame`.
    2. Hide the built tower during flights (`hideBuilt`), choose the weather to show (`shownWeather`).
    3. Pose the hanging block and the crane (`updateCrane`, `updateMarker`).
    4. Choose the camera: flight (`game.intro`), finale (`game.finale`), live menu, or the gameplay camera that follows the tower top.
-   5. Free camera on top (`FreeCam.update`, `FreeCam.apply`).
+   5. Free camera on top (`FreeCam.update`, `FreeCam.apply`), then the near plane by the camera's height (`nearPlane`) and the city tiles
+      in sight (`CityTiles.update`).
    6. `updateWorld(...)` in `world.ts`: sky colours, sun, fog, clouds, then `traffic.update(dt)` (cars, buses, trams, signals).
    7. Lightning bolt, weather look (`updateLook`), music storm mix, `updateWeather` (rain), `updateSnowfall` (snow).
    8. Weakest floor blinks red when stability is low. Vignette.
@@ -164,14 +161,17 @@ At the start of the page:
 When the player presses Play on a plot, `startGame()` in `js/ui.ts` does:
 
 1. `menuWorld.hold(true)` stops the menu cycling. `menuWorld.takeScene(...)` reuses the scene if the menu already built that plot.
-2. Shows the plot loader (`plotLoaderOn`): plot name, goal, a blurred still of the plot (`js/plot-stills.ts`), progress bar, hint.
+2. Shows the plot loader (`plotLoaderOn`), for story plots only: plot name, goal in floors, a blurred still of the plot in the season
+   about to load (`js/plot-stills.ts`; without one the plain card, in the Christmas season the drawn `loader-xmas.svg`), progress bar, hint.
+   A custom run loads behind a plain fade and starts without a flight.
 3. `Game.loadPlot(cityId, plotId, onProgress, beforeApply)`:
    - `loadLevelAssets(cityId)` from `js/assets.ts` reads `assets/levels/<city>/manifest.json` and loads the files (GLB, HDRI, binary data).
    - `loadPlotExtract(cityId, plotId)` loads `assets/levels/kosice/plots/<plotId>.json` (the OSM map of the plot). Newtown has none (procedural).
    - `applyLevelAssets(...)` in `js/level-scene.ts` builds the scene (see below).
    - `showDistrictTowers(...)` draws the finished towers of other plots. `traffic.warmUp()` runs the traffic before the first frame.
 4. `menuWorld.warm()` compiles shaders and uploads textures, so nothing is built during the flight.
-5. `runIntro()` builds the cinematic flight (`buildFlight` in `core/flight-path.ts`) and prepares the city along it (`Corridor.prepare`, `js/corridor.ts`).
+5. `runIntro()` builds the cinematic flight (`buildFlight` in `core/flight-path.ts`) and builds the city tiles it can see
+   (`CityTiles.need`, then `CityTiles.ensure`, `js/city-tiles.ts`), still behind the loader.
    The camera flies along the real street route (`core/flight-data.ts`), passing points of interest. Space, Enter, Esc or a click skips it.
 6. `game.startPlot(...)` creates the `Run` and the foundation. `ui.showHud()` shows the HUD and starts the story and tutorial.
 
@@ -180,27 +180,29 @@ What `applyLevelAssets` (`js/level-scene.ts`) adds to the scene, in order:
 - disposes the old level group; `initFacades`, `setTowerKit`, sky HDRI as image-based light (`PMREMGenerator`);
 - `buildNearRing(osm, ...)` (`js/near-ring.ts`): streets, houses, parks, water from the plot's OSM map;
 - `buildMiddleFar(...)` (`js/far-ring.ts`): real terrain from the heightmap, the river, the far city, land cover;
-- `buildLandmarks(id, assets)` (`js/landmarks/index.ts`): cathedral, theatre, Aupark, Galeria, Kulturpark, ...;
+- `buildLandmarks(id, assets)` (`js/landmarks/index.ts`): cathedral, theatre, Aupark, Galeria, Kulturpark, casino and hotel, Dargov, DUETT, Urban, ...;
 - `buildConstructionSite(...)`: fence, cabins, machines round the tower; `Trams.use`, `traffic.setRoadPlan`, `Christmas.use`, birds, benches.
 
 ### 3.4 Settings and quality presets
 
 - `js/settings.ts` keeps player settings and progress in `localStorage`. Keys: `skyline_settings_v2`,
-  `skyline_progress_v3`, `skyline_district_v1`, `skyline_last_city_v1`, `skyline_story_v1` (story), tutorial and custom keys.
+  `skyline_progress_v3`, `skyline_district_v1`, `skyline_last_city_v1`, `skyline_story_v1` (story), tutorial and custom keys, and separate
+  Christmas keys (`js/core/xmas-campaign.ts`).
   Old `tb3d_*` keys are copied once (`migrateOldKeys`). Defaults: Normal difficulty, Medium quality.
 - Quality is Low, Medium or High. The numbers are in `js/core/gfx.ts` (`PRESETS`):
 
 | Field | Low | Medium | High |
 | --- | --- | --- | --- |
-| `shadowDist` (m) | 24 | 36 | 72 |
+| `shadowDist` (m) | 24 | 36 | 84 |
 | `shadowSize` (texels) | 0 (no shadows) | 2048 | 4096 |
-| `aa` (anti-aliasing) | fxaa | smaa | msaa4 |
+| `aa` (anti-aliasing) | fxaa | smaa | msaa4 (drawn by the TAA pass) |
 | `scale` (render scale %) | 100 | 125 | 150 |
 | `draw` (draw distance) | 12000 | 30000 | 30000 |
 
 - `gfx()` in `settings.ts` gives the numbers in force (preset or the player's Custom values). Changing a single row switches to Custom (`setGfx`).
 - `applyQuality()` in `world.ts` applies pixel ratio, shadows and far plane. `applyPostQuality()` in `post.ts` builds the pass chain
-  (ambient occlusion on High, bloom on Medium and High, grade, anti-aliasing at the end).
+  (ambient occlusion on High, bloom on Medium and High, grade, anti-aliasing at the end). High also uses three cascaded shadow maps
+  (`js/csm.ts`) and temporal anti-aliasing (`js/taa.ts`) in place of MSAA.
 - Quality also changes the number of people, cars and props (`lifeCount` in `js/fx.ts`, `MAX_LIFE` per preset) and level of detail.
   I did not check every use; the exact Low numbers are in `js/fx.ts`.
 
@@ -239,11 +241,15 @@ Paths are relative to `js/`.
 | `assets.ts` | Loads a level's assets from its manifest (GLB with Draco, HDRI, textures, audio, JSON), with caching and progress. | `loadLevelAssets`, `loadPlotExtract`, `loadGltf`, `loadFreshGltf`, `loadManifest` | game, ui, menu-world, audio, birds, christmas |
 | `level-scene.ts` | Builds the scene of a loaded plot (section 3.3). | `applyLevelAssets`, `plotOffset`, `landmarkSpots`, `levelKit`, `level` | game, ui, menu-world, story-ui, district-towers |
 | `menu-world.ts` | The live 3D menu: plots take turns behind the menu, fade swaps, shader warm-up, boot. | `menuWorld` | main, ui |
-| `plot-stills.ts` | Small pictures of each plot for the plot loader (memory and localStorage). | `Stills` | main, ui, menu-world |
+| `plot-stills.ts` | Small pictures of each plot for the plot loader, one per season (memory and localStorage). | `Stills` | main, ui, menu-world |
 | `core/stars.ts` | Star rating of a run (1 reached, +1 at most one life lost, +1 at least 50 % perfect). NOT the stars in the sky. | `starsFor`, `PERFECT_SHARE`, `recordLevel`, `sanitize` | core/run, core/district, settings |
 | `core/district.ts` | District rules: plot requirements, residents per floor, view and skyline bonuses, totals, goal. | `resultCounts`, `plotStars`, `towerResidents`, `towerBonuses`, `districtTotals`, `nextPlot`, `goalReached` | game, district-map, district-towers, core/bot |
 | `core/district-progress.ts` | Saved progress per city and plot as pure functions. | `sanitizeDistrict`, `recordCityPlot`, `cityProgress`, `migrateFromLevels` | settings, game, ui, story-ui |
 | `core/custom.ts` | Custom mode: chosen plot, weather, floor target; makes the run spec. | `sanitizeCustom`, `buildCustomRunSpec`, `CUSTOM_LOCATIONS` | game, settings, ui |
+| `campaign.ts` | Which campaign this page runs: the normal one or Christmas Kosice. A switch is kept in `sessionStorage` and reloads the page. | `campaign`, `inXmasCampaign`, `switchCampaign`, `takeGo` | levels, settings, christmas, ui, story-ui, tutorial-ui |
+| `core/xmas-campaign.ts` | Rules of the Christmas campaign: targets 18/20/24/28/32, stricter stars, own storage keys, unlock after the epilogue. | `XMAS_TARGETS`, `UNLOCK_KEY`, `CampaignId` | levels, settings, campaign, ui |
+| `core/still-keys.ts` | Storage keys of the plot stills, one set per season. | `stillKey`, `staleStillKeys`, `stillAllowed` | plot-stills |
+| `core/tower-shape.ts` | The tower a plot keeps: what the player really built in the best run, for the finished towers. | `shapeOf`, `sanitizeShape`, `floorLook` | game, district-towers, core/district-progress |
 | `core/bot.ts` | A seeded balance bot that plays a run through public input only. Tests only. | `playPlot`, `playDistrict`, `mulberry32` | balance tests |
 
 ### 4.2 Physics and blocks, crane and input
@@ -254,10 +260,12 @@ Paths are relative to `js/`.
 | `core/tower-kits.ts` | Maps plot ids to the themed tower GLB (`tower-terasa.glb` ...) and node names. | `PLOT_KIT_IDS`, `kitIdForPlot`, `floorNodeName`, `kitMaterialKind` | entities |
 | `textures.ts` | Procedural canvas textures (facades, roofs, shop signs, paving, grass). | `facade`, `roofTex`, `lobbyTexture`, `shopTex`, `pavingTex`, `grassTex`, `toTex` ... | entities, near-ring, world, fx, corridor |
 | `surfaces.ts` | CC0 relief maps (normal and roughness) for paving, asphalt, plaster, tiles, stone. | `surface`, `SURFACES` | near-ring, world, house-kit, corridor |
+| `core/wind-cap.ts` | The wind never leans the hook out of reach of the perfect window. | `softCap`, `capLean`, `leanReach` | physics |
+| `core/menu-crane.ts` | Where the crane stands behind the main menu, clear of every tower. | `menuCrane`, `MAST` | main, district-towers, core/winter-trees |
 | `aniso.ts` | Anisotropic filter level (8 on Low, else 16). | `aniso` | textures, near-ring, trams ... |
 
 Crane and input (no own file): the crane motion is `hookAt` in `physics.ts` (a pendulum, wider and faster with height).
-Input handlers are in `ui.ts`: `keydown` (Space drop, A anchor, P/Esc pause, C camera, F free camera, M mute, Shift slow-mo held via `game.keys.focus`),
+Input handlers are in `ui.ts`: `keydown` (Space drop, A anchor, P/Esc pause, S steady, C camera, F free camera, M mute, Shift slow-mo held via `game.keys.focus`),
 `pointerdown` on the canvas (tap drops). `Game.drop()` calls `Run.drop()`.
 
 ### 4.3 Camera
@@ -273,8 +281,13 @@ Input handlers are in `ui.ts`: `keydown` (Space drop, A anchor, P/Esc pause, C c
 | `core/finale-path.ts` | The finale camera path from the roof, over all towers, back. | `buildFinale`, `FinalePath` | story-ui, game |
 | `core/freecam.ts` | Pure maths of the free fly camera: keys to velocity, ground, ceiling and wall limits. | `moveFree`, `clampFree`, `freeObstacles`, `lookDir` | freecam |
 | `freecam.ts` | The free camera: key F pauses the game and lets you fly (mouse, WASD, touch). | `FreeCam` | main, ui |
-| `core/corridor.ts` | Pure maths of which city chunks a flight crosses and shows. | `corridorOf`, `visibleChunks`, `chunkAt`, `splitByChunk` | corridor |
-| `corridor.ts` | Builds near-ring quality city detail (houses, roofs, roads) along the last part of a flight. | `Corridor`, `corridorState` | level-scene, main, ui |
+| `core/corridor.ts` | The first corridor maths (S0005). Of it only the outer ring (`inOuterRing`) is still used. | `corridorOf`, `visibleChunks`, `chunkAt`, `splitByChunk` | far-ring, corridor |
+| `corridor.ts` | The first corridor builder. No module imports it any more: `city-tiles.ts` replaced it in S0016. | `Corridor`, `corridorState` | nothing |
+| `city-tiles.ts` | The detailed city between the plots: loads the baked tiles, builds the chunks a camera path sees, shows them by mode (play, flight, finale). | `CityTiles` | level-scene, main, ui, story-ui |
+| `core/city-tiles.ts` | Tile and chunk grid of the story zone, chunks of a camera path, triangle clipping. | `ZONE`, `GRID`, `chunkCount`, `chunkAt`, `clipTris` | city-tiles, scripts/corridor-bake |
+| `core/near-plane.ts` | The near plane by the camera's height, so far surfaces do not flicker. | `nearPlane` | main |
+| `core/far-sight.ts` | How much farther flights and the finale draw than play. | `FAR_SIGHT`, `farEase`, `farReach` | main, city-tiles, world |
+| `finale-look.ts` | The light of the finale as data: golden hour, or a blue winter evening at Christmas. | `FINALE_LOOKS` | main, world |
 
 The gameplay camera itself is inside `render()` in `main.ts`. It rides at `tower top + 4.5 m` and takes its offset
 from `camOffset(mode, plot.camYaw, plot.camScale)` in `config.ts`. Three modes (key C): front, side, top (`CAM_OFFSETS`).
@@ -286,6 +299,12 @@ Since S0009 02 every plot has the same distance, height and pitch; only the yaw 
 | --- | --- | --- | --- |
 | `world.ts` | Renderer, scene, sky shader, sun, fog, clouds, hills, the whole traffic orchestration (`traffic`), day and night. `updateWorld` is called once per frame. | `renderer`, `scene`, `camera`, `updateWorld`, `applyQuality`, `traffic`, `roadTraffic`, `setEnvironment`, `aimSun` ... | about 25 files |
 | `post.ts` | Post-processing chain: ambient occlusion, bloom, colour grade, anti-aliasing. | `renderFrame`, `applyPostQuality`, `resizePost`, `setGrade`, `post` | main |
+| `taa.ts` | Temporal anti-aliasing on High: reprojects the last picture by depth, clips it, draws the crane cables over the result. | `TAAPass`, `halton` | post, entities |
+| `csm.ts` | Three cascaded shadow maps on High. | `isCsmActive`, `csmCascades`, `snapShadowCamera` | world, weather-look |
+| `core/gtao-shader.ts` | The ambient occlusion shader of three.js, corrected for half resolution and faded by the haze. | `patchGtaoShader`, `aoKeep` | post |
+| `haze.ts` | One haze rule in every material. | `patchHaze`, `aimHaze`, `hazeU` | world, post, taa, weather-look, baked-facades |
+| `core/haze-amount.ts` | The haze rule itself: how much air lies over a point at a given depth. | `hazeAmount`, `hazeMurk`, `HAZE_AMOUNT_GLSL` | haze, taa, world, core/gtao-shader |
+| `core/fade.ts` | A value moves to its goal at a fixed pace. | `fadeStep`, `fadeRate` | post, core/blizzard |
 | `core/gfx.ts` | Graphics presets and rules (pure data). | `PRESETS`, `sanitizeGfx`, `effectiveGfx`, `flightShadowDist` | settings, world, post, ui |
 | `core/layers.ts` | Heights of flat ground layers (road, bike lane, paint ...) so surfaces never fight. | `LAYER_Y` | near-ring |
 | `ground-life.ts` | The living lawn: grass relief, tall grass, flowers, shrubs, worn earth, leaves. All instanced. | `LivingGround`, `addLivingGround`, `lawnMaterial` | near-ring, corridor |
@@ -297,7 +316,7 @@ Since S0009 02 every plot has the same distance, height and pitch; only the yaw 
 | File | What it does | Main exports | Used by |
 | --- | --- | --- | --- |
 | `near-ring.ts` | The near ring: real streets, footprints, parks, water from the plot's OSM JSON, with kit props. | `buildNearRing`, `fillPoly`, `ribbon`, `pitchedRoof` ... | level-scene, corridor, debug |
-| `core/placement.ts` | Where things may stand. One `Site` holds every obstacle by real size. Builds the plan and audits it. Largest core file (1453 lines). | `makeSite`, `planNearRing`, `auditPlan`, `auditObjects`, `towerCircles`, `newtownSite` | near-ring, level-scene, many core files |
+| `core/placement.ts` | Where things may stand. One `Site` holds every obstacle by real size. Builds the plan and audits it. Largest core file (1537 lines). | `makeSite`, `planNearRing`, `auditPlan`, `auditObjects`, `towerCircles`, `newtownSite` | near-ring, level-scene, many core files |
 | `core/geometry2d.ts` | Plain 2D geometry: polygons, lines with width, circles, boxes, offsets. | `pointInRing`, `ringRing`, `offsetLine`, `overlapArea`, `roadLine` ... | about 20 files |
 | `core/geometry-audit.ts` | Geometry sweep of a finished ring: kerbs, overlaps, layers, markings. | `geometryAudit`, `auditKerbs`, `auditLayers` ... | placement-audit, tests |
 | `placement-audit.ts` | Scene side of the audit: reads placed objects back from the scene and compares with the plan. | `auditScene`, `auditMiddle`, `auditGround` | debug |
@@ -324,6 +343,13 @@ Since S0009 02 every plot has the same distance, height and pitch; only the yaw 
 | `landmarks/galeria.ts` | OC Galeria, Trade Center, police, Magistrat (GLB). | `buildGaleria`, `ORIGIN` | landmarks/kosice, far-ring |
 | `landmarks/sturova.ts` | Business Centre Kosice, Regional Court, Steel Arena (GLB). | `buildSturova`, `ORIGIN` | landmarks/kosice, far-ring |
 | `landmarks/kulturpark.ts` | Kulturpark halls, court, decks, trees; kids playing basketball. | `buildKulturpark`, `buildKulturparkExtras`, `CANOPY`, `COURT` | landmarks/kosice, far-ring |
+| `landmarks/casinohotel.ts` | The casino building and the hotel tower opposite Aupark (GLB). | `buildCasinoHotel`, `DOOR` | landmarks/kosice, far-ring, casino-entry |
+| `landmarks/dargov.ts` | The Dargov department store (GLB). | `buildDargov` | landmarks/kosice, far-ring |
+| `landmarks/duettcsob.ts` | DUETT I and II and the leasing building by Aupark (GLB). | `buildDuettCsob` | landmarks/kosice, far-ring |
+| `landmarks/urbanmall.ts` | The Urban shopping centre (GLB). | `buildUrbanMall` | landmarks/kosice, far-ring |
+| `core/galeria-plaza.ts` | Furniture and shoppers of the Galeria plaza, as data and a deterministic simulation. | `PlazaBench`, `uwToCity` | landmarks/galeria |
+| `core/square.ts`, `square-benches.ts` | The round stone benches of the square between Aupark and the monument: data, then instanced meshes. | `benchRings`, `buildSquareBenches` | near-ring, core/placement, core/landmark-sites |
+| `core/spire.ts` | Which buildings of the far city carry a spire. | `hasSpire` | far-city, corridor |
 | `landmarks/fountain-jets.ts` | Animated water jets of the Singing Fountain. | `fountainJets` | landmarks/kosice |
 | `landmarks/newtown.ts` | Two invented landmarks of the fictional city (clock tower, lantern bridge), plain geometry. | `hide`, `clearance`, `build` | landmarks/index |
 | `landmarks/style.ts` | Shared look and builder helpers for hand-built landmarks. | `Parts`, `box`, `cyl`, `lathe`, `extrude`, `landmarkMaterials` | landmarks/kosice |
@@ -332,9 +358,9 @@ Since S0009 02 every plot has the same distance, height and pitch; only the yaw 
 
 | File | What it does | Main exports | Used by |
 | --- | --- | --- | --- |
-| `core/road-plan.ts` | The road plan of a plot read from OSM tags: carriageways, lanes, junctions, crossings, stop lines, markings, bike strips, bus and tram lines. | `buildRoadPlan`, `roadLanes`, `RoadPlan`, `dashPieces` | placement, road-traffic, level-scene, world |
+| `core/road-plan.ts` | The road plan of a plot read from OSM tags: carriageways, lanes, junctions, crossings, stop lines, markings, bike strips, bus and tram lines. | `buildRoadPlan`, `roadLanes`, `RoadPlan`, `dashPieces` | placement, parking, road-traffic, road-transit, world |
 | `core/road-traffic.ts` | The traffic simulation on the lane graph: car following, junction rules, signals, zebra yielding, parking, bus and tram bodies. Fixed step 1/30 s. | `RoadTraffic`, `buildNet`, `STEP`, `tramBodies` | world, traffic-debug, tests |
-| `core/road-transit.ts` | Bus and tram lines as paths on the lane network, stops, timetable. | `busLines`, `transitOf`, `tramTracks`, `tramMeets` | world, level-scene, road-traffic |
+| `core/road-transit.ts` | Bus and tram lines as paths on the lane network, stops, timetable. | `busLines`, `transitOf`, `tramTracks`, `tramMeets` | world, level-scene |
 | `core/bus-pose.ts` | Pose of a bus on its path (axles, joint of the articulated bus). | `busPose`, `busBodies` | world, buses, road-traffic |
 | `core/boxes.ts` | Oriented boxes of vehicles for overlap audits. | `bodyRects`, `rectsOverlap` | world, parking, debug |
 | `core/car-mix.ts` | Which car body and colour a vehicle index gets (seeded). | `carLook`, `BODIES`, `PALETTE` | cars, world |
@@ -344,8 +370,10 @@ Since S0009 02 every plot has the same distance, height and pitch; only the yaw 
 | `core/street-surface.ts` | Everything drawn on the ground of the streets as one list (`plan.surface`): carriageways, junction fills, rounded corners, car parks, bays, track beds, footways, patches, street kerbs, lawn kerbs. The near ring and the tile bake both draw from it. | `streetSurface`, `roundCorners`, `cutBehindSite`, `dropStubs`, `openTo` | placement, near-ring, corridor-bake |
 | `core/street-outline.ts` | The outline of a set of overlapping street shapes; kerbs and rounded corners follow it. | `outline`, `ribbonShape`, `ringShape`, `wayEnds` | street-surface, road-even |
 | `core/surface-patches.ts` | Closes slits narrower than 0.8 m between ground surfaces. Too slow for the browser, so `scripts/road-patches.mjs` bakes the patches into the plot files. | `surfacePatches` | road-patches, corridor-bake |
-| `core/tram-beds.ts` | The track beds as data: paved and grass runs, aprons. | `buildTramBeds`, `BED_HALF` | street-surface, trams |
+| `core/tram-beds.ts` | The track beds as data: paved and grass runs, aprons. | `buildTramBeds` | street-surface, trams |
 | `core/road-even.ts`, `core/road-layers.ts` | Measures uneven streets (gaps, slivers, corners, kerb breaks, seams) on a plan or a city tile. | `measureEven`, `seams`, `layersOfPlan` | placement-audit, tests |
+| `core/road-ends.ts` | Joins a service way to the road it leads to when the map ends it short. | `laneJoins` | core/street-surface |
+| `core/rail-width.ts`, `rail-width.ts` | A tram rail keeps a minimum width on screen: the rule, then the vertex shader. | `railScale`, `keepRailWidth` | trams, city-tiles |
 | `core/signals.ts` | Signal rules for trams and walkers: `walkOpen` is the "walk" lamp. | `walkOpen`, `stopAhead`, `walkNeed`, `walkerHold` | crossings, road-traffic, fx, trams |
 | `core/signal-heads.ts` | Which lamp of which head shows what, from the same functions the traffic obeys. | `planHeads`, `litLamp`, `arrowHeads` | street-detail, world |
 | `core/crossings.ts` | Zebra rules and the crossing walker state machine; cars yield to walkers. | `mayCross`, `stepCrossWalker`, `newCrossWalker`, `zebraYield`, `planCrossWalks` | fx, placement, road-traffic users |
@@ -365,6 +393,7 @@ Since S0009 02 every plot has the same distance, height and pitch; only the yaw 
 | `fx.ts` | Particles (`FX`), weather particles, lightning, people who move into each new floor, and `People`: walkers, cyclists, dogs, crossing walkers, parked cars. | `FX`, `People`, `updateWeather`, `strikeBolt`, `makePerson`, `lifeCount` | main, game, level-scene, ui |
 | `people/figure.ts` | A low-poly person as one merged mesh; limbs swing in the vertex shader. | `buildFigure`, `makeFigureMaterial` | fx, passengers, landmarks/kulturpark |
 | `people/styles.ts` | Clothing styles per city (pure data). | `STYLES`, `styleFor`, `skinFor`, `dressForCold` | fx, passengers, figure |
+| `core/walker-steer.ts` | Steering of walkers: keep right, overtake, personal space. | `SteerNeighbor`, `SteerResult`, `LANE_OFFSET` | fx |
 | `passengers.ts` | Passengers seen through tram windows. | `Riders`, `riding` | buses, stop-life, trams |
 | `core/passengers.ts` | Seat and standing places in each vehicle and how many ride. | `Passengers`, `PLACES`, `capOf`, `setBusSeats` | buses, passengers, stop-life |
 | `stop-life.ts` | People at bus and tram stops; passengers get off first, then board. | `StopLife`, `BusShelter` | main, near-ring, debug |
@@ -387,6 +416,7 @@ Since S0009 02 every plot has the same distance, height and pitch; only the yaw 
 | `storm-shader.ts` | Shared uniforms of the blizzard and the haze curtains added to every lit material and the sky. | `stormU`, `STORM_GLSL`, `patchStorm` | blizzard, weather-look, world, post, vegetation |
 | `core/cable-screen.ts` | Places a crane cable in pixels for High's anti-aliasing (`js/taa.ts`), which draws the cables over its accumulated picture; the hook and the carried block get their own motion there (`setMovers`). | `screenSegment` | taa |
 | `core/blizzard.ts` | Pure rules: how much snow falls per weather and mode (`SNOWFALL` in `config.ts`), the gust level, the state of the storm. | `snowGoal`, `gustLevel`, `stepStorm`, `roofEdges` | blizzard |
+| `core/cloud-drift.ts` | How the clouds move with the wind without a jump. | `newDrift`, `stepDrift`, `edgeFade` | world |
 | `core/dayarc.ts` | Time of day as data: from start hour to end hour over the floors of a level. | `dayAt`, `arcProgress`, `DEFAULT_ARC` | main |
 | (inside `world.ts`) | Sky shader, sun, fog, clouds, night glow, hills; eases towards the weather's values. | `updateWorld`, `aimSun` | main |
 
@@ -398,15 +428,15 @@ Sky stars are not a separate file (the sky shader draws them). Do not confuse wi
 | --- | --- | --- | --- |
 | `core/christmas.ts` | Pure rules: is the season on, where market stalls, big tree, rink, garlands, lamp lights go. | `xmasActive`, `inSeason`, `parseFlag`, `planMarket`, `planGarlands`, `sanitizeMode` | christmas, settings |
 | `christmas.ts` | Loads the Blender kits and puts them in the scene; Santa hat on Fero. | `xmasOn`, `Christmas`, `xmasLights`, `dressFero` | main, level-scene, world, story-ui, ui |
-| `core/winter-trees.ts` | Which winter tree replaces a green tree (by position). | `winterVariant`, `winterShown` | vegetation |
-| `core/fireworks.ts` | Fireworks as a pure function of time (seeded). | `planBursts`, `fillBurst` | fireworks |
+| `core/winter-trees.ts` | Which winter tree replaces a green tree (by position and by what the camera sees). | `winterPick`, `winterShown` | vegetation |
+| `core/fireworks.ts` | Fireworks as a pure function of time (seeded). | `planShow`, `sparkAt`, `litAt` | fireworks |
 | `fireworks.ts` | One `Points` object drawing the fireworks of the finale. | `Fireworks` | story-ui |
 
 ### 4.10 Story, tutorial and UI
 
 | File | What it does | Main exports | Used by |
 | --- | --- | --- | --- |
-| `ui.ts` | All menus, HUD, settings, scores, keyboard and pointer input, game start (`startGame`), flight, loader. Big file (600 lines). | `createUI`, `WX_ICONS` | main |
+| `ui.ts` | All menus, HUD, settings, scores, keyboard and pointer input, game start (`startGame`), flight, loader. Big file (744 lines). | `createUI`, `WX_ICONS` | main |
 | `story-ui.ts` | Story with Fero: prologue, briefing, flight subtitles, end-of-plot card, epilogue, sunset finale with credits. | `createStory`, `storyAllowed` | ui |
 | `core/story.ts` | Story rules: which line when, what was seen, when the finale runs. | `startLine`, `endLine`, `epilogueDue`, `finaleDue`, `PLOT_ORDER`, `markSeen` | story-ui, settings |
 | `dialogue-ui.ts` | Fero as a live 3D figure with moods, pointing, lip sync and typing. | `createDialogue`, `Dialogue` | story-ui, tutorial-ui |
@@ -423,7 +453,18 @@ Sky stars are not a separate file (the sky shader draws them). Do not confuse wi
 | `music.ts` | Music director: menu, calm, streak, danger, dropout, win states; gap-free loops, storm low-pass, finale. | `Music`, `STATES` | game, main, story-ui |
 | `core/music-tracks.ts` | Tempo and key of each track (pure data). | `TRACKS`, `OWN_TRACKS`, `FALLBACK_TRACK` | music |
 
-### 4.12 Debug (only used by checks)
+### 4.12 The hidden slot (Easter egg, S0014)
+
+Play money only, nothing can be bought. In the free camera on Juzna trieda, near the casino, the typed word `zeus` starts it.
+
+| File | What it does | Main exports | Used by |
+| --- | --- | --- | --- |
+| `core/zeus-slot.ts` | The rules, pure and seeded. | `COLS`, `BETS`, `START_BALANCE` | zeus-slot-ui, zeus-art, zeus-audio |
+| `zeus-slot-ui.ts` | The overlay. | `installZeus` | main |
+| `zeus-art.ts`, `zeus-audio.ts`, `zeus-fx.ts` | Symbols as SVG, synthesised sounds, canvas effects. | `symbolSvg`, `ZeusSfx`, `ZeusFX` | zeus-slot-ui |
+| `core/casino-trip.ts`, `casino-entry.ts` | The camera's way through the casino door: maths, then the script. | `APPROACH`, `CasinoTrip` | casino-entry; main, zeus-slot-ui |
+
+### 4.13 Debug (only used by checks)
 
 | File | What it does | Main exports | Used by |
 | --- | --- | --- | --- |
@@ -431,7 +472,7 @@ Sky stars are not a separate file (the sky shader draws them). Do not confuse wi
 | `traffic-debug.ts` | See 4.6. | `makeTrafficDebug` | world |
 | `placement-audit.ts` | See 4.5. | `auditScene` | debug |
 
-Count: this table covers all 127 `.ts` files under `js/` (counted with `find`; `core/layers.ts` and `core/stops.ts` are tiny).
+Count: the tables cover all 174 `.ts` files under `js/` (73 directly in `js/`, 86 in `js/core/`, 13 in `js/landmarks/`, 2 in `js/people/`; about 36 000 lines).
 
 ---
 
@@ -472,7 +513,7 @@ Count: this table covers all 127 `.ts` files under `js/` (counted with `find`; `
     `saveDistrictResult` (to `localStorage`), residents and bonuses (`towerResidents`, view +20 %, skyline +15 %), then `ui.plotDone` after 1.4 s.
 
 The real numbers (Normal): block `4 x 2.8 x 4`, perfect 8 %, good 25 %, risky 50 % of the width, 3 lives, collapse delay 0.3 s.
-Easy has 5 lives and a 13 % perfect window; Hard 5.8 %.
+Easy has 5 lives and a 13 % perfect window; Hard has 3 lives and 5.8 %.
 
 ### 5.2 One traffic step: signals, then cars, then walkers
 
@@ -490,7 +531,7 @@ Inside one step, `RoadTraffic.step()` does, in this order:
 5. After the step, `tick` runs: `lightsNow.update(STEP)` advances the signal-head clock, and `traffic.onRoadTick(STEP)`
    is `People.stepCrossers(STEP)` (set in `level-scene.ts`), which moves the walkers on zebras with `stepCrossWalker`.
 
-The signals: `lightState(light, group, t)` in `core/street-detail.ts`. Cycle `PHASE = { period: 30, green: 12, amber: 2 }`;
+The signals: `lightState(light, group, t)` in `core/street-detail.ts`. Cycle `PHASE = { period: 34, green: 14, amber: 2 }`;
 group 1 runs half a period later, so two crossing approaches never show green together (about 1 s of all-red between).
 The walk lamp is `walkOpen` in `core/signals.ts`: the arm's cars are at red and enough red is left to cross (`WALK_TIME` 7 s).
 The signal heads you see are planned in `core/signal-heads.ts` from the same functions, so a lamp cannot disagree with the cars.
@@ -515,33 +556,30 @@ exact test content: not verified line by line). The state the walkers get at plo
 2. **Every step.** `Run.step` calls `weatherAt(level, n, endless)`. The result is a row of `WEATHER` in `config.ts` plus an index and strength.
    If the segment number changed, the event `weather` is emitted. One floor before a change, `nextWeather` triggers `weatherAhead` once.
 3. **Physics effect.** `windAt` uses the weather's `base`, `gust`, `mult`. The sliding on roofs uses its friction `mu`.
-   Lightning needs `ph.lightning` and a level that allows the event (plot levels have `events: []`, so no lightning kick in plot runs;
-   I read this from `Game.startPlot`; Custom mode was not checked).
+   Lightning needs `ph.lightning` and a level that allows the event (every level has `events: []`, in the story and in a custom run,
+   so lightning and earthquakes are in the code but do not happen in the game today).
 4. **Skin.** `Game.handle`: `weatherAhead` shows a warning card (`ui.weather(..., true)`), `weather` shows the change card and plays `Sfx.whoosh`.
 5. **Visuals each frame.** In `main.ts`: `ph = shownWeather(game.run.wx)`. `updateWorld` eases sky, sun, fog and cloud cover toward the new values
    (`k = min(1, dt * 1.2)`). `updateLook` blends snow and wet looks. `updateWeather` (`fx.ts`) drives the rain, `updateSnowfall` (`blizzard.ts`) the snow.
    `Music.setStorm` closes the music low-pass in storms. `CROWD_SHARE` lowers how many walkers stay out.
 6. **Debug.** `window.__weather.set(kind)` forces a weather for screenshots (`installWeatherPicker`).
 
-Planned but not in this tree: S0010 03 (smooth changes of weather, far window lights and effects) and S0013 04 (calm clouds).
+The clouds never jump when the wind changes (`core/cloud-drift.ts`), and the lights fade at a fixed pace (`core/fade.ts`).
 
 ### 5.4 The Christmas theme
 
-1. **Switch.** `xmasOn()` in `js/christmas.ts` calls `xmasActive(settings.xmas, new Date(), flag, automated)` from `core/christmas.ts`.
-   Mode is `auto` (default), `on` or `off`. The URL flag `?xmas=1|0` beats the setting. In `auto` the theme is on from 1 Dec to 6 Jan
-   (`inSeason`), and off under browser automation (`navigator.webdriver`) so tests do not depend on the date.
+1. **Switch.** Two ways lead to it. The Christmas Kosice campaign (`js/campaign.ts`) always has the theme; it opens after the epilogue of the
+   story, with higher towers and its own progress. The setting "Christmas Kosice" (Off by default, or On) puts the theme on the normal game.
+   The URL flag `?xmas=1|0` beats the setting. Both changes reload the page, so a scene never changes its season while it is shown (`xmasWouldBe`, `xmasOn`).
 2. **Plan (pure).** `core/christmas.ts`: `planMarket` (stalls, big tree, rink, hut), `planGarlands` (spans over streets), `pickBalconies`, `pickPosts`.
    They use the plot's `Plan` and keep clear of houses, routes, lanes, tracks and the build site. No random numbers.
 3. **Build.** `Christmas.use(near, plotId)` is called by `applyLevelAssets`. `sync()` loads the Blender kits
    (`christmas-market.glb`, `christmas-rink.glb`, `christmas-garlands.glb`) and builds the group once per level, as instanced meshes.
-   Later it only toggles `visible`.
+   The kits load before the level is shown.
 4. **Look.** Lit materials glow at night (`xmasLights`, set in `updateWorld`). Snow on roofs and stalls comes from the weather look.
    `updateWinterTrees(look.snow)` swaps green trees for winter trees (`core/winter-trees.ts`, `winter-trees.glb`).
 5. **Story.** Fero gets a Santa hat (`dressFero`). `story-ui.ts` uses the festive lines `S.xmas.*` and, in the finale, `Fireworks` (`core/fireworks.ts`).
-6. **Settings.** The setting row is "Christmas Kosice: Auto / On / Off".
-
-In this tree the date rule is still active (S0012 plans to replace it by "opens after the epilogue"; not built here).
-Also planned: S0013 03 (the theme loads before play, not during play). Today the kit loads asynchronously after the level is applied.
+6. **Settings.** The setting row is "Christmas Kosice: Off / On". During a run the game asks first, because the reload ends the run.
 
 ### 5.5 The story and the finale
 
@@ -577,6 +615,7 @@ All map data is (c) OpenStreetMap contributors, ODbL. It is built by scripts in 
 | `plots/<plotId>.json` (5 files) | `scripts/build-osm-level.mjs <id> plots`, then `build-osm-transit.mjs` | Near-ring map of one plot: roads (tags, lanes), footprints with heights and levels, parks, water, tram lines, bus stops and lines, car parks. Frame: metres, x east, z south, origin = plot site. | `loadPlotExtract`, `buildNearRing`, `buildRoadPlan` |
 | `far.bin` | `scripts/build-far-city.mjs` | Every OSM building within 6 km: class, height, simplified footprint (binary `FAR1`). | `far-city.ts` |
 | `land.bin` | `scripts/build-far-land.mjs` | Land cover polygons and streets (binary `LND1`). | `far-land.ts` |
+| `corridor/` (tiles and `index.json`) | `scripts/road-patches.mjs kosice`, then `build-osm-level.mjs kosice corridor` (`corridor-bake.mjs`) | The streets, houses and greenery between the plots, planned per tile. | `city-tiles.ts` |
 | `dem.bin`, `dem.json`, `dem2.bin`, `dem2.json` | `scripts/build-dem.mjs` | Heightmaps (14 km detailed, 40 km coarse) from AWS Terrain Tiles (NASA SRTM and others). | `far-ring.ts` |
 | `river.json` | `scripts/build-river.mjs` | The Hornad centre line and width. | `far-ring.ts` |
 | `manifest.json` | by hand | The list of files of the level, with type and size. | `loadLevelAssets` |
@@ -601,24 +640,24 @@ used as a visual check (`docs/BRIEF.md`, S0007), never as data.
 - The game loads GLB with `GLTFLoader` and `DRACOLoader` (decoder in `vendor/draco/`). The models are committed; previews are not.
 - Procedural code models still exist: Newtown landmarks and the hand-built parts in `js/landmarks/style.ts` helpers.
 - Two ADR facts that changed later: ADR 0004 (three cities) was replaced by ADR 0005 (one real city). Prague and Tokyo are gone from the menu;
-  `assets/audio/music/prague.mp3` and `tokyo.mp3` still lie in the folder (reserved tracks; CREDITS says `prague.mp3` "not wired yet").
+  `assets/audio/music/prague.mp3` and `tokyo.mp3` still lie in the folder (reserved tracks; CREDITS says "not wired yet").
 
 ### 6.3 Textures, audio, UI assets
 
 - `assets/textures/`: CC0 relief maps (normal and roughness, 512 px, Poly Haven) for asphalt, cobblestone, grass, roof tiles, sandstone, plaster.
   Colours come from procedural canvas textures (`textures.ts`) and vertex colours.
 - `assets/levels/kosice/housefacade_*.webp`, `roof_*.webp`: own baked atlases (`housebake.py`) and roof textures.
-- `assets/audio/music/*.mp3`: one track per plot plus menu and finale, from CC0 sources (a few CC-BY by Kevin MacLeod with the exact credit lines in `CREDITS.md`).
+- `assets/audio/music/*.mp3`: one track per plot plus menu, finale and Newtown (CC0), and four Christmas tracks (`xmas-*.mp3`; sources and licences in `CREDITS.md`).
+  Two CC-BY tracks by Kevin MacLeod (`prague.mp3`, `tokyo.mp3`) lie there unused.
   `assets/audio/sfx/*.mp3`: drop, land, thunder, wind, rain, city loop. `assets/audio/SOURCES.md` lists sources.
-- `assets/kits/kaykit-city/`: bench, bush, streetlight (KayKit, CC0). `assets/ui/`: foreman portrait and menu picture.
+- `assets/kits/kaykit-city/`: bench, bush, streetlight (KayKit, CC0). `assets/ui/`: foreman portrait, menu picture and the winter loading picture.
 
 ### 6.4 `CREDITS.md`
 
 One table: Asset, Author, Source, Licence, Used for. The rule (CLAUDE.md): every external file is listed with URL and licence; CC0 first;
 CC-BY only with credit text; OSM data is ODbL. The second half lists the exact CC-BY credit lines to show on the credits screen
 (e.g. "Dvorak Polka", Kevin MacLeod, CC-BY 4.0). The credits screen also names the author, Kostiantyn Damaskin (S0009 04).
-Note: the credits table still lists Press Start 2P and VT323 fonts (OFL, from Google Fonts); whether the current UI still uses them
-I did not check (the brief says the new UI replaces Press Start 2P; ticket S0004 11 brought a retro pixel UI).
+The two fonts of the UI, Press Start 2P (headings, numbers) and VT323 (text), are listed there too (OFL, loaded from Google Fonts).
 
 ---
 
@@ -628,7 +667,7 @@ I did not check (the brief says the new UI replaces Press Start 2P; ticket S0004
 
 - Run with `npm test` (type check first, then `vitest run`). Config: `vitest.config.mjs`. It includes `tests/core/**/*.test.{js,ts}`.
   A small plugin maps `.js` import endings to the `.ts` files.
-- 55 test files with 731 tests on the S0009 branch, all passing (run 2026-12-15); the S0013 branch adds more (738 after S0013 04).
+- 88 test files with 1010 tests, all passing (run 2026-12-22 for S0031; about 5 minutes with two workers on a busy Mac).
 - They test the pure core in Node, with no browser:
 
 | Test file | What it proves |
@@ -646,6 +685,7 @@ I did not check (the brief says the new UI replaces Press Start 2P; ticket S0004
 | `flight-path.test.ts`, `intro-path.test.ts`, `menu-path.test.ts`, `freecam.test.ts`, `corridor.test.ts` | Camera paths are smooth, clear of buildings, and the same every time. |
 | `story.test.ts`, `tutorial.test.ts`, `typewriter.test.ts`, `foreman-pose.test.ts` | Story and tutorial rules and timing; Fero pose maths. |
 | `christmas.test.ts`, `winter-trees.test.ts` | Season rules, plan of stalls and garlands clear of obstacles. |
+| `near-plane.test.ts`, `still-keys.test.ts`, ... | One small file per small rule of the picture and the loader. |
 | `gfx.test.ts`, `building-types.test.ts`, `custom.test.ts`, `dayarc.test.ts`, `music-tracks.test.ts`, ... | Presets, building-type traits, custom mode, time of day, track data. |
 
 (The descriptions above come from the files' first comment lines and names; I did not read every test body.)
@@ -676,13 +716,16 @@ Other scripts (by file header; one-off or topic checks, many named after tickets
 | `s6-07-tutorial.mjs`, `s6-08-story.mjs` | Tutorial steps and Fero pointing; story, subtitles, finale and credits. |
 | `s6-13-weather.mjs`, `s6-14-christmas.mjs`, `s6-53-winter.mjs` | A shot of every weather and its frame time; Christmas setting, market clear of traffic, finale; winter trees. |
 | `s6-23-settings.mjs`, `s6-30-freecam.mjs` | Graphics rows and presets survive reload; free camera limits and exact resume. |
+| `s16-corridor.mjs`, `s28-far.mjs`, `s28-rails.mjs` | City tiles on flights and in the finale; draw distance; rails that stay visible far away. |
+| `s26-burst.mjs`, `s26-attribute.mjs` | What flickers in the distance and which surface causes it. |
+| `s22-blizzard.mjs`, `s27-loaders.mjs` | The blizzard; the loading screens per season. |
 | `s24-pause-confirm.mjs` | The pause asks before Restart and Quit to menu throw a run away: mouse, keyboard, touch, Cancel, Esc, no block placed, pause opened again. |
 | `plot-run.mjs`, `newtown-run.mjs`, `district-life.mjs` | Scripted district runs, result screen, finished towers on the next plot. |
 | others (`s5-*`, `s6-*`, `*-shots.mjs`) | Screenshot and review tools for tickets. Not all are checks. |
 
 Soak = a long run (simulated minutes) that counts errors; here mostly of traffic.
 
-Screenshots go to `tests/browser/out*` (git-ignored). The 87 files there are a mix of checks and tools; I did not read all of them.
+Screenshots go to `tests/browser/out*` (git-ignored). The 115 scripts there are a mix of checks and tools; I did not read all of them.
 
 ---
 
@@ -701,10 +744,10 @@ Screenshots go to `tests/browser/out*` (git-ignored). The 87 files there are a m
 7. **Rules** (`CLAUDE.md`): deterministic physics; every external asset in `CREDITS.md`; original work only (no copied name, art, music, levels, rules);
    quality presets stay (Low must run on a phone); UI text English, in one place.
 
-### 8.2 Tasks S0001 to S0013
+### 8.2 Tasks S0001 to S0031
 
-Plans exist for S0001, S0002, S0005, S0006, S0007, S0009, S0010, S0013 in `work/plans/` of this tree. S0008 has a plan in the `s0008` worktree.
-S0003 and S0004 have tickets only. S0011 and S0012 appear only in `docs/BRIEF.md` (no plan or tickets found).
+Plans are in `work/plans/`, tickets in `work/tasks/`. Later tasks are small and have tickets only; S0015, S0016 (plan only), S0019, S0021 and S0022
+have no ticket folder, their record is the commits. Everything below is merged into `main`, except S0031, which is this refresh of the documents.
 
 | ID | One line |
 | --- | --- |
@@ -714,15 +757,31 @@ S0003 and S0004 have tickets only. S0011 and S0012 appear only in `docs/BRIEF.md
 | S0004 | Kosice polish: placement audit, Blender landmarks and house kit, trams, baked far facades, birds, street life, pixel UI, Business centre plot (20 tickets). |
 | S0005 | Live 3D menu with boot loader, plot flights, real relief from elevation data, the far city from OSM, DPMK buses, stops with people, the construction site (15 tickets). |
 | S0006 | A living, tidy Kosice: signals and bus lines, foreman Fero (model, tutorial, story), weather variety, Christmas Kosice, soundtrack per plot, graphics settings, free camera, pedestrians, Kulturpark rebuild, public build (about 57 tickets). |
-| S0007 | Roads and traffic: road plan from OSM lanes, new traffic simulation, buses and trams, parking, all plots, network capacity, bike route and old tram tracks (9 tickets; ticket 08 was still `claimed`). |
-| S0008 | Kosice buildings and places: Galeria car park and life, closed Aupark, casino and hotel, Dargov, monument square, Kulturpark ground, Urban mall (10 tickets; status of the build not verified). |
-| S0009 | Plots, camera and story: new plot order Terasa, Business centre, Kulturpark, Juzna trieda, Cathedral (targets 12/14/16/20/22), one start view and no camera jump, Fero's story, Prague and Tokyo out, author in credits. Tickets 01 to 04 are `done` in this tree. |
-| S0010 | Picture and weather: sharper picture, longer shadows on High, fog hides the crane and far city, smooth changes, whole city loaded for the finale. 4 tickets, `ready-for-agent` in this tree (planned, not built here). |
-| S0011 | Crane and blocks: wind cap per plot, new power "Steady", new crane model, new block textures. Only in the brief (no plan found). |
-| S0012 | Christmas Kosice bonus: opens after the epilogue, sleigh with Santa, holiday music, Fero's greeting. Only in the brief (no plan found). |
-| S0013 | Demo fixes: walk lamps agree with walkers, people on every crossing, Christmas loads before play, calm clouds. 4 tickets, `ready-for-agent` in this tree (the plan says it comes before S0009, S0010 and S0008; in other worktrees it may be further along: not verified). |
-
-Branch order noted in the plans: S0009 branched from the tip of S0013's branch; S0010 from S0009.
+| S0007 | Roads and traffic: road plan from OSM lanes, new traffic simulation, buses and trams, parking, all plots, network capacity, bike route and old tram tracks (9 tickets; ticket 08, busier streets, still says `claimed`). |
+| S0008 | Kosice buildings and places: Galeria car park and life, closed Aupark, casino and hotel, Dargov, monument square, Kulturpark ground, Urban mall (11 tickets). |
+| S0009 | Plots, camera and story: new plot order Terasa, Business centre, Kulturpark, Juzna trieda, Cathedral (targets 12/14/16/20/22), one start view and no camera jump, Fero's story, Prague and Tokyo out, author in credits. 5 tickets. |
+| S0010 | Picture and weather: sharper picture, longer shadows on High, fog hides the crane and far city, smooth changes, whole city loaded for the finale (4 tickets; in 03 one series of screenshots at the end of a run is still open). |
+| S0011 | Crane and blocks: the wind never takes the hook out of reach, the power "Steady", a new crane model, textures of the special blocks. |
+| S0012 | Christmas Kosice campaign: opens after the epilogue, its own story lines, snow on roofs, Santa's sleigh, holiday music. |
+| S0013 | Demo fixes: walk lamps agree with walkers, people on every crossing, Christmas loads before play, calm clouds. |
+| S0014 | The hidden "Thunder of Zeus" slot in the casino (play money). |
+| S0015 | Polish and speed: cascaded shadows and temporal anti-aliasing on High, walkers that avoid each other, faster start, fewer draw calls. |
+| S0016 | The detailed city between the plots, baked into tiles, for flights and the finale. |
+| S0017 | The finale and flights show the towers the player really built; fireworks and a snowy city at Christmas. |
+| S0018 | The Slovak documentation for the course (three PDFs). |
+| S0019 | Ambient occlusion without bands or ghosts; special blocks in the style of the plot. |
+| S0020 | DUETT I and II and the leasing building by Aupark. |
+| S0021 | One haze for every material, light of the finale, the crane behind the menu clear of the tower. |
+| S0022 | One snow system: calm festive snow and a gusting blizzard. |
+| S0023 | Review of the hand-made landmarks against photos (9 tickets). |
+| S0024 | The pause asks before it throws a run away. |
+| S0025 | The course documentation brought up to date (the retake of some screenshots is still open). |
+| S0026 | Less flicker in the distance (depth for the temporal anti-aliasing, near plane by height); Aupark's shops at night. |
+| S0027 | Loading screens and trees of the right season. |
+| S0028 | Tram rails visible from far away, haze on the cathedral, longer draw distance on flights and in the finale. |
+| S0029 | Even streets: one street surface for the plots and the city tiles, measured by tests. |
+| S0030 | Crane cables on High; texts of the plot loader. |
+| S0031 | Course documentation and this guide after S0026 to S0030. |
 
 ---
 
@@ -734,7 +793,7 @@ full control: custom shaders, instancing, post-processing. A big engine would be
 The version is pinned (r160) and vendored in `vendor/`, so the build does not change under me.
 
 **2. Why TypeScript?**
-The code grew to about 24 000 lines. Strict types catch mistakes when I change shared data (`types.ts`, `levels.ts`).
+The code grew to about 36 000 lines. Strict types catch mistakes when I change shared data (`types.ts`, `levels.ts`).
 `npm test` runs the type check before the unit tests. The migration was task S0003 (5 tickets).
 
 **3. Why a deterministic core?**
@@ -762,10 +821,10 @@ Landmarks stand at real positions. The data is ODbL, so it is credited in `CREDI
 **7. What about licences and originality?**
 Every external file is listed in `CREDITS.md` with source and licence (CC0 first; CC-BY with the exact credit lines; OSM is ODbL with attribution).
 Models are my own work built by Blender scripts. The brief says the project must be original: no name, art, music or rules copied
-from existing tower-stacking games. That is why City mode was removed (ADR 0002). The old working title still appears in places (the README and some comments).
+from existing tower-stacking games. That is why City mode was removed (ADR 0002). The old working title is still in a few places (the repository folder, the old storage keys `tb3d_*`, a made-up brand on a billboard in `textures.ts`).
 
 **8. How do you test?**
-Unit tests (Vitest, 55 files) on the pure core, plus the type check, with `npm test`.
+Unit tests (Vitest, 88 files) on the pure core, plus the type check, with `npm test`.
 Browser checks (Playwright) on the real game: audit of object placement, z-fighting (flicker) test, frame-time budget, traffic soaks, screenshot reviews.
 The audits fail the check if a house stands on a bike lane or surfaces overlap. I cannot claim that every check passes today, because I did not run them for this guide.
 
@@ -774,6 +833,8 @@ Brief, then grilling rounds, then a plan per task, then small tickets, one branc
 The repo also has agent definitions and a model-routing note: be ready to say honestly how you used AI tools in the work and what you reviewed yourself.
 
 **10. What is not finished, and what would you do next?**
-From the repo: S0010 (picture and weather polish) and S0013 (demo fixes) are planned in this tree; S0011 (Steady power, new crane) and S0012 (Christmas unlock rules)
-are only in the brief; S0007 ticket 08 was still claimed. Other cities (Prague, Tokyo) were dropped on purpose (ADR 0005).
-Known weak points to expect questions about: the README is out of date, the working title in places, `physics.ts` sits outside `core/` although it is pure.
+All planned tasks are built (section 8.2). Open by its ticket is a last point of S0007 08 (left-turn arrows and permissive left turns); a final playtest on a phone
+(S0001 31) is the developer's. Some old tickets still say open although later tasks covered them (birds, buses, Galeria, Kulturpark, deploy).
+Other cities (Prague, Tokyo) were dropped on purpose (ADR 0005).
+Known weak points to expect questions about: some streets are still uneven where the map data is (`tests/even-limits.json` holds the numbers),
+detail outside the plots exists only between them, `physics.ts` sits outside `core/` although it is pure, and `js/corridor.ts` is no longer used.
