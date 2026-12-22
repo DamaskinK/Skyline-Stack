@@ -374,9 +374,10 @@ Since S0009 02 every plot has the same distance, height and pitch; only the yaw 
 | `street-detail.ts` | Draws that street detail (kerbs, zebra paint, lights, name plates). | `buildStreetDetail`, `LightsHandle` | near-ring |
 | `core/street-surface.ts` | Everything drawn on the ground of the streets as one list (`plan.surface`): carriageways, junction fills, rounded corners, car parks, bays, track beds, footways, patches, street kerbs, lawn kerbs. The near ring and the tile bake both draw from it. | `streetSurface`, `roundCorners`, `cutBehindSite`, `dropStubs`, `openTo` | placement, near-ring, corridor-bake |
 | `core/street-outline.ts` | The outline of a set of overlapping street shapes; kerbs and rounded corners follow it. | `outline`, `ribbonShape`, `ringShape`, `wayEnds` | street-surface, road-even |
-| `core/surface-patches.ts` | Closes slits narrower than 0.8 m between ground surfaces. Too slow for the browser, so `scripts/road-patches.mjs` bakes the patches into the plot files. | `surfacePatches` | road-patches, corridor-bake |
+| `core/walk-ends.ts` | No pavement ends in the middle of a lawn: joins the ends of sidewalks and footways to the next pavement, street or wall, or leaves the strip out. Runs before anything is placed, for the near ring and the city tiles. | `joinPavements`, `endOf`, `SITE_CUT` | placement, road-even, road-layers |
+| `core/surface-patches.ts` | Closes slits narrower than 0.8 m between ground surfaces. Too slow for the browser, so `scripts/road-patches.mjs` bakes the patches into the plot files; a slit that crosses the line where the near ring hands over to the tiles comes from the tiles. | `surfacePatches` | road-patches, corridor-bake |
 | `core/tram-beds.ts` | The track beds as data: paved and grass runs, aprons. | `buildTramBeds` | street-surface, trams |
-| `core/road-even.ts`, `core/road-layers.ts` | Measures uneven streets (gaps, slivers, corners, kerb breaks, seams) on a plan or a city tile. | `measureEven`, `seams`, `layersOfPlan` | placement-audit, tests |
+| `core/road-even.ts`, `core/road-layers.ts` | Measures uneven streets (gaps, slivers, corners, kerb breaks, loose ends, seams) on a plan or a city tile. | `measureEven`, `seams`, `layersOfPlan` | placement-audit, tests |
 | `core/road-ends.ts` | Joins a service way to the road it leads to when the map ends it short. | `laneJoins` | core/street-surface |
 | `core/rail-width.ts`, `rail-width.ts` | A tram rail keeps a minimum width on screen: the rule, then the vertex shader. | `railScale`, `keepRailWidth` | trams, city-tiles |
 | `core/signals.ts` | Signal rules for trams and walkers: `walkOpen` is the "walk" lamp. | `walkOpen`, `stopAhead`, `walkNeed`, `walkerHold` | crossings, road-traffic, fx, trams |
@@ -396,6 +397,7 @@ Since S0009 02 every plot has the same distance, height and pitch; only the yaw 
 | File | What it does | Main exports | Used by |
 | --- | --- | --- | --- |
 | `fx.ts` | Particles (`FX`), the lightning that hits the tower, people who move into each new floor, and `People`: walkers, cyclists, dogs, crossing walkers, parked cars. | `FX`, `People`, `strikeBolt`, `makePerson`, `lifeCount` | main, game, level-scene, ui |
+| `low-batch.ts` | Low preset only: many small moving meshes of one material (people, dogs, bicycles, umbrellas, floors, finished towers, machines) and the particles drawn as one mesh each. The meshes stay in the scene; matrices go through a float texture. | `LiveBatch`, `drawTogether`, `SpriteBatch`, `installLowBatches` | fx, entities, construction-site, district-towers |
 | `people/figure.ts` | A low-poly person as one merged mesh; limbs swing in the vertex shader. | `buildFigure`, `makeFigureMaterial` | fx, passengers, landmarks/kulturpark |
 | `people/styles.ts` | Clothing styles per city (pure data). | `STYLES`, `styleFor`, `skinFor`, `dressForCold` | fx, passengers, figure |
 | `core/walker-steer.ts` | Steering of walkers: keep right, overtake, personal space. | `SteerNeighbor`, `SteerResult`, `LANE_OFFSET` | fx |
@@ -695,7 +697,7 @@ The two fonts of the UI, Press Start 2P (headings, numbers) and VT323 (text), ar
 | `crossings.test.ts`, `signals.test.ts`, `signal-heads.test.ts` | Zebra rules, walk lamps, signal heads agree with the cars. |
 | `lang.test.ts` | The three languages: same keys, no empty text, same numbers and names, plurals, letters the fonts have, the switch. |
 | `placement.test.ts`, `geometry-audit.test.ts`, `bed-gaps.test.ts`, `smooth-streets.test.ts` | Nothing stands where it cannot; kerbs, layers, overlaps; no gaps in beds. |
-| `even-roads.test.ts` | Rules of the street surface, and unevenness per plot, tile and seam against `tests/even-limits.json` (numbers may only go down). After a change of the street rules run `node scripts/road-patches.mjs kosice`, then `node scripts/build-osm-level.mjs kosice corridor`. |
+| `even-roads.test.ts` | Rules of the street surface, and unevenness per plot, tile and seam against `tests/even-limits.json` (numbers may only go down). After a change of the street rules run `node scripts/build-osm-level.mjs kosice corridor`, then `node scripts/road-patches.mjs kosice` (a slit on the line where a near ring hands over is taken from the tiles, so they come first). |
 | `flight-path.test.ts`, `intro-path.test.ts`, `menu-path.test.ts`, `freecam.test.ts`, `corridor.test.ts` | Camera paths are smooth, clear of buildings, and the same every time. |
 | `story.test.ts`, `tutorial.test.ts`, `typewriter.test.ts`, `foreman-pose.test.ts` | Story and tutorial rules and timing; Fero pose maths. |
 | `christmas.test.ts`, `winter-trees.test.ts` | Season rules, plan of stalls and garlands clear of obstacles. |

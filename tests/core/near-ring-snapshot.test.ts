@@ -29,18 +29,20 @@ const planHash = (id: string, without = false): string => {
 // S0020: three new footprints (duett-1, duett-2, csob-leasing). Without them the plan still has the S0015 hashes; on the other four plots only the list of landmarks grew.
 // S0023: the csob-view keep-clear strip; without it the hashes are still those of S0020. On Juzna it takes away the two trees in front of the leasing building's portal; on the other plots only the list of landmarks grew.
 // S0029: the drawn surface of the streets (`surface`), its kerbs and the baked patches. Without these three the plan is bit for bit the one before S0029 (`REST`, taken from the tree of S0028): no route, crossing or object moved.
+// S0033: the ends of the pavements (js/core/walk-ends.ts) changed both lists: sidewalks and footways are joined or left out, and what stands on the lawns beside them (trees, bushes, furniture) follows.
+// Streets, zebras, tram lines, stops and all routes are those of S0029; one crossing each on Kulturpark and Juzna has another width to wait on.
 const FROZEN: Record<string, string> = {
-  terasa: 'bda2757ef79258c5', 'hlavna-south': '9a3c33843c7870a3', kulturpark: '9fa8b25035e17623', juzna: '498a6f9d2a0719f6', cathedral: 'e3b200fd8744f32f',
+  terasa: '6e7a5502c58b5f69', 'hlavna-south': '3e66a945e84e833f', kulturpark: '04d772ccf40d8734', juzna: 'fff822e3f4e0316a', cathedral: 'fe4b5d299bf0eac8',
 };
 const REST: Record<string, string> = {
-  terasa: '03eae513f9369f95', 'hlavna-south': '01ccf9ab931bb3d9', kulturpark: '7545b61ad83e2814', juzna: '1a9b2787717b3dff', cathedral: 'b3e74352d0ea32cb',
+  terasa: '4d1139ab6298d228', 'hlavna-south': '10d5f7ad6ecbeae4', kulturpark: '11e346c059669928', juzna: '75d6c4defafdb4f6', cathedral: 'db267a282d71723d',
 };
 
 describe('near-ring plan snapshot (S0015 05)', () => {
   it.each(plots.map((p) => p.id))('%s: the plan is unchanged bit for bit', (id) => {
     expect(planHash(id)).toBe(FROZEN[id]);
   });
-  it.each(plots.map((p) => p.id))('%s: without the street surface it is the plan of S0028', (id) => {
+  it.each(plots.map((p) => p.id))('%s: without the street surface it is the frozen plan', (id) => {
     expect(planHash(id, true)).toBe(REST[id]);
   });
 });

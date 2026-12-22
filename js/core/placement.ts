@@ -24,7 +24,10 @@ import { planCrossings, planMarkings } from './street-detail.js';
 import { buildRoadPlan, dashPieces, ZEBRA_DEPTH } from './road-plan.js';
 import type { RoadPlan } from './road-plan.js';
 import { planParking } from './parking.js';
-import { asphaltTester, clipPath } from './path-clip.js';
+import { EXTRACT_CUT, joinPavements, SITE_CUT, ZEBRA_REACH } from './walk-ends.js';
+import type { Ground } from './walk-ends.js';
+import { insideTester, ribbonShape, ringShape } from './street-outline.js';
+import { asphaltTester, clipPath, WALK_REACH } from './path-clip.js';
 import { junctionFills, medianFills } from './junction-fill.js';
 import type { Detail, GivenCrossings } from './street-detail.js';
 import { streetSurface } from './street-surface.js';
@@ -508,6 +511,8 @@ export interface Plan {
   busStops: { x: number; z: number; rot: number; name: string }[];      // shelters at the real bus stops of the extract: centre, direction of the front (toward the street) and name
   paths: { p: Line; w: number }[];                    // the footways of the extract and the sidewalks as drawn: cut at every carriageway, junction fill and paved bed (js/core/path-clip.ts)
   fills: Ring[];                                       // junction asphalt beyond the road ribbons: rounded corners and width tapers (js/core/junction-fill.ts)
+  walkEnds?: { p: Line; w: number }[];                 // S0033 03: the last metres of pavements up to a wall, street or pavement (js/core/walk-ends.ts), drawn as footways
+  noWalks?: Set<OsmRoad>;                              // S0033 03: loose ends of footways of the extract that are not drawn (js/core/walk-ends.ts)
   bedFills: Ring[];                                    // paved tram-bed turnout aprons bridging nearby paved track beds across OSM switches (js/core/placement.ts)
   detail: Detail;                                      // kerbs, crossings, markings, manholes, traffic lights (js/core/street-detail.ts)
   placed: Placed[];                                    // every object above as a footprint, for the audit
@@ -552,7 +557,7 @@ export function trimCorners(osm: OsmExtract, pts: number[]): OsmExtract {
   }) };
 }
 
-export function planNearRing(osm000: OsmExtract, opts: { towers?: Circle[]; landmarks?: Ring[]; modelParks?: Ring[]; paved?: Ring[]; trims?: number[]; woods?: Ring[]; square?: SquareSpec | null; hide?: Set<string> | null; lots?: Ring[] } = {}): Plan {
+export function planNearRing(osm000: OsmExtract, opts: { towers?: Circle[]; landmarks?: Ring[]; modelParks?: Ring[]; paved?: Ring[]; trims?: number[]; woods?: Ring[]; square?: SquareSpec | null; hide?: Set<string> | null; lots?: Ring[]; keep?: { edge: (x: number, z: number) => boolean; line: (x: number, z: number) => boolean } } = {}): Plan {      // keep: where the ends of pavements are left alone (js/core/walk-ends.ts Ground; absent: along the border of the extract)
   const osm00: OsmExtract = opts.lots?.length ? { ...osm000, parking: [...(osm000.parking ?? []), ...opts.lots.map((p) => ({ p, pk: 'surface' }))] } : osm000;      // S0008 07: car parks a landmark model leaves to the plan
   const osmBase = carvePassages(trimCorners(stopBays(evenWidths(osm00)), opts.trims || [])).osm, towers = opts.towers || [], lms = opts.landmarks || [], kept = keptBuildings(osmBase, towers, lms);
   const osm0 = clearLandmarkPinch(osmBase, kept.map((i) => obs(osmBase.buildings[i].p)), lms.map(obs)), pad = planPad(osm0, kept, towers, lms);
@@ -618,6 +623,7 @@ export function planNearRing(osm000: OsmExtract, opts: { towers?: Circle[]; land
   applyFills(plan, bbIn, clearPlaza);
   const drawnRoads = osm.roads.filter((r) => r.k === 'main' || r.k === 'street' || r.k === 'lane').map((r) => ({ w: r.w, p: roadLine(r.p, r.w), box: ringBox(r.p) })), fillBoxes = plan.fills.map((f) => ringBox(f));
   kerbGaps((x, z) => drawnRoads.some((r) => x > r.box[0] - r.w && x < r.box[2] + r.w && z > r.box[1] - r.w && z < r.box[3] + r.w && pointLine(x, z, r.p) < r.w / 2) || plan.fills.some((f, i) => { const b = fillBoxes[i]; return x > b[0] && x < b[2] && z > b[1] && z < b[3] && pointInRing(f, x, z); }));      // (asphalt as drawn)
+  joinWalks(plan, opts.keep ?? { edge: (x, z) => Math.max(Math.abs(x), Math.abs(z)) > osm.half - EXTRACT_CUT });
   planPaths(plan);
   plan.alleys = planAlleys(osm.roads, site.buildings.map((b) => ({ r: b.r, box: b.box })));      // S0006 45: narrow ways between house walls
   // S0008 05: the round benches of the square are solid footprints before anything else is placed; their young trees, lamps and seated people follow
@@ -1004,11 +1010,27 @@ function applyFills(plan: Plan, bbIn: (x: number, z: number, m?: number) => bool
   }
 }
 
+/** S0033 03: no pavement ends in the middle of a lawn (js/core/walk-ends.ts): the planned sidewalks are joined, cut back or left out, and bits of paving take the other ends to their wall, street or pavement. */
+function joinWalks(plan: Plan, keep: Pick<Ground, 'edge' | 'line'>): void {
+  const { osm, site } = plan, rings = (l: { r: Ring }[] = []) => l.map((o) => ringShape('r', o.r)), P = padBox(site.pad), c = SITE_CUT;
+  const cars = osm.roads.filter((r) => r.k === 'main' || r.k === 'street' || r.k === 'lane'), foot = osm.roads.filter((r) => (r.k === 'walk' || r.k === 'path') && r.bike !== 2 && r.p.length >= 4), zebra = plan.detail.zebras;
+  const got = joinPavements([...foot.map((r) => ({ p: roadLine(r.p, r.w, false), w: r.w, made: false })), ...plan.walks.map((w) => ({ ...w, made: true }))], {
+    road: insideTester([...cars.map((r) => ribbonShape('c', roadLine(r.p, r.w), r.w)), ...plan.fills.map((f) => ringShape('f', f)), ...(osm.parking ?? []).filter((g) => g.pk !== 'underground' && Math.abs(polyArea(g.p)) > 40).map((g) => ringShape('l', g.p))]),
+    bed: insideTester((osm.rails ?? []).map((r) => ribbonShape('b', r.p, BED_W))), wall: insideTester([...rings(site.buildings), ...rings(site.landmarks), ...site.towers.map((t) => ringShape('t', boxRing(t.x, t.z, t.r, t.r, 0)))]),
+    water: insideTester([...rings(site.basins), ...rings(site.river)]), square: insideTester(rings(site.paved)), bike: insideTester(plan.bikeLanes.map((b) => ribbonShape('k', b.p, b.w))),
+    zebra: (x, z) => zebra.some((q) => Math.hypot(q.x - x, q.z - z) < q.w / 2 + 5 && pointInRing(boxRing(q.x, q.z, q.w / 2 + ZEBRA_REACH, ZEBRA_DEPTH / 2 + 0.5, q.rot), x, z)), edge: (x, z) => keep.edge(x, z) || (x > P[0] - c && x < P[2] + c && z > P[1] - c && z < P[3] + c), line: keep.line,
+  });
+  plan.noWalks = new Set(foot.filter((_, i) => !got.ways[i]));
+  plan.walks = [...got.ways.slice(foot.length).flatMap((q) => (q ? [{ p: q.p, w: q.w }] : []))];
+  plan.walkEnds = got.joins;
+  site.foot = [...site.foot.filter((s) => !s.walk), ...plan.walks.map((w, i) => ({ ...strip(w.p, w.w, 1001 + i), walk: true })), ...plan.walkEnds.map((w, i) => strip(w.p, w.w, 2001 + i))];
+}
+
 /** The footways and sidewalks that are drawn, off the asphalt (S0006 38). Cycleways (`bike === 2`) are drawn as red bike lanes, not cobble paths underneath. */
 function planPaths(plan: Plan): void {
   const on = asphaltTester(plan.osm.roads, plan.fills, plan.tramBeds, plan.bedFills), out: { p: Line; w: number }[] = [];
-  for (const r of plan.osm.roads) if ((r.k === 'walk' || r.k === 'path') && r.bike !== 2) for (const p of clipPath(roadLine(r.p, r.w, false), r.w, on)) out.push({ p, w: r.w });
-  for (const w of plan.walks) for (const p of clipPath(w.p, w.w, on)) out.push({ p, w: w.w });
+  for (const r of plan.osm.roads) if ((r.k === 'walk' || r.k === 'path') && r.bike !== 2 && !plan.noWalks?.has(r)) for (const p of clipPath(roadLine(r.p, r.w, false), r.w, on)) out.push({ p, w: r.w });
+  for (const w of [...plan.walks, ...(plan.walkEnds ?? [])]) for (const p of clipPath(w.p, w.w, on)) out.push({ p, w: w.w });
   plan.paths = out;
 }
 
@@ -1324,13 +1346,13 @@ function planStreetLife(osm: OsmExtract, plan: Plan, bbIn: (x: number, z: number
 /** The walking routes (S0006 40, 45): footways cut at bike lanes, the pedestrian lanes of Hlavna and the short footways of the alleys. Planned before the street life, so the cafe terraces keep clear of them. */
 function planWalkRoutes(osm: OsmExtract, plan: Plan): void {
   // walkers never use a bike lane (S0006 40): the footways of the extract are cut where they run on one (a footway drawn along a cycleway is the cycleway), and the pedestrian lanes of Hlavna are added
-  // S0006 36: and off every carriageway (a footway drawn along a street often runs inside its width): walkers cross a carriageway only on a zebra (`plan.crossings`); 1.6 m: the route, its 0.5 m side and the body
+  // S0006 36: and off every carriageway (a footway drawn along a street often runs inside its width): walkers cross a carriageway only on a zebra (`plan.crossings`), and clear by what a walker needs to step aside (WALK_REACH)
   const on0 = asphaltTester(osm.roads, plan.fills, plan.tramBeds);
   // S0007 01: on a plot drawn from its road plan a junction corner has a zebra only where OSM has a crossing, so a footway passing a corner fill keeps 0.6 m off it
   // (the sampled clip can let a sharp fill corner slip between two samples; an invented zebra used to cover those corners)
   const fillBoxes = plan.fills.map((f) => ringBox(f)), nearFill = (x: number, z: number): boolean => plan.fills.some((f, i) => { const b = fillBoxes[i]; return x > b[0] - 0.6 && x < b[2] + 0.6 && z > b[1] - 0.6 && z < b[3] + 0.6 && (pointInRing(f, x, z) || ringLine(f, [x, z, x + 0.01, z], b, 0.6) < 0.6); });
   const on = plan.roads ? (x: number, z: number, depth?: number): boolean => on0(x, z, depth) || nearFill(x, z) : on0;
-  const offAsphalt = (ls: Line[], minLen: number): Line[] => ls.flatMap((p) => clipPath(p, 1.6, on)).filter((p) => lineLen(p) >= minLen);
+  const offAsphalt = (ls: Line[], minLen: number): Line[] => ls.flatMap((p) => clipPath(p, 2 * WALK_REACH, on)).filter((p) => lineLen(p) >= minLen);
   const footways = offAsphalt(clipRoutes([...osm.roads.filter((r) => r.k === 'walk' || r.k === 'path').map((r) => r.p), ...plan.hlavnaWalks], plan.bikeLanes, 30), 30);
   // S0006 45: the short footways that are alleys are routes too (walkers use the alleys), the others need 30 m
   const alleyWays = offAsphalt(clipRoutes(plan.alleys.filter((a) => a.walk && a.way && lineLen(a.way) < 30).map((a) => a.way as Line), plan.bikeLanes, 10), 10);

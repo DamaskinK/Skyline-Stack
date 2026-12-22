@@ -7,6 +7,9 @@ import type { OsmRoad } from '../types.js';
 
 export const PATH_STEP = 1;           // m: a path is tested every metre
 export const PATH_MIN = 1.5;          // m: a piece shorter than this is dropped
+/** m: how far beside the line of a walking route its walkers go at most when they keep right and step aside for others. The routes are planned clear of the asphalt by as much
+ *  (js/core/placement.ts planWalkRoutes) and js/fx.ts holds the walkers to it: one number, so nobody steps off the kerb where a footway runs along a street (S0033 02). */
+export const WALK_REACH = 0.8;
 export const BED_PAVED_W = 3.2;       // m: width of a track bed (js/core/placement.ts BED_W)
 export interface PathPiece { p: Line; w: number }
 

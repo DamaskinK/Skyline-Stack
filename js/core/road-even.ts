@@ -9,6 +9,7 @@
 //   kerb     street kerbs: a break in the kerb along open street edge, a kerb off the edge, a loose piece shorter than KERB_MIN
 //   parkkerb a park kerb on a carriageway, track bed, cycleway, pavement or beside a street kerb
 //   lane     a cycleway that stops with nothing at its end
+//   walk     a pavement that stops with nothing hard at its end (S0033)
 //   lot      a car park no carriageway reaches
 //   seam     a street, pavement, bed or cycleway that does not run on across the border of two layers (`seams`)
 // Pure and deterministic, no Three.js. Frame: metres, x east, z south.
@@ -16,21 +17,24 @@ import { BoxGrid, pointInRing, pointLine, pointSeg, ringArea, ringBox, lineLengt
 import type { Box4, Line, Ring } from './geometry2d.js';
 import { CHAIN_TOL, ribbonQuads, ribbonShape, ringShape, outline, chainPieces, cornersOf, insideTester, wayEnds } from './street-outline.js';
 import type { Shape } from './street-outline.js';
+import { endOf } from './walk-ends.js';
 
 export const GAP = 0.8, CRUMB = 3, CORNER_DEG = 50, STEP = 0.2, KERB_MIN = 1.5, CELL = 0.125;
 export const S = { none: 0, lawn: 1, water: 2, square: 3, path: 4, road: 5, lot: 6, bed: 7, grass: 8, bike: 9, solid: 10 } as const;
 export type Surface = keyof typeof S;
 const NAME = Object.keys(S) as Surface[];
 const UNDER_KERB = 0.15;       // m from the middle line of a kerb: half its width (0.09) and half a cell
-export type EvenKind = 'gap' | 'sliver' | 'crumb' | 'corner' | 'step' | 'stub' | 'kerb' | 'parkkerb' | 'lane' | 'lot' | 'seam';
+export type EvenKind = 'gap' | 'sliver' | 'crumb' | 'corner' | 'step' | 'stub' | 'kerb' | 'parkkerb' | 'lane' | 'walk' | 'lot' | 'seam';
 export interface EvenFinding { kind: EvenKind; x: number; z: number; size: number; note: string }
 
 /** The ground layers of one piece of the city as they are drawn. `draw`: in drawing order (what comes later lies on top). */
 export interface StreetLayers {
   box: Box4;
   draw: { s: Surface; rings: Ring[] }[];
-  cars: { p: Line; w: number; street: boolean }[]; fills: Ring[]; corners: Ring[]; lots: Ring[]; bays?: Ring[]; beds: Ring[]; bikes: { p: Line; w: number }[];
+  cars: { p: Line; w: number; street: boolean }[]; fills: Ring[]; corners: Ring[]; lots: Ring[]; bays?: Ring[]; beds: Ring[]; bikes: { p: Line; w: number }[]; walks?: { p: Line; w: number }[];      // walks: the pavements and footways
   kerbs: number[][]; parkKerbs: number[][];       // straight pieces [x0, z0, x1, z1]
+  cut?: Box4;                                      // the cut round the construction site: a pavement ends there rightly
+  over?: number;                                   // m from the border of the box: from there on the next layer is on screen (CITY_TILES.seam), loose ends do not count
   zebras: Ring[]; solids: Ring[];                  // solids: houses, landmarks, the site: nothing is measured there
 }
 
@@ -234,6 +238,18 @@ function measureLines(L: StreetLayers, map: SurfaceMap, add: (kind: EvenKind, x:
       const near = [0.5, 1, 1.5, 2].map((d) => map.at(x + tx * d, z + tz * d));
       if (near.some((v) => v === S.road || v === S.bed || v === S.grass || v === S.solid || v === S.lot || v === -1) || onZebra(x + tx, z + tz) || onZebra(x + tx * 2, z + tz * 2)) continue;
       add('lane', x, z, b.w, `cycleway ends on ${NAME[near[0]]}`);
+    }
+  });
+  // pavements that stop with nothing at their end (S0033 03): nothing hard ahead, beside or under the last bit
+  const walks = L.walks ?? [], cut = L.cut, B = L.box, nearZebra = (x: number, z: number): boolean => L.zebras.some((r) => pointInRing(r, x, z) || pointLine(x, z, [...r, r[0], r[1]]) < 2), walkIn = insideTester(walks.map((q) => ribbonShape('walk', q.p, q.w))), bareAt = (x: number, z: number): boolean => { const v = map.at(x, z); return v === S.none || v === S.lawn; };
+  walks.forEach((q, qi) => {
+    const n = q.p.length; if (n < 4) return;
+    for (const last of [false, true]) {
+      const { x, z, tx, tz } = endOf(q.p, last), at = (u: number, d: number): [number, number] => [x - tz * u + tx * d, z + tx * u + tz * d];
+      if (L.over && (x < B[0] + L.over || x > B[2] - L.over || z < B[1] + L.over || z > B[3] - L.over)) continue;
+      if (cut && x > cut[0] && x < cut[2] && z > cut[1] && z < cut[3]) continue;
+      if (walkIn(x, z, (s) => s === qi) || nearZebra(x, z) || ![0.3, 0.5].every((d) => [-0.4, 0, 0.4].every((u) => bareAt(...at(u * q.w, d)))) || ![-1, 1].every((s) => bareAt(...at(s * (q.w / 2 + 0.4), -0.4)))) continue;
+      add('walk', x, z, q.w, `pavement ends on ${NAME[map.at(...at(0, 0.3))]}`);
     }
   });
   // car parks no carriageway reaches

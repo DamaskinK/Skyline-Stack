@@ -8,6 +8,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { camOffset } from './config.js';
 import { glowMats, GROUND_Y } from './world.js';
 import { settings } from './settings.js';
+import { drawTogether } from './low-batch.js';
 import { SiteLife } from './site-life.js';
 import { fitSiteOutline, type SiteOutline } from './core/site-outline.js';
 import { boxRing, ringRing } from './core/geometry2d.js';
@@ -215,6 +216,7 @@ function mergeStatic(g: THREE.Group): void {
   const exc = g.userData.excavator as { base: THREE.Object3D; links: { bar: THREE.Object3D; rod: THREE.Object3D }[] } | undefined;
   if (exc) { moving.add(exc.base); for (const l of exc.links) { moving.add(l.bar); moving.add(l.rod); } }
   if (g.userData.drum) moving.add(g.userData.drum as THREE.Object3D);
+  for (const o of moving) o.traverse((c) => { const m = c as THREE.Mesh; if (m.isMesh) drawTogether(m); });      // S0033: and what moves, in a second one
   g.updateMatrixWorld(true);
   const toSite = new THREE.Matrix4().copy(g.matrixWorld).invert(), groups = new Map<string, { mat: THREE.Material; parts: THREE.Mesh[] }>();
   const walk = (o: THREE.Object3D): void => {
