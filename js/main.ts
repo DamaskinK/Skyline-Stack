@@ -50,7 +50,6 @@ declare global {
   interface Window { __music: unknown; __sfx: unknown; __game: unknown; __CFG: unknown; __scene: unknown; __post: unknown; __menu: unknown; __freecam: unknown; __casino: unknown; __zeus: unknown }
 }
 
-const BOOT_HINTS = S.bootHints;
 const game = new Game();
 game.camera = camera;
 installZeus(game);   // S0014 01: the hidden slot; installed first so its capture handler sees the keys before the game's own
@@ -152,7 +151,7 @@ function render(rdt: number) {
   updateCrane(cx, cz, jibY, visHookX, visHookY, visHookZ, b && b.state === 'hang' ? b : null, b && bv ? bv.mesh : null, clock);
   const top = T && T.n ? T.top() : { x: cx, z: cz };
   const markerOn = !!(playing && b) && Math.max(Math.abs(b.x - top.x), Math.abs(b.z - top.z)) < CFG.W;
-  updateMarker(markerOn, b?.x ?? 0, T ? T.topY() + 0.02 : 0, b?.z ?? 0, ph.name === 'Fog' ? 0.45 : 0.22 + 0.2 * stormNow.storm);
+  updateMarker(markerOn, b?.x ?? 0, T ? T.topY() + 0.02 : 0, b?.z ?? 0, ph.kind === 'fog' ? 0.45 : 0.22 + 0.2 * stormNow.storm);
 
   // camera
   if (game.intro) {
@@ -260,8 +259,8 @@ requestAnimationFrame(frame);
 {
   const $boot = document.getElementById('boot') as HTMLElement, fill = $boot.querySelector('.bar i') as HTMLElement, hint = document.getElementById('bootHint') as HTMLElement;
   const bar = $boot.querySelector('.bar') as HTMLElement;
-  let hi = Math.floor(Math.random() * BOOT_HINTS.length); hint.textContent = BOOT_HINTS[hi];
-  const timer = setInterval(() => { hi = (hi + 1) % BOOT_HINTS.length; hint.textContent = BOOT_HINTS[hi]; }, 2600);
+  let hi = Math.floor(Math.random() * S.bootHints.length); hint.textContent = S.bootHints[hi];
+  const timer = setInterval(() => { hi = (hi + 1) % S.bootHints.length; hint.textContent = S.bootHints[hi]; }, 2600);
   let shown = 0;
   const setP = (p: number): void => { shown = Math.max(shown, p); fill.style.width = `${(shown * 100).toFixed(0)}%`; bar.setAttribute('aria-valuenow', String(Math.round(shown * 100))); };
   menuWorld.boot(game, setP).then(() => {

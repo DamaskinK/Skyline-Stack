@@ -12,6 +12,7 @@ const PROGRESS = 'skyline_progress_v3';
 const DISTRICT = campaign === 'xmas' ? XMAS_DISTRICT_KEY : 'skyline_district_v1';   // S0012 01: the Christmas campaign keeps its own progress and story lines
 const LAST_CITY = 'skyline_last_city_v1';
 export const NAME_KEY = 'skyline_name_v1';
+import { isLang, useLanguage } from './strings.js';
 import { PRESETS, effectiveGfx, sanitizeGfx, type Gfx } from './core/gfx.js';
 import type { DistrictProgress, PlotResult, EndlessEntry, Progress, QualityId, Settings } from './types.js';
 import { sanitize, recordLevel, recordEndless } from './core/stars.js';
@@ -24,7 +25,7 @@ import { sanitizeMode } from './core/christmas.js';
 import { sanitizeCustom, CUSTOM_KEY, type CustomConfig } from './core/custom.js';
 import { sanitizeDistrict, recordCityPlot, migrateFromLevels, cityProgress } from './core/district-progress.js';
 
-const DEFAULTS: Settings = { difficulty: 'normal', sfx: 0.7, music: 0.35, quality: 'medium', custom: false, gfx: { ...PRESETS.medium }, shake: true, hints: true, muted: false, camera: 0, xmas: 'off' };
+const DEFAULTS: Settings = { lang: 'en', difficulty: 'normal', sfx: 0.7, music: 0.35, quality: 'medium', custom: false, gfx: { ...PRESETS.medium }, shake: true, hints: true, muted: false, camera: 0, xmas: 'off' };
 
 function read(key: string): unknown { try { return JSON.parse(localStorage.getItem(key) ?? 'null'); } catch { return null; } }
 function write(key: string, v: unknown): void { try { localStorage.setItem(key, JSON.stringify(v)); } catch { /* storage blocked: settings last for this visit only */ } }
@@ -44,10 +45,14 @@ migrateOldKeys();
 
 export const settings: Settings = { ...DEFAULTS, ...((read(KEY) as Partial<Settings> | null) || {}) };
 if (!(settings.quality in PRESETS)) settings.quality = DEFAULTS.quality;
+if (!isLang(settings.lang)) settings.lang = DEFAULTS.lang;
 settings.xmas = sanitizeMode(settings.xmas); settings.custom = settings.custom === true; settings.gfx = sanitizeGfx(settings.gfx, PRESETS[settings.quality]);   // storage can hold anything
 const listeners: SettingsListener[] = [];
 export type SettingsListener = <K extends keyof Settings>(key: K, value: Settings[K]) => void;
 export function onSettings(fn: SettingsListener): void { listeners.push(fn); }
+// S0037: the texts are in the stored language before any module of the page shows one, and follow the setting at once
+useLanguage(settings.lang);
+onSettings((k) => { if (k === 'lang') useLanguage(settings.lang); });
 export function setSetting<K extends keyof Settings>(k: K, v: Settings[K]): void { settings[k] = v; write(KEY, settings); for (const fn of listeners) fn(k, v); }
 
 // Graphics (S0006 23). A preset copies its fields into `gfx`; changing one field keeps the rest and switches to Custom.

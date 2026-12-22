@@ -16,7 +16,7 @@ import { CFG, DIALOGUE, STORY, TUTORIAL } from './config.js';
 import { createDialogue, type Mood } from './dialogue-ui.js';
 import { Sfx } from './audio.js';
 import { Music } from './music.js';
-import { S } from './strings.js';
+import { S, onLanguage } from './strings.js';
 import { loadStorySeen, saveStorySeen, loadDistrictProgress, settings } from './settings.js';
 import { loadFreshGltf } from './assets.js';
 import { makePerson } from './fx.js';
@@ -63,9 +63,8 @@ export function createStory(game: Game) {
   // ── start-of-plot dialogue (#story) ──
   const storyEl = $('story'), storyBox = $('storyBox'), storyLine = $('storyLine'), storyTap = $('storyTap');
   const storyNext = $<HTMLButtonElement>('storyNext'), storySkip = $<HTMLButtonElement>('storySkip');
-  $('storyName').textContent = S.story.name;
-  storySkip.textContent = S.story.skip;
-  storyNext.textContent = S.story.go;
+  const labels = (): void => { $('storyName').textContent = S.story.name; storySkip.textContent = S.story.skip; storyNext.textContent = S.story.go; };
+  labels(); onLanguage(labels);   // no line of the story can be open while the language changes
 
   const dlg = createDialogue({ canvas: $<HTMLCanvasElement>('storyFig'), line: storyLine, panel: storyBox, spot: $('storySpot') });
   // one dialogue: the lines are said one after another (Next / Space / tap); the keys are stored as seen when it ends. `needsPlay`: it ends when the run is left (briefings); the epilogue plays on the result screen.
