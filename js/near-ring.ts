@@ -58,7 +58,7 @@ export const ROOF_COLORS = [0xb4573c, 0xa84c36, 0x9a5a44, 0x8a4a3a, 0xc0623f, 0x
 
 // ground heights: every layer a real step above the one below, plus a depth bias for the far distance
 export const LAYER = { ...LAYER_Y, plaza: GROUND_Y.walk };   // bike lanes and their paint sit above roads and footway
-export const BIAS = { urban: 1, park: 2, square: 3.8, water: 3, road: 4, lot: 4.5, bed: 5, path: 5.2, plaza: 7, basin: 9, bike: 6, mark: 8, oldtrack: 6.6 };   // the plaza top always wins over the flat layers around it
+export const BIAS = { urban: 1, park: 2, square: 3.8, water: 3, road: 4, lot: 4.5, bed: 5, path: 5.2, plaza: 7, basin: 9, bike: 6, mark: 8, oldtrack: 6.6, rail: 8 };   // the plaza top always wins over the flat layers around it
 const ROAD_KEYS = new Set<string>(['road', 'lot', 'mark', 'bike', 'oldtrack']);
 const CURB_COLOR = new THREE.Color(0xb9b4a8), RIM_COLOR = new THREE.Color(0xa8a498);
 
@@ -114,10 +114,12 @@ export function ribbon(b: Builder, p: number[], w: number, y: number, scale: num
   }
 }
 // a straight upright prism along an edge (width w, from y0 to y1), extended by w/2 at both ends so corners close; vertex-coloured
-export function stripe(b: Builder, x0: number, z0: number, x1: number, z1: number, w: number, y0: number, y1: number, color: THREE.Color): void {
+// `lateral` (S0028 01, tram rails): uv = the vertex's sideways offset from the middle line, so js/rail-width.ts can widen it
+export function stripe(b: Builder, x0: number, z0: number, x1: number, z1: number, w: number, y0: number, y1: number, color: THREE.Color, lateral = false): void {
   const dx = x1 - x0, dz = z1 - z0, l = Math.hypot(dx, dz); if (l < 1e-3) return;
   const ux = dx / l, uz = dz / l, nx = -uz * w / 2, nz = ux * w / 2, e = w / 2;
-  const a = [x0 - ux * e, z0 - uz * e], c = [x1 + ux * e, z1 + uz * e], k: UvFn = () => [0, 0];
+  const a = [x0 - ux * e, z0 - uz * e], c = [x1 + ux * e, z1 + uz * e];
+  const k: UvFn = lateral ? (p) => { const s = (p[0] - x0) * -uz + (p[2] - z0) * ux; return [-uz * s, ux * s]; } : () => [0, 0];
   const P = (q: number[], s: number, y: number): Vec => [q[0] + nx * s, y, q[1] + nz * s];
   const quad = (A: Vec, B: Vec, C: Vec, D: Vec, n: Vec) => { b.tri(A, B, C, n, k, color); b.tri(A, C, D, n, k, color); };
   quad(P(a, 1, y1), P(a, -1, y1), P(c, -1, y1), P(c, 1, y1), UP);
