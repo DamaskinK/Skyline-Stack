@@ -122,6 +122,7 @@ const consider = (e, ring, relation) => {
   let q = simplified(p); if (q.length < 6) return;
   if (areaOf(q) < 0) { const r = []; for (let i = q.length - 2; i >= 0; i -= 2) r.push(q[i], q[i + 1]); q = r; }    // positive shoelace area in (x, z): the outward normal of an edge is (dz, -dx)
   const b = t.building, lv = parseFloat(t['building:levels']) || 0, hh = parseFloat(t.height) || 0, year = parseInt(t.start_date, 10) || 0, name = t.name || '';
+  if (lv < 0 && !hh) return;                                             // S0028: only storeys below ground (an underground garage): nothing stands there
   const core = Math.hypot(cx - CORE_X, cz - CORE_Z) < CORE.r;
   let xs = q.filter((_, i) => i % 2 === 0), zs = q.filter((_, i) => i % 2 === 1), w = Math.max(...xs) - Math.min(...xs), d = Math.max(...zs) - Math.min(...zs);
   const aspect = Math.max(w, d) / Math.max(1, Math.min(w, d));

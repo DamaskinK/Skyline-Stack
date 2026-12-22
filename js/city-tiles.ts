@@ -23,6 +23,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CITY_TILES } from './config.js';
+import { farReach } from './core/far-sight.js';
 import { settings } from './settings.js';
 import { scene, glowMats } from './world.js';
 import { cityById } from './levels.js';
@@ -34,6 +35,8 @@ import {
   Builder, fillPoly, ribbon, stripe, layerMat, tile, pitchedRoof, rectAxis, hash, LAYER, BIAS,
   OLD_PALETTE, ROOF_COLORS, MID_PALETTE, BK_PALETTE, BK_ROOF, RS_PALETTE, RS_CLAD, OF_PALETTE, OF_FIN, groundTex, squareTex, settsTex,
 } from './near-ring.js';
+import { keepRailWidth, trackRailHeight } from './rail-width.js';
+import { RAIL } from './core/rail-width.js';
 import { PANEL_SCHEMES } from './house-kit.js';
 import { FacadeBuilder, addFacadeWall, facadesReady } from './baked-facades.js';
 import type { FacadeStyle } from './baked-facades.js';
@@ -215,7 +218,7 @@ function makeMats(kit: LevelAssets): Mats {
     lot: drape(layerMat(null, 'lot', { color: 0x3d3f44, ...surface('asphalt', 3, 0.9) }), { ground: true, uv: 9, key: 'lot' }),
     path: drape(layerMat(tile(sidewalkTex), 'path', { color: 0x9b968c, ...surface('cobble', 1.5, 1.1) }), { ground: true, uv: 3, key: 'path' }),
     bed: drape(layerMat(null, 'bed', { vertexColors: true, roughness: 1 }), { ground: true, key: 'bed' }),
-    mark: drape(layerMat(null, 'mark', { vertexColors: true, roughness: 0.85 }), { ground: true, key: 'mark' }),
+    mark: drape(keepRailWidth(layerMat(null, 'mark', { vertexColors: true, roughness: 0.85 })), { ground: true, key: 'mark' }),
     facade: facade && drape(facade, { ground: false, key: 'facade', fold: settings.quality === 'low' }),
     tiles: drape(tileMaterial(kit) ?? new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, color: 0xb4573c }), { ground: false, key: 'tiles' }),
     flats: drape(membraneMaterial(kit) ?? new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, color: 0xd8d6d0 }), { ground: false, key: 'flats' }),
@@ -466,7 +469,7 @@ function* buildChunk(c: number, list: TileData[]): Generator<void, Chunk | null>
       for (const r of t.curbs) { const p = P(r); for (let k = 0; k + 3 < p.length; k += 2) stripe(mk, p[k], p[k + 1], p[k + 2], p[k + 3], 0.3, 0, 0.14, CURB); }
       const pa = t.paint;
       for (let k = 0; k + 5 < pa.length; k += 6) { const hw = pa[k + 5] / 100; paintQuad(mk, X + pa[k] / q, Z + pa[k + 1] / q, pa[k + 2] / 1000, pa[k + 3] / 1000, pa[k + 4] / 100, hw, LAYER.mark, hw < 0.06 ? BAY_MARK : MARK); }
-      for (const r of t.rails) { const p = P(r); for (let k = 0; k + 3 < p.length; k += 2) stripe(mk, p[k], p[k + 1], p[k + 2], p[k + 3], 0.11, LAYER.bed, LAYER.bed + 0.09, STEEL); }
+      for (const r of t.rails) { const p = P(r); for (let k = 0; k + 3 < p.length; k += 2) stripe(mk, p[k], p[k + 1], p[k + 2], p[k + 3], RAIL.w, LAYER.bed, LAYER.bed + 0.09, STEEL, true); }
       for (const r of t.old) { const p = P(r); strip(mk, p, GAUGE + 0.5, LAYER.oldtrack, SETTS); for (const s of [-1, 1]) strip(mk, offsetLine(p, s * GAUGE / 2), 0.07, LAYER.oldtrack + 0.005, OLD_STEEL); }
       yield* pause();
     }
@@ -513,7 +516,9 @@ function* buildChunk(c: number, list: TileData[]): Generator<void, Chunk | null>
   add(sliced(road), M.road, 'ct-road', base); yield* pause();
   add(sliced(lot), M.lot, 'ct-lot', base); add(sliced(path), M.path, 'ct-path', base); yield* pause();
   add(sliced(bed), M.bed, 'ct-bed', base); yield* pause();
-  add(sliced(mk), M.mark, 'ct-mark', detail); yield* pause();
+  add(sliced(mk), M.mark, 'ct-mark', detail);
+  { const last = detail[detail.length - 1]; if (last?.name === 'ct-mark') trackRailHeight(last); }
+  yield* pause();
   if (M.facade && !F.empty) {
     const fm = F.mesh(new THREE.Group(), true, 'ct-facades');
     if (fm) {
@@ -640,14 +645,14 @@ export const CityTiles = {
     near.userData.clipped = hits.length;
   },
   /** Every frame: a few milliseconds of building in the background (not while a flight or the finale runs), and which chunks show. */
-  update(cam: THREE.Vector3, m: 'play' | 'flight' | 'finale'): void {
+  update(cam: THREE.Vector3, m: 'play' | 'flight' | 'finale', sight = 0): void {
     if (!root || !active) return;
     mode = m;
     if ((m === 'finale') !== longShadows && settings.quality !== 'low') setLongShadows(m === 'finale');
     for (const w of warmed.splice(0)) { w.frustumCulled = true; w.visible = visibleNow(w); }
     if (m === 'play') step(CITY_TILES.budget);
     camCity.set(cam.x + off.x, cam.y, cam.z + off.z);
-    const q = settings.quality, R = CITY_TILES.view[q] ?? CITY_TILES.view.high, D = CITY_TILES.detail[q] ?? 0;
+    const q = settings.quality, R = farReach(CITY_TILES.view[q] ?? CITY_TILES.view.high, CITY_TILES.flightView[q] ?? CITY_TILES.flightView.high, sight), D = farReach(CITY_TILES.detail[q] ?? 0, CITY_TILES.flightDetail[q] ?? 0, sight);
     let changed = false;
     for (const ch of chunks.values()) {
       const d = boxDist(chunkBox(ch.c), camCity.x, camCity.z), show = m === 'finale' || d < R, det = show && d < D;
@@ -678,7 +683,7 @@ export const CityTiles = {
   },
   /** The chunks a camera path (plot frame of the scene on screen) needs. */
   need(path: readonly { x: number; z: number }[], radius?: number): number[] {
-    const R = radius ?? CITY_TILES.view[settings.quality] ?? CITY_TILES.view.high;
+    const R = radius ?? CITY_TILES.flightView[settings.quality] ?? CITY_TILES.flightView.high;   // a flight's list: its far sight
     return chunksNear(path.map((p) => ({ x: p.x + off.x, z: p.z + off.z })), R);
   },
   all(): number[] { return Array.from({ length: chunkCount() }, (_, c) => c); },
