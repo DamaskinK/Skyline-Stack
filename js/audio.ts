@@ -10,17 +10,15 @@
 // Volumes come from settings. The music director lives in js/music.js.
 import { settings, onSettings } from './settings.js';
 import { loadManifest } from './assets.js';
-import type { Wind, WeatherCycle } from './types.js';
-
-type SfxLoopName = 'wind' | 'rain' | 'city';
-interface SfxLoop { s: { stop(): void }; f: BiquadFilterNode | null; g: GainNode; rec: boolean }
+import { WeatherSound } from './weather-sound.js';
+import type { SoundIn } from './core/weather-sound.js';
 
 class SfxEngine {
   ctx: AudioContext | null = null;
   // Nodes made by init(); every method that reads them runs after init() created the context.
   out!: DynamicsCompressorNode; fx!: GainNode; mus!: GainNode; analyser!: AnalyserNode; noiseBuf!: AudioBuffer;
   buffers: Record<string, AudioBuffer> = {};
-  loops: Partial<Record<SfxLoopName, SfxLoop>> = {};   // all three exist once init() has run
+  weatherSound: WeatherSound | null = null;   // S0036: every weather's own sound; made by init()
   menuTrack: AudioBuffer | undefined;
   sharedLoading = false;
   loadErrors: { message: string }[] | undefined;
@@ -39,21 +37,9 @@ class SfxEngine {
     this.noiseBuf = buf;
     this.analyser = c.createAnalyser(); this.analyser.fftSize = 2048; this.out.connect(this.analyser);   // for checks: rms()
     this.buffers = {};
-    this.loops = {};
-    this.startLoop('wind'); this.startLoop('rain'); this.startLoop('city');
+    this.weatherSound = new WeatherSound(c, this.fx, (id) => this.buffers[id]);
     this.loadShared();
     for (const fn of this.onReady) fn();
-  }
-  // Ambient loop: the recorded file when decoded, else filtered noise. Replacing a loop stops the old one.
-  startLoop(name: SfxLoopName): void {
-    const c = this.ctx as AudioContext, old = this.loops[name], rec = this.buffers[name];
-    if (old) { old.g.gain.cancelScheduledValues(0); old.g.gain.value = 0; try { old.s.stop(); } catch { /* already stopped */ } }
-    if (name === 'city' && !rec) { this.loops.city = { s: { stop() {} }, g: c.createGain(), f: null, rec: false }; return; }
-    const s = c.createBufferSource(); s.buffer = rec || this.noiseBuf; s.loop = true;
-    const f = c.createBiquadFilter();
-    f.type = name === 'rain' ? 'highpass' : 'lowpass'; f.frequency.value = rec ? (name === 'rain' ? 60 : 800) : (name === 'rain' ? 2500 : 400);
-    const g = c.createGain(); g.gain.value = 0; s.connect(f).connect(g).connect(this.fx); s.start();
-    this.loops[name] = { s, f, g, rec: !!rec };
   }
   // Fetch and decode the shared audio list. A file that fails stays out of `buffers` and its synth sound plays instead.
   async loadShared() {
@@ -65,7 +51,6 @@ class SfxEngine {
         const b = await this.decode(raw as ArrayBuffer);   // the shared manifest lists audio files only
         if (!b) return;
         if (id === 'menu') this.menuTrack = b; else this.buffers[id] = b;
-        if (id === 'wind' || id === 'rain' || id === 'city') this.startLoop(id);
       }));
       for (const fn of this.onShared) fn();
     } catch (e) { this.loadErrors = [{ message: e instanceof Error ? e.message : String(e) }]; }
@@ -137,7 +122,11 @@ class SfxEngine {
       this.tone(fr, 0.05 + Math.random() * 0.12, Math.random() < 0.5 ? 'triangle' : 'square', 0.03 + Math.random() * 0.05, fr * (0.9 + Math.random() * 0.2), w);
     }
   }
-  thunder() { if (!this.play('thunder', 1)) { this.noise(2.5, 180, 0.8); this.noise(0.3, 3000, 0.3, 'highpass'); } }
+  /** Thunder, `dist` metres away (S0036; 0: the strike on the tower). Far claps are darker, softer and roll in slowly. */
+  thunder(dist = 0) {
+    if (this.weatherSound?.thunder(dist)) return;
+    const k = dist > 0 ? 1 / (1 + dist / 700) : 1; this.noise(2.5, 180, 0.8 * k); if (k > 0.5) this.noise(0.3, 3000, 0.3 * k, 'highpass');
+  }
   rumble() { this.noise(1.2, 120, 0.25); }
   anchor() { this.tone(200, 0.5, 'triangle', 0.25, 420); }
   steady() { this.tone(330, 0.45, 'sine', 0.2, 520); this.tone(495, 0.35, 'triangle', 0.1, 660, 0.08); }
@@ -163,24 +152,18 @@ class SfxEngine {
       this.noise(0.05, 6800 + Math.random() * 1600, 0.016 * g, 'bandpass', when);
     });
   }
-  ambience(wind: Wind, ph: WeatherCycle, active: boolean): void {
-    if (!this.ctx) return; const t = this.ctx.currentTime, L = this.loops as Record<SfxLoopName, SfxLoop>;
-    const wr = L.wind.rec, rr = L.rain.rec;
-    L.wind.g.gain.setTargetAtTime(active ? Math.min(wr ? 0.9 : 0.35, (wr ? 0.1 : 0.02) + wind.speed * (wr ? 0.06 : 0.022)) : (wr ? 0.05 : 0.015), t, 0.3);
-    (L.wind.f as BiquadFilterNode).frequency.setTargetAtTime((wr ? 500 : 250) + wind.speed * (wr ? 220 : 45), t, 0.3);
-    L.rain.g.gain.setTargetAtTime(active && ph.rain ? (rr ? 0.55 : 0.09) : 0, t, 0.6);
-    // city ambience, quiet, in clear weather only (and a little in the menu)
-    const clear = ph.kind === 'clear';
-    L.city.g.gain.setTargetAtTime(L.city.rec && clear ? (active ? 0.16 : 0.09) : 0, t, 0.8);
-  }
+  /** S0036: the sound of the weather on show; every frame. The levels are SOUND in js/config.ts. */
+  weather(dt: number, now: SoundIn, instant = false): void { this.weatherSound?.update(dt, now, instant); }
   /** S0022: the howl of a blizzard over the wind loop: filtered noise that whistles round the tower, higher and louder with each gust. Synthesised, through the SFX bus. */
-  private howl: { bands: { f: BiquadFilterNode; g: GainNode }[] } | null = null;
+  private howl: { bands: { f: BiquadFilterNode; g: GainNode }[]; src: AudioBufferSourceNode | null; until: number } | null = null;
   blizzard(storm: number, gust: number, active: boolean, clock: number): void {
     const c = this.ctx; if (!c || (!this.howl && (storm < 0.01 || !active))) return;
     if (!this.howl) {
-      const src = c.createBufferSource(); src.buffer = this.noiseBuf; src.loop = true; src.start();
-      this.howl = { bands: [14, 20, 0.7].map((q) => { const f = c.createBiquadFilter(), g = c.createGain(); f.type = 'bandpass'; f.Q.value = q; g.gain.value = 0; src.connect(f).connect(g).connect(this.fx); return { f, g }; }) };
+      this.howl = { bands: [14, 20, 0.7].map((q) => { const f = c.createBiquadFilter(), g = c.createGain(); f.type = 'bandpass'; f.Q.value = q; g.gain.value = 0; f.connect(g).connect(this.fx); return { f, g }; }), src: null, until: 0 };
     }
+    // S0036: its noise runs only while it is heard
+    if (active && storm > 0.001) { this.howl.until = c.currentTime + 2.5; if (!this.howl.src) { const src = this.howl.src = c.createBufferSource(); src.buffer = this.noiseBuf; src.loop = true; for (const b of this.howl.bands) src.connect(b.f); src.start(); } }
+    else if (!this.howl.src) return; else if (c.currentTime > this.howl.until) { this.howl.src.stop(); this.howl.src.disconnect(); this.howl.src = null; return; }
     const t = c.currentTime, k = active ? storm : 0, w1 = Math.sin(clock * 0.9) * 0.5 + Math.sin(clock * 2.3 + 1) * 0.3, w2 = Math.sin(clock * 1.3 + 2) * 0.5 + Math.sin(clock * 3.1) * 0.25;
     const goals = [[300 + 330 * gust + 60 * w1, 0.25 + 1.25 * gust * (1 + 0.3 * w2)], [560 + 620 * gust + 110 * w2, 0.05 + 0.95 * gust * gust * (1 + 0.4 * w1)], [2600 + 2200 * gust, 0.012 + 0.05 * gust]];   // a deep moan, a whistle, and the hiss of the grains
     this.howl.bands.forEach((b, i) => { b.f.frequency.setTargetAtTime(goals[i][0], t, 0.25); b.g.gain.setTargetAtTime(goals[i][1] * k * 0.85, t, 0.3); });

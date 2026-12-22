@@ -8,12 +8,13 @@ import { winterPick, winterUsesLod, winterShown } from './core/winter-trees.js';
 import type { PlotView } from './core/winter-trees.js';
 import { xmasOn } from './christmas.js';
 import { stormU } from './storm-shader.js';
+import { airU, AIR_BEND, AIR_BEND_DECL } from './air-shader.js';
 
 const windTime = { value: 0 };
 export function swayMaterial<M extends THREE.Material>(mat: M, amp = 0.02): M {
   mat.onBeforeCompile = (sh) => {
-    sh.uniforms.uWind = windTime; Object.assign(sh.uniforms, stormU);
-    sh.vertexShader = 'uniform float uWind; uniform vec4 uBz; uniform vec4 uBzWind;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+    sh.uniforms.uWind = windTime; Object.assign(sh.uniforms, stormU, airU);
+    sh.vertexShader = AIR_BEND_DECL + 'uniform float uWind; uniform vec4 uBz; uniform vec4 uBzWind;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       #ifdef USE_INSTANCING
         float sw = max(transformed.y - 1.6, 0.0);
         float ph = uWind * 1.35 + instanceMatrix[3].x * 0.37 + instanceMatrix[3].z * 0.53;
@@ -23,7 +24,7 @@ export function swayMaterial<M extends THREE.Material>(mat: M, amp = 0.02): M {
           vec3 bzD = vec3(uBzWind.x, 0.0, uBzWind.y); float bzQ = dot(instanceMatrix[0].xyz, instanceMatrix[0].xyz);
           float bend = uBz.x * (0.025 + 0.075 * uBz.y + (0.012 + 0.02 * uBz.y) * (sin(ph * 4.1) + 0.6 * sin(ph * 7.3 + 1.0))) * sw;
           transformed.xz += vec2(dot(instanceMatrix[0].xyz, bzD), dot(instanceMatrix[2].xyz, bzD)) / sqrt(bzQ) * bend; transformed.y -= bend * bend * 0.2;
-        }
+        }${AIR_BEND}
       #endif`);
   };
   return mat;

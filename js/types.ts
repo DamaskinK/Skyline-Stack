@@ -16,6 +16,10 @@ export interface Weather {
   wet?: number;      // how wet the ground looks (puddles), 0..1
   snowy?: number;    // how white the ground and roofs go, 0..1
 }
+/** What moves in the air of a weather (S0036): shares 0..1, see AIR in js/config.ts. */
+export interface AirLook { rain: number; heavy: number; veil: number; bank: number; sand: number; shade: number; halo: number; leaf: number; streak: number; bend: number; heat: number }
+/** The layers the sound of the weather is mixed from (S0036): see SOUND in js/config.ts. */
+export type SoundLayer = 'city' | 'birds' | 'air' | 'wind' | 'low' | 'whistle' | 'fine' | 'rain' | 'drops' | 'hiss' | 'grains' | 'hush' | 'drip' | 'horn' | 'cicada';
 // The weather at a floor: a table row plus idx, mult (strength) and seg (unique number per segment run).
 export interface WeatherCycle extends Weather { idx: number; mult: number }
 export interface WeatherPhase extends WeatherCycle { seg: number }
