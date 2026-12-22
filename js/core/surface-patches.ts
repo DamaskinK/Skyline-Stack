@@ -3,9 +3,9 @@
 // (js/core/road-even.ts), finds the ground the eye would call a slit and returns rings to pave it with. The rings reach a little UNDER their neighbours (they are laid below the
 // footways and the asphalt, js/core/layers.ts), so the edges one sees are the smooth edges of the surfaces beside them. It costs a second or two per plot, so it runs
 // offline: scripts/road-patches.mjs writes the rings of a plot into its extract, scripts/corridor-bake.mjs those of a city tile. Pure and deterministic, no Three.js.
-import { CELL, S, blobs, dilate, opened, paint } from './road-even.js';
+import { CELL, CRUMB, GAP, S, blobs, dilate, opened, paint } from './road-even.js';
 import type { Blob, StreetLayers, SurfaceMap } from './road-even.js';
-import { BoxGrid, pointSeg, ringBox } from './geometry2d.js';
+import { BoxGrid, pointInRing, pointLine, pointSeg, ringArea, ringBox } from './geometry2d.js';
 import type { Ring } from './geometry2d.js';
 
 export type PatchKind = 'path' | 'road' | 'bed' | 'top';       // top: asphalt laid on the carriageways (a thread of pavement between two of them)
@@ -15,9 +15,50 @@ export const VERGE = 1.7;              // m: earth narrower than this between a 
 export const ISLAND = 160;             // m2: an earth island in the carriageway smaller than this is paved whole
 export const BED_ISLE = 60;            // m2: asphalt or ground enclosed by paved track beds smaller than this is bed too
 export const THREAD = 0.4;             // m: pavement or ground narrower than this between two carriageways is asphalt (no room for a kerb on either side)
+export const LEFT = 0.2;       // m2: a slit left after the first reading that is smaller than this is not worth a patch
 const UNDER = 0.3, BLOCK = 24, SPECK = 4;         // m: how far a patch reaches under its neighbours; the largest piece it is cut into; cells: a smaller slit is not worth a patch
 
-export function surfacePatches(L: StreetLayers): Patch[] {
+const drawn = (L: StreetLayers, l: Patch[]): StreetLayers => ({ ...L, draw: [...L.draw, ...l.map((q) => ({ s: q.k === 'path' ? 'path' as const : q.k === 'bed' ? 'bed' as const : 'road' as const, rings: [q.p] }))] });
+/** `border`: for a plot, the patches of the tiles round it (its own frame) and the half size of the square its near ring draws. */
+export function surfacePatches(L: StreetLayers, border?: { tile: Patch[]; h: number }): Patch[] {
+  const on = (b: number[]): boolean => !!border && Math.max(-b[0], -b[1], b[2], b[3]) > border.h - 0.3 && Math.max(b[0], b[1], -b[2], -b[3]) < border.h + 0.3;       // on the line where the ring hands over
+  let first = patchesOf(L);
+  if (border) {
+    const at = patchesAtBorder(first, border.tile, border.h); first = at.patches;
+    first = [...first, ...patchesOf(drawn(L, first)).filter((q) => { const b = ringBox(q.p); return (!on(b) || Math.abs(ringArea(q.p)) > 1.5) && at.gone.some((o) => b[0] < o[2] && o[0] < b[2] && b[1] < o[3] && o[1] < b[3] && (b[0] + b[2]) / 2 > o[0] && (b[0] + b[2]) / 2 < o[2] && (b[1] + b[3]) / 2 > o[1] && (b[1] + b[3]) / 2 < o[3]); })];       // the rest of a slit whose other part now comes from the tile (on the line itself no crumbs: the tile has none there)
+  }
+  const out = [...first];
+  // what the smoothed edges of these patches leave open between themselves and their neighbours is read once more and closed (S0033 03)
+  const map = paint(drawn(L, first)), { a, nx, nz } = map, bare = new Uint8Array(a.length), left = new Uint8Array(a.length);
+  for (let i = 0; i < a.length; i++) bare[i] = a[i] === S.none || a[i] === S.lawn ? 1 : 0;
+  const stones = new BoxGrid<number[]>(4); for (const k of L.parkKerbs) stones.add(k, ringBox(k), 0.35);       // (a thread of lawn behind the kerb of a park stays lawn)
+  const kerbed = (c: number): boolean => { const x = L.box[0] + (c % nx + 0.5) * CELL, z = L.box[1] + (Math.floor(c / nx) + 0.5) * CELL; return stones.some(x, z, x, z, (k) => pointSeg(x, z, k[0], k[1], k[2], k[3]) < 0.35); };
+  const wide = opened(bare, nx, nz, GAP / 2 / CELL), thin = new Uint8Array(a.length); for (let i = 0; i < a.length; i++) thin[i] = bare[i] && !wide[i] ? 1 : 0;
+  for (const b of blobs(thin, map, Math.ceil(LEFT / CELL / CELL))) if (well(L, b) && !on(b.box) && ![...b.next].some(([k, n]) => k === S.solid && n > 2) && (b.next.get(S.path) ?? 0) + (b.next.get(S.square) ?? 0) > 0 && !b.cells.some(kerbed)) for (const c of b.cells) left[c] = 1;
+  const grown = dilate(left, nx, nz, 1); for (let i = 0; i < a.length; i++) if (grown[i] && bare[i] && !left[i]) grown[i] = 0;
+  for (const r of traceRings(grown, map)) out.push({ k: 'path', p: r });
+  return out;
+}
+const DEEP = 24;       // m: how far inside the hand-over line a slit still belongs to it
+/** The patches of a plot with every slit that crosses the line where its near ring hands over to the tiles (the square of half size `h`) as the tiles have it (`tile`, plot frame):
+ *  the extract of the plot ends a few metres past that line, so only the tile sees such a slit whole (S0033 03). */
+function patchesAtBorder(own: Patch[], tile: Patch[], h: number): { patches: Patch[]; gone: number[][] } {
+  const box = (q: Patch): number[] => ringBox(q.p), meet = (a: number[], b: number[], m = 0.05): boolean => a[0] < b[2] + m && b[0] < a[2] + m && a[1] < b[3] + m && b[1] < a[3] + m;
+  const far = (b: number[]): number => Math.max(-b[0], -b[1], b[2], b[3]), least = (lo: number, hi: number): number => (lo > 0 ? lo : hi < 0 ? -hi : 0);       // the furthest and the nearest a box is from the middle, as squares
+  const near = (b: number[]): number => Math.max(least(b[0], b[2]), least(b[1], b[3])), close = (p: Ring, q: Ring): boolean => { const l = [...q, q[0], q[1]]; for (let i = 0; i < p.length; i += 2) if (pointInRing(q, p[i], p[i + 1]) || pointLine(p[i], p[i + 1], l) < 0.15) return true; return false; };
+  /** The rings on the line and all that hang on them, not deeper than DEEP. */
+  const group = (list: Patch[], also: number[][] = []): Set<Patch> => {
+    const L = list.map((q) => ({ q, b: box(q) })).filter(({ b }) => far(b) > h - DEEP && near(b) < h + 1), got = new Set<Patch>(), st = L.filter(({ b }) => (far(b) > h - 0.3 && near(b) < h + 0.3) || also.some((o) => meet(b, o)));
+    st.forEach(({ q }) => got.add(q));
+    while (st.length) { const c = st.pop() as { q: Patch; b: number[] }; for (const o of L) if (!got.has(o.q) && meet(c.b, o.b) && (close(c.q.p, o.q.p) || close(o.q.p, c.q.p))) { got.add(o.q); st.push(o); } }
+    return got;
+  };
+  const gone = group(own), come = group(tile, [...gone].map(box));
+  return { patches: [...own.filter((q) => !gone.has(q)), ...tile.filter((q) => come.has(q))], gone: [...gone].map(box) };
+}
+/** Seen whole: a piece that reaches to the border of the box is cut off there, and the layer on the other side would judge it differently. */
+const well = (L: StreetLayers, b: Blob): boolean => b.box[0] > L.box[0] + 1 && b.box[1] > L.box[1] + 1 && b.box[2] < L.box[2] - 1 && b.box[3] < L.box[3] - 1;
+function patchesOf(L: StreetLayers): Patch[] {
   const map = paint(L), { a, nx, nz } = map, N = a.length, ca = CELL * CELL, out: Patch[] = [];
   const set = (f: (v: number) => boolean): Uint8Array => { const o = new Uint8Array(N); for (let i = 0; i < N; i++) if (f(a[i])) o[i] = 1; return o; };
   const minus = (p: Uint8Array, q: Uint8Array): Uint8Array => { const o = new Uint8Array(N); for (let i = 0; i < N; i++) o[i] = p[i] && !q[i] ? 1 : 0; return o; };
@@ -62,11 +103,17 @@ export function surfacePatches(L: StreetLayers): Patch[] {
   // a thread of car park between two pavements
   for (const b of narrow(set((v) => v === S.lot), SLIT)) if (share(b, S.path, S.square, S.none) > 0.75 && share(b, S.road) < 0.1) put(b, 'path');
   // earth between a pavement and the kerb, and earth islands in the carriageway
+  const slits = want.path.slice();
   for (const b of narrow(earth, VERGE)) if (share(b, S.path) > 0.12 && share(b, S.road, S.lot, S.bed, S.bike) > 0.12) put(b, 'path');
   for (const b of blobs(earth, map)) if (b.cells.length * ca < ISLAND && b.box[0] > L.box[0] + 1 && b.box[1] > L.box[1] + 1 && b.box[2] < L.box[2] - 1 && b.box[3] < L.box[3] - 1 && share(b, S.road, S.bed, S.lot) > 0.35 && share(b, S.solid, S.lawn) < 0.12) put(b, 'path');
   for (const b of blobs(set((v) => v !== S.bed && v !== S.solid && v !== S.bike), map)) if (b.cells.length * ca < BED_ISLE && share(b, S.bed) > 0.93) put(b, 'bed');
   // tiny bits of ground left over
   for (const b of blobs(bare, map)) if (b.cells.length * ca < 3 && share(b, S.solid) < 0.3) put(b, share(b, S.path, S.square) > 0.1 || b.cells.filter(byKerb).length > b.cells.length * 0.4 ? 'path' : 'road');
+  // that paving does not run out into open earth as a thread, and no patch is a crumb of its own on open earth (S0033 03)
+  const paving = (): Uint8Array => { const o = new Uint8Array(N); for (let i = 0; i < N; i++) o[i] = want.path[i] || a[i] === S.path || a[i] === S.square ? 1 : 0; return o; }, all = paving();
+  for (const b of blobs(minus(all, opened(all, nx, nz, GAP / 2 / CELL)), map)) if (well(L, b) && share(b, S.none) > 0.15 && b.cells.filter((c) => want.path[c] && !slits[c]).length > b.cells.length / 2) for (const c of b.cells) if (!slits[c]) want.path[c] = 0;
+  const slit = minus(bare, opened(bare, nx, nz, GAP / 2 / CELL)), open = (b: Blob): boolean => b.cells.filter((c) => slit[c]).length < 0.32 / ca;       // (what closes a slit stays)
+  for (const b of blobs(paving(), map)) if (well(L, b) && open(b) && b.cells.length * ca < CRUMB && share(b, S.none, S.lawn) > 0.15 && b.cells.every((c) => want.path[c])) for (const c of b.cells) want.path[c] = 0;
   for (const k of ['path', 'road', 'bed', 'top'] as const) {
     const w = want[k], wide = dilate(w, nx, nz, UNDER / CELL), near = dilate(w, nx, nz, 1);       // (a pavement lies on a car park, so there a patch stops at the edge)
     for (let i = 0; i < N; i++) if (wide[i] && !w[i] && (bare[i] || a[i] === S.water || (k === 'bed' && a[i] !== S.bed) || (k === 'top' && a[i] !== S.road) || (k !== 'bed' && a[i] === S.square) || (k === 'path' && a[i] === S.lot && !near[i]))) wide[i] = 0;       // under the neighbours only (a bed patch lies on the bed layer: it reaches over beds only; a top patch over carriageways)

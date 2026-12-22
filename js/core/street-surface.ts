@@ -333,7 +333,7 @@ export function streetSurface(plan: Plan): StreetSurface {
     flush();
   }
   // ── footways ──
-  const paths = [...osm.roads.filter((r) => (r.k === 'walk' || r.k === 'path') && r.bike !== 2 && r.p.length >= 4).map((r) => ({ p: roadLine(r.p, r.w, false), w: r.w })), ...plan.walks.filter((w) => w.p.length >= 4).map((w) => ({ p: w.p, w: w.w }))]
+  const paths = [...osm.roads.filter((r) => (r.k === 'walk' || r.k === 'path') && r.bike !== 2 && r.p.length >= 4 && !plan.noWalks?.has(r)).map((r) => ({ p: roadLine(r.p, r.w, false), w: r.w })), ...[...plan.walks, ...(plan.walkEnds ?? [])].filter((w) => w.p.length >= 4).map((w) => ({ p: w.p, w: w.w }))]
     .filter((q) => !insideSquare(plan, q.p));
   const over: StreetSurface['over'] = [];
   const grass = insideTester([...beds.runs.filter((b) => !b.paved).flatMap((b) => ribbonQuads(b.p, 2 * BED_HALF)), ...beds.grassAprons].map((r) => ringShape('g', r))), pavedBed = insideTester([...beds.runs.filter((b) => b.paved).flatMap((b) => ribbonQuads(b.p, 2 * BED_HALF)), ...beds.pavedAprons].map((r) => ringShape('b', r)));
@@ -409,7 +409,7 @@ function parkKerbs(plan: Plan, s: StreetSurface, chains: ChainPt[][]): number[][
     for (let i = 0; i < n; i++) {
       const j = (i + 1) % n, x0 = g.p[2 * i], z0 = g.p[2 * i + 1], x1 = g.p[2 * j], z1 = g.p[2 * j + 1], l = Math.hypot(x1 - x0, z1 - z0); if (l < 0.02) continue;
       const nx = (z1 - z0) / l * (ccw ? 1 : -1), nz = -(x1 - x0) / l * (ccw ? 1 : -1);       // out of the park
-      const off = (x: number, z: number): boolean => (!!P && Math.abs(x) < 14.6 && Math.abs(z) < 14.6) || inPark(x + nx * 0.05, z + nz * 0.05, (k) => k === gi) || hard(x - nx * 0.25, z - nz * 0.25) || walls(x, z)
+      const off = (x: number, z: number): boolean => (!!P && Math.abs(x) < 14.6 && Math.abs(z) < 14.6) || inPark(x + nx * 0.05, z + nz * 0.05, (k) => k === gi) || hard(x - nx * 0.25, z - nz * 0.25) || hard(x - nx * 0.5, z - nz * 0.5) || walls(x, z)
         || edges.some(x, z, x, z, (e) => pointSeg(x, z, e[0], e[1], e[2], e[3]) < 0.7);
       // where a footway covers the edge, the kerb goes on along the footway: `depth` is how far into the lawn (-1: no kerb here; a thread of lawn under a metre wide has none)
       const depth = (x: number, z: number): number => { if (!onPath(x - nx * 0.25, z - nz * 0.25)) return -1; for (let d = 0.05; d <= LAWN_IN; d += 0.05) { const px = x - nx * d, pz = z - nz * d; if (!hard(px - nx * 0.25, pz - nz * 0.25)) return off(px, pz) || ![0.25, 0.6, 1].every((q) => inPark(px - nx * q, pz - nz * q) && !hard(px - nx * q, pz - nz * q)) ? -1 : d; } return -1; };

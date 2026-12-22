@@ -91,6 +91,7 @@ export { nearRingSites, modelParkRings, pavedRings, buildingTrims, woodRings, bu
 export { roadLine, pointLine, pointInRing, ringArea, offsetLine, boxRing, packRing } from './js/core/geometry2d.ts';
 export { GRID, tileBox } from './js/core/city-tiles.ts';
 export { layersOfPlan } from './js/core/road-layers.ts';
+export { EXTRACT_CUT } from './js/core/walk-ends.ts';
 export { surfacePatches } from './js/core/surface-patches.ts';
 export { LEVELS } from './js/levels.ts';`,
       resolveDir: root, loader: 'ts',
@@ -133,11 +134,16 @@ export { LEVELS } from './js/levels.ts';`,
     const plan = K.planNearRing(osm, {
       towers: plots.map((p) => ({ x: p.x - O.x, z: p.z - O.z, r: K.TOWER_R })), landmarks: sites.landmarks, lots: sites.lots, modelParks: K.modelParkRings('kosice', O),
       paved: K.pavedRings('kosice', O), trims: K.buildingTrims('kosice', O), woods: K.woodRings('kosice', O), square: K.squareSpec('kosice', O),
+      // S0033 03: where a tile and its neighbours, or a tile and a near ring (it hands over EXTRACT_CUT inside PLOT_HALF, and what lies between is cut off in its extract), must decide alike about the ends of pavements
+      keep: {
+        edge: (x, z) => { const X = x + O.x, Z = z + O.z, e = K.EXTRACT_CUT; return X < C[0] + e || X > C[2] - e || Z < C[1] + e || Z > C[3] - e || plots.some((p) => { const d = Math.max(Math.abs(X - p.x), Math.abs(Z - p.z)); return d > PLOT_HALF - e && d < PLOT_HALF; }); },
+        line: (x, z) => { const u = (x + O.x - B[0]) / (B[2] - B[0]), v = (z + O.z - B[1]) / (B[3] - B[1]); return Math.abs(u - Math.round(u)) * (B[2] - B[0]) < 2 || Math.abs(v - Math.round(v)) * (B[3] - B[1]) < 2; },
+      },
     });
     const P = plan.osm, d = plan.detail, own = (x, z) => inBox(B, x + O.x, z + O.z), touches = (p, m = 0) => hit(boxOf(p.map((v, k) => (k % 2 ? v + O.z : v + O.x))), [B[0] - m, B[1] - m, B[2] + m, B[3] + m]);       // m: how far the thing reaches to either side of its line (S0029: a street whose centre line runs just outside the tile was cut along the border)
     const t = { v: 1, i, j, box: B, source: zone.source };
     // the ground of the streets as the near ring draws it (js/core/street-surface.ts, S0029): carriageways [width, 1 street / 0 service way], fills, corners, footways, the bits of them on grass beds
-    const S = plan.surface, L = K.layersOfPlan(plan), wide = 12;
+    const S = plan.surface, L = K.layersOfPlan(plan), wide = 48;       // m: read so far round the tile, a slit that crosses the border is seen whole from both sides (S0033 03)
     L.box = [B[0] - O.x - wide, B[1] - O.z - wide, B[2] - O.x + wide, B[3] - O.z + wide];
     t.patches = K.surfacePatches(L).filter((g) => touches(g.p)).map((g) => [['path', 'road', 'bed', 'top'].indexOf(g.k), ...back(g.p)]);
     t.car = S.cars.filter((r) => touches(r.p, r.w / 2)).map((r) => [r2(r.w), r.street ? 1 : 0, ...back(r.p)]);

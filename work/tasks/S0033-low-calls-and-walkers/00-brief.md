@@ -4,7 +4,7 @@
 
 - [x] 1. Low at 265 draw calls or fewer everywhere
 - [x] 2. The walker of Juzna stays off the asphalt
-- [ ] 3. No pavement ends in the middle of a lawn
+- [x] 3. No pavement ends in the middle of a lawn (near rings; one is left, and 74 in the tiles, see below)
 
 Known open points from the hand-off of 2026-12-22. One commit per part.
 
@@ -63,3 +63,27 @@ of the cars, the crossings and the limits of the check are untouched. `tests/cor
 | Low, after | 0 | 0 | 0 |
 
 Every other counter of the check is 0 too, before and after.
+
+### Part 3: loose ends of pavements
+
+Cause: a planned sidewalk was cut where something stood in its way and then ended there, and the footways of OpenStreetMap often stop short of what they lead to. The rule for every loose
+end (`js/core/walk-ends.ts`): not drawn as far as another pavement runs beside it; else on to the next pavement, street or wall within 8 m; else cut back to the last pavement or crossing it
+touches, or left out. It runs before anything is placed, for the near rings and the tiles. Streets, zebras, tram lines, stops and all routes are the same as before.
+
+Two sides of a border must decide alike. Along the borders of tiles, and in the 12 m where a near ring hands over to them, pavements are left as they are. The tiles read slits 48 m past
+their border instead of 12, and a slit on the hand-over line comes whole from the tile. So the order is now: first `build-osm-level.mjs kosice corridor`, then `road-patches.mjs kosice`.
+
+| `tests/even-limits.json`, before / after | Terasa | Hlavna south | Kulturpark | Juzna | Cathedral | tiles (not limited) |
+|---|---:|---:|---:|---:|---:|---:|
+| loose ends (new kind `walk`; before: main, same measure) | 137 / 2 | 78 / 3 | 175 / 4 | 113 / 5 | 73 / 8 | 2705 / 242 |
+| of them on lawn | | 1 after | | | | 727 / 74 |
+| gap | 7 / 3 | 3 / 3 | 2 / 2 | 13 / 5 | 0 / 0 | 150 / 78 |
+| crumb | 14 / 8 | 18 / 14 | 16 / 11 | 10 / 9 | 4 / 3 | 313 / 205 |
+| sliver | 23 / 22 | 33 / 33 | 25 / 20 | 25 / 21 | 16 / 12 | 501 / 452 |
+| parkkerb | 13 / 5 | 14 / 12 | 27 / 27 | 14 / 7 | 7 / 7 | 645 / 361 |
+| seams to the tiles | 18 / 10 | 15 / 10 | 4 / 4 | 10 / 3 | 5 / 4 | tile to tile 32 / 23 |
+
+The other kinds are unchanged on the plots; in the tiles `kerb` is 394 (393).
+
+Left: on the plots all but one (Hlavna south (133.8, -137.2), on lawn) are dead ends of OpenStreetMap on paved ground. In the tiles 74 still end on a lawn: 36 in the open,
+10 under a near ring (seen only from another plot or in a flight) and 28 along the borders, where pavements are left alone, e.g. Terasa (190, 245), 7 m past the hand-over. Changing them there too left 52, but broke the seams (Cathedral 8, limit 5), so that was taken back.
