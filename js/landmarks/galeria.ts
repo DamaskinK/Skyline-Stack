@@ -13,6 +13,7 @@ import { windClock } from '../vegetation.js';
 import { buildFigure } from '../people/figure.js';
 import type { Outfit } from '../people/styles.js';
 import { goesAt } from '../draw-ranges.js';
+import { KOSICE_YARDS } from '../core/landmark-sites.js';
 import {
   GALERIA_ORIGIN, GALERIA_TH, GALERIA_BENCHES, GALERIA_FLOWER_BOXES, GALERIA_BIKE_RACKS, GALERIA_FLAGS, GALERIA_BINS,
   SHOPPER_PATHS, SHOPPER_COUNT, shoppersAt,
@@ -42,7 +43,7 @@ export const clearance = [
 
 /** For the far ring: footprints and heights in the city frame; it drops its own OSM buildings that touch these rings. */
 export function landmarkFootprints(rings: Record<string, number[]>): { id: string; ring: number[]; h: number }[] {
-  return (Object.keys(ORIGIN) as Id[]).filter((id) => rings[FOOT[id]]).map((id) => ({ id: NAME[id], ring: rings[FOOT[id]], h: HEIGHT[id] }));
+  return (Object.keys(ORIGIN) as Id[]).filter((id) => rings[FOOT[id]]).map((id) => ({ id: NAME[id], ring: rings[FOOT[id]], h: HEIGHT[id] })).concat(KOSICE_YARDS.map((ring, i) => ({ id: `yard-${i}`, ring, h: 0 })));      // S0041: nor in the loading bay
 }
 
 // ── Plaza furniture & props: one merged vertex-coloured mesh (1 draw call within LOD range, 0 beyond) ──

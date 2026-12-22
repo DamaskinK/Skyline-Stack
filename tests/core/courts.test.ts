@@ -2,7 +2,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { clearCourts, liesIn, walled, without, withoutAll } from '../../js/core/courts.js';
-import { boxRing, pointInRing, pointLine, ringArea } from '../../js/core/geometry2d.js';
+import { boxRing, pointInRing, pointLine, ringArea, ringRing } from '../../js/core/geometry2d.js';
 import type { Ring } from '../../js/core/geometry2d.js';
 import { KOSICE_COURTS, KOSICE_YARDS, buildingTrims, modelParkRings, nearRingSites, pavedRings, squareSpec, woodRings } from '../../js/core/landmark-sites.js';
 import { insideTester, ribbonShape, ringShape } from '../../js/core/street-outline.js';
@@ -61,6 +61,17 @@ describe('the ground of the landmarks of Terasa', () => {
     for (const r of plan.site.islands!) grid(r, 0.4, (x, z) => { expect(lawn(x, z)).toBe(true); expect(lots(x, z)).toBe(false); });
     const lot = sites.lots[0]; let free = 0, all = 0; grid(lot, 0.9, (x, z) => { all++; if (!lots(x, z) && !lawn(x, z)) free++; });
     expect(all).toBeGreaterThan(3000); expect(free).toBe(0);       // no hole between the pieces
+  });
+  it('no house stands in the yard of a landmark: not in a plan, not in a city tile', () => {
+    const yard = sites.ground.yards[0], inYard: Ring = [yard[0] + 6, yard[1] + 2, yard[0] + 16, yard[1] + 2, yard[0] + 16, yard[1] + 10, yard[0] + 6, yard[1] + 10];
+    const two: OsmExtract = { ...osm, buildings: [...osm.buildings, { p: inYard }] }, with_ = planNearRing(two, { landmarks: sites.landmarks, lots: sites.lots, ground: sites.ground });
+    expect(with_.site.buildings.some((b) => b.i === osm.buildings.length)).toBe(false);
+    const dir = 'assets/levels/kosice/corridor/', bad: string[] = [];
+    for (const f of readdirSync(dir).filter((f) => /^\d+_\d+\.json$/.test(f))) {
+      const t = JSON.parse(readFileSync(dir + f, 'utf8')) as { q: number; box: number[]; bld: { p: number[] }[] };
+      for (const b of t.bld) { const p = b.p.map((v, k) => v / t.q + t.box[k % 2]); if (KOSICE_YARDS.some((y) => ringRing(p, y) === 0)) bad.push(f); }
+    }
+    expect(bad).toEqual([]);
   });
   it('the city tiles carry the same courts and the same yard', () => {
     const dir = 'assets/levels/kosice/corridor/', tiles = readdirSync(dir).filter((f) => /^\d+_\d+\.json$/.test(f)).map((f) => JSON.parse(readFileSync(dir + f, 'utf8')) as { courts?: number[][] });
