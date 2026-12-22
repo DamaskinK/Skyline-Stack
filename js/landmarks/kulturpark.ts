@@ -160,10 +160,10 @@ function canopyRoof(low: boolean): THREE.Group {
   const N = 192, cv = document.createElement('canvas'); cv.width = cv.height = N; const g = cv.getContext('2d') as CanvasRenderingContext2D;
   let seed = 7; const rnd = (): number => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
   const pal = ['#2f4a73', '#8a2f3a', '#cfd3d8', '#4f6d8f', '#1f2a3a', '#b8864a', '#6b7b8c', '#a9b4c2', '#7a3b4f', '#3e5c4a'];
-  g.clearRect(0, 0, N, N);
+  g.fillStyle = '#6f6d68'; g.fillRect(0, 0, N, N);      // S0026: the gaps are the shaded paving below. As holes (alpha test) they flashed: from afar a texel is the mean of ties and gaps, right at the cut
   for (let x = 0; x < N; x += 3) { const col = pal[Math.floor(rnd() * pal.length)]; for (let y = 0; y < N; y += 1 + Math.floor(rnd() * 3) * 12) { if (rnd() < 0.12) continue; g.fillStyle = col; g.fillRect(x, y, 2, 14 + Math.floor(rnd() * 26)); } }
   const tex = new THREE.CanvasTexture(cv); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(7, 6); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
-  const mat = new THREE.MeshLambertMaterial({ map: tex, alphaTest: 0.5, side: THREE.FrontSide });
+  const mat = new THREE.MeshLambertMaterial({ map: tex, side: THREE.FrontSide });
   const roof = new THREE.Mesh(new THREE.PlaneGeometry(33, 27), mat); roof.rotation.x = -Math.PI / 2; roof.position.y = 8.5; roof.castShadow = false; roof.receiveShadow = false;
   const lod = new THREE.LOD(); lod.addLevel(new THREE.Object3D(), 0); lod.addLevel(roof, low ? 40 : 55);
   const grp = new THREE.Group(); grp.name = 'kulturpark-canopy-roof'; grp.position.set(CANOPY.x, 0, CANOPY.z); grp.rotation.y = CANOPY.rot; grp.add(lod); grp.userData.tris = 2;
