@@ -11,17 +11,18 @@ import * as THREE from 'three';
 import { updateLook, shownWeather, installWeatherPicker, setSnowFloor, consumeWorldSnap } from './weather-look.js';   // keep this the first game import: it patches the materials before any compiles
 import { xmasOn } from './christmas.js';
 import { updateSnowfall, stormNow } from './blizzard.js';
-import { updateAir } from './weather-air.js';
+import { airNow, updateAir } from './weather-air.js';
 import { updateLightning } from './lightning.js';
 import { updateWinterTrees } from './vegetation.js';
 import { CFG, CHRISTMAS, CROWD_SHARE, MUSIC_STORM, STORY, camOffset, phaseAt } from './config.js';
-import { renderer, scene, camera, applyQuality, resize, updateWorld, setFlightShadow, setFarSight } from './world.js';
+import { atm, renderer, scene, camera, applyQuality, resize, updateWorld, setFlightShadow, setFarSight } from './world.js';
 import { farEase } from './core/far-sight.js';
 import { dayAt } from './core/dayarc.js';
 import { shotAt } from './core/flight-path.js';
 import { updateCrane, updateMarker, setCarriedMesh } from './entities.js';
 import { FX, People, updateBolt, setCrowdShare } from './fx.js';
 import { Sfx } from './audio.js';
+import type { SoundIn } from './core/weather-sound.js';
 import { Music } from './music.js';
 import { Trams } from './trams.js';
 import { StopLife } from './stop-life.js';
@@ -79,6 +80,7 @@ const CFG_LOW_LIFT = 5, CFG_LOW_FOV = 4;   // metres the look-at point rises and
 
 // During a flight (S0006 22) the plot being entered is an empty site with its crane: the last run's floors, foundation, debris and hanging block are hidden. The towers
 // the player finished on the other plots stay on screen (S0017 04). Only `visible` is switched, so nothing is added to or removed from the scene; the flight also sees a clear, calm day.
+const heard: SoundIn = { kind: 'clear', speed: 0, night: 0, snowfall: 0, place: 'menu' };      // S0036: what the weather sounds follow, one object for every frame
 const FLIGHT_WIND = { x: 0.3, z: 0.1 } as typeof game.wind;
 let builtHidden = false;
 function hideBuilt(on: boolean): void {
@@ -212,7 +214,7 @@ function render(rdt: number) {
   const look = updateLook(rdt, ph, camera, wxSnap); updateWinterTrees(look.snow); setCrowdShare(CROWD_SHARE[ph.kind] ?? 1, look.snowAmt > 0.02 && game.state !== 'menu' && !flying && !fin);
   { const goal = MUSIC_STORM[ph.kind] ?? 0; stormMix = wxSnap ? goal : stormMix + Math.max(-rdt * 0.4, Math.min(rdt * 0.4, goal - stormMix)); if (Math.abs(stormMix - stormSent) > 0.01) { stormSent = stormMix; Music.setStorm(stormMix); } }   // the music closes up in storms over a few seconds
   const running = game.state === 'play' && !game.paused, alive = running || FreeCam.active;      // S0036: weather is heard and strikes while the run moves or the free camera looks round
-  game.flashV = Math.max(game.flashV, updateLightning(rdt, look.lightning && alive && !flying && !fin, () => Sfx.thunder()));
+  game.flashV = Math.max(game.flashV, updateLightning(rdt, look.lightning && alive && !flying && !fin, (d) => Sfx.thunder(d)));
   updateAir(rdt, ph, look, (flying || fin) ? FLIGHT_WIND : game.wind, running && game.run ? game.run.t : null, wxSnap, game.state !== 'menu' && !flying && !fin,
     T && !flying && !fin ? { x: top.x, y: T.topY(), z: top.z, block: b && b.state === 'hang' ? { x: b.x, y: b.y + CFG.H / 2, z: b.z } : null } : null);
   updateSnowfall(rdt, ph.kind, xmasOn(), (flying || fin) ? FLIGHT_WIND : game.wind, playing && !game.paused && game.run ? game.run.t : null, clock, wxSnap, T && !flying && !fin ? { x: top.x, y: T.topY(), z: top.z, tower: true } : null);   // S0022: the festive snow and the blizzard (a look, not weather)
@@ -230,7 +232,8 @@ function render(rdt: number) {
   Trams.update((game.paused && !FreeCam.active) ? 0 : rdt);
   StopLife.update((game.paused && !FreeCam.active) ? 0 : rdt, !!ph.rain);
   SiteLife.update((game.paused && !FreeCam.active) ? 0 : rdt, game.state === 'play' && !!game.hook, game.hook ? [game.hook.x, game.hook.z] : null);
-  Sfx.ambience(game.wind, ph, game.state === 'play' && !game.paused); Sfx.blizzard(stormNow.storm, stormNow.gust, FreeCam.active || (game.state === 'play' && !game.paused), clock);
+  heard.kind = ph.kind; heard.speed = airNow.blow; heard.night = atm.night; heard.snowfall = stormNow.fall * (1 - stormNow.storm); heard.place = flying || fin || game.state === 'menu' ? 'menu' : alive ? 'play' : game.state === 'over' ? 'soft' : 'off';
+  Sfx.weather(rdt, heard, wxSnap); Sfx.blizzard(stormNow.storm, stormNow.gust, FreeCam.active || (game.state === 'play' && !game.paused), clock);
   Music.update();
   renderFrame();
   Stills.grab(renderer.domElement, look.snow);
