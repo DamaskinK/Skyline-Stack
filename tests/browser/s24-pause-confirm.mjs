@@ -56,7 +56,7 @@ for (const btn of ['btnRestart', 'btnQuit']) {
   await page.keyboard.press('Enter'); await page.waitForTimeout(80); await page.keyboard.down('Escape'); await page.keyboard.down('Escape'); await page.keyboard.down('Escape'); await page.keyboard.up('Escape'); s = await look();
   ok(!s.ask && s.pause && s.paused && s.same && s.focus === btn, `keyboard: ${btn}: Esc, also held, closes the question and stays in the pause`, JSON.stringify(s));
 }
-await page.hover('#btnResume'); s = await look(); ok(s.focus === 'btnResume', 'mouse: moving onto a button still gives it the focus', s.focus); await page.hover('#btnQuit');
+await page.hover('#btnResume'); s = await look(); ok(s.focus !== 'btnResume', 'mouse: moving onto a button does not move the focus (S0039)', s.focus); await page.hover('#btnQuit');
 // a pause opened again shows its menu
 await page.keyboard.press('Enter'); await page.waitForTimeout(80); await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); s = await look();
 ok(!s.pause && !s.paused && s.same, 'a second Esc resumes the run', JSON.stringify(s));

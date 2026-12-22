@@ -446,7 +446,7 @@ Sky stars are not a separate file (the sky shader draws them). Do not confuse wi
 
 | File | What it does | Main exports | Used by |
 | --- | --- | --- | --- |
-| `ui.ts` | All menus, HUD, settings, scores, keyboard and pointer input, game start (`startGame`), flight, loader. Big file (744 lines). | `createUI`, `WX_ICONS` | main |
+| `ui.ts` | All menus, HUD, settings, scores, keyboard and pointer input (classes `body.ptr` for hover and `body.kbd` for the focus mark, S0039), game start (`startGame`), flight, loader. Big file (744 lines). | `createUI`, `WX_ICONS` | main |
 | `story-ui.ts` | Story with Fero: prologue, briefing, flight subtitles, end-of-plot card, epilogue, sunset finale with credits. | `createStory`, `storyAllowed` | ui |
 | `core/story.ts` | Story rules: which line when, what was seen, when the finale runs. | `startLine`, `endLine`, `epilogueDue`, `finaleDue`, `PLOT_ORDER`, `markSeen` | story-ui, settings |
 | `dialogue-ui.ts` | Fero as a live 3D figure with moods, pointing, lip sync and typing. | `createDialogue`, `Dialogue` | story-ui, tutorial-ui |
@@ -736,6 +736,7 @@ Other scripts (by file header; one-off or topic checks, many named after tickets
 | `s36-weather.mjs`, `s36-sound.mjs` | Shots and frame times of every weather, day and night, game and free camera; the sound of every weather measured (loudness, spectrum, seams, fades, live game). |
 | `s24-pause-confirm.mjs` | The pause asks before Restart and Quit to menu throw a run away: mouse, keyboard, touch, Cancel, Esc, no block placed, pause opened again. |
 | `s37-languages.mjs` | Every screen in the three languages at four window sizes: cut or overlapping text, leftover English, fonts, the switch in a paused run. `--lang`, `--size`, `--css`. |
+| `s39-settings-focus.mjs` | Hover, leave, click, keys, keys after the mouse and touch in Settings; the focus mark is not covered and no control moves; the same mark on title, new game, high scores and pause. |
 | `s35-hud-panel.mjs` | The Anchor and Steady buttons are as wide as the bars above them at five screen sizes, nothing cut, clear of the target line; `--lang en,sk,ru`. |
 | `plot-run.mjs`, `newtown-run.mjs`, `district-life.mjs` | Scripted district runs, result screen, finished towers on the next plot. |
 | others (`s5-*`, `s6-*`, `*-shots.mjs`) | Screenshot and review tools for tickets. Not all are checks. |
