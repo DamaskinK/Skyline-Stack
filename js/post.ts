@@ -173,6 +173,13 @@ function build(q: QualityId, aaMode: AaId): void {
   grade.material.depthWrite = false;
   composer.addPass(grade);
   if (useTaa) {
+    // S0026: the TAA follows the moving camera with the depth of the scene, which hangs on the buffer these two passes draw into. three clears a target (depth too)
+    // before it renders into it, so the TAA read an empty depth, took every pixel for infinitely far, and its history missed the picture whenever the camera travelled.
+    // Both passes cover the whole target: nothing needs clearing.
+    for (const p of [outputPass, grade]) {
+      const draw = p.render.bind(p) as (...a: unknown[]) => void;
+      p.render = ((ren: THREE.WebGLRenderer, ...a: unknown[]) => { const auto = ren.autoClear; ren.autoClear = false; try { draw(ren, ...a); } finally { ren.autoClear = auto; } }) as typeof p.render;
+    }
     taa = new TAAPass(size.x * pr, size.y * pr);
     composer.addPass(taa);
   } else addAa(aaMode);
