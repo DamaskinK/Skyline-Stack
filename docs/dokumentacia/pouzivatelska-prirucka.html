@@ -34,8 +34,9 @@
 Každé poschodie zvyšuje výšku veže, jej kývanie a vplyv vetra; nepresne položené bloky vežu nakláňajú a pri veľkom náklone sa horná časť zrúti.</p>
 <p>Hra pozostáva z dvoch základných súčastí. Prvou je ponuka (menu) s obrazovkami <i>Play</i> (nová hra), <i>High scores</i> (najlepšie skóre),
 <i>Settings</i> (nastavenia) a <i>How to play</i> (návod a informácie o projekte). Druhou súčasťou je samotná 3D herná scéna: parcela
-v meste s okolitými budovami, ulicami, autami, električkami, chodcami, počasím a dennou dobou. Texty v rozhraní hry sú v angličtine;
-v tejto príručke sú preto názvy tlačidiel a obrazoviek uvedené v pôvodnom znení.</p>
+v meste s okolitými budovami, ulicami, autami, električkami, chodcami, počasím a dennou dobou.</p>
+<p>Rozhranie hry je dostupné v troch jazykoch: v angličtine, slovenčine a ruštine. Po prvom spustení je v angličtine a jazyk sa prepína v nastaveniach
+(kap. 4.1.5). Táto príručka preto uvádza názvy tlačidiel a obrazoviek v anglickom znení a v angličtine sú aj snímky obrazovky.</p>
 <p>Hra ponúka tri spôsoby hrania:</p>
 <ul>
   <li><b>Príbeh (Story / Districts)</b> – kampaň v štvrti Košice s piatimi parcelami (Terasa, Business centre, Kulturpark, Južná trieda,
@@ -81,6 +82,8 @@ Hru je možné kedykoľvek pozastaviť; simulácia sa počas pauzy zastaví a po
 <ul>
   <li>aktuálny webový prehliadač s podporou WebGL 2 a ES modulov: Google Chrome, Microsoft Edge, Mozilla Firefox alebo Safari
       (hra bola vyvíjaná a testovaná v prehliadači Google Chrome),</li>
+  <li>písma rozhrania (Press Start 2P, VT323 a pre ruštinu Handjet) si prehliadač sťahuje zo služby Google Fonts; ak nie je dostupná,
+      hra použije náhradné písmo s pevnou šírkou znakov a funguje ďalej,</li>
   <li>pre lokálne spustenie: <b>Node.js</b> (overené s verziou 24) a správca balíkov <b>npm</b>, ktorý je jeho súčasťou.</li>
 </ul>
 
@@ -115,7 +118,7 @@ pričom sa postupne vystrieda všetkých päť parciel, a v uliciach jazdia aut�
 <ul>
   <li><b>Play</b> – otvorí obrazovku <i>New Game</i> s výberom spôsobu hry (kap. 4.1.2),</li>
   <li><b>High scores</b> – tabuľka najlepších výsledkov vlastných hier (kap. 4.1.6),</li>
-  <li><b>Settings</b> – nastavenia zvuku, grafiky, kamery a ďalších volieb (kap. 4.1.5),</li>
+  <li><b>Settings</b> – nastavenia jazyka, zvuku, grafiky, kamery a ďalších volieb (kap. 4.1.5),</li>
   <li><b>How to play</b> – stručný návod na ovládanie a informácie o projekte (kap. 4.1.7).</li>
 </ul>
 <p>V spodnej časti obrazovky je pripomienka ovládania ponuky klávesnicou. Ak sa živú scénu ponuky nepodarí vytvoriť, zobrazí sa namiesto nej
@@ -174,8 +177,9 @@ sa stránka hneď znova načíta s novou témou; ak sa voľba zmení počas hry,
 <p>Obrazovka nastavení (<span data-fig="f-set"></span>) obsahuje tieto voľby; všetky sa ukladajú hneď po zmene:</p>
 <table>
   <tr><th style="width:30%">Voľba</th><th>Hodnoty a význam</th></tr>
+  <tr><td>Language</td><td>English / Slovenčina / Русский – jazyk rozhrania (predvolene English)</td></tr>
   <tr><td>Default difficulty</td><td>Easy / Normal / Hard – predvolená obťažnosť (predvolene Normal)</td></tr>
-  <tr><td>Music, Sound effects</td><td>hlasitosť hudby a zvukových efektov 0 – 100 (predvolene 35 a 70); kláves <kbd>M</kbd> zvuk stlmí</td></tr>
+  <tr><td>Music, Sound effects</td><td>hlasitosť hudby a zvukových efektov vrátane zvukov počasia 0 – 100 (predvolene 35 a 70); kláves <kbd>M</kbd> zvuk stlmí</td></tr>
   <tr><td>Graphics quality</td><td>Low / Medium / High / Custom – predvoľba kvality grafiky (predvolene Medium); voľba Custom sprístupní podvoľby nižšie</td></tr>
   <tr><td>Shadow distance</td><td>24, 36, 48, 72, 84 alebo 96 m – do akej vzdialenosti od veže sa kreslia tiene</td></tr>
   <tr><td>Shadow detail</td><td>Off / Low / Medium / High – rozlíšenie mapy tieňov (vypnuté, 1024², 2048², 4096²)</td></tr>
@@ -194,6 +198,14 @@ sa stránka hneď znova načíta s novou témou; ak sa voľba zmení počas hry,
 <p>Predvoľby kvality sa líšia takto: <b>Low</b> – bez tieňov a ambientnej oklúzie, vyhladzovanie FXAA, rozlíšenie 100 %, najmenej áut a chodcov
 (vhodné pre telefón); <b>Medium</b> – tiene 2048² do 36 m, žiara (bloom), SMAA, rozlíšenie 125 %; <b>High</b> – kaskádové tiene až do 250 m,
 ambientná oklúzia GTAO, časové vyhladzovanie TAA, rozlíšenie 150 % a najviac áut, chodcov a detailov mesta.</p>
+<p><b>Zmena jazyka.</b> Jazyk sa prepína v prvom riadku nastavení. Názvy jazykov sú napísané vždy v danom jazyku, takže sa v nich hráč vyzná aj vtedy,
+keď zvolenému jazyku nerozumie. Nový jazyk platí hneď na všetkých obrazovkách (<span data-fig="f-lang-sk"></span>, <span data-fig="f-lang-ru"></span>), stránka sa pritom
+nenačíta znova. Nastavenia sa dajú otvoriť aj z pauzy (<i>Pause → Settings</i>); rozohraný beh ostane pozastavený a po zmene jazyka pokračuje z toho istého miesta.
+Hra si jazyk zapamätá do ďalšieho spustenia. Jazyk prehliadača nezisťuje, preto sa prvýkrát vždy spustí v angličtine. V zvolenom jazyku je celá ponuka,
+herné rozhranie, rozhovory majstra Fera, tutoriál, návod aj záverečné titulky. Po anglicky ostávajú nápisy na modeloch v meste (napr. vývesné štíty obchodov a reklamy)
+a názvy skladieb a licencií v titulkoch.</p>
+<figure id="f-lang-sk"><img src="img/u06b-lang-sk.jpg" alt=""><figcaption>Obrazovka nastavení v slovenčine</figcaption></figure>
+<figure id="f-lang-ru"><img src="img/u06c-lang-ru.jpg" alt=""><figcaption>Herná scéna s rozhraním v ruštine</figcaption></figure>
 
 <h3>4.1.6. Tabuľka najlepších výsledkov (High scores)</h3>
 <p>Tabuľka (<span data-fig="f-scores"></span>) ukazuje desať najlepších vlastných hier bez konca (<i>Infinite</i>) v Košiciach zoradených podľa skóre:
@@ -240,8 +252,8 @@ a počasím. Blok sa kýve ako kyvadlo; s výškou veže sa kyvadlo zrýchľuje 
   <li>v strede hore číslo poschodia <b>Floor</b>, výšku veže v metroch a pás ukazujúci postup k cieľu,</li>
   <li>vpravo hore tlačidlá zvuku, kamery, voľnej kamery a pauzy, životy (srdcia), obťažnosť, cieľ parcely (napr. <i>Target 6 / 12</i>) a jej doplnkovú podmienku,</li>
   <li>vľavo dole rýchlosť a smer vetra, nárazy vetra, aktuálne počasie a predpoveď (napr. <i>Overcast in 4 fl</i> – zatiahnuté o 4 poschodia),</li>
-  <li>vpravo dole ukazovateľ stability veže <b>Stability</b>, zásobu spomalenia <b>Slow-mo</b>, tlačidlá <b>Anchor [A]</b> a <b>Steady [S]</b>
-      a druh nasledujúceho bloku <b>Next</b> s typom budovy.</li>
+  <li>vpravo dole v jednom stĺpci ukazovateľ stability veže <b>Stability</b>, zásobu spomalenia <b>Slow-mo</b>, rovnako široké tlačidlá <b>Anchor [A]</b> a <b>Steady [S]</b>
+      a druh nasledujúceho bloku <b>Next</b> s typom budovy (na telefóne otočenom naležato sa typ budovy nezobrazuje).</li>
 </ul>
 <figure id="f-hud"><img src="img/u15-hud.jpg" alt=""><figcaption>Herná scéna s rozhraním HUD na parcele Terasa</figcaption></figure>
 <p>Po dopade sa zobrazí hodnotenie: <b>Perfect</b> (blok je takmer presne v strede: zvyšuje kombo, upokojí vežu a doplní spomalenie),
@@ -289,16 +301,33 @@ alebo <kbd>Esc</kbd> vráti kameru k veži.</p>
 <h3>4.1.13. Počasie</h3>
 <p>Počasie sa mení s výškou veže. Prvých desať poschodí je vždy jasno, potom sa každé 3 až 5 poschodí určí nové počasie podľa profilu parcely;
 parcely bližšie k centru majú častejšie dážď a búrku. Poschodie pred zmenou ohlási predpoveď v HUD a pri zmene sa zobrazí karta počasia.
-Počasie mení silu vetra a nárazov a trenie strechy veže: na mokrej alebo zasneženej streche blok po dopade ďalej kĺže. Hráč sa stretne
-s týmito druhmi počasia: <i>Clear, Partly cloudy, Overcast, Fog, Drizzle, Rain, Snow</i> a <i>Storm</i> (<span data-fig="f-wx1"></span>, <span data-fig="f-wx2"></span>).
-Hmla a búrka zakrývajú vzdialené mesto, v daždi sa zem a strechy lesknú.</p>
+Počasie mení silu vetra a nárazov a trenie strechy veže: na mokrej alebo zasneženej streche blok po dopade ďalej kĺže. Každé počasie má vlastný vzhľad
+(<span data-fig="f-wx1"></span> až <span data-fig="f-wx4"></span>) a vlastný zvuk (tab. 3).</p>
+<table>
+  <caption>Tab. 3 Druhy počasia v hre</caption>
+  <tr><th style="width:15%">Počasie</th><th>Čo hráč vidí</th><th style="width:36%">Čo hráč počuje</th></tr>
+  <tr><td>Clear</td><td>jasná obloha, po meste prechádzajú slabé tiene oblakov</td><td>ruch mesta, cez deň spev vtákov, ľahký vánok</td></tr>
+  <tr><td>Partly cloudy</td><td>slnko svieti ďalej a po meste sa s vetrom posúvajú výrazné tiene oblakov</td><td>vánok, menej vtákov, vzdialenejšie mesto</td></tr>
+  <tr><td>Overcast</td><td>súvislá sivá oblačnosť, mäkké svetlo, vo vetre letí lístie</td><td>hlboký šum vetra, stlmené mesto</td></tr>
+  <tr><td>Fog</td><td>mestom plynú pásy hmly a vzdialené budovy sa strácajú; v noci je hmla tmavosivá a okolo lámp a svetiel áut žiari svetelný kruh</td><td>tlmené mesto, kvapkanie vody, občas húkanie vzdialenej lokomotívy</td></tr>
+  <tr><td>Drizzle</td><td>jemné drobné kvapky, riedky opar, mokrá zem</td><td>jemné šumenie, slabý vietor</td></tr>
+  <tr><td>Rain</td><td>dážď hnaný vetrom, v diaľke celé clony dažďa, krúžky po kvapkách na zemi aj na vrchu veže, lesklá zem a strechy; v noci sa v nej odrážajú svetlá</td><td>šum dažďa a údery kvapiek</td></tr>
+  <tr><td>Snow</td><td>snehová búrka (opis nižšie)</td><td>kvílenie vetra pri nárazoch, tiché šumenie snehu medzi nimi</td></tr>
+  <tr><td>Storm</td><td>hustý šikmý dážď, stromy ohnuté vetrom, blesky, ktoré na okamih osvetlia mraky aj celé mesto</td><td>silný dážď, hučanie a svist vetra, hrom</td></tr>
+</table>
+<p>Zvuky sledujú vietor: pri náraze zosilnejú a medzi nárazmi utíchnu. Jedno počasie prechádza do druhého niekoľko sekúnd, v obraze aj vo zvuku.
+Pri búrke príde hrom až po blesku; čím je blesk ďalej, tým je oneskorenie dlhšie a hrm tlmenejšie. Počas dažďa, sneženia a búrky hudba znie tlmenejšie. Hlasitosť zvukov počasia určuje
+voľba <i>Sound effects</i>, kláves <kbd>M</kbd> ich stlmí. V pauze stíchnu, na obrazovke výsledku sú tichšie a pri voľnej kamere znejú ďalej; v hlavnej ponuke a pri lete kamery počuť iba tichý ruch mesta.</p>
 <p><b>Snow</b> je snehová búrka: vietor ženie sneh naprieč obrazom, strháva ho z vrchu veže a z okrajov striech a zem, strechy a steny domov sa postupne
 zasnežujú. Pri každom náraze vetra sneženie zosilnie, vzdialené mesto zmizne v opare a vietor hlasnejšie kvíli; medzi nárazmi sa výhľad opäť otvorí.
-Pred vrchom veže a zaveseným blokom je sneh redší, aby hráč videl, kam blok púšťa. V súmraku a v noci svietia v snehu lampy a svetlá áut. Ak má hráč
-v operačnom systéme zapnuté obmedzenie pohybu (<i>reduce motion</i>), sneh sa pohybuje pomalšie a bez nárazov. Sila vetra a kĺzanie blokov
-závisia iba od druhu počasia, nie od toho, ako husto sneh vyzerá.</p>
-<figure id="f-wx1"><img class="half" src="img/u22-weather-rain.jpg" alt=""> <img class="half" src="img/u22-weather-snow.jpg" alt=""><figcaption>Počasie: dážď (vľavo) a snehová búrka pri náraze vetra (vpravo)</figcaption></figure>
-<figure id="f-wx2"><img class="half" src="img/u22-weather-fog.jpg" alt=""> <img class="half" src="img/u22-weather-storm.jpg" alt=""><figcaption>Počasie: hmla (vľavo) a búrka (vpravo)</figcaption></figure>
+V súmraku a v noci svietia v snehu lampy a svetlá áut.</p>
+<p>Pred vrchom veže a zaveseným blokom sú dážď aj sneh redšie, aby hráč videl, kam blok púšťa. Ak má hráč v operačnom systéme zapnuté obmedzenie pohybu
+(<i>reduce motion</i>), sneh, dážď a lístie sa pohybujú pomalšie a bez nárazov a blesk sa namiesto blikania iba raz mäkko rozsvieti. Vietor a kĺzanie blokov
+závisia iba od druhu počasia, nie od toho, ako husto dážď alebo sneh vyzerá. Pri kvalite <i>Low</i> je kvapiek a vločiek menej.</p>
+<figure id="f-wx1"><img class="half" src="img/u22-weather-partly.jpg" alt=""> <img class="half" src="img/u22-weather-overcast.jpg" alt=""><figcaption>Počasie: čiastočne oblačno s tieňmi oblakov (vľavo) a zamračené (vpravo)</figcaption></figure>
+<figure id="f-wx2"><img class="half" src="img/u22-weather-drizzle.jpg" alt=""> <img class="half" src="img/u22-weather-rain.jpg" alt=""><figcaption>Počasie: mrholenie (vľavo) a dážď pri náraze vetra (vpravo)</figcaption></figure>
+<figure id="f-wx3"><img class="half" src="img/u22-weather-storm.jpg" alt=""> <img class="half" src="img/u22-weather-snow.jpg" alt=""><figcaption>Počasie: búrka v okamihu blesku (vľavo) a snehová búrka pri náraze vetra (vpravo)</figcaption></figure>
+<figure id="f-wx4"><img class="half" src="img/u22-weather-fog.jpg" alt=""> <img class="half" src="img/u22b-weather-rain-night.jpg" alt=""><figcaption>Počasie: hmla (vľavo) a nočný dážď s odrazmi svetiel (vpravo)</figcaption></figure>
 
 <h3>4.1.14. Pauza</h3>
 <p>Kláves <kbd>P</kbd> alebo <kbd>Esc</kbd> (prípadne tlačidlo pauzy v HUD) hru pozastaví (<span data-fig="f-pause"></span>). Simulácia sa zastaví;
@@ -362,7 +391,8 @@ to alebo kláves <kbd>Esc</kbd> otázku zavrie a beh zostane pozastavený. Kým 
 <figure id="f-ask"><img src="img/u20b-pause-ask.jpg" alt="" style="max-height:60mm"><figcaption>Otázka pred reštartom rozohranej parcely</figcaption></figure>
 
 <h3>4.2.4. Zadanie mena hráča</h3>
-<p>Na obrazovke Game Over hra ponúkne naposledy použité meno. Ak hráč pole vymaže a uloží výsledok, zapíše sa meno <i>Player</i>;
+<p>Na obrazovke Game Over hra ponúkne naposledy použité meno. Ak hráč pole vymaže a uloží výsledok, zapíše sa meno <i>Player</i>
+(v slovenčine <i>Hráč</i>, v ruštine <i>Игрок</i>; v tabuľke sa takéto meno ukáže vždy v práve zvolenom jazyku);
 meno dlhšie ako 12 znakov sa skráti. Výsledok sa dá uložiť iba raz, potom tlačidlo ukáže <i>Saved</i>.</p>
 
 <h3>4.2.5. Neuložené skóre, príbeh a vlastná grafika</h3>
@@ -387,9 +417,9 @@ Text a vzhľad tejto otázky určuje prehliadač; niektoré mobilné prehliadač
 (iba počas otvorenej karty). Vymazaním údajov stránky v prehliadači sa hra vráti do počiatočného stavu.</p>
 <h2>5.1. Zoznam použitých formátov pracovných súborov</h2>
 <table>
-  <caption>Tab. 3 Údaje ukladané v prehliadači (výstupné a pracovné súbory)</caption>
+  <caption>Tab. 4 Údaje ukladané v prehliadači (výstupné a pracovné súbory)</caption>
   <tr><th style="width:36%">Kľúč</th><th>Obsah (formát JSON, ak nie je uvedené inak)</th></tr>
-  <tr><td><code>skyline_settings_v2</code></td><td>nastavenia: obťažnosť, hlasitosť, kvalita a podvoľby grafiky, kamera, otrasy, nápovedy, vianočná téma</td></tr>
+  <tr><td><code>skyline_settings_v2</code></td><td>nastavenia: jazyk rozhrania, obťažnosť, hlasitosť, kvalita a podvoľby grafiky, kamera, otrasy, nápovedy, vianočná téma</td></tr>
   <tr><td><code>skyline_progress_v3</code></td><td>tabuľky najlepších výsledkov (10 záznamov na mesto: meno, skóre, poschodia, obťažnosť, dátum)</td></tr>
   <tr><td><code>skyline_district_v1</code>, <code>skyline_district_xmas_v1</code></td><td>postup v štvrti: hviezdy, najlepšia výška a obyvatelia každej parcely (bežný a vianočný príbeh)</td></tr>
   <tr><td><code>skyline_story_v1</code>, <code>skyline_story_xmas_v1</code></td><td>zoznam už zobrazených rozhovorov príbehu</td></tr>
@@ -403,7 +433,7 @@ Text a vzhľad tejto otázky určuje prehliadač; niektoré mobilné prehliadač
 <p>Kľúče zo starších verzií hry (<code>tb3d_*</code>) sa pri prvom spustení raz skopírujú do nových kľúčov, aby sa nestratil postup.
 Vstupné údaje hry na serveri majú tieto formáty:</p>
 <table>
-  <caption>Tab. 4 Formáty vstupných súborov v adresári <code>assets/</code></caption>
+  <caption>Tab. 5 Formáty vstupných súborov v adresári <code>assets/</code></caption>
   <tr><th style="width:27%">Formát</th><th>Použitie</th></tr>
   <tr><td>GLB (glTF 2.0), časť s kompresiou Draco</td><td>3D modely: žeriav, bloky veže, pamiatky, stavebnica domov, vozidlá, Fero, vianočná výzdoba</td></tr>
   <tr><td>JSON</td><td>zoznamy súborov, výrezy OpenStreetMap parciel, dlaždice koridoru mesta</td></tr>
@@ -421,20 +451,20 @@ Vstupné údaje hry na serveri majú tieto formáty:</p>
   <li>Kvalita <i>High</i> je náročná na grafickú kartu (kaskádové tiene, GTAO, TAA, rozlíšenie 150 %); na slabšom zariadení sa odporúča <i>Medium</i> alebo <i>Low</i>.
       Výkon na telefónoch nebol systematicky meraný.</li>
   <li>Mesto je podrobné iba okolo parciel a medzi nimi; ďalej od nich sú budovy zjednodušené. Pri nízkej kvalite sa mimo parcely nekreslia ani drobnosti ulíc, napr. obrubníky.</li>
-  <li>Rozhranie hry je iba v angličtine.</li>
+  <li>Rozhranie hry je v angličtine, slovenčine a ruštine; nápisy na modeloch v meste a názov a opis nainštalovanej aplikácie sú iba po anglicky.</li>
   <li>Výsledky a postup sú uložené iba lokálne v jednom prehliadači; neexistuje spoločná online tabuľka ani prenos medzi zariadeniami.</li>
   <li>Tabuľka najlepších výsledkov uchováva 10 záznamov na mesto a obrazovka <i>High scores</i> ukazuje iba Košice.</li>
   <li>Zmena vianočnej témy si vyžaduje opätovné načítanie stránky; rozohraný beh sa pritom stratí.</li>
   <li>Rozohraný beh sa neukladá; po zatvorení alebo obnovení karty prehliadača sa stratí. Prehliadač sa na to vopred opýta, na niektorých mobilných zariadeniach však nemusí.</li>
   <li>Udalosti úder blesku do veže, zemetrasenie a nárazy piesočnej búrky sú v jadre hry pripravené, v súčasných úrovniach sú však vypnuté.</li>
-  <li>Počasie <i>Heat haze, Sandstorm</i> a <i>Typhoon</i> je opísané v návode, ale súčasné úrovne Košíc ho nepoužívajú.</li>
+  <li>Počasie <i>Heat haze, Sandstorm</i> a <i>Typhoon</i> je opísané v návode a má vlastný vzhľad aj zvuk, súčasné úrovne ho však nepoužívajú a nedá sa zvoliť ani vo vlastnej hre.</li>
 </ul>
 
 <!-- ═══════════════════════════════ 7 ═══════════════════════════════ -->
 <h1>7. Chybové hlásenia</h1>
 <h2>7.1. Zoznam chybových hlásení</h2>
 <p>Program je navrhnutý tak, aby pri chybe pokračoval s tým, čo sa podarilo načítať. Hlásenia sa zobrazujú v načítavači parcely
-alebo na načítavacej obrazovke vlastnej hry (<span data-fig="f-err"></span>) a ostanú viditeľné približne 2 sekundy:</p>
+alebo na načítavacej obrazovke vlastnej hry (<span data-fig="f-err"></span>) a ostanú viditeľné približne 2 sekundy. V tabuľke sú v anglickom znení, hra ich zobrazí v zvolenom jazyku:</p>
 <table>
   <tr><th style="width:42%">Hlásenie</th><th>Príčina a správanie programu</th></tr>
   <tr><td><i>Some files did not load (názvy súborov). Playing without them.</i></td><td>niektoré súbory úrovne sa nepodarilo stiahnuť (výpadok siete, chýbajúci súbor);
@@ -451,7 +481,7 @@ alebo na načítavacej obrazovke vlastnej hry (<span data-fig="f-err"></span>) a
 <ol>
   <li>Hráč otvorí adresu https://skyline-stack-mocha.vercel.app (alebo lokálne <code>http://localhost:8000</code> po príkaze <code>npm run serve</code>).
       Po načítaní (<span data-fig="f-boot"></span>) sa zobrazí hlavná ponuka nad mestom (<span data-fig="f-title"></span>).</li>
-  <li>V nastaveniach (<i>Settings</i>) si zvolí kvalitu grafiky podľa svojho zariadenia, napr. <i>Medium</i> na notebooku alebo <i>Low</i> na telefóne (<span data-fig="f-set"></span>),
+  <li>V nastaveniach (<i>Settings</i>) si zvolí jazyk (<i>Language</i>) a kvalitu grafiky podľa svojho zariadenia, napr. <i>Medium</i> na notebooku alebo <i>Low</i> na telefóne (<span data-fig="f-set"></span>),
       a klávesom <kbd>Esc</kbd> sa vráti do ponuky.</li>
   <li>Zvolí <i>Play</i>, v časti <i>Difficulty</i> vyberie <i>Easy</i> a v časti <i>Districts</i> kartu <i>Kosice</i> (<span data-fig="f-new"></span>).
       Otvorí sa mapa štvrte; prvá parcela Terasa je otvorená (<span data-fig="f-map"></span>). Hráč stlačí <i>Play</i>.</li>

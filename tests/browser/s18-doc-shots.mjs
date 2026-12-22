@@ -1,6 +1,6 @@
 // S0018 01: screenshots for the semester-project documentation (docs/dokumentacia/img/), taken from the running game.
 // Each scene starts a fresh page with its own saved state, so the scenes can be run one at a time.
-//   node tests/browser/s18-doc-shots.mjs [menus|xmas|story|play|result|weather|custom|finale|errors|quality|all] [--app URL] [--out dir]
+//   node tests/browser/s18-doc-shots.mjs [menus|languages|xmas|story|play|result|weather|custom|finale|errors|quality|all] [--app URL] [--out dir]
 // Needs the game served (node scripts/serve.mjs . 8056). Uses the system Chrome with the Metal ANGLE backend (real GPU), High quality, 1280x720.
 import { chromium } from 'playwright';
 import { mkdirSync } from 'node:fs';
@@ -92,6 +92,23 @@ const SCENES = {
       await page.keyboard.press('Escape'); await page.waitForSelector('#sTitle:not([hidden])');
     }
     await done(o, 'menus');
+  },
+  // S0037: the settings in Slovak, a custom run with the HUD in Russian; every other picture is in English
+  async languages() {
+    const s = await open({ settings: { lang: 'sk' } });
+    await s.page.click('#sTitle [data-go="sSettings"]'); await s.page.waitForSelector('#sSettings:not([hidden])');
+    await s.page.evaluate(() => document.fonts.ready); await shot(s.page, 'u06b-lang-sk', 700);
+    ok(await s.page.evaluate(() => document.documentElement.lang === 'sk' && document.querySelector('#sSettings h2').textContent === 'Nastavenia'), 'the settings are in Slovak');
+    await done(s, 'languages sk');
+    const o = await open({ settings: { lang: 'ru' }, store: { skyline_custom_v1: { location: 'terasa', weather: 'partly', target: 20 } } }, '?story=0&tutorial=0'), { page } = o;
+    await page.click('#sTitle [data-go="sNew"]'); await page.waitForSelector('#sNew:not([hidden])'); await page.click('#btnStart');
+    await finishFlight(page);
+    await botOn(page, 0.12);
+    await page.waitForFunction(() => window.__game.tower && window.__game.tower.n >= 5 && window.__game.block?.state === 'hang', null, { timeout: 120000 });
+    await botOff(page);
+    await page.evaluate(() => document.fonts.ready); await shot(page, 'u06c-lang-ru', 1500);
+    ok(await page.evaluate(() => document.documentElement.lang === 'ru' && document.querySelector('[data-t="hud.floor"]').textContent === 'Этаж'), 'the HUD is in Russian');
+    await done(o, 'languages ru');
   },
   // Christmas Kosice: the open campaign card, then the campaign's title and a plot in the snow
   async xmas() {
@@ -204,21 +221,24 @@ const SCENES = {
     ok(/Terasa/.test(await page.textContent('#plotTitle')) && !/not counted/i.test(await page.textContent('#plotTitle')), `plot counted: ${await page.textContent('#plotTitle')}`);
     await done(o, 'result');
   },
-  // the weather looks on one plot
+  // the weather looks on one plot (S0036): each kind is the run's own weather, so its wind blows too; wind and rain in a gust, the storm at a lightning, one rain at night
   async weather() {
-    const o = await open({ settings: { difficulty: 'easy' }, store: { skyline_story_v1: { v: 1, seen: ['prologue'] } } }, '?story=0&tutorial=0');
+    const o = await open({ settings: { difficulty: 'easy' }, store: { skyline_custom_v1: { location: 'terasa', weather: 'clear', target: null } } }, '?story=0&tutorial=0');
     const { page } = o;
-    await toMap(page);
-    await page.click('[data-play="terasa"]');
+    await page.click('#sTitle [data-go="sNew"]'); await page.waitForSelector('#sNew:not([hidden])');
+    await page.click('#btnStart');
     await finishFlight(page);
     await botOn(page, 0.12);
-    await page.waitForFunction(() => window.__game.tower && window.__game.tower.n >= 4, null, { timeout: 120000 });
+    await page.waitForFunction(() => window.__game.tower && window.__game.tower.n >= 5 && window.__game.block?.state === 'hang', null, { timeout: 120000 });
     await botOff(page);
-    for (const k of ['rain', 'snow', 'storm', 'fog']) {
-      await page.evaluate((k) => window.__weather.set(k), k);
-      await page.waitForTimeout(2500);
+    for (const [k, hour, name] of [['partly', 14, 'u22-weather-partly'], ['overcast', 14, 'u22-weather-overcast'], ['fog', 14, 'u22-weather-fog'], ['drizzle', 14, 'u22-weather-drizzle'], ['rain', 14, 'u22-weather-rain'], ['storm', 14, 'u22-weather-storm'], ['snow', 14, 'u22-weather-snow'], ['rain', 22, 'u22b-weather-rain-night']]) {
+      await page.evaluate(([k, hour]) => { const l = window.__game.run.level; l.weather = [{ fromFloor: 0, kind: k }]; l.dayArc = { start: hour, end: hour }; window.__weather.set(k); }, [k, hour]);
+      await page.waitForTimeout(5000);   // the card of the new weather is gone, wet ground and snow lie
       if (k === 'snow') await page.waitForFunction(() => window.__storm.gust > 0.85 && window.__storm.storm > 0.95, null, { timeout: 60000, polling: 50 });   // S0022: the blizzard at a gust
-      await shot(page, `u22-weather-${k}`, k === 'snow' ? 0 : 200);
+      else if (k === 'storm') await page.waitForFunction(() => window.__wxSky.flash > 0.5, null, { timeout: 60000, polling: 'raf' });
+      else if (k === 'rain') await page.waitForFunction(() => window.__air.gust > 0.85, null, { timeout: 60000, polling: 50 });
+      await shot(page, name, 0);
+      ok((await page.evaluate(() => window.__weather.look.kind)) === k, `${name}: ${k} is shown`);
     }
     await page.evaluate(() => window.__weather.set(null));
     await done(o, 'weather');
