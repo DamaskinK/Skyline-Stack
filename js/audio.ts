@@ -26,7 +26,8 @@ class SfxEngine {
   onShared: (() => void)[] = [];
   init() {
     if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
-    const AC = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;   // Safari before 14.1 if (!AC) return;
+    const AC = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;   // Safari before 14.1
+    if (!AC) return;   // no Web Audio: the game runs without sound
     const c = this.ctx = new AC();
     this.out = c.createDynamicsCompressor(); this.out.connect(c.destination);
     this.fx = c.createGain(); this.fx.connect(this.out);
