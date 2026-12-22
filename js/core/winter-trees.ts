@@ -2,6 +2,7 @@
 // Plain snowy firs are the most, bare trees second, decorated (festive) firs few: two or three in the play view, placed where the camera sees them,
 // and a handful elsewhere for the flights. No two decorated trees stand side by side.
 import { CFG, WINTER_TREES, camOffset } from '../config.js';
+import { MAST } from './menu-crane.js';
 
 export const WINTER_BARE = ['bare_0', 'bare_1', 'bare_2'] as const;
 export const WINTER_SPRUCE = ['spruce_0', 'spruce_1'] as const;
@@ -19,6 +20,9 @@ function plain(x: number, z: number): WinterName {
   if (hash(z + 11.7, x - 5.3) < WINTER_TREES.bareShare) return WINTER_BARE[Math.floor(hash(x * 2.9, z * 0.7) * WINTER_BARE.length) % WINTER_BARE.length];
   return WINTER_SPRUCE[Math.floor(hash(x * 1.7, z * 2.3) * WINTER_SPRUCE.length) % WINTER_SPRUCE.length];
 }
+
+// the crane mast beside the tower hides what is behind it (3 m square lattice, as tall as the sky)
+const M = 1.6, CRANE: ViewWall = { p: [MAST.x - M, MAST.z - M, MAST.x + M, MAST.z - M, MAST.x + M, MAST.z + M, MAST.x - M, MAST.z + M], h: 1000 };
 
 /** Does the segment from `a` to `b` go through the house (a prism on its footprint)? */
 function crosses(a: number[], b: number[], { p, h }: ViewWall): boolean {
@@ -45,7 +49,7 @@ export function winterView({ yaw = 0, scale = 1, walls = [] }: PlotView = {}): {
   };
   const within = (x: number, py: number, z: number, m: number): boolean => { const p = screen(x, py, z); return !!p && Math.abs(p[0]) < m && Math.abs(p[1]) < m; };
   const inFrame = (x: number, z: number): boolean => Math.hypot(x - ox, z - oz) < WINTER_TREES.reach && [1, 4, 7].some((py) => within(x, py, z, 1.05));
-  const seen = (x: number, z: number): boolean => Math.hypot(x - ox, z - oz) < WINTER_TREES.near && within(x, 4, z, 0.85) && !walls.some((w) => crosses(eye, [x, 5, z], w));
+  const seen = (x: number, z: number): boolean => Math.hypot(x - ox, z - oz) < WINTER_TREES.near && within(x, 4, z, 0.85) && ![CRANE, ...walls].some((w) => crosses(eye, [x, 5, z], w));
   return { eye, inFrame, seen };
 }
 

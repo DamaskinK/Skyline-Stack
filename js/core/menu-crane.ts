@@ -12,7 +12,7 @@ export const IDLE_SWING = 2, IDLE_HOOK = 6;                             // the i
 export const MENU_GAP = 2;                                              // metres kept free between the tower and every part of the crane
 const KEEP = MENU_GAP + 0.5;                                            // what the rule aims for
 const JIB_OVER = CFG.dropGap + CFG.H + CFG.ropeLen;
-const MAST = { x: -14, z: -3, half: 2.8 };                              // the mast from the trolley point (js/entities.ts), half width with its platform and cab
+export const MAST = { x: -14, z: -3, half: 2.8 };                              // the mast from the trolley point (js/entities.ts), half width with its platform and cab
 const HOOK = { half: 0.8, below: 2, above: 1 };                         // the hook block round its own origin
 const JIB_BELOW = 1.6;                                                  // trolley and sheaves under the jib
 
