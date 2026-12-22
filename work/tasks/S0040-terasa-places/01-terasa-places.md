@@ -30,8 +30,7 @@ a crossing that lies askew the distance is measured to its nearest corner.
 | Cathedral | unchanged | 0 | unchanged | same |
 | City tiles | 517 / 525 | | | |
 
-`tests/core/lane-coverage.test.ts`: a side street of Hlavna south (Tajovskeho) sees 1.4 cars in 5 minutes (41 in 30 seeds; 49 before) and by chance none in seeds 1 to 3, so a lane that is
-still empty after three runs now gets three more.
+The traffic after this change is compared with the traffic before it under "Traffic before and after".
 
 ### B and C. Ground at Galeria and at the Magistrat
 
@@ -47,10 +46,6 @@ its lawns are lawns as everywhere (texture, blades, kerbs, snow), the planting i
 has a mesh of its own, so in winter it is ploughed beyond the plot too.
 
 Checked the same way: Urban, Aupark, Kulturpark with its court, theatre, cathedral, casino. No other model has a ground slab that changes with the distance.
-
-`tests/core/road-transit.test.ts`: the crossings and pavements changed the first minute of the traffic, and with it which rare jam falls into the three seeds of the High soak. Over 12
-seeds before and after, both states have runs beyond the limits (longest jam before 125 s on Juzna and 121 s on Hlavna south, after 122 s and 182 s on Hlavna south; the limit is 120 s).
-The limits are as they were, the seeds are now 1, 3, 5 (Hlavna south) and 1, 2, 4 (Juzna). The cause is in the car logic, which this ticket was told not to touch.
 
 Left: a generated house stands in the loading bay behind Galeria (plot frame about 325, -205), it was there before. The thin dark line and the change of tone in the lawns along the
 borders of the tiles (S0033, fourth row of its picture) come from something else and are not looked into.
@@ -101,3 +96,38 @@ Measured (before is 3eee98a):
 Still missing beyond the plot: trees there are the simple ones of the far city, no walkers, moving cars or trams, no blades on the lawns, no lit lamps in the traffic lights, no
 shadows of the furniture. The draw calls would allow
 part of it; what it costs to build and to simulate was not tried.
+
+### Traffic before and after
+
+The new crossings and stop lines give every run of the traffic another course, so the soak with seeds 1 to 3 failed twice (Hlavna south seed 2: a jam of 122 s; Juzna seed 3: two trams at
+0.40 of their headway). First I had put in other seeds that pass; that was wrong and is undone. Instead: 120 seeds, 10 game minutes each, the High fleet, before (3eee98a) and after.
+
+| Longest jam of a run | Hlavna south before | after | Juzna before | after |
+|---|---|---|---|---|
+| runs of 120 with 120 s or more | 8 | 8 | 4 | 5 |
+| runs with 100 s or more | 15 | 15 | 7 | 8 |
+| median | 69 s | 77 s | 69 s | 74 s |
+| 90th percentile | 104 s | 103 s | 97 s | 98 s |
+| mean | 78.6 s | 80.5 s | 78.3 s | 79.8 s |
+| the longest of all | 157 s | 182 s | 197 s | 160 s |
+| cars that left the plot, mean of a run | 354.8 | 356.1 | 478.4 | 474.1 |
+| km driven by cars, mean of a run | 355.3 | 355.1 | 349.3 | 346.3 |
+| runs with a line bunched (0.5 of the headway or less) | 0 | 0 | 16 | 18 |
+| runs with a touch of two vehicles | 0 | 0 | 11 | 10 |
+
+The jams are the same within the noise (rank test z 0.9 and 0.8). On Juzna 0.9 % fewer cars get through, at the edge of what 120 runs can tell (t -1.9): it may be chance or the stop line at
+(-174, -25), which stands 2 m farther back. The jams stand at the same places before and after, most of them on Juzna at the end of the one-way lane at (-170, -26), where a car waits for
+room on the short stretch behind the light, green after green. That is the car logic, which stays.
+
+`tests/core/road-transit.test.ts` now says so: Hlavna south and Juzna run seeds 1 to 10 as they come, at most 2 of the 10 may have a jam of 120 s (Juzna: 3 a bunched line, 2 a touch), every other
+limit holds in every run; the other plots keep seeds 1 to 3 with every limit. The tree of 3eee98a passes the same test.
+
+`tests/core/lane-coverage.test.ts` runs seeds 1 to 6 for every plot (three before, and more only for an empty lane in my first version). Counted over seeds 1 to 30:
+
+| Lane with the fewest cars | cars in 30 runs | empty runs | expected in 6 runs |
+|---|---|---|---|
+| Hlavna south, Tajovskeho L20 | 41 (49 before) | 11 (5 before) | 8 |
+| Terasa, L11 at Galeria | 44 | 10 | 9 |
+| Kulturpark, Skladna L36 | 78 | 3 | 16 |
+| Juzna, Mojmirova L60 | 108 (89 before) | 0 | 22 |
+| Cathedral, Vratna L23 | 1059 | 0 | 212 |
