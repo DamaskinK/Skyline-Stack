@@ -208,8 +208,12 @@ export const TUTORIAL = {
 // Winter trees (S0006 53): in snow the green trees swap for bare, snowy and festive ones (assets/models/winter-trees.glb).
 export const WINTER_TREES = {
   on: 0.2, off: 0.1,                  // snow cover (0..1) above which the swap shows / below which the green trees return (hysteresis)
-  festiveR: 80, festiveShare: 0.6,    // within this many metres of the tower site (the plot's origin) this share of the trees are festive spruces
-  spruceShare: 0.16,                  // beyond that, this share are snowy spruces; the rest are bare trees
+  // S0027: plain snowy firs most, bare trees second, decorated few (js/core/winter-trees.ts)
+  bareShare: 0.3,                     // share of the undecorated trees that are bare; the others are snowy firs
+  inView: 3, gap: 24,                 // decorated trees in the play view, and the metres kept between two decorated ones
+  near: 120, reach: 320,              // metres from the camera: a decorated tree of the play view stands this near; none is scattered in the frame up to this far
+  farShare: 0.035,                    // share of the trees out of the play view that are decorated, for the flights
+  firWidth: 0.8, firHeight: 0.92, firLift: 0.6,   // the firs are drawn slimmer than modelled (never wider than the tree they replace) and on a longer trunk, so the low branches clear people and cars
   lodDist: 150,                       // metres from the plot origin beyond which the simpler `_lod` mesh is used (all of them on Low)
   tints: [0xffffff, 0xf6f9ff, 0xeef3fa, 0xfaf7ef] as number[],   // whiter than the green tints: the snow on the trees stays white
 };
