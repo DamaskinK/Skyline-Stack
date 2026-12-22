@@ -7,7 +7,7 @@ import type { Plan } from '../../js/core/placement.js';
 import { KOSICE_LANDMARKS, nearRingSites, modelParkRings, pavedRings, buildingTrims, woodRings, squareSpec } from '../../js/core/landmark-sites.js';
 import { lineLength, packRing, pointLine, ringArea, unpackRing } from '../../js/core/geometry2d.js';
 import { chainPieces, cornersOf, outline, ribbonShape, ringShape, wayEnds } from '../../js/core/street-outline.js';
-import { dropStubs, openTo, roundCorners, stallRows } from '../../js/core/street-surface.js';
+import { cutBehindSite, dropStubs, openTo, roundCorners, simplify, stallRows } from '../../js/core/street-surface.js';
 import { measureEven, seams } from '../../js/core/road-even.js';
 import type { StreetLayers } from '../../js/core/road-even.js';
 import { layersOfPlan, layersOfTile } from '../../js/core/road-layers.js';
@@ -95,6 +95,27 @@ describe('loose bits of service way', () => {
     expect(cars.map((c) => c.p[0])).toEqual([-50, 0, -30, 60, 90]);
     const crossed = [lane([30, 40, 30, 48])]; dropStubs(crossed, [], edge, [{ x: 30, z: 44 }]); expect(crossed).toHaveLength(1);
   });
+  it('cuts off the part of a car park that only hangs on the rest through the site', () => {
+    const site = { x0: -10, z0: -10, x1: 10, z1: 10 }, court = [-4, -30, 4, -30, 4, 25, -4, 25];
+    const north = (part: number[]): boolean => part.some((v, i) => i % 2 === 1 && v < -20);       // a way reaches the north end only
+    const cut = cutBehindSite(court, site, north);
+    expect(Math.max(...cut.filter((_, i) => i % 2))).toBeCloseTo(8); expect(Math.min(...cut.filter((_, i) => i % 2))).toBe(-30);
+    expect(cutBehindSite(court, site, () => true)).toEqual(court);
+    const wide = [-14, -30, 4, -30, 4, 25, -14, 25];       // runs past the site on its west side: one piece, nothing to cut
+    expect(cutBehindSite(wide, site, north)).toEqual(wide);
+    const beside = [20, -30, 30, -30, 30, 25, 20, 25]; expect(cutBehindSite(beside, site, () => false)).toEqual(beside);
+  });
+});
+
+describe('kerbs of lawns', () => {
+  it('a small lawn in the pavement has its kerb, and a footway over the edge of a lawn moves the kerb along it', () => {
+    const plan = planOf('terasa'), near = (x: number, z: number): boolean => (plan.surface?.parkKerbs ?? []).some((k) => pointLine(x, z, k) < 0.4);
+    const small = plan.osm.parks.find((g) => pointLine(-37, -43, [...g.p, g.p[0], g.p[1]]) < 1 && Math.abs(ringArea(g.p)) < 15); if (!small) throw new Error('no such lawn');
+    const n = small.p.length; for (let i = 0; i < n; i += 2) expect(near((small.p[i] + small.p[(i + 2) % n]) / 2, (small.p[i + 1] + small.p[(i + 3) % n]) / 2), `side ${i / 2}`).toBe(true);
+    // the short end of the lawn beside the bus stop, under a footway
+    expect(near(-45.4, -34.5) || near(-46, -36)).toBe(true);
+  });
+  it('simplify keeps corners and drops points on a straight', () => { expect(simplify([0, 0, 1, 0.01, 2, 0, 2, 1, 2.01, 2, 2, 3], 0.04)).toEqual([0, 0, 2, 0, 2, 3]); });
 });
 
 describe('the measurement sees each kind', () => {

@@ -31,6 +31,9 @@ export const HOLE_MAX = 4;            // m2: a hole in the asphalt smaller than 
 export const LOT_GAP = 8;             // m: a car park this close to a carriageway is joined to it
 export const BAY_GAP = 0.7;           // m: a row of parking bays this close to a carriageway opens to it without a slit
 export const STUB_MAX = 20;           // m: a bit of service way up to this long that no street, car park or other way touches is not drawn
+export const WAY_NEAR = 1.5;           // m: a service way this close to a car park leads into it
+export const LAWN_MIN = 3;            // m2: a lawn from this size on has its kerb; smaller ones are the pits of trees
+export const LAWN_IN = 1.6;            // m: where a footway covers the edge of a lawn up to this deep, the kerb of the lawn stands along the footway
 export const TAPER = 3;               // a carriageway narrows over this many times the difference in width
 const BED_HALF = 1.6;
 
@@ -222,6 +225,26 @@ export function dropStubs(cars: Carriage[], lots: Ring[], edgeOf: (x: number, z:
   for (let i = cars.length - 1; i >= 0; i--) { const r = find(i); if (!keep.has(r) && (len.get(r) ?? 0) <= STUB_MAX) cars.splice(i, 1); }
 }
 
+/** A car park the site lies across: the part behind a side of the site that hangs on the rest only through the site, with no way and no stall on it (`used`), is cut off along that side. */
+export function cutBehindSite(r: Ring, site: { x0: number; z0: number; x1: number; z1: number }, used: (part: Ring) => boolean): Ring {
+  for (const [axis, at, sg, lo, hi] of [[0, site.x0, -1, site.z0, site.z1], [0, site.x1, 1, site.z0, site.z1], [1, site.z0, -1, site.x0, site.x1], [1, site.z1, 1, site.x0, site.x1]]) {
+    const half = (keep: number, line: number): Ring => {       // the ring on one side of the line
+      const out: Ring = [];
+      for (let i = 0, n = r.length; i < n; i += 2) {
+        const j = (i + 2) % n, a = (r[i + axis] - line) * keep, b = (r[j + axis] - line) * keep;
+        if (a >= 0) out.push(r[i], r[i + 1]);
+        if (a * b < 0) { const t = a / (a - b); out.push(r[i] + (r[j] - r[i]) * t, r[i + 1] + (r[j + 1] - r[i + 1]) * t); }
+      }
+      return out;
+    };
+    const part = half(sg, at); if (part.length < 6 || part.length === r.length && part.every((v, i) => v === r[i])) continue;
+    const seam = part.filter((_, i) => i % 2 !== axis && Math.abs(part[i - i % 2 + axis] - at) < 1e-6);
+    if (seam.length < 2 || Math.min(...seam) < lo || Math.max(...seam) > hi || used(part)) continue;
+    const rest = half(-sg, at - sg * 2); if (rest.length >= 6) r = rest;       // the cut lies under the slab of the site
+  }
+  return r;
+}
+
 /** Everything drawn on the ground of the streets, from a finished plan. */
 export function streetSurface(plan: Plan): StreetSurface {
   const osm = plan.osm, H = osm.half, site = fitSiteOutline(plan), gate = site.gate, edgeOf = (x: number, z: number): number => H - Math.max(Math.abs(x), Math.abs(z));
@@ -233,6 +256,10 @@ export function streetSurface(plan: Plan): StreetSurface {
   }
   for (const j of laneJoins(osm.roads, (x, z) => inSite(site, x, z, 4) || edgeOf(x, z) < 2)) cars.push({ p: j.p, w: j.w, street: false });
   const drawn = (osm.parking ?? []).filter((g) => g.pk !== 'underground' && Math.abs(ringArea(g.p)) > LOT_MIN), parks = drawn.filter((g) => g.pk === 'surface').map((g) => g.p), lots = [...parks, ...drawn.filter((g) => g.pk !== 'surface').map((g) => g.p)];       // the car parks first, then the bays
+  {
+    const ways = cars.flatMap((c) => ribbonQuads(c.p, c.w)), stalls = plan.roads?.bays ?? [], used = (part: Ring): boolean => ways.some((q) => ringRing(q, part) < WAY_NEAR) || stalls.some((b) => pointInRing(part, b.x, b.z));
+    for (let i = 0; i < lots.length; i++) lots[i] = cutBehindSite(lots[i], site, used);
+  }
   for (const row of stallRows(plan.roads?.bays ?? [])) if (!lots.some((g) => row.stalls.every((s) => s.every((_, i) => i % 2 || pointInRing(g, s[i], s[i + 1]))))) lots.push(row.ring);       // S0007 06: a row of stalls that no drawn car park holds whole gets its own asphalt
   {       // the bays run right up to the carriageway they open to
     const road = insideTester(cars.map((c) => ribbonShape('c', c.p, c.w)));
@@ -372,9 +399,9 @@ function insideSquare(plan: Plan, p: Line): boolean {
 
 /** The kerbs of the parks: their edges, except inside another park, under the plaza, on or beside anything hard, and beside a street edge (that one has its own kerb). */
 function parkKerbs(plan: Plan, s: StreetSurface, chains: ChainPt[][]): number[][] {
-  const parks = plan.osm.parks.filter((g) => Math.abs(ringArea(g.p)) >= 30), P = plan.site.pad, out: number[][] = [];
+  const parks = plan.osm.parks.filter((g) => Math.abs(ringArea(g.p)) >= LAWN_MIN), P = plan.site.pad, out: number[][] = [];
   const hard = insideTester([...s.cars.map((c) => ribbonShape('c', c.p, c.w)), ...[...s.fills, ...s.corners, ...s.lots, ...s.bays, ...s.lotCorners, ...s.beds.pavedAprons, ...s.beds.grassAprons].map((r) => ringShape('r', r)), ...s.beds.runs.map((b) => ribbonShape('b', b.p, 2 * BED_HALF)), ...plan.bikeLanes.filter((b) => b.p.length >= 4).map((b) => ribbonShape('l', b.p, b.w)), ...s.paths.map((q) => ribbonShape('p', q.p, q.w))]);
-  const inPark = insideTester(parks.map((g) => ringShape('park', g.p))), walls = insideTester([...plan.site.buildings, ...plan.site.landmarks].map((b) => ringShape('w', b.r)));
+  const onPath = insideTester(s.paths.map((q) => ribbonShape('p', q.p, q.w))), inPark = insideTester(parks.map((g) => ringShape('park', g.p))), walls = insideTester([...plan.site.buildings, ...plan.site.landmarks].map((b) => ringShape('w', b.r)));
   const edges = new BoxGrid<number[]>(6); for (const c of chains) for (let i = 0; i + 1 < c.length; i++) if (c[i].tag !== 'lot') { const e = [c[i].x, c[i].z, c[i + 1].x, c[i + 1].z]; edges.add(e, ringBox(e), 0.8); }
   for (const k of s.kerbs) edges.add(k, ringBox(k), 0.8);
   parks.forEach((g, gi) => {
@@ -384,11 +411,26 @@ function parkKerbs(plan: Plan, s: StreetSurface, chains: ChainPt[][]): number[][
       const nx = (z1 - z0) / l * (ccw ? 1 : -1), nz = -(x1 - x0) / l * (ccw ? 1 : -1);       // out of the park
       const off = (x: number, z: number): boolean => (!!P && Math.abs(x) < 14.6 && Math.abs(z) < 14.6) || inPark(x + nx * 0.05, z + nz * 0.05, (k) => k === gi) || hard(x - nx * 0.25, z - nz * 0.25) || walls(x, z)
         || edges.some(x, z, x, z, (e) => pointSeg(x, z, e[0], e[1], e[2], e[3]) < 0.7);
-      for (const [a, b] of freeRuns(x0, z0, x1, z1, off)) out.push([x0 + (x1 - x0) * a, z0 + (z1 - z0) * a, x0 + (x1 - x0) * b, z0 + (z1 - z0) * b]);
+      // where a footway covers the edge, the kerb goes on along the footway: `depth` is how far into the lawn (-1: no kerb here; a thread of lawn under a metre wide has none)
+      const depth = (x: number, z: number): number => { if (!onPath(x - nx * 0.25, z - nz * 0.25)) return -1; for (let d = 0.05; d <= LAWN_IN; d += 0.05) { const px = x - nx * d, pz = z - nz * d; if (!hard(px - nx * 0.25, pz - nz * 0.25)) return off(px, pz) || ![0.25, 0.6, 1].every((q) => inPark(px - nx * q, pz - nz * q) && !hard(px - nx * q, pz - nz * q)) ? -1 : d; } return -1; };
+      const pts: { t: number; d: number }[] = []; let at = 0;
+      const covered = (a: number, b: number): void => { const m = Math.max(1, Math.round((b - a) * l / 0.25)); for (let s = 0; s <= m; s++) { const t = a + (b - a) * s / m; pts.push({ t, d: depth(x0 + (x1 - x0) * t, z0 + (z1 - z0) * t) }); } };
+      for (const [a, b] of freeRuns(x0, z0, x1, z1, off)) { if (a > at + 1e-4) covered(at, a); pts.push({ t: a, d: 0 }, { t: b, d: 0 }); at = b; }
+      if (at < 1 - 1e-4) covered(at, 1);
+      let run: Line = [], last = -1;
+      const flush = (): void => { const e = simplify(run, 0.04); for (let k = 0; k + 3 < e.length; k += 2) if (Math.hypot(e[k + 2] - e[k], e[k + 3] - e[k + 1]) > 0.02) out.push(e.slice(k, k + 4)); run = []; };
+      for (const { t, d } of pts) { if (d < 0 || (run.length && Math.abs(d - last) > 0.3)) flush(); if (d >= 0) run.push(x0 + (x1 - x0) * t - nx * d, z0 + (z1 - z0) * t - nz * d); last = d; }
+      flush();
     }
   });
   // stretches shorter than a metre and a half with nothing at either end are left out
   return joinShort(out, 1.5);
+}
+/** The line without the points that lie within `tol` m of the straight between the ones that stay. */
+export function simplify(p: Line, tol: number): Line {
+  const n = p.length / 2; if (n < 3) return p;
+  let far = 0, at = 0; for (let i = 1; i < n - 1; i++) { const d = pointSeg(p[2 * i], p[2 * i + 1], p[0], p[1], p[2 * n - 2], p[2 * n - 1]); if (d > far) { far = d; at = i; } }
+  return far <= tol ? [p[0], p[1], p[2 * n - 2], p[2 * n - 1]] : [...simplify(p.slice(0, 2 * at + 2), tol).slice(0, -2), ...simplify(p.slice(2 * at), tol)];
 }
 /** Drops the runs of touching pieces that are shorter than `min` m in all. */
 function joinShort(list: number[][], min: number): number[][] {

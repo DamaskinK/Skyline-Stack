@@ -14,7 +14,7 @@
       "sliver": 23,
       "corner": 50,
       "kerb": 18,
-      "parkkerb": 11,
+      "parkkerb": 13,
       "lane": 4
     },
     "hlavna-south": {
@@ -23,8 +23,8 @@
       "sliver": 33,
       "corner": 65,
       "stub": 8,
-      "kerb": 38,
-      "parkkerb": 9
+      "kerb": 36,
+      "parkkerb": 14
     },
     "kulturpark": {
       "gap": 2,
@@ -33,7 +33,7 @@
       "corner": 68,
       "stub": 7,
       "kerb": 19,
-      "parkkerb": 7,
+      "parkkerb": 27,
       "lot": 2
     },
     "juzna": {
@@ -43,7 +43,7 @@
       "corner": 49,
       "stub": 6,
       "kerb": 21,
-      "parkkerb": 7
+      "parkkerb": 14
     },
     "cathedral": {
       "crumb": 4,
@@ -51,6 +51,7 @@
       "corner": 17,
       "stub": 13,
       "kerb": 10,
+      "parkkerb": 7,
       "lot": 1
     }
   },
