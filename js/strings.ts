@@ -333,7 +333,7 @@ export const S = {
   ],
   fetching: 'Fetching the city...',
   // the plot loader between plots (S0006 22)
-  plotLoadGoal: (target: number): string => `Goal: ${target} residents`,
+  plotLoadGoal: (target: number): string => `Goal: ${target} floors`,
   plotLoadSteps: ['Fetching the plot...', 'Building the streets...', 'Warming up the crane...', 'Taking off...'],
   madeUpCity: 'Made-up city',
   menuLoading: (city: string): string => `Loading ${city}...`,

@@ -493,6 +493,10 @@ body.menu-bg #c, body.menu-bg #vignette { visibility: hidden; }
 #plotLoader.off { opacity: 0; transition-duration: .7s; pointer-events: none; }
 .pl-still { position: absolute; inset: 0; background: radial-gradient(120% 90% at 50% 100%, #1d2b55 0%, #0b1130 55%, #070a18 100%) center / cover; opacity: .9; }
 .pl-still.has { filter: blur(7px) brightness(.55) saturate(1.1); transform: scale(1.08); }
+/* S0030: at Christmas a plot without a still shows a drawn winter town of the game's own instead of the plain blue */
+body.xmas .pl-still:not(.has) { background: #1b2a5c url("../assets/ui/loader-xmas.svg") center bottom / cover no-repeat; opacity: 1; }
+body.xmas .pl-still:not(.has)::after { background: linear-gradient(180deg, rgba(7,10,24,.35), rgba(7,10,24,.3) 45%, rgba(7,10,24,.45) 72%, rgba(7,10,24,.05)); }
+body.xmas #plotLoader .boot-card { background: radial-gradient(closest-side, rgba(7,10,24,.6), rgba(7,10,24,.45) 60%, rgba(7,10,24,0)); padding: 24px 0; }
 .pl-still::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(7,10,24,.55), rgba(7,10,24,.15) 40%, rgba(7,10,24,.8)); }
 #plotLoader .boot-card { position: relative; opacity: 1; gap: 16px; text-align: center; }
 .pl-kicker { font-family: var(--f-disp); font-size: 10px; color: var(--cyan); letter-spacing: .15em; text-transform: uppercase; text-shadow: 2px 2px 0 #000; }
