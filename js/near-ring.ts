@@ -419,7 +419,7 @@ const WIN = {
 // `towers`: circles round the sites of the finished towers of the other plots inside this extract (towerCircles in js/core/placement.ts).
 // Every placement rule (what may stand where) lives in js/core/placement.ts; this file only draws the plan. The plan is on `group.userData.plan`
 // so the browser audit can compare it with the objects of the scene.
-export function buildNearRing(osm0: OsmExtract, kit: LevelAssets = {}, hide: Set<string> | null = null, towers: Circle[] = [], landmarks: number[][] = [], modelParks: number[][] = [], extras: { paved?: number[][]; woods?: number[][]; trims?: number[]; lots?: number[][]; roofs?: RoofOverride[]; square?: SquareSpec | null } = {}): THREE.Group {
+export function buildNearRing(osm0: OsmExtract, kit: LevelAssets = {}, hide: Set<string> | null = null, towers: Circle[] = [], landmarks: number[][] = [], modelParks: number[][] = [], extras: { paved?: number[][]; woods?: number[][]; trims?: number[]; lots?: number[][]; roofs?: RoofOverride[]; square?: SquareSpec | null; view?: { yaw?: number; scale?: number } } = {}): THREE.Group {
   const plan = planNearRing(osm0, { towers, landmarks, modelParks, paved: extras.paved, trims: extras.trims, woods: extras.woods, lots: extras.lots, square: extras.square }), osm = plan.osm;
   const group = new THREE.Group(); group.name = 'near-ring'; group.userData.plan = plan;
 
@@ -719,7 +719,7 @@ export function buildNearRing(osm0: OsmExtract, kit: LevelAssets = {}, hide: Set
   // ── trees in parks, bushes on park corners, street lights, parked cars: all placed by the plan (js/core/placement.ts) ──
   const { trees, bushes, lamps, hedges, beds } = plan;
   // trees (several canopy lumps, tints, wind sway), hedge rows along park kerbs, flower beds (js/vegetation.js)
-  addTrees(group, trees, LAYER.park);
+  addTrees(group, trees, LAYER.park, { ...extras.view, walls: plan.site.buildings.map(({ i }) => osm.buildings[i]).map((b) => ({ p: b.p, h: (b.h ?? 0) >= 3 ? b.h as number : (b.lv ?? 3) * 3.4 })) });
   addHedges(group, hedges, LAYER.park);
   addFlowerBeds(group, beds, LAYER.park);
   addFlowerBeds(group, ground.beds as [number, number, number, number, number][], LAYER.park, false);       // S0006 04: beds by the entrances of houses on a lawn

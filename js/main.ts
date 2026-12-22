@@ -218,7 +218,7 @@ function render(rdt: number) {
   Sfx.ambience(game.wind, ph, game.state === 'play' && !game.paused); Sfx.blizzard(stormNow.storm, stormNow.gust, FreeCam.active || (game.state === 'play' && !game.paused), clock);
   Music.update();
   renderFrame();
-  Stills.grab(renderer.domElement);
+  Stills.grab(renderer.domElement, look.snow);
   game.ui.update(rdt, Math.atan2(camera.position.z - camLook.z, camera.position.x - camLook.x));
 }
 

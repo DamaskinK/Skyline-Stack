@@ -468,6 +468,7 @@ kbd { font-family: var(--f-disp); font-size: 8px; color: var(--ink); background:
 /* S0004 19: the main menu stands on one fixed pre-rendered pixel panorama of Kosice (no city scene is loaded for it) */
 #menuBg { position: fixed; inset: 0; overflow: hidden; background: #0b1026; display: none; }
 body.menu-bg #menuBg { display: block; }
+body.xmas #menuBg .mb-img { background-image: none; }   /* S0027: the fallback picture is a summer one: none of it at Christmas */
 body.menu-bg #c, body.menu-bg #vignette { visibility: hidden; }
 #menuBg .mb-img { position: absolute; top: 0; bottom: 0; left: 0; width: 125%; background: #0b1026 url("../assets/ui/menu-kosice.png") center bottom / cover no-repeat; image-rendering: pixelated; animation: mbpan 90s ease-in-out infinite alternate; will-change: transform; }
 @keyframes mbpan { from { transform: translateX(0); } to { transform: translateX(-20%); } }
