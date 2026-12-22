@@ -20,6 +20,7 @@ import type { CrossWalker, Crossing, WalkerPool, ZebraState } from './core/cross
 import { puffTex, starTex, canvas2d, toTex } from './textures.js';
 import { settings } from './settings.js';
 import { drawTogether, installLowBatches, LiveBatch, SpriteBatch } from './low-batch.js';
+import { WALK_REACH } from './core/path-clip.js';
 import { inSite, type SiteOutline } from './core/site-outline.js';
 import { footY, type WalkHeight } from './core/walk-height.js';
 import { flipLaneLat, LANE_OFFSET, laneJitter, PLAZA_LANE_OFFSET, steerWalker } from './core/walker-steer.js';
@@ -659,7 +660,7 @@ export const People = {
         const r = this.routes[w.rt % this.routes.length];
         w.s ??= (w.rt * 0.37 % 1) * r.len; w.d ??= w.v > 0 ? 1 : -1; w.lat ??= 0;
         const baseLane = LANE_OFFSET + laneJitter(w.rt);
-        const maxTotal = Math.min(0.88, Math.max(0.75, r.off + 0.38));
+        const maxTotal = Math.min(WALK_REACH, Math.max(0.75, r.off + 0.38));
         const atLine = (sv: number, dv: number): [number, number, number, number] => { const [x, z, ux, uz] = along(r, sv); return [x, z, ux * dv, uz * dv]; };
         const atPos = (sv: number, dv: number, off: number): [number, number, number, number] => { const [x, z, ux, uz] = along(r, sv); const hx = ux * dv, hz = uz * dv; return [x - hz * off, z + hx * off, hx, hz]; };
         if (this.blockers.length || this.site) { for (let k = 0; k < 60; k++) { const q = atPos(w.s, w.d, baseLane + w.lat); if (!blocked(q[0], q[1])) break; w.s = Math.max(0, Math.min(r.len, w.s + w.d * 0.8)); } }   // started inside a basin: step out

@@ -24,7 +24,7 @@ import { planCrossings, planMarkings } from './street-detail.js';
 import { buildRoadPlan, dashPieces, ZEBRA_DEPTH } from './road-plan.js';
 import type { RoadPlan } from './road-plan.js';
 import { planParking } from './parking.js';
-import { asphaltTester, clipPath } from './path-clip.js';
+import { asphaltTester, clipPath, WALK_REACH } from './path-clip.js';
 import { junctionFills, medianFills } from './junction-fill.js';
 import type { Detail, GivenCrossings } from './street-detail.js';
 import { streetSurface } from './street-surface.js';
@@ -1324,13 +1324,13 @@ function planStreetLife(osm: OsmExtract, plan: Plan, bbIn: (x: number, z: number
 /** The walking routes (S0006 40, 45): footways cut at bike lanes, the pedestrian lanes of Hlavna and the short footways of the alleys. Planned before the street life, so the cafe terraces keep clear of them. */
 function planWalkRoutes(osm: OsmExtract, plan: Plan): void {
   // walkers never use a bike lane (S0006 40): the footways of the extract are cut where they run on one (a footway drawn along a cycleway is the cycleway), and the pedestrian lanes of Hlavna are added
-  // S0006 36: and off every carriageway (a footway drawn along a street often runs inside its width): walkers cross a carriageway only on a zebra (`plan.crossings`); 1.6 m: the route, its 0.5 m side and the body
+  // S0006 36: and off every carriageway (a footway drawn along a street often runs inside its width): walkers cross a carriageway only on a zebra (`plan.crossings`), and clear by what a walker needs to step aside (WALK_REACH)
   const on0 = asphaltTester(osm.roads, plan.fills, plan.tramBeds);
   // S0007 01: on a plot drawn from its road plan a junction corner has a zebra only where OSM has a crossing, so a footway passing a corner fill keeps 0.6 m off it
   // (the sampled clip can let a sharp fill corner slip between two samples; an invented zebra used to cover those corners)
   const fillBoxes = plan.fills.map((f) => ringBox(f)), nearFill = (x: number, z: number): boolean => plan.fills.some((f, i) => { const b = fillBoxes[i]; return x > b[0] - 0.6 && x < b[2] + 0.6 && z > b[1] - 0.6 && z < b[3] + 0.6 && (pointInRing(f, x, z) || ringLine(f, [x, z, x + 0.01, z], b, 0.6) < 0.6); });
   const on = plan.roads ? (x: number, z: number, depth?: number): boolean => on0(x, z, depth) || nearFill(x, z) : on0;
-  const offAsphalt = (ls: Line[], minLen: number): Line[] => ls.flatMap((p) => clipPath(p, 1.6, on)).filter((p) => lineLen(p) >= minLen);
+  const offAsphalt = (ls: Line[], minLen: number): Line[] => ls.flatMap((p) => clipPath(p, 2 * WALK_REACH, on)).filter((p) => lineLen(p) >= minLen);
   const footways = offAsphalt(clipRoutes([...osm.roads.filter((r) => r.k === 'walk' || r.k === 'path').map((r) => r.p), ...plan.hlavnaWalks], plan.bikeLanes, 30), 30);
   // S0006 45: the short footways that are alleys are routes too (walkers use the alleys), the others need 30 m
   const alleyWays = offAsphalt(clipRoutes(plan.alleys.filter((a) => a.walk && a.way && lineLen(a.way) < 30).map((a) => a.way as Line), plan.bikeLanes, 10), 10);

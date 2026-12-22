@@ -3,7 +3,7 @@
 **Status:** claimed
 
 - [x] 1. Low at 265 draw calls or fewer everywhere
-- [ ] 2. The walker of Juzna stays off the asphalt
+- [x] 2. The walker of Juzna stays off the asphalt
 - [ ] 3. No pavement ends in the middle of a lawn
 
 Known open points from the hand-off of 2026-12-22. One commit per part.
@@ -49,3 +49,17 @@ Measured with `tests/browser/s33-calls.mjs` (the most of all frames, 1280 x 720,
 | finale | 396 | 233 | 324 | 261 |
 
 The same frame with the batches on and off differs by more than 6 of 255 in at most 0.4 % of the pixels (rain on Juzna; 0.03 % in clear weather).
+
+### Part 2: the walker of Juzna
+
+Cause: walking routes are planned at least 0.8 m clear of the asphalt, but a walker who makes way for others could go up to 0.88 m from the line of the route. Where a footway runs
+along a street (Juzna, at (-26.6, 118)) two walkers side by side stood 8 cm on the asphalt for seconds. Both numbers are one now (`WALK_REACH`, 0.8 m, `js/core/path-clip.ts`). The rules
+of the cars, the crossings and the limits of the check are untouched. `tests/core/walk-routes.test.ts` tests every route of all plots (red with 0.88 on four plots).
+
+| `s6-34-traffic-soak.mjs`, frames a walker stood on asphalt | seed 1 | seed 2 | seed 3 |
+|---|---:|---:|---:|
+| High, before | 220 (Juzna) | 165 (Juzna), 1 (Hlavna south) | 4 (Hlavna south) |
+| High, after | 0 | 0 | 0 |
+| Low, after | 0 | 0 | 0 |
+
+Every other counter of the check is 0 too, before and after.
