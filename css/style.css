@@ -16,9 +16,11 @@
   --bad: #ff4d5e;
   --hazard: repeating-linear-gradient(-45deg, #ffb627 0 12px, #14141c 12px 24px);
   --f-disp: "Press Start 2P", "Courier New", monospace;
-  --f-ui: "VT323", "Courier New", monospace;
+  --f-ui: "VT323", "Handjet", "Courier New", monospace;
   color-scheme: dark;
 }
+/* S0037: VT323 has no Cyrillic, so Russian reads in Handjet (Press Start 2P has it). A browser fetches only the parts of a font it draws: English and Slovak load nothing more. */
+html[lang="ru"] { --f-ui: "Handjet", "VT323", "Courier New", monospace; }
 [hidden] { display: none !important; }
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; background: var(--night); color: var(--ink); overflow: hidden; font-family: var(--f-ui); font-size: 22px; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
@@ -538,7 +540,7 @@ body.freecam.looking #c { cursor: grabbing; }
 #tut.hold #tutBox, #tutBox.typing, #story.hold #storyBox, #storyBox.typing { cursor: pointer; }
 #tut #tutName, #story #storyName { display: block; width: max-content; max-width: 100%; white-space: nowrap; font-family: var(--f-disp); font-size: 11px; color: #1a1306; background: var(--amber); padding: 5px 10px; margin: -26px 0 8px -6px; letter-spacing: .08em; border: 2px solid #000; box-shadow: 3px 3px 0 #000; }
 #tutLine, #storyLine { margin: 0 0 8px; font-size: 24px; line-height: 1.2; color: var(--ink); min-height: 3.6em; }
-.tut-foot { display: flex; align-items: center; gap: 10px; justify-content: flex-end; }
+.tut-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; justify-content: flex-end; }
 #tutProg, .tut-foot .btn { white-space: nowrap; }
 #tutProg { margin-right: auto; font-family: var(--f-disp); font-size: 8px; color: var(--dim); }
 #tutTap, #storyTap { font-family: var(--f-disp); font-size: 8px; color: var(--amber); animation: tutBlink 1s steps(2, jump-none) infinite; }
@@ -791,3 +793,32 @@ body.casino-trip #c { cursor: default; }
   .z-note.free { display: grid; position: absolute; top: 6px; left: 50%; transform: translateX(-50%); font-size: .82em; min-height: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .zeus-fig, .z-cell.shimmer::after { animation: none; } }
+
+/* ── S0037: longer words of Slovak and Russian ── */
+html:not([lang="en"]) #hReq { line-height: 1.5; }   /* two lines: the accents of the lower one need room */
+html:not([lang="en"]) :is(.stats b, .pl-kicker, .intro-kicker, .intro-poi, #wxCardName, label.lbl) { line-height: 1.35; }   /* lines that fit in English and wrap here */
+#hWind { white-space: nowrap; }   /* a browser breaks "м/с" after the stroke */
+@media (max-width: 400px) {
+  html:not([lang="en"]) .row .seg button { padding: 9px 6px; }
+  html:not([lang="en"]) table.hs { font-size: 18px; }
+  html:not([lang="en"]) table.hs td { white-space: nowrap; }
+  html:not([lang="en"]) table.hs .d { display: block; width: max-content; margin: 3px 0 0; }   /* the difficulty under the name: three long words do not fit beside a long name */
+  html:not([lang="en"]) .row.sub .seg button { padding: 8px 5px; }
+  html:not([lang="en"]) .row.sub .seg[data-gfx="shadowDist"] button { padding: 8px 4px; }
+}
+/* the speech bubble on a phone on its side: a little wider and with smaller letters, or a long line grows out of the top of the window */
+@media (max-height: 520px) and (orientation: landscape) {
+  html:not([lang="en"]) #hDiff { visibility: hidden; }   /* it lies half under the power panel; the longer word would reach the bar labels (portrait hides it too) */
+  #tut, #story { --fh: 50vh; }
+  #tutBox, #storyBox { width: calc(100vw - var(--fx) - var(--fh) * 0.8 - 216px); bottom: 12px; padding: 12px 12px 8px; }
+  #tutLine, #storyLine { font-size: 19px; line-height: 1.1; margin-bottom: 4px; }
+  #tutTap, #storyTap { display: none; }
+  .tut-foot { gap: 4px 6px; } .tut-foot .btn.sm { font-size: 8px; padding: 8px; }
+}
+/* the hidden slot: the celebration and the hint wrap, and the bar takes the width a low screen has */
+.z-modal-tag { overflow-wrap: anywhere; }
+@media (orientation: portrait) {
+  html:not([lang="en"]) .z-modal-tag { font-size: clamp(16px, 5.6vw, 30px); }
+  html:not([lang="en"]) .z-res-hint { white-space: normal; text-align: center; line-height: 1.05; }
+}
+@media (max-height: 520px) and (orientation: landscape) { html:not([lang="en"]) .z-bar { width: min(600px, 96vw); } }
