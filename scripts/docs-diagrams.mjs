@@ -106,8 +106,8 @@ ${rest.map(node).join('\n')}
     m('game', 130, 205, 'game.ts\nadaptér behu', 'box'), m('world', 370, 205, 'world.ts\nrenderer, obloha', 'box'), m('post', 540, 205, 'post.ts, csm.ts,\ntaa.ts', 'box', 120), m('snow', 700, 216, 'weather-look.ts,\nhaze.ts, blizzard.ts', 'box', 145), m('audio', 865, 205, 'audio.ts,\nmusic.ts', 'box', 110),
     m('ent', 75, 305, 'entities.ts\nbloky, žeriav', 'box', 116), m('level', 215, 305, 'level-scene.ts\nscéna parcely', 'box', 130), m('near', 400, 305, 'near-ring.ts, far-ring.ts,\nfar-city.ts', 'box', 170),
     m('fx', 600, 305, 'fx.ts, cars.ts,\nbuses.ts, trams.ts', 'box', 170), m('tiles', 820, 305, 'city-tiles.ts\nkoridor mesta', 'box'),
-    m('run', 130, 440, 'core/run.ts\npravidlá behu', 'core'), m('phys', 320, 440, 'physics.ts\nveža, žeriav, vietor', 'core'), m('wx', 500, 440, 'core/weather.ts,\nblizzard.ts', 'core'),
-    m('road', 680, 440, 'core/road-plan.ts,\nroad-traffic.ts', 'core'), m('ctiles', 860, 440, 'core/city-tiles.ts,\nplacement.ts', 'core'),
+    m('run', 130, 440, 'core/run.ts\npravidlá behu', 'core'), m('phys', 320, 440, 'physics.ts\nveža, žeriav, vietor', 'core'), m('wx', 500, 440, 'core/weather.ts,\nblizzard.ts,\nhaze-amount.ts', 'core', 140, 54),
+    m('road', 680, 440, 'core/road-plan.ts,\nroad-traffic.ts', 'core'), m('ctiles', 860, 440, 'core/city-tiles.ts,\nplacement.ts,\nstreet-surface.ts', 'core', 140, 54),
     m('three', 150, 590, 'vendor/three.module.js\n(Three.js r160)', 'ext', 170), m('assets', 400, 590, 'assets/levels/kosice\nGLB, OSM JSON, .bin', 'data', 180),
     m('settings', 640, 590, 'settings.ts, config.ts\n→ localStorage, čísla', 'data', 180), m('tests', 860, 590, 'tests/core (Vitest)\ntests/browser', 'ext', 150),
   ], [
@@ -215,10 +215,10 @@ diagram('d-turn.svg', 760, 940, [
   const nodes = cols.map(([id, x, t]) => ({ id, x, y: 40, w: 150, h: 44, t, kind: 'box' }));
   const life = cols.map(([id, x]) => ({ shape: 'lane', x, y: 395, w: 2, h: 690, t: '', fill: '#999' }));
   const msgs = [
-    ['ui', 'ct', 100, 'need(dráha letu)'], ['ct', 'core', 135, 'chunksNear(body dráhy, view)'], ['core', 'ct', 170, 'zoznam chunkov (2×2 dlaždice po 250 m)', true],
+    ['ui', 'ct', 100, 'need(dráha letu)'], ['ct', 'core', 135, 'chunksNear(body dráhy, flightView)'], ['core', 'ct', 170, 'zoznam chunkov (2×2 dlaždice po 250 m)', true],
     ['ui', 'ct', 215, 'ensure(chunky) za loaderom'], ['ct', 'net', 255, 'fetch <i>_<j>.json (najbližší prvý)'], ['net', 'ct', 290, 'trojuholníky, budovy, cesty', true],
     ['ct', 'gpu', 330, 'meshe chunku (pár na materiál),\nupload textúr, kompilácia shaderov'], ['ct', 'ui', 380, 'Promise splnený → let začína', true],
-    ['ui', 'ct', 440, 'každý snímok: update(pozícia kamery, mód)'], ['ct', 'gpu', 480, 'zobraziť chunky v dosahu (view),\ndetail (obrubníky, koľajnice) do detail m'],
+    ['ui', 'ct', 440, 'každý snímok: update(kamera, mód, dosah)'], ['ct', 'gpu', 480, 'zobraziť chunky v dosahu (view, počas letu flightView),\ndetail (obrubníky, koľajnice) do detail / flightDetail m'],
     ['ct', 'gpu', 540, 'skryť far-city domy pod zobrazeným chunkom\n(vertex shader) a terén pod ním'], ['ct', 'ct', 600, 'na pozadí: ďalšie chunky, budget 4 ms/snímok'],
     ['ct', 'gpu', 660, 'po lete: posunúť koreň koridoru na novú parcelu'],
   ];
@@ -226,7 +226,7 @@ diagram('d-turn.svg', 760, 940, [
   const edges = [];
   for (const [a, b, y, t, back] of msgs) {
     const id1 = `m${y}a`, id2 = `m${y}b`;
-    if (a === b) { nodes.push({ id: id1, shape: 'note', x: X[a] + 110, y, w: 200, h: 34, t, size: 10 }); continue; }
+    if (a === b) { nodes.push({ id: id1, shape: 'note', x: X[a] + 122, y, w: 224, h: 34, t, size: 10 }); continue; }
     nodes.push({ id: id1, x: X[a], y, w: 1, h: 1, shape: 'box', fill: 'none' }, { id: id2, x: X[b], y, w: 1, h: 1, shape: 'box', fill: 'none' });
     edges.push({ from: id1, to: id2, label: t, dash: !!back, at: [(X[a] + X[b]) / 2, y - (t.includes('\n') ? 20 : 12)] });
   }
@@ -246,11 +246,11 @@ diagram('d-turn.svg', 760, 940, [
     b('play', 470, 535, 'Herná scéna (HUD)', 200),
     b('pause', 140, 535, 'Pause: Resume, Restart*,\nSettings, Quit* → hl. ponuka', 200), b('free', 800, 535, 'Voľná kamera (F)'),
     { shape: 'note', x: 112, y: 600, w: 190, h: 40, size: 11, t: '* otázka, ak na veži už stojí\naspoň jeden blok' },
-    b('res', 300, 610, 'Plot result:\nNext / Map / Retry', 170), b('over', 520, 610, 'Game over:\nmeno, Play again, Menu', 190), b('fin', 770, 610, 'Finále a titulky\n(po poslednej parcele)', 190),
+    b('res', 300, 610, 'Plot result:\nNext / Map / Retry', 170), b('over', 520, 610, 'Game over / výsledok:\nmeno, Play again, Menu', 190), b('fin', 770, 610, 'Finále a titulky\n(po poslednej parcele)', 190),
   ], [
     { from: 'boot', to: 'title' }, { from: 'title', to: 'new' }, { from: 'title', to: 'sc' }, { from: 'title', to: 'set' }, { from: 'title', to: 'help' },
     { from: 'new', to: 'cust' }, { from: 'new', to: 'dist' }, { from: 'cust', to: 'diff' }, { from: 'dist', to: 'map' },
-    { from: 'diff', to: 'load', label: 'Start game', via: [[72, 455]] }, { from: 'map', to: 'load', label: 'Play' }, { from: 'load', to: 'fly' }, { from: 'fly', to: 'story' },
+    { from: 'diff', to: 'play', label: 'Start game (bez letu)', via: [[72, 495], [400, 495]], at: [185, 495] }, { from: 'map', to: 'load', label: 'Play' }, { from: 'load', to: 'fly' }, { from: 'fly', to: 'story' },
     { from: 'story', to: 'play', via: [[640, 535]] }, { from: 'fly', to: 'play' }, { from: 'play', to: 'pause', label: 'P / Esc' }, { from: 'play', to: 'free' },
     { from: 'play', to: 'res', label: 'príbeh' }, { from: 'play', to: 'over', label: 'Custom run' }, { from: 'res', to: 'fin', via: [[300, 640], [770, 640]], dash: true },
   ]);
@@ -263,7 +263,7 @@ diagram('d-turn.svg', 760, 940, [
     { shape: 'lane', x: 480, y: 70, w: 940, h: 90, t: 'Low' }, { shape: 'lane', x: 480, y: 170, w: 940, h: 90, t: 'Medium' }, { shape: 'lane', x: 480, y: 270, w: 940, h: 90, t: 'High' },
     p('l1', 130, 80, 'RenderPass\n(bez tieňov)'), p('l2', 290, 80, 'OutputPass\nACES, sRGB'), p('l3', 450, 80, 'FXAA'),
     p('m1', 130, 180, 'RenderPass\n+ tieň 2048²'), p('m2', 290, 180, 'UnrealBloom'), p('m3', 450, 180, 'OutputPass'), p('m4', 610, 180, 'Farebný grade\n(per level)'), p('m5', 770, 180, 'SMAA'),
-    p('h1', 130, 280, 'RenderPass + CSM\n3 kaskády, hĺbka', 'box', 140), p('h2', 290, 280, 'GTAO (pol.\nrozlíšenie, hĺbka)'), p('h3', 450, 280, 'UnrealBloom'), p('h4', 610, 280, 'OutputPass\n+ grade'), p('h5', 770, 280, 'TAA (Halton 2,3,\nYCoCg clip, RCAS)', 'box', 140),
+    p('h1', 130, 280, 'RenderPass + CSM\n3 kaskády, hĺbka', 'box', 140), p('h2', 290, 280, 'GTAO (pol.\nrozlíšenie, hĺbka)'), p('h3', 450, 280, 'UnrealBloom'), p('h4', 610, 280, 'OutputPass\n+ grade'), { ...p('h5', 775, 280, 'TAA (Halton 2,3,\nYCoCg clip), RCAS,\nlaná žeriava', 'box', 150), h: 60 },
   ], [
     { from: 'l1', to: 'l2' }, { from: 'l2', to: 'l3' }, { from: 'm1', to: 'm2' }, { from: 'm2', to: 'm3' }, { from: 'm3', to: 'm4' }, { from: 'm4', to: 'm5' },
     { from: 'h1', to: 'h2' }, { from: 'h2', to: 'h3' }, { from: 'h3', to: 'h4' }, { from: 'h4', to: 'h5' },

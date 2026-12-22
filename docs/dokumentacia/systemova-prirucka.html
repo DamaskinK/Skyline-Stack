@@ -113,6 +113,9 @@ je jedna hladká krivka – kubická Hermitova krivka cez riadiace body parametr
 čítajú body Catmull-Romovou interpoláciou [2]. Kamera po nej letí s plynulo meniacou sa rýchlosťou (pomaly pri štarte, pri významných miestach
 a na konci). Smer pohľadu sa vyhladzuje v uhloch otočenia a sklonu, bez náklonu, takže uhlová rýchlosť a zrýchlenie neprekročia limity
 v <code>FLIGHT</code> (<code>js/config.ts</code>).</p>
+<p>Blízka orezávacia rovina kamery sa mení s výškou nad zemou (<code>js/core/near-plane.ts</code>): 0,5 m do výšky 30 m a pri voľnej kamere,
+1 m do 60 m, 2 m do 200 m a 4 m vyššie. Presnosť 24-bitovej hĺbky tak pri pohľade z výšky stačí na rozlíšenie vrstiev zeme (tráva, chodník, vozovka),
+ktoré ležia iba 5 až 20 milimetrov nad sebou, a vzdialené ulice neblikajú.</p>
 
 <h3>3.1.5. Vykresľovanie</h3>
 <p>Scénu vykresľuje <code>THREE.WebGLRenderer</code> knižnice Three.js r160 [3] nad WebGL 2. Väčšina povrchov používa materiál
@@ -129,13 +132,13 @@ tónové mapovanie ACES Filmic [5] s expozíciou 1,05 (v noci −0,1, za súmrak
 <figure id="f-pipe"><img class="diagram" src="img/d-pipeline.svg" alt=""><figcaption>Reťaz vykresľovania a post-processingu pre predvoľby Low, Medium a High</figcaption></figure>
 <p><b>Tiene.</b> Na kvalite Low sú tiene vypnuté, na Medium kreslí slnko jednu tieňovú mapu 2048² s filtrom PCF. Na kvalite High sa
 používajú kaskádové tieňové mapy (CSM, <code>js/csm.ts</code>) [6]: priestor pred kamerou sa rozdelí na tri pásma a každé má vlastnú tieňovú mapu
-2048² s inou veľkosťou pokrytia, takže blízke objekty majú jemný tieň a vzdialené aspoň hrubý (tab. 1). Pomocné svetlá vzdialených kaskád
+2048² s inou veľkosťou pokrytia, takže blízke objekty majú jemný tieň a vzdialené aspoň hrubý (tab. 1). Blízka kaskáda sa kreslí v každej snímke, stredná v každej druhej a vzdialená v každej štvrtej (pri rýchlom pohybe kamery častejšie). Pomocné svetlá vzdialených kaskád
 sa do scény nepridávajú, kreslia iba tieň, takže scéna nie je osvetlená dvakrát. Pri lete kamery sa pásma zväčšia.
 Vo finále rastú ďalej so vzdialenosťou <i>s</i> medzi kamerou a miestom, na ktoré sa pozerá (polovica hrany aspoň 0,1<i>s</i>, 0,35<i>s</i> a 1,05<i>s</i>, najmenej však 700 m
 pri vzdialenej kaskáde, po krokoch 12 %), takže domy celého mesta vrhajú dlhé tiene. Na kvalite Medium sa rovnako zväčší jediná tieňová mapa.</p>
 <table>
   <caption>Tab. 1 Kaskády tieňov na kvalite High</caption>
-  <tr><th>Kaskáda</th><th>Pokrytie (hrana štvorca)</th><th>Rozlíšenie</th><th>Veľkosť texelu</th><th>Pokrytie pri lete</th></tr>
+  <tr><th>Kaskáda</th><th>Polovica hrany štvorca</th><th>Rozlíšenie</th><th>Veľkosť texelu</th><th>Polovica hrany pri lete</th></tr>
   <tr><td>0 – blízka</td><td>26 m</td><td>2048²</td><td>2,5 cm</td><td>44 m</td></tr>
   <tr><td>1 – stredná</td><td>90 m</td><td>2048²</td><td>8,8 cm</td><td>asi 130 m</td></tr>
   <tr><td>2 – vzdialená</td><td>250 m</td><td>2048²</td><td>24,4 cm</td><td>280 m</td></tr>
@@ -146,16 +149,22 @@ najvyšší horizont okolitej geometrie a z uhla medzi horizontom a normálou sa
 v polovičnom rozlíšení (najviac 1440 × 810 pixelov), s polomerom 1,15 m a 12 vzorkami, potom sa výsledok vyhladí odšumovacím filtrom
 a primieša sa so silou 0,85. Tenké a priehľadné objekty (laná, sprite) sa z oklúzie vynechávajú. Shader z knižnice upravuje súbor
 <code>js/core/gtao-shader.ts</code>: poloha pixela aj vzoriek sa počíta v strede texelu hĺbkovej textúry, aby rovné plochy netienili samy seba, a oklúzia sa medzi
-250 a 700 m od kamery plynulo stratí, lebo polomer 1,15 m je tam menší než dva pixely polovičného rozlíšenia.</p>
-<p><b>Žiara (bloom).</b> Na kvalitách Medium a High sa jasné časti obrazu (prah 0,88) rozmažú v niekoľkých úrovniach rozlíšenia a pripočítajú
+250 a 700 m od kamery plynulo stratí, lebo polomer 1,15 m je tam menší než dva pixely polovičného rozlíšenia.
+Slabne aj s oparom podľa toho istého pravidla ako farba materiálov (kap. 3.1.9), takže v hmle nezostávajú tmavé obrysy vzdialených domov.</p>
+<p><b>Žiara (bloom).</b> Na kvalitách Medium a High sa jasné časti obrazu (prah 0,88, v noci 0,76) rozmažú v niekoľkých úrovniach rozlíšenia a pripočítajú
 k obrazu (<code>UnrealBloomPass</code>, sila 0,42, v noci do 0,70, polomer 0,45); tak žiaria svetlá okien, lampy a ohňostroj.</p>
 <p><b>Vyhladzovanie hrán.</b> Low používa FXAA [12], Medium SMAA [11]. High používa vlastné časové vyhladzovanie TAA (<code>js/taa.ts</code>) [8]:
 projekčná matica sa v každej snímke posunie o zlomok pixela podľa 8 bodov Haltonovej postupnosti so základmi 2 a 3 [9], výsledok sa zmieša
 s históriou predchádzajúcich snímok premietnutou pomocou hĺbky. História sa číta 5-bodovým Catmull-Romovým filtrom a orezáva do rozsahu farieb
 okolia v priestore YCoCg (variance clipping), čo potláča „duchov“ pri pohybe. Váha novej snímky je</p>
-<div class="formula">α = 0,14 + (0,45 − 0,14) · smoothstep(0,5; 16; |Δ<sub>px</sub>|), &nbsp;&nbsp; c = (1 − α) h<sub>orez</sub> + α c<sub>nová</sub><span class="n">(14)</span></div>
-<p>kde |Δ<sub>px</sub>| je pohyb pixela medzi snímkami. Nakoniec sa obraz mierne zaostrí filtrom RCAS [10]. TAA odstraňuje blikanie tenkých
-lán žeriava, okenných rámov a čiar na ceste. Ak hráč na kvalite High zvolí iné vyhladzovanie ako MSAA ×4, TAA sa nepoužije.</p>
+<div class="formula">α = max( α<sub>0</sub> + (0,45 − α<sub>0</sub>) · smoothstep(0,5; 16; |Δ<sub>px</sub>|); 0,55 · smoothstep(0,05; 0,28; e) )<br>
+c = (1 − α) h<sub>orez</sub> + α c<sub>nová</sub><span class="n">(14)</span></div>
+<p>kde |Δ<sub>px</sub>| je pohyb pixela medzi snímkami a <i>e</i> vzdialenosť, o ktorú orezanie posunulo farbu histórie. Základná váha α<sub>0</sub> je 0,14.
+Podrobnosti tenšie než pixel (okenné rámy, obrubníky, čiary na vzdialenej ceste) však zasiahnu iba niektoré z ôsmich posunutých snímok a obraz by sa chvel.
+Alfa kanál histórie si preto pamätá, ako veľmi pixel strieda farbu; od vzdialenosti 55 m (naplno od 75 m) sa takým pixelom orezanie uvoľní a α<sub>0</sub> klesne na 0,04,
+kým sa kamera nehýbe. Hák a nesený blok majú vlastný vektor pohybu, aby sa pri kývaní nerozmazávali. Nakoniec sa obraz mierne zaostrí filtrom RCAS [10].
+Laná žeriava sa pri TAA do obrazu scény vôbec nekreslia: dokreslí ich až posledný prechod ako čiary široké jeden pixel (<code>js/core/cable-screen.ts</code>)
+s kontrolou hĺbky a s oparom, takže zostanú ostré a súvislé. Ak hráč na kvalite High zvolí iné vyhladzovanie ako MSAA ×4, TAA sa nepoužije.</p>
 <p><b>Rozlíšenie.</b> Pomer pixelov vykresľovania je <i>render scale</i>/100 (75 – 150 %); pod 100 % sa použije presne, nad 100 % najviac 2.
 Dohľadnosť kamery (<i>draw distance</i>) je najviac 4, 12 alebo 30 km.</p>
 
@@ -171,6 +180,13 @@ v metroch s počiatkom v mieste stavby (x na východ, z na juh) ekvidistantným 
 Strechy sa trianguláciou mnohouholníka (<code>THREE.ShapeUtils</code>) vyplnia ako plochy. Pre cesty sa z čiar OSM vytvorí plán ciest
 (<code>js/core/road-plan.ts</code>): vozovky so šírkou podľa počtu pruhov, vyplnenie križovatiek, chodníky, obrubníky, priechody, stopčiary,
 vodorovné značenie, cyklopruhy a električkové pásy.</p>
+<p><b>Povrch ulíc.</b> Čo sa na zemi nakreslí, určuje jeden zoznam plôch (<code>js/core/street-surface.ts</code>), posledný krok funkcie <code>planNearRing</code>.
+Používa ho parcela aj dlaždice koridoru, preto na seba ulice na ich hranici nadväzujú. Vozovky, križovatky, parkoviská a ich vjazdy tvoria spolu jeden tvar;
+algoritmus prejde jeho obrys (<code>js/core/street-outline.ts</code>), zaoblí rohy (polomer 3,2 m medzi ulicami, 2 m pri obslužnej ceste, 1 m pri parkovisku
+a 0,8 m na konci ostrovčeka) a vedie po ňom súvislý obrubník, ktorý sa preruší iba pri priechode, vjazde, cyklopruhu alebo koľajach. Chodníky ležia pod vozovkou,
+takže sa jej dotýkajú presne na okraji. Úzke medzery, ktoré medzi čiarami rôznych prvkov OSM zostanú, nájde <code>js/core/surface-patches.ts</code> na mape s bunkou 12,5 cm;
+výpočet trvá sekundy, preto sa záplaty počítajú vopred a sú uložené v údajoch parciel a dlaždíc. Rovnosť ulíc meria <code>js/core/road-even.ts</code> (medzery, úlomky plôch, ostré rohy,
+prerušené obrubníky, švy medzi dlaždicami) a testy strážia, aby počet chýb neprekročil hodnoty v <code>tests/even-limits.json</code>.</p>
 <p><b>Stredný a vzdialený prstenec</b> (<code>js/far-ring.ts</code>, <code>js/far-city.ts</code>) tvorí skutočný reliéf Košickej kotliny z výškových máp
 (14 km podrobne, 40 km zhruba, zo služby AWS Terrain Tiles [16], skript <code>scripts/build-dem.mjs</code>), rieka Hornád a všetky budovy z OSM
 do vzdialenosti 6 km od mesta. Pôdorysy vzdialených budov sa zjednodušia algoritmom Douglas-Peucker [15] na najviac 8 vrcholov (tolerancia začína
@@ -189,9 +205,12 @@ iba skladá siete (<code>js/city-tiles.ts</code>, čisté výpočty v <code>js/c
   <li>Siete chunkov sa stavajú na pozadí počas hry s rozpočtom 4 ms na snímok, najbližší chunk ako prvý; pred letom alebo finále sa za načítavačom
       počká (<code>CityTiles.ensure</code>), kým nie sú postavené všetky chunky, ktoré kamera na dráhe uvidí (<code>CityTiles.need</code>).</li>
   <li>Zobrazujú sa chunky do vzdialenosti dohľadu (High 900 m, Medium 800 m, Low 650 m), drobné detaily (obrubníky, značenie, koľajnice) iba do
-      vzdialenosti detailu (High 700 m, Medium 500 m, Low žiadne). Postavené siete zostávajú v pamäti do konca relácie a používajú ich všetky parcely.</li>
+      vzdialenosti detailu (High 700 m, Medium 500 m, Low žiadne). Počas letov a finále kamera vidí ďalej: chunky do 1250, 1050 a 650 m, detaily do 950, 700 a 0 m
+      (<code>flightView</code>, <code>flightDetail</code>); prechod medzi oboma dosahmi trvá 3 s (<code>js/core/far-sight.ts</code>). Postavené siete zostávajú v pamäti do konca relácie a používajú ich všetky parcely.</li>
   <li>Reliéf sa na siete koridoru nanáša až vo vertex shaderi z výškovej mapy, preto sa pri zmene parcely iba posunie koreň scény.
       Kde je chunk zobrazený, vertex shader vzdialeného mesta „zloží“ jeho domy pod zem a skryje terén pod ním, takže sa budovy neprekrývajú.</li>
+  <li>Koľajnica má šírku 0,11 m a zďaleka by bola tenšia než pixel. Vertex shader ju preto rozšíri aspoň na 1,4 pixela, najviac však päťnásobne
+      (<code>js/core/rail-width.ts</code>), takže koľaje pri pohľade z výšky neblikajú a nestrácajú sa.</li>
 </ul>
 <p>Počet vykresľovacích volaní (draw calls) udržiava <b>inštancovanie</b>: steny domov zo stavebnice, lampy, kríky, zaparkované aj idúce autá,
 chodci a vianočná výzdoba sú objekty <code>InstancedMesh</code> – jedna sieť na modul a materiál, poloha a farba každého kusu je v matici a farbe inštancie.
@@ -225,12 +244,14 @@ je jasno; potom sa každých 3 až 5 poschodí losuje nové počasie podľa váh
 a oblohy. Vzhľad sveta mení úprava shaderov materiálov (<code>js/weather-look.ts</code>), vložená pred ich prvú kompiláciu: na plochách otočených
 nahor (podľa zložky normály y) pribúda sneh a za dažďa tmavne a leskne sa zem s mlákami. Dážď sú úsečky okolo kamery (<code>js/fx.ts</code>),
 pri búrke sa obloha rozsvecuje bleskami.</p>
-<p><b>Opar.</b> Všetky materiály používajú ten istý výpočet oparu (<code>js/haze.ts</code>), ktorý nahrádza hmlu knižnice Three.js. Zem, domy, stromy a pamiatky
+<p><b>Opar.</b> Všetky materiály používajú ten istý výpočet oparu (<code>js/haze.ts</code>, pravidlo pre jeho množstvo je v <code>js/core/haze-amount.ts</code>),
+ktorý nahrádza hmlu knižnice Three.js. Používa ho aj ambientná oklúzia a laná žeriava. Zem, domy, stromy a pamiatky
 v rovnakej vzdialenosti tak strácajú rovnaký podiel farby. Podiel oparu <i>f</i> v hĺbke <i>d</i> (v metroch) rastie medzi začiatkom <i>d</i><sub>1</sub>
 a koncom hmly <i>d</i><sub>2</sub>, v jasnom počasí ho však obmedzuje strop <i>c</i>(<i>d</i>), takže vzdialené bloky a kopce zostanú viditeľné ako slabá silueta:</p>
 <div class="formula">f = min( smoothstep(d<sub>1</sub>; d<sub>2</sub>; d); 1 + (c(d) − 1) · smoothstep(350; 560; d<sub>2</sub>) )<span class="n">(17)</span><br>
 c(d) = 0,30 + 0,36 · sat((d − 1500)/3000) + 0,14 · sat((d − 6000)/12000)<span class="n">(18)</span></div>
-<p>kde sat orezáva hodnotu do intervalu ⟨0; 1⟩. Ak hmla končí bližšie než 350 m (hmla, dážď), strop sa neuplatní a opar sa uzavrie úplne. Vo finále sa použije
+<p>kde sat orezáva hodnotu do intervalu ⟨0; 1⟩. Ak hmla končí bližšie než 350 m (hmla, dážď), strop sa neuplatní, opar sa uzavrie úplne
+a jeho farbu prevezme pri obzore aj obloha. Počas letov a finále sa hĺbka <i>d</i> pred výpočtom vydelí dosahom, ktorý plynulo narastie z 1 na 1,4, takže mesto je vidieť ďalej. Vo finále sa použije
 vzdušná perspektíva: opar hustne so vzdialenosťou exponenciálne a jeho farba závisí od uhla φ medzi vodorovným smerom pohľadu a smerom k slnku:</p>
 <div class="formula">f = f<sub>max</sub> · (1 − exp(−(d/D)<sup>1,3</sup>)), &nbsp;&nbsp; C = C<sub>st</sub> + (C<sub>tep</sub> − C<sub>st</sub>) · ((1 + cos φ)/2)³<span class="n">(19)</span></div>
 <p>s hodnotami D = 6200 m a f<sub>max</sub> = 0,93 (vo vianočnom finále 6000 m a 0,92). C<sub>tep</sub> je teplá farba smerom k slnku, C<sub>st</sub> studená farba
@@ -275,7 +296,7 @@ Skóre za dopad sa počíta podľa vzťahu</p>
 <div class="formula">S ← S + zaokr( (10 + 15 · [Perfect]) · min(5; 1 + 0,5 · c) · k<sub>zlatý</sub> · k<sub>obť</sub> )<span class="n">(22)</span></div>
 <p>kde <i>c</i> je počet po sebe idúcich dopadov Perfect vrátane aktuálneho, <i>k</i><sub>zlatý</sub> je 2 pre zlatý blok (inak 1) a <i>k</i><sub>obť</sub>
 násobok obťažnosti (0,75; 1; 1,6).</p>
-<figure id="f-turn"><img class="diagram" src="img/d-turn.svg" alt="" style="max-height:195mm"><figcaption>Vývojový diagram ťahu: pustenie, dopad, skóre a ďalšie poschodie</figcaption></figure>
+<figure id="f-turn"><img class="diagram" src="img/d-turn.svg" alt="" style="max-height:182mm"><figcaption>Vývojový diagram ťahu: pustenie, dopad, skóre a ďalšie poschodie</figcaption></figure>
 
 <h3>3.2.3. Algoritmus kroku dopravy</h3>
 <p>Metóda <code>RoadTraffic.advance(dt)</code> zhromaždí čas snímky a vykoná celé kroky po 1/30 s (<span data-fig="f-traf"></span>). V každom kroku sa
@@ -299,6 +320,7 @@ s časovým rozpočtom, aby sa počas načítavania dala kresliť animácia nač
   <tr><td><code>Run</code> (<code>js/core/run.ts</code>)</td><td>celý stav behu: veža, blok, hák, vietor, životy, skóre, kombo, schopnosti, čas a zoznam udalostí</td></tr>
   <tr><td><code>Level</code>, <code>District</code>, <code>Plot</code> (<code>js/types.ts</code>, údaje v <code>js/levels.ts</code>)</td><td>mesto, jeho štvrť s cieľom obyvateľov a parcely: poloha, typ budovy, cieľ poschodí, podmienka, vietor, viditeľné pamiatky</td></tr>
   <tr><td><code>WeatherSegment</code> (<code>js/types.ts</code>)</td><td>úsek počasia: prvé poschodie a druh počasia</td></tr>
+  <tr><td><code>Plan</code> (<code>js/core/placement.ts</code>)</td><td>plán okolia parcely alebo dlaždice: budovy, stromy, lampy, plochy a cesty; <code>surface</code> je zoznam plôch a obrubníkov ulíc na kreslenie (<code>js/core/street-surface.ts</code>)</td></tr>
   <tr><td><code>RoadPlan</code> (<code>js/core/road-plan.ts</code>)</td><td>graf ciest parcely: vozovky s pruhmi, križovatky, značenie, priechody a svetlá</td></tr>
   <tr><td><code>Seg</code>, <code>Net</code> (<code>js/core/road-traffic.ts</code>)</td><td>jazdný pruh alebo prejazd križovatkou ako lomená čiara s kumulovanou dĺžkou; <code>Net</code> je zoznam úsekov a ich konfliktov</td></tr>
   <tr><td><code>Gfx</code> (<code>js/core/gfx.ts</code>)</td><td>nastavenie grafiky: dosah a rozlíšenie tieňov, vyhladzovanie, mierka vykresľovania, dohľadnosť</td></tr>
@@ -386,7 +408,7 @@ nikdy nevolajú moduly vykresľovania; smerom von komunikujú iba návratovými 
   <tr><td><code>clipTris(t, box)</code>, <code>gridSlice(t, S, …)</code></td><td>orezanie trojuholníkov obdĺžnikom a ich rozrezanie podľa mriežky reliéfu</td></tr>
   <tr><td><code>CityTiles.attach(o)</code></td><td>pripojí koridor k scéne parcely (posun, výškový model, výrez okolo parcely)</td></tr>
   <tr><td><code>CityTiles.need(path)</code>, <code>ensure(list, onProgress)</code></td><td>zoznam potrebných chunkov a čakanie na ich postavenie</td></tr>
-  <tr><td><code>CityTiles.update(cam, mode)</code></td><td>každá snímka: viditeľnosť chunkov a detailov, stavba na pozadí</td></tr>
+  <tr><td><code>CityTiles.update(cam, mode, sight)</code></td><td>každá snímka: viditeľnosť chunkov a detailov, stavba na pozadí; <code>sight</code> (0 až 1) je podiel dosahu letu</td></tr>
 </table>
 
 <h3>3.3.7. Moduly vykresľovania js/world.ts, js/post.ts, js/csm.ts, js/taa.ts</h3>
@@ -403,7 +425,7 @@ nikdy nevolajú moduly vykresľovania; smerom von komunikujú iba návratovými 
 <h3>3.3.8. Ostatné moduly</h3>
 <table>
   <caption>Tab. 4 Ostatné dôležité moduly</caption>
-  <tr><th style="width:36%">Súbor</th><th>Funkcia</th></tr>
+  <tr><th style="width:46%">Súbor</th><th>Funkcia</th></tr>
   <tr><td><code>js/ui.ts</code></td><td>obrazovky ponuky, nastavenia, skóre, HUD, klávesnica, spúšťanie parciel</td></tr>
   <tr><td><code>js/story-ui.ts</code>, <code>js/tutorial-ui.ts</code>, <code>js/dialogue-ui.ts</code></td><td>rozhovory s Ferom, finále a titulky, tutoriál, 3D postava v okne rozhovoru</td></tr>
   <tr><td><code>js/strings.ts</code></td><td>všetky texty rozhrania vrátane informácií <i>About</i></td></tr>
@@ -413,23 +435,29 @@ nikdy nevolajú moduly vykresľovania; smerom von komunikujú iba návratovými 
   <tr><td><code>js/fx.ts</code>, <code>js/cars.ts</code>, <code>js/buses.ts</code>, <code>js/trams.ts</code></td><td>častice, dážď, chodci, vozidlá</td></tr>
   <tr><td><code>js/weather-look.ts</code></td><td>sneh a mokro v shaderoch materiálov</td></tr>
   <tr><td><code>js/haze.ts</code>, <code>js/finale-look.ts</code></td><td>opar spoločný pre všetky materiály (rovnice 17 – 19), svetlo a obloha finále</td></tr>
+  <tr><td><code>js/core/haze-amount.ts</code>, <code>js/core/far-sight.ts</code></td><td>množstvo oparu v danej hĺbke, väčší dosah počas letov a finále</td></tr>
   <tr><td><code>js/blizzard.ts</code>, <code>js/storm-shader.ts</code>, <code>js/core/blizzard.ts</code></td><td>padajúci sneh a snehová búrka (rovnice 20 a 21), clony hnaného snehu v shaderoch</td></tr>
   <tr><td><code>js/christmas.ts</code>, <code>js/fireworks.ts</code></td><td>vianočná téma a ohňostroj</td></tr>
   <tr><td><code>js/audio.ts</code>, <code>js/music.ts</code></td><td>zvukové efekty a hudobný režisér</td></tr>
   <tr><td><code>js/assets.ts</code></td><td>načítanie súborov úrovne podľa <code>manifest.json</code></td></tr>
   <tr><td><code>js/settings.ts</code></td><td>nastavenia a postup v <code>localStorage</code></td></tr>
   <tr><td><code>js/core/placement.ts</code>, <code>js/core/road-plan.ts</code></td><td>plán okolia parcely: ktoré budovy a predmety kde stoja, plán ciest</td></tr>
+  <tr><td><code>js/core/street-surface.ts</code>, <code>js/core/street-outline.ts</code>, <code>js/core/surface-patches.ts</code>, <code>js/core/tram-beds.ts</code></td><td>povrch ulíc: spoločný obrys vozoviek so zaoblenými rohmi, obrubníky, záplaty medzier, električkové pásy</td></tr>
+  <tr><td><code>js/core/road-even.ts</code>, <code>js/core/road-layers.ts</code></td><td>meranie rovnosti ulíc pre testy a kontroly</td></tr>
   <tr><td><code>js/core/weather.ts</code>, <code>js/core/dayarc.ts</code></td><td>losovanie počasia, denná doba podľa poschodia</td></tr>
   <tr><td><code>js/core/stars.ts</code>, <code>js/core/district.ts</code></td><td>hviezdy, najlepšie skóre, obyvatelia a bonusy štvrte</td></tr>
   <tr><td><code>js/core/flight-path.ts</code>, <code>js/core/finale-path.ts</code></td><td>dráhy kamerových letov</td></tr>
   <tr><td><code>js/core/menu-crane.ts</code></td><td>poloha žeriava v hlavnej ponuke tak, aby neprechádzal cez postavenú vežu</td></tr>
   <tr><td><code>js/core/gtao-shader.ts</code></td><td>úprava shadera ambientnej oklúzie GTAO</td></tr>
+  <tr><td><code>js/core/near-plane.ts</code>, <code>js/core/rail-width.ts</code>, <code>js/core/cable-screen.ts</code></td><td>blízka rovina kamery podľa výšky, najmenšia šírka koľajníc, laná žeriava v pixeloch obrazu</td></tr>
+  <tr><td><code>js/plot-stills.ts</code>, <code>js/core/still-keys.ts</code></td><td>obrázky parciel pre načítavač, zvlášť pre bežné a vianočné mesto</td></tr>
+  <tr><td><code>js/core/winter-trees.ts</code></td><td>výber zimných stromov vo vianočnej téme</td></tr>
 </table>
 
 <!-- ═══════════════════════════════ 4 ═══════════════════════════════ -->
 <h1>4. Preklad programu</h1>
 <h2>4.1. Zoznam zdrojových textov</h2>
-<p>Zdrojové texty hry tvorí 161 súborov TypeScript (asi 34 tisíc riadkov), stránka <code>index.html</code> a štýl <code>css/style.css</code>.
+<p>Zdrojové texty hry tvorí 174 súborov TypeScript (asi 36 tisíc riadkov), stránka <code>index.html</code> a štýl <code>css/style.css</code>.
 Opis usporiadania a výpis kľúčových modulov obsahuje tretia časť dokumentácie (Zdrojové texty).</p>
 <table>
   <tr><th style="width:32%">Adresár / súbor</th><th>Obsah</th></tr>
@@ -438,14 +466,14 @@ Opis usporiadania a výpis kľúčových modulov obsahuje tretia časť dokument
   <tr><td><code>js/landmarks/</code></td><td>umiestnenie modelov pamiatok a budov</td></tr>
   <tr><td><code>vendor/</code></td><td>Three.js r160, doplnky a dekodér Draco (nemenené cudzie zdroje)</td></tr>
   <tr><td><code>scripts/</code></td><td>príprava údajov mesta, vývojový server, nasadenie, dokumentácia; <code>scripts/blender/</code> modely (Python)</td></tr>
-  <tr><td><code>tests/core/</code></td><td>80 súborov testov jadra (Vitest)</td></tr>
+  <tr><td><code>tests/core/</code></td><td>88 súborov testov jadra (Vitest)</td></tr>
   <tr><td><code>tests/browser/</code></td><td>kontroly hry v prehliadači (Playwright), hlavná je <code>check.mjs</code></td></tr>
   <tr><td><code>build.mjs</code>, <code>tsconfig.json</code>, <code>vitest.config.mjs</code></td><td>zostavenie, nastavenie prekladača a testov</td></tr>
 </table>
 
 <h2>4.2. Požiadavky na technické prostriedky pri preklade</h2>
 <p>Na preklad stačí bežný počítač so systémom macOS, Linux alebo Windows, na ktorom beží Node.js; vývoj prebiehal na počítači so systémom macOS.
-Údaje hry v adresári <code>assets/</code> zaberajú asi 77 MB, k tomu treba priestor na nainštalované závislosti. Kontroly v prehliadači vyžadujú grafickú kartu s podporou WebGL 2.</p>
+Údaje hry v adresári <code>assets/</code> zaberajú asi 80 MB, k tomu treba priestor na nainštalované závislosti. Kontroly v prehliadači vyžadujú grafickú kartu s podporou WebGL 2.</p>
 
 <h2>4.3. Požiadavky na programové prostriedky pri preklade</h2>
 <table>
@@ -463,7 +491,7 @@ Opis usporiadania a výpis kľúčových modulov obsahuje tretia časť dokument
 <h2>4.4. Vlastný preklad</h2>
 <p>Závislosti sa nainštalujú raz, potom sa používajú príkazy npm:</p>
 <pre class="listing">npm install            inštalácia vývojových závislostí
-npm run serve          vývojový server http://localhost:8000 (TypeScript sa prekladá pri požiadavke)
+npm run serve          vývojový server http://localhost:8000 (TypeScript sa prekladá za behu)
 npm run typecheck      typová kontrola
 npm test               typová kontrola a testy jadra
 npm run build          zostavenie do adresára dist/
@@ -476,7 +504,10 @@ súboru <code>dist/game.js</code> (formát ES modul, cieľ ES2020), skopíruje �
 service worker s číslom zostavenia. Adresár <code>dist/</code> je statická stránka, ktorú môže poskytovať ľubovoľný webový server.</p>
 <p>Údaje mesta sa pri bežnom preklade negenerujú. Ak sa zmenia, postupuje sa skriptmi <code>scripts/build-osm-level.mjs</code> (parcely a koridor),
 <code>scripts/build-far-city.mjs</code>, <code>scripts/build-dem.mjs</code>, <code>scripts/build-river.mjs</code> a <code>scripts/build-far-land.mjs</code>;
-tieto skripty potrebujú pripojenie na internet.</p>
+tieto skripty potrebujú pripojenie na internet. Po zmene údajov parciel alebo pravidiel kreslenia ulíc treba znova vypočítať
+záplaty medzier a po nich dlaždice koridoru; ak sú záplaty parciel neaktuálne, upozorní na to test <code>tests/core/even-roads.test.ts</code>:</p>
+<pre class="listing">node scripts/road-patches.mjs kosice               záplaty ulíc na parcelách
+node scripts/build-osm-level.mjs kosice corridor   dlaždice koridoru</pre>
 
 <!-- ═══════════════════════════════ 5 ═══════════════════════════════ -->
 <h1>5. Nadväznosť na iné programové produkty</h1>
@@ -508,6 +539,8 @@ sú overené automatickými testami bez prehliadača a vykresľovanie sa dalo me
   <li>Program nemá vlastné hlásenie pre prehliadač bez WebGL 2.</li>
   <li>V repozitári zostal modul <code>js/corridor.ts</code> zo staršieho riešenia detailu mesta, ktorý už žiadny modul nepoužíva.</li>
   <li>Koridor mesta pokrýva iba územie medzi parcelami príbehu; mimo neho sú budovy zjednodušené.</li>
+  <li>Údaje OSM nie sú všade úplné ani presné. Väčšina medzier medzi plochami ulíc je zakrytá záplatami, meranie však na parcelách stále nachádza
+      drobné nerovnosti (úlomky plôch, ostré rohy); testy strážia iba to, aby ich nepribúdalo.</li>
 </ul>
 <h2>6.2. Možnosti ďalšieho vývoja</h2>
 <ul>
