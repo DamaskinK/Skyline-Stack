@@ -111,7 +111,7 @@ function build(q: QualityId, aaMode: AaId): void {
     // S0019 01: positions on depth texel centres, so flat surfaces do not shade themselves, and a fade with view distance (js/core/gtao-shader.ts)
     gtao.gtaoMaterial.fragmentShader = patchGtaoShader(gtao.gtaoMaterial.fragmentShader);
     // S0022, S0028 02: the AO fades with the fog the materials got, so it needs the fog of the frame and the finale haze
-    Object.assign(gtao.gtaoMaterial.uniforms, aoFog, { uHzLook: hazeU.uHzLook, uHzAir: hazeU.uHzAir });
+    Object.assign(gtao.gtaoMaterial.uniforms, aoFog, { uHzLook: hazeU.uHzLook, uHzReach: hazeU.uHzReach, uHzAir: hazeU.uHzAir });
     gtao.gtaoMaterial.needsUpdate = true;
     gtao.pdMaterial.needsUpdate = true;
     (gtao as GTAOPass & { normalRenderTarget?: THREE.WebGLRenderTarget }).normalRenderTarget?.setSize(1, 1);

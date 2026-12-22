@@ -27,7 +27,7 @@ const n = AO_FADE.near.toFixed(1), f = AO_FADE.far.toFixed(1);
 // [text in the vendor shader, how often it occurs, its replacement]
 const EDITS: readonly (readonly [string, number, string])[] = [
   ['void main() {', 1, `${MARK}
-		uniform vec3 uAoFog; uniform float uHzLook; uniform vec3 uHzAir;   // fog near, far, blizzard 0..1; the finale haze (js/haze.ts)
+		uniform vec3 uAoFog; uniform float uHzLook; uniform float uHzReach; uniform vec3 uHzAir;   // fog near, far, blizzard 0..1; the finale haze (js/haze.ts)
 		${HAZE_AMOUNT_GLSL}
 		vec2 texelCentre(vec2 uv, float bias) { vec2 s = vec2(textureSize(tDepth, 0)); return (floor(uv * s + bias) + 0.5) / s; }
 		bool otherTexel(vec2 a, vec2 b) { vec2 d = abs(a - b) * vec2(textureSize(tDepth, 0)); return max(d.x, d.y) > 0.5; }

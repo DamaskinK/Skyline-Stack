@@ -15,6 +15,9 @@ describe('haze amount (S0028 02: the one rule of the materials and the ambient o
   it('follows the aerial perspective of the finale', () => {
     expect(hazeAmount(6200, 264, 1760, 1, [6200, 1.3, 0.93])).toBeCloseTo(0.93 * (1 - Math.exp(-1)), 5);
   });
+  it('lies farther out with a longer reach (flights, finale)', () => {
+    expect(hazeAmount(1400, 264, 1760, 1, [6200, 1.3, 0.93], 1.4)).toBeCloseTo(hazeAmount(1000, 264, 1760, 1, [6200, 1.3, 0.93]), 5);
+  });
   it('lets the horizon take the haze colour only when the fog closes', () => {
     expect(hazeMurk(140)).toBe(1); expect(hazeMurk(1760)).toBe(0); expect(hazeMurk(560)).toBe(0);
   });

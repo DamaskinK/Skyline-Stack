@@ -329,6 +329,8 @@ export const CORRIDOR = {
 export const CITY_TILES = {
   view: { high: 900, medium: 800, low: 650 } as Record<string, number>,
   detail: { high: 700, medium: 500, low: 0 } as Record<string, number>,
+  flightView: { high: 1250, medium: 1050, low: 650 } as Record<string, number>,     // S0028 03: the same two in a flight between plots (js/core/far-sight.ts)
+  flightDetail: { high: 950, medium: 700, low: 0 } as Record<string, number>,
   release: 900, plotHalf: 250, budget: 4, loader: 24,
 };
 

@@ -13,7 +13,8 @@ import { xmasOn } from './christmas.js';
 import { updateSnowfall, stormNow } from './blizzard.js';
 import { updateWinterTrees } from './vegetation.js';
 import { CFG, CHRISTMAS, CROWD_SHARE, MUSIC_STORM, STORY, camOffset, phaseAt } from './config.js';
-import { renderer, scene, camera, applyQuality, resize, updateWorld, setFlightShadow } from './world.js';
+import { renderer, scene, camera, applyQuality, resize, updateWorld, setFlightShadow, setFarSight } from './world.js';
+import { farEase } from './core/far-sight.js';
 import { dayAt } from './core/dayarc.js';
 import { shotAt } from './core/flight-path.js';
 import { updateCrane, updateMarker } from './entities.js';
@@ -108,6 +109,7 @@ function render(rdt: number) {
   lastRunRef = game.run; lastState = game.state; lastPlotId = game.plotDef?.id; lastLoadedPlotId = game.loadedPlotId; lastFlying = flying;
   const wxSnap = runChanged || consumeWorldSnap();
   hideBuilt(flying); setFlightShadow(flying || fin || FreeCam.active);   // the free camera and finale see far, like a flight: the wide shadow box
+  const sight = game.intro ? farEase(game.intro.t, game.intro.dur) : 0; setFarSight(sight);   // S0028 03
   const n = T ? T.n : 0, ph = shownWeather((flying || fin) ? phaseAt(0) : game.state === 'menu' ? game.weather : game.run ? game.run.wx : game.weather);
 
   // hanging block pops in and tilts a little with the swing
@@ -184,7 +186,7 @@ function render(rdt: number) {
   }
   camera.lookAt(camLook);
   camera.updateMatrixWorld();
-  CityTiles.update(camera.position, game.intro ? 'flight' : game.finale ? 'finale' : 'play');      // S0016: the city corridor builds in the background and shows round the camera
+  CityTiles.update(camera.position, game.intro ? 'flight' : game.finale ? 'finale' : 'play', sight);      // S0016: the city corridor builds in the background and shows round the camera
   FreeCam.update(rdt); FreeCam.apply(camera, rdt, camLook);   // the free camera (S0006 30) replaces the game pose, or blends back to it
   CasinoTrip.syncButton(game);
   const focus = FreeCam.active ? FreeCam.focus : camLook;

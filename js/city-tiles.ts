@@ -23,6 +23,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CITY_TILES } from './config.js';
+import { farReach } from './core/far-sight.js';
 import { settings } from './settings.js';
 import { scene, glowMats } from './world.js';
 import { cityById } from './levels.js';
@@ -644,14 +645,14 @@ export const CityTiles = {
     near.userData.clipped = hits.length;
   },
   /** Every frame: a few milliseconds of building in the background (not while a flight or the finale runs), and which chunks show. */
-  update(cam: THREE.Vector3, m: 'play' | 'flight' | 'finale'): void {
+  update(cam: THREE.Vector3, m: 'play' | 'flight' | 'finale', sight = 0): void {
     if (!root || !active) return;
     mode = m;
     if ((m === 'finale') !== longShadows && settings.quality !== 'low') setLongShadows(m === 'finale');
     for (const w of warmed.splice(0)) { w.frustumCulled = true; w.visible = visibleNow(w); }
     if (m === 'play') step(CITY_TILES.budget);
     camCity.set(cam.x + off.x, cam.y, cam.z + off.z);
-    const q = settings.quality, R = CITY_TILES.view[q] ?? CITY_TILES.view.high, D = CITY_TILES.detail[q] ?? 0;
+    const q = settings.quality, R = farReach(CITY_TILES.view[q] ?? CITY_TILES.view.high, CITY_TILES.flightView[q] ?? CITY_TILES.flightView.high, sight), D = farReach(CITY_TILES.detail[q] ?? 0, CITY_TILES.flightDetail[q] ?? 0, sight);
     let changed = false;
     for (const ch of chunks.values()) {
       const d = boxDist(chunkBox(ch.c), camCity.x, camCity.z), show = m === 'finale' || d < R, det = show && d < D;
@@ -682,7 +683,7 @@ export const CityTiles = {
   },
   /** The chunks a camera path (plot frame of the scene on screen) needs. */
   need(path: readonly { x: number; z: number }[], radius?: number): number[] {
-    const R = radius ?? CITY_TILES.view[settings.quality] ?? CITY_TILES.view.high;
+    const R = radius ?? CITY_TILES.flightView[settings.quality] ?? CITY_TILES.flightView.high;   // a flight's list: its far sight
     return chunksNear(path.map((p) => ({ x: p.x + off.x, z: p.z + off.z })), R);
   },
   all(): number[] { return Array.from({ length: chunkCount() }, (_, c) => c); },

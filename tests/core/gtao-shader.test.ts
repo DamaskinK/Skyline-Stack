@@ -42,7 +42,7 @@ describe('GTAO shader correction', () => {
 describe('GTAO fades with the haze (S0028 02)', () => {
   it('declares the fog uniforms and uses the materials\' haze rule on the finished AO', () => {
     const out = patchGtaoShader(frag);
-    expect(out).toContain('uniform vec3 uAoFog; uniform float uHzLook; uniform vec3 uHzAir;');
+    expect(out).toContain('uniform vec3 uAoFog; uniform float uHzLook; uniform float uHzReach; uniform vec3 uHzAir;');
     expect(out).toContain(HAZE_AMOUNT_GLSL);
     expect(out).toMatch(/ao = mix\(ao, 1\.0, max\(hzAmount\(-viewPos\.z, uAoFog\.x, uAoFog\.y\), [^;]*;\s*gl_FragColor = FRAGMENT_OUTPUT;/);
   });

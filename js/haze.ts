@@ -13,6 +13,7 @@ import { HAZE_AMOUNT_GLSL } from './core/haze-amount.js';
 
 export const hazeU = {
   uHzLook: { value: 0 },
+  uHzReach: { value: 1 },                                  // S0028 03: > 1 in flights and the finale (js/core/far-sight.ts)
   uHzWarm: { value: new THREE.Color(0xffffff) }, uHzCool: { value: new THREE.Color(0xffffff) },
   uHzSun: { value: new THREE.Vector3(0, 0, -1) },          // horizontal direction of the sun, in view space
   uHzUp: { value: new THREE.Vector3(0, 1, 0) },            // world up, in view space
@@ -24,7 +25,7 @@ export const hazeU = {
 export const HAZE_WARM_GLSL = 'float hzWarm(float c) { return pow(0.5 + 0.5 * c, 3.0); }';
 
 const DECL = `#ifdef USE_FOG
-uniform float uHzLook; uniform vec3 uHzWarm; uniform vec3 uHzCool; uniform vec3 uHzSun; uniform vec3 uHzUp; uniform vec4 uHzRay; uniform vec3 uHzAir;
+uniform float uHzLook; uniform float uHzReach; uniform vec3 uHzWarm; uniform vec3 uHzCool; uniform vec3 uHzSun; uniform vec3 uHzUp; uniform vec4 uHzRay; uniform vec3 uHzAir;
 ${HAZE_WARM_GLSL}
 ${HAZE_AMOUNT_GLSL}
 #endif

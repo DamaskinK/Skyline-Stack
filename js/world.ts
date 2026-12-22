@@ -40,6 +40,7 @@ import { flightShadowDist, type Gfx } from './core/gfx.js';
 import { CSM_MAP_SIZE, isCsmActive, csmCascades, snapShadowCamera, setCsmEnabled, aimCsm, renderCsmPasses, csmInfo } from './csm.js';
 import { hazeU, aimHaze, HAZE_WARM_GLSL } from './haze.js';
 import { hazeMurk } from './core/haze-amount.js';
+import { FAR_SIGHT } from './core/far-sight.js';
 import type { SkyLook } from './finale-look.js';
 import type { District, Grade, GridXZ, Landmark, Plot, QualityId, Weather } from './types.js';
 import { stormU, STORM_GLSL } from './storm-shader.js';
@@ -693,6 +694,9 @@ function updateEnvIntensity(v: number): void {
 // while the camera follows the tower.
 let flightShadow = false;
 export function setFlightShadow(on: boolean): void { flightShadow = on; }
+let farSight = 0;
+/** S0028 03: 0..1, how far into a flight's far sight the camera is (the finale follows its own look). */
+export function setFarSight(k: number): void { farSight = k; }
 let boxHalf = 0;
 let lookSpan = 0;   // S0021: in the finale the shadow boxes grow with the distance from the camera to what it looks at (m), so the whole city below has its long shadows
 export function aimSun(focus: THREE.Vector3): void {
@@ -806,6 +810,7 @@ export function updateWorld(dt: number, ph: Weather, wind: { x: number; z: numbe
     lk.sky.lerp(tc.setHex(L.skyFill), kc); lk.ground.lerp(tc.setHex(L.groundFill), kc); hazeU.uHzAir.value.set(...L.air); lookEnv = L.env; lookExp = L.exposure;
   }
   lookMix += ((L ? 1 : 0) - lookMix) * k; if (!L && lookMix < 0.002) lookMix = 0;
+  hazeU.uHzReach.value = 1 + (FAR_SIGHT.haze - 1) * Math.max(farSight, lookMix);
   hazeU.uHzLook.value = lookMix; lookSpan = L ? camera.position.distanceTo(focus) : 0;
   if (lookMix > 0) aimHaze(camera, renderer.getDrawingBufferSize(lk.buf).x, lk.buf.y, atm.skySun);
   atm.top.lerp(tgt.top, k); atm.bot.lerp(tgt.bot, k); atm.sunCol.lerp(tgt.sunCol, k); atm.cloud.lerp(tgt.cloud, k);
