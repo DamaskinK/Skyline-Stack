@@ -111,7 +111,7 @@ void main() {
   gl_Position = vec4((mid + o * 2.0 / uRes) * ca.w, ca.z, ca.w);
   vUv = vec2(position.x * (len * 0.5 + w) / w, position.y); vShape = vec4(0.0, len * 0.5 / w, soft, 0.0);
   float upw = smoothstep(-0.12, 0.1, (p.y - cameraPosition.y) / max(nd, 0.1)) * (1.0 - uGrain);                     // against the bright sky a drop is darker than what is behind it, against the city brighter
-  vCol = vec4(line > 0.5 ? vec3(0.9) * (0.35 + 0.65 * uShow.y) : mix(uRain, uRain * mix(1.25, 0.6, uShow.y), upw), min(1.0, a));
+  vCol = vec4(line > 0.5 ? vec3(0.9) * (0.35 + 0.65 * uShow.y) : mix(uRain, uRain * mix(1.25, 0.6, uShow.y), upw) * mix(1.0, aSeed.w < 0.6 ? 0.45 : 1.3, uGrain), min(1.0, a));   // sand: dark and light grains, or nothing would show against its own haze
 }`;
 const FRAG = /* glsl */`
 varying vec2 vUv; varying vec4 vCol; varying vec4 vShape;
