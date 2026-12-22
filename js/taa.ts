@@ -13,6 +13,7 @@ import * as THREE from 'three';
 import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { screenSegment, type ClipPoint } from './core/cable-screen.js';
 import { hazeU } from './haze.js';
+import { HAZE_AMOUNT_GLSL } from './core/haze-amount.js';
 
 export const TAA_JITTER_SAMPLES = 8;
 
@@ -286,8 +287,10 @@ uniform int uCableCount;
 uniform vec4 uCableBox;                   // pixels round all of them: elsewhere nothing to do
 uniform vec2 uNearFar;
 uniform vec2 uFog;
-uniform float uHzLook;                    // the haze of the air as every material has it (js/haze.ts), here as far as it matters within a crane's distances
+uniform float uHzLook;                    // the haze of the air by the rule every material has (js/core/haze-amount.ts)
+uniform float uHzReach;
 uniform vec3 uHzAir;
+${HAZE_AMOUNT_GLSL}
 uniform vec3 uCableColor;
 
 varying vec2 vUv;
@@ -307,9 +310,7 @@ float cableCover() {
     if (c <= 0.0) continue;
     float z = 1.0 / mix(uCableW[i].x, uCableW[i].y, t);
     if (z > sceneZ + 0.15) continue;      // behind something (the slings end on the roof of the block they carry)
-    float haze = min(smoothstep(uFog.x, uFog.y, z), mix(1.0, 0.3, smoothstep(350.0, 560.0, uFog.y)));
-    haze = mix(haze, uHzAir.z * (1.0 - exp(-pow(z / uHzAir.x, uHzAir.y))), uHzLook);
-    cover = max(cover, c * (1.0 - haze));
+    cover = max(cover, c * (1.0 - hzAmount(z, uFog.x, uFog.y)));
   }
   return cover;
 }
@@ -422,6 +423,7 @@ export class TAAPass extends Pass {
         uNearFar: { value: new THREE.Vector2(0.5, 6000) },
         uFog: { value: new THREE.Vector2(1e5, 2e5) },
         uHzLook: hazeU.uHzLook,
+        uHzReach: hazeU.uHzReach,
         uHzAir: hazeU.uHzAir,
         uCableColor: { value: new THREE.Vector3(...TAA_CABLE_COLOR) },
       },

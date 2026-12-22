@@ -48,3 +48,7 @@ ticket: open, not looked into). 60 fps, p90 16.7 ms, High 570-633 draw calls, Lo
 
 **Part 2.** "Goal: N floors"; a loader error stays for its whole 1.8 / 2.2 s (measured 0.5 s before, 1.83 s after); a plot without a still at Christmas shows
 `assets/ui/loader-xmas.svg`. No other place mixed up floors and residents. The PDFs were not searched as text; their HTML sources are correct.
+
+## Review
+- After S0028 was merged in: the cables fade by the shared haze rule (`js/core/haze-amount.ts`, with the far sight of flights and finale) instead of a copy of the old one; the church tower of the winter picture goes down to the ground.
+- The finale burst of 2.3 % (`s26-burst.mjs`, 5.5 % and 12.4 % at 60 and 68 s) is no shimmer: the camera sweeps between two towers at about 130 m/s there, so even 20 times slower whole details pass a pixel. With `--slow 200` it is 0.2 to 0.4 %, with a still camera 0.4 to 0.7 %.
