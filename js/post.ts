@@ -19,6 +19,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 import { TAAPass } from './taa.js';
+import { craneCables, craneMovers } from './entities.js';
 import { patchGtaoShader } from './core/gtao-shader.js';
 import { fadeStep } from './core/fade.js';
 import { stormU } from './storm-shader.js';
@@ -241,7 +242,13 @@ export function renderFrame() {
   camera.updateMatrixWorld();
   const rtW = Math.max(1, Math.floor(composer.readBuffer.width));
   const rtH = Math.max(1, Math.floor(composer.readBuffer.height));
-  const [jx, jy] = taa.beginFrame(camera, composer.readBuffer.depthTexture);
+  const depth = composer.readBuffer.depthTexture;
+  taa.setMovers(craneMovers());
+  const [jx, jy] = taa.beginFrame(camera, depth);
+  // S0030: the crane cables stay out of the accumulated picture; the last pass draws them (js/taa.ts)
+  const overlay = !!depth && craneCables.visible;
+  taa.setCables(overlay ? craneCables : null, scene.fog as THREE.Fog | null);
+  if (overlay) craneCables.visible = false;
   const pe = camera.projectionMatrix.elements;
   const origP8 = pe[8], origP9 = pe[9];
   savedProjInv.copy(camera.projectionMatrixInverse);
@@ -254,6 +261,7 @@ export function renderFrame() {
     pe[8] = origP8;
     pe[9] = origP9;
     camera.projectionMatrixInverse.copy(savedProjInv);
+    if (overlay) craneCables.visible = true;
   }
 }
 export const post = { get gtao() { return gtao; }, get taa() { return taa; }, get composer() { return composer; }, get passes() { return composer ? composer.passes.map((p) => p.constructor.name) : []; } };

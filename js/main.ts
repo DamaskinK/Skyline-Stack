@@ -16,7 +16,7 @@ import { CFG, CHRISTMAS, CROWD_SHARE, MUSIC_STORM, STORY, camOffset, phaseAt } f
 import { renderer, scene, camera, applyQuality, resize, updateWorld, setFlightShadow } from './world.js';
 import { dayAt } from './core/dayarc.js';
 import { shotAt } from './core/flight-path.js';
-import { updateCrane, updateMarker } from './entities.js';
+import { updateCrane, updateMarker, setCarriedMesh } from './entities.js';
 import { FX, People, updateWeather, updateBolt, setCrowdShare } from './fx.js';
 import { Sfx } from './audio.js';
 import { Music } from './music.js';
@@ -136,6 +136,7 @@ function render(rdt: number) {
   const targetHookY = b && b.state === 'hang' ? b.y + CFG.H / 2 + 1.2 : (playing ? targetCraneY + CFG.dropGap + CFG.H + 1.6 : visCraneY + IDLE_HOOK);
   if ((b && b.state === 'hang') || craneSnap || !Number.isFinite(visHookY) || targetHookY < visHookY - 6) visHookY = targetHookY;
   else visHookY += (targetHookY - visHookY) * kCrane;
+  setCarriedMesh(b && bv ? bv.mesh : null);
   updateCrane(cx, cz, jibY, hx, visHookY, hz, b && b.state === 'hang' ? b : null, b && bv ? bv.mesh : null, clock);
   const top = T && T.n ? T.top() : { x: cx, z: cz };
   const markerOn = !!(playing && b) && Math.max(Math.abs(b.x - top.x), Math.abs(b.z - top.z)) < CFG.W;

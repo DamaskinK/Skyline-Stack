@@ -21,3 +21,30 @@ Read `CLAUDE.md` and `docs/CODEBASE.md` first. One commit per part.
 ## Rules
 Never `git add -A`; never commit `node_modules`, `ref*/`, `shots/`, `HANDOFF-*.md`; no bare `git stash`; do not touch files outside this worktree; stop only processes you started; do not push. No automatic scaling of the render resolution, no loss of quality or draw distance.
 Report: cause and fix of each part, numbers before and after, what is left.
+
+**Status:** done
+
+## Comments
+**Part 1, cause.** A cable is one pixel wide and the history had no motion of its own (depth and camera only). With the hook moving about 1 px a frame, the clamp box of a
+3x3 neighbourhood with three cable pixels still allows the plain background, so the new place got only the 0.14 of the current frame (pale), and the old place kept the
+dark history next to the line (second cable). The hook block and the carried block smeared for the same reason.
+
+**Fix.** On High the cables are left out of the scene picture and the last TAA pass draws them from their place in this frame (one pixel of ink, depth tested, same haze).
+The hook and the block of the turn get their own motion in the reprojection (a box per object). Low and Medium do not run this code.
+
+Cable while moving / held still (share of full black at its darkest, and ink in px of width), before -> after:
+
+| scene, weather | darkest before | darkest after | ink before | ink after |
+|---|---|---|---|---|
+| swing, clear | 0.35 / 0.81 | 0.77 / 0.77 | 0.59 / 1.03 | 0.99 / 0.99 |
+| swing, snow | 0.33 / 0.79 | 0.79 / 0.79 | 0.53 / 1.02 | 0.95 / 0.95 |
+| swing, storm (night) | 0.35 / 0.66 | 0.71 / 0.72 | 0.57 / 0.88 | 0.87 / 0.91 |
+| drop, clear | 0.54 / 0.81 | 0.72 / 0.72 | 0.94 / 1.22 | 1.03 / 1.04 |
+| menu, clear | 0.34 / 0.76 | 0.81 / 0.81 | 0.64 / 0.96 | 0.92 / 0.92 |
+
+Flicker: `check.mjs flicker --plot all` High within 0.02 points of the base, the same six poses over the limit as before. `s26-burst.mjs` before -> after (%): play 0-4
+0.65/0.79/0.72/0.93/0.55 -> 0.60/0.73/0.66/0.87/0.53-0.58, menu 0.10 -> 0.07, flight 0.48 -> 0.48-0.50, finale 2.26 -> 2.22 (the base is far above the 0.19 % of the S0026
+ticket: open, not looked into). 60 fps, p90 16.7 ms, High 570-633 draw calls, Low 253, no console errors.
+
+**Part 2.** "Goal: N floors"; a loader error stays for its whole 1.8 / 2.2 s (measured 0.5 s before, 1.83 s after); a plot without a still at Christmas shows
+`assets/ui/loader-xmas.svg`. No other place mixed up floors and residents. The PDFs were not searched as text; their HTML sources are correct.

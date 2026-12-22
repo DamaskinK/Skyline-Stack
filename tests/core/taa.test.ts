@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 
 vi.mock('three', () => ({}));
+vi.mock('../../js/haze.js', () => ({ hazeU: {} }));
 vi.mock('three/addons/postprocessing/Pass.js', () => ({
   Pass: class {},
   FullScreenQuad: class {},

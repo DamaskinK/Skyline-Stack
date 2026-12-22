@@ -10,6 +10,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CFG } from './config.js';
+import type { TaaMover } from './taa.js';
 import { scene, camera, atm, blockMats, glowMats, craneFog } from './world.js';
 import { loadGltf } from './assets.js';
 import { xmasOn } from './christmas.js';
@@ -465,6 +466,25 @@ void preloadCrane();
 const cablePos = new Float32Array(3 * 2 * 6);
 const cables = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(cablePos, 3)), new THREE.LineBasicMaterial({ color: 0x1a1a1a }));
 cables.frustumCulled = false; scene.add(cables);
+/** The hoist ropes and slings: on High js/post.ts hides them from the scene picture and the anti-aliasing draws them on top (S0030). */
+export const craneCables: THREE.LineSegments = cables;
+// S0030: what swings by itself in the picture (the hook block, the carried block), with the box it draws in, for the anti-aliasing of High
+const hookMover = { object: new THREE.Object3D(), min: new THREE.Vector3(), max: new THREE.Vector3() };
+const blockMover = { object: new THREE.Object3D(), min: new THREE.Vector3(-CFG.W / 2 - 0.4, -CFG.H / 2 - 0.3, -CFG.D / 2 - 0.4), max: new THREE.Vector3(CFG.W / 2 + 0.4, CFG.H / 2 + 0.6, CFG.D / 2 + 0.4) };
+let carried: THREE.Object3D | null = null;
+/** The mesh of the block of this turn (hanging or falling), or null. */
+export function setCarriedMesh(mesh: THREE.Object3D | null): void { carried = mesh; }
+export function craneMovers(): TaaMover[] {
+  const out: TaaMover[] = [], hook = craneRig?.hook;
+  if (hook) {
+    if (!hook.geometry.boundingBox) hook.geometry.computeBoundingBox();
+    const box = hook.geometry.boundingBox as THREE.Box3;
+    hookMover.object = hook; hookMover.min.copy(box.min).subScalar(0.1); hookMover.max.copy(box.max).addScalar(0.1);
+    out.push(hookMover);
+  }
+  if (carried) { blockMover.object = carried; out.push(blockMover); }
+  return out;
+}
 const marker = new THREE.Mesh(new THREE.PlaneGeometry(CFG.W, CFG.D), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.22, depthWrite: false }));
 marker.rotation.x = -Math.PI / 2; scene.add(marker);
 const _v = new THREE.Vector3(), _vA = new THREE.Vector3(), _vB = new THREE.Vector3(), _vThroat = new THREE.Vector3();
