@@ -13,9 +13,10 @@ Cause: `js/ui.ts` gave keyboard focus on `pointerenter`, and the `:focus-visible
 - [x] Chosen, hovered and focused differ in every combination; no control shifts; rows have even borders.
 - [x] Settings: slider fill and focus, equal Replay/Reset widths; the same rule on title, new game, high scores, pause and its question.
 - [x] Touch: no sticky hover, no mark after a tap.
-- [ ] English, Slovak and Russian still fit.
+- [x] English, Slovak and Russian still fit.
 
 ## Comments
+- On a phone the slider number had wrapped onto its own line; the name now stands above the slider and its number.
 - `body.ptr` (mouse) and `body.kbd` (keys) are set in `js/ui.ts`; touch clears both. Hover moves no focus.
 - The first arrow after the mouse only shows the mark; Enter or Space after the mouse press the button that is still under the cursor.
 - Up and down now leave a slider (left and right change it); before, the arrows were stuck on it.

@@ -109,6 +109,8 @@ await p.tap(SHORT); await p.tap(LONG); await p.waitForTimeout(100); const after 
 ok(after.style === still.style && !tapped.ring && await rings(p) === 0, 'touch: no sticky hover and no mark after a tap', JSON.stringify({ still, after, tapped }));
 ok(await p.evaluate(() => !document.body.classList.contains('ptr') && !document.body.classList.contains('kbd')), 'touch: neither input class is set');
 await p.screenshot({ path: join(out, 'touch.png') });
+const lines = await p.evaluate(() => ['volMusic', 'volSfx'].map((i) => { const a = document.getElementById(i).getBoundingClientRect(), b = document.getElementById(`${i}V`).getBoundingClientRect(); return Math.round(Math.abs(a.y + a.height / 2 - (b.y + b.height / 2))); }));
+ok(lines.every((d) => d <= 3), 'phone: a slider and its number share a line', String(lines));
 await phone.close(); await browser.close();
 ok(!errors.length, 'no page errors', errors.join('; '));
 console.log(fails.length ? `${fails.length} FAILED` : 'ALL PASS'); process.exit(fails.length ? 1 : 0);

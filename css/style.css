@@ -299,6 +299,7 @@ kbd { font-family: var(--f-disp); font-size: 8px; color: var(--ink); background:
   .row { grid-template-columns: 1fr auto; }
   .row .seg, .row > .btn { grid-column: 1 / -1; justify-self: start; }
   input[type=range] { width: 100%; }
+  .row label.rl { grid-column: 1 / -1; }   /* S0039: the slider and its number stand on one line under the name */
   #sTitle { place-items: center; padding: 20px 18px; background: radial-gradient(ellipse at 50% 50%, rgba(6, 9, 24, .82), rgba(6, 9, 24, .58)); }
   .title-wrap { margin-left: 0; width: min(320px, 100%); align-items: center; text-align: center; gap: 18px; }
   .logo { align-items: center; width: 100%; }
