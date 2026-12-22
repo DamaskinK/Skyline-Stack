@@ -177,7 +177,7 @@ sa stránka hneď znova načíta s novou témou; ak sa voľba zmení počas hry,
   <tr><td>Default difficulty</td><td>Easy / Normal / Hard – predvolená obťažnosť (predvolene Normal)</td></tr>
   <tr><td>Music, Sound effects</td><td>hlasitosť hudby a zvukových efektov 0 – 100 (predvolene 35 a 70); kláves <kbd>M</kbd> zvuk stlmí</td></tr>
   <tr><td>Graphics quality</td><td>Low / Medium / High / Custom – predvoľba kvality grafiky (predvolene Medium); voľba Custom sprístupní podvoľby nižšie</td></tr>
-  <tr><td>Shadow distance</td><td>24, 36, 48, 72 alebo 96 m – do akej vzdialenosti od veže sa kreslia tiene</td></tr>
+  <tr><td>Shadow distance</td><td>24, 36, 48, 72, 84 alebo 96 m – do akej vzdialenosti od veže sa kreslia tiene</td></tr>
   <tr><td>Shadow detail</td><td>Off / Low / Medium / High – rozlíšenie mapy tieňov (vypnuté, 1024², 2048², 4096²)</td></tr>
   <tr><td>Anti-aliasing</td><td>Off / FXAA / SMAA / MSAA ×4 – vyhladzovanie hrán (pri kvalite High sa namiesto MSAA použije časové vyhladzovanie TAA)</td></tr>
   <tr><td>Render scale</td><td>75 / 100 / 125 / 150 % – rozlíšenie vykresľovania voči obrazovke</td></tr>
@@ -187,7 +187,7 @@ sa stránka hneď znova načíta s novou témou; ak sa voľba zmení počas hry,
   <tr><td>Tips and hints</td><td>On / Off – nápovedy počas hry</td></tr>
   <tr><td>Christmas Kosice</td><td>On / Off – vianočná téma mesta (predvolene Off)</td></tr>
   <tr><td>Tutorial with the foreman</td><td>Replay – spustí parcelu Terasa s tutoriálom majstra Fera; ak je rozohraný beh, v ktorom už stojí aspoň jeden blok, hra sa najprv opýta (kap. 4.2.3)</td></tr>
-  <tr><td>Story of the crew</td><td>Replay – rozhovory príbehu sa budú zobrazovať znova od začiatku (tlačidlo na 2 s ukáže <i>Done</i>)</td></tr>
+  <tr><td>Story of the crew</td><td>Replay – rozhovory príbehu sa budú zobrazovať znova od začiatku (tlačidlo na 2 s ukáže <i>Done</i>); ak už hráč niektorý videl, hra sa najprv opýta (kap. 4.2.5)</td></tr>
   <tr><td>High scores</td><td>Reset – vymaže tabuľku najlepších výsledkov (s potvrdením, kap. 4.2.1)</td></tr>
 </table>
 <figure id="f-set"><img src="img/u06-settings.jpg" alt=""><figcaption>Obrazovka nastavení (kvalita High)</figcaption></figure>
@@ -365,14 +365,21 @@ to alebo kláves <kbd>Esc</kbd> otázku zavrie a beh zostane pozastavený. Kým 
 <p>Na obrazovke Game Over hra ponúkne naposledy použité meno. Ak hráč pole vymaže a uloží výsledok, zapíše sa meno <i>Player</i>;
 meno dlhšie ako 12 znakov sa skráti. Výsledok sa dá uložiť iba raz, potom tlačidlo ukáže <i>Saved</i>.</p>
 
-<h3>4.2.5. Akcie bez potvrdenia</h3>
-<p>Bez ďalšej otázky sa vykonajú tieto akcie:</p>
+<h3>4.2.5. Neuložené skóre, príbeh a vlastná grafika</h3>
+<p>Rovnaká otázka s dvoma tlačidlami sa zobrazí aj vtedy, keď by hráč prišiel o niečo iné než rozohraný beh:</p>
 <ul>
-  <li><b>Play again</b> a <b>Menu</b> na obrazovke Game Over: skóre dohratej hry <i>Infinite</i>, ktoré hráč neuložil tlačidlom <b>Save</b>, sa stratí,</li>
-  <li>zatvorenie alebo obnovenie karty prehliadača počas hry: rozohraný beh sa stratí,</li>
-  <li><b>Story of the crew → Replay</b> v nastaveniach: všetky rozhovory príbehu sa hneď označia ako nevidené,</li>
-  <li>výber predvoľby <i>Low</i>, <i>Medium</i> alebo <i>High</i> v nastaveniach: nahradí vlastné hodnoty grafiky (<i>Custom</i>).</li>
+  <li><b>Menu</b> na obrazovke Game Over po hre <i>Infinite</i>, ak skóre ešte nie je uložené tlačidlom <b>Save</b>: <i>Back to the menu? Your score is not saved.</i>
+      s tlačidlami <b>Leave</b> a <b>Cancel</b> (<span data-fig="f-overask"></span>),</li>
+  <li><b>Play again</b> na tej istej obrazovke: <i>Play again? Your score is not saved.</i> s tlačidlami <b>Play again</b> a <b>Cancel</b>,</li>
+  <li><b>Story of the crew → Replay</b> v nastaveniach: <i>Replay the story? The game forgets which lines you have seen.</i> s tlačidlami <b>Replay</b> a <b>Cancel</b>,</li>
+  <li>výber predvoľby <i>Low</i>, <i>Medium</i> alebo <i>High</i>, ak má hráč vlastné hodnoty grafiky (<i>Custom</i>), ktoré sa nezhodujú so žiadnou predvoľbou:
+      napr. <i>Switch to High? Your Custom graphics values are lost.</i> s tlačidlami <b>Switch</b> a <b>Cancel</b>.</li>
 </ul>
+<figure id="f-overask"><img src="img/u23b-over-ask.jpg" alt="" style="max-height:60mm"><figcaption>Otázka pred stratou neuloženého skóre</figcaption></figure>
+
+<h3>4.2.6. Zatvorenie karty prehliadača počas hry</h3>
+<p>Ak hráč zatvorí alebo obnoví kartu prehliadača počas behu, v ktorom už stojí aspoň jeden blok, opýta sa ho sám prehliadač, či chce stránku naozaj opustiť.
+Text a vzhľad tejto otázky určuje prehliadač; niektoré mobilné prehliadače ju nemusia zobraziť.</p>
 
 <!-- ═══════════════════════════════ 5 ═══════════════════════════════ -->
 <h1>5. Popis vstupných/výstupných a pracovných súborov</h1>
@@ -418,8 +425,7 @@ Vstupné údaje hry na serveri majú tieto formáty:</p>
   <li>Výsledky a postup sú uložené iba lokálne v jednom prehliadači; neexistuje spoločná online tabuľka ani prenos medzi zariadeniami.</li>
   <li>Tabuľka najlepších výsledkov uchováva 10 záznamov na mesto a obrazovka <i>High scores</i> ukazuje iba Košice.</li>
   <li>Zmena vianočnej témy si vyžaduje opätovné načítanie stránky; rozohraný beh sa pritom stratí.</li>
-  <li>Rozohraný beh sa neukladá; po zatvorení alebo obnovení karty prehliadača sa stratí bez otázky.</li>
-  <li>Neuložené skóre dohratej hry <i>Infinite</i> sa po voľbe <i>Play again</i> alebo <i>Menu</i> stratí bez otázky.</li>
+  <li>Rozohraný beh sa neukladá; po zatvorení alebo obnovení karty prehliadača sa stratí. Prehliadač sa na to vopred opýta, na niektorých mobilných zariadeniach však nemusí.</li>
   <li>Udalosti úder blesku do veže, zemetrasenie a nárazy piesočnej búrky sú v jadre hry pripravené, v súčasných úrovniach sú však vypnuté.</li>
   <li>Počasie <i>Heat haze, Sandstorm</i> a <i>Typhoon</i> je opísané v návode, ale súčasné úrovne Košíc ho nepoužívajú.</li>
 </ul>

@@ -245,8 +245,8 @@ diagram('d-turn.svg', 760, 940, [
     b('load', 300, 455, 'Plot loader'), b('fly', 470, 455, 'Let kamery\n(Space preskočí)'), b('story', 640, 455, 'Briefing Fera /\ntutoriál'),
     b('play', 470, 535, 'Herná scéna (HUD)', 200),
     b('pause', 140, 535, 'Pause: Resume, Restart*,\nSettings, Quit* → hl. ponuka', 200), b('free', 800, 535, 'Voľná kamera (F)'),
-    { shape: 'note', x: 112, y: 600, w: 190, h: 40, size: 11, t: '* otázka, ak na veži už stojí\naspoň jeden blok' },
-    b('res', 300, 610, 'Plot result:\nNext / Map / Retry', 170), b('over', 520, 610, 'Game over / výsledok:\nmeno, Play again, Menu', 190), b('fin', 770, 610, 'Finále a titulky\n(po poslednej parcele)', 190),
+    { shape: 'note', x: 112, y: 600, w: 190, h: 40, size: 11, t: '* otázka, ak by sa stratil beh\nalebo neuložené skóre' },
+    b('res', 300, 610, 'Plot result:\nNext / Map / Retry', 170), b('over', 520, 610, 'Game over / výsledok:\nmeno, Play again*, Menu*', 190), b('fin', 770, 610, 'Finále a titulky\n(po poslednej parcele)', 190),
   ], [
     { from: 'boot', to: 'title' }, { from: 'title', to: 'new' }, { from: 'title', to: 'sc' }, { from: 'title', to: 'set' }, { from: 'title', to: 'help' },
     { from: 'new', to: 'cust' }, { from: 'new', to: 'dist' }, { from: 'cust', to: 'diff' }, { from: 'dist', to: 'map' },

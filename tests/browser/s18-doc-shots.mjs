@@ -236,6 +236,9 @@ const SCENES = {
     await page.waitForSelector('#sOver:not([hidden])', { timeout: 240000 });
     await botOff(page);
     await shot(page, 'u23-game-over', 1200);
+    // S0032: leaving with an unsaved score asks first
+    await page.click('#btnMenu'); await page.waitForSelector('#overAsk:not([hidden])'); await shot(page, 'u23b-over-ask', 400);
+    await page.click('#overAsk [data-ask="no"]'); await page.waitForSelector('#overActions:visible');
     await done(o, 'custom');
   },
   // the finale over Kosice with the scrolling credits (normal and Christmas)
