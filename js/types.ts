@@ -164,6 +164,7 @@ export interface OsmExtract {
   busStops?: { p: [number, number]; n?: string; sp?: [number, number] }[]; busLines?: { p: number[]; ref?: string }[];      // S0005 09: bus stop platforms and the ways of route=bus relations
   crossings?: OsmCrossing[]; signals?: { p: [number, number]; d?: string }[]; routes?: OsmRoute[];      // S0007 01: highway=crossing and highway=traffic_signals nodes, route=bus / route=tram relations
   buildings: OsmBuilding[]; parks: OsmPark[]; water: OsmPoly[];
+  patches?: { k: 'path' | 'road' | 'bed' | 'top'; p: number[] }[];       // S0029: the slits between the street surfaces, closed (scripts/road-patches.mjs); p: `packRing` in 1/10 m
   names?: { name: string; at: [number, number] }[]; landmarks?: unknown;
 }
 // What a level's loaded assets hold (by manifest id): the sky HDRI, kit glTF scenes and textures, the OSM extract.

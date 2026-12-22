@@ -6,9 +6,10 @@
 // Needs the game served (npm run serve, or npm run preview with --app http://localhost:8001).
 // Prints a short report, writes it and the screenshots to the out folder, and exits 1 if a check fails.
 import { chromium } from 'playwright';
-import { mkdirSync, writeFileSync, existsSync } from 'node:fs';
+import { mkdirSync, writeFileSync, existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
+const EVEN_LIMITS = JSON.parse(readFileSync(new URL('../even-limits.json', import.meta.url), 'utf8'));       // S0029
 
 const args = process.argv.slice(2);
 const opt = (k, d) => { const i = args.indexOf(`--${k}`); return i >= 0 ? args[i + 1] : d; };
@@ -75,9 +76,11 @@ if (cmd === 'all' || cmd === 'audit') {
     const { count: midCount = 0, ...midFind } = r.middle, midTotal = Object.values(midFind).reduce((a, b) => a + b, 0);
     const total = Object.values(r.byCategory).reduce((a, b) => a + b, 0) + midTotal, planTotal = Object.values(r.planByCategory).reduce((a, b) => a + b, 0);
     const geoTotal = Object.values(r.geometry || {}).reduce((a, b) => a + b, 0);     // S0006 03: kerbs, road overlaps, footprints over the drawn ground, layers, floating / sunk objects, landmark ground faces
-    const ok = total === 0 && planTotal === 0 && r.mismatches.length === 0 && geoTotal === 0;
+    // S0029: uneven streets (js/core/road-even.ts) per kind against tests/even-limits.json, and the built asphalt, footways and track beds against the plan
+    const st = r.streets, even = EVEN_LIMITS.plots[EVEN_LIMITS.order[n]], over = Object.entries(st.kinds).filter(([k, c]) => c > (even[k] ?? 0)).map(([k, c]) => `${k} ${c} > ${even[k] ?? 0}`), streetsOk = !over.length && st.built <= EVEN_LIMITS.built;
+    const ok = total === 0 && planTotal === 0 && r.mismatches.length === 0 && geoTotal === 0 && streetsOk;
     if (!ok) fails.push(`audit plot ${n}`);
-    log(`audit plot ${n}: ${Object.values(r.counts).reduce((a, b) => a + b, 0)} scene objects, ${total} findings (middle ring ${midCount} footprints, ${midTotal}), plan ${planTotal} findings, ${r.mismatches.length} count mismatches, geometry ${geoTotal} findings ${ok ? 'PASS' : 'FAIL'}`);
+    log(`audit plot ${n}: ${Object.values(r.counts).reduce((a, b) => a + b, 0)} scene objects, ${total} findings (middle ring ${midCount} footprints, ${midTotal}), plan ${planTotal} findings, ${r.mismatches.length} count mismatches, geometry ${geoTotal} findings, uneven streets ${Object.values(st.kinds).reduce((a, b) => a + b, 0)} ${JSON.stringify(st.kinds)}${over.length ? ` OVER ${over.join(', ')}` : ''}, built off the plan ${st.built} m2${st.at.length ? ` (${st.at.map((v) => v.toFixed(0))})` : ''} ${ok ? 'PASS' : 'FAIL'}`);
     if (!ok) log(`  ${JSON.stringify(r.byCategory)} ${JSON.stringify(midFind)} ${JSON.stringify(r.planByCategory)} ${JSON.stringify(r.mismatches)} ${JSON.stringify(r.sample)} geometry ${JSON.stringify(r.geometry)} ${JSON.stringify(r.geometrySample)}`);
     if (args.includes('--heights')) log(`  base heights over the ground (m, min..max): ${JSON.stringify(Object.fromEntries(Object.entries(r.heights || {}).map(([k, h]) => [k, `${h.n}: ${h.min.toFixed(3)}..${h.max.toFixed(3)}`])))}`);
   }

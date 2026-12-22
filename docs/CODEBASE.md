@@ -341,6 +341,11 @@ Since S0009 02 every plot has the same distance, height and pitch; only the yaw 
 | `core/parking.ts` | Parking bays and car-park rows that never touch a running lane. | `planParking`, `Bay`, `BAY_W` | placement, road-plan |
 | `core/street-detail.ts` | Street detail as data: kerbs, zebras, stop lines, markings, traffic lights and their phases. `lightState` is the clock of every signal. | `lightState`, `PHASE`, `planCrossings`, `kerbPieces`, `planMarkings` | placement, road-traffic, signals, fx, world |
 | `street-detail.ts` | Draws that street detail (kerbs, zebra paint, lights, name plates). | `buildStreetDetail`, `LightsHandle` | near-ring |
+| `core/street-surface.ts` | Everything drawn on the ground of the streets as one list (`plan.surface`): carriageways, junction fills, rounded corners, car parks, bays, track beds, footways, patches, street kerbs, lawn kerbs. The near ring and the tile bake both draw from it. | `streetSurface`, `roundCorners`, `cutBehindSite`, `dropStubs`, `openTo` | placement, near-ring, corridor-bake |
+| `core/street-outline.ts` | The outline of a set of overlapping street shapes; kerbs and rounded corners follow it. | `outline`, `ribbonShape`, `ringShape`, `wayEnds` | street-surface, road-even |
+| `core/surface-patches.ts` | Closes slits narrower than 0.8 m between ground surfaces. Too slow for the browser, so `scripts/road-patches.mjs` bakes the patches into the plot files. | `surfacePatches` | road-patches, corridor-bake |
+| `core/tram-beds.ts` | The track beds as data: paved and grass runs, aprons. | `buildTramBeds`, `BED_HALF` | street-surface, trams |
+| `core/road-even.ts`, `core/road-layers.ts` | Measures uneven streets (gaps, slivers, corners, kerb breaks, seams) on a plan or a city tile. | `measureEven`, `seams`, `layersOfPlan` | placement-audit, tests |
 | `core/signals.ts` | Signal rules for trams and walkers: `walkOpen` is the "walk" lamp. | `walkOpen`, `stopAhead`, `walkNeed`, `walkerHold` | crossings, road-traffic, fx, trams |
 | `core/signal-heads.ts` | Which lamp of which head shows what, from the same functions the traffic obeys. | `planHeads`, `litLamp`, `arrowHeads` | street-detail, world |
 | `core/crossings.ts` | Zebra rules and the crossing walker state machine; cars yield to walkers. | `mayCross`, `stepCrossWalker`, `newCrossWalker`, `zebraYield`, `planCrossWalks` | fx, placement, road-traffic users |
@@ -637,6 +642,7 @@ I did not check (the brief says the new UI replaces Press Start 2P; ticket S0004
 | `road-plan.test.ts`, `road-traffic.test.ts`, `road-transit.test.ts`, `lane-coverage.test.ts`, `parking.test.ts` | Road plan from real plot data; traffic stepped with a fixed step; buses and trams; every reachable lane gets traffic; parking bays never touch a lane. |
 | `crossings.test.ts`, `signals.test.ts`, `signal-heads.test.ts` | Zebra rules, walk lamps, signal heads agree with the cars. |
 | `placement.test.ts`, `geometry-audit.test.ts`, `bed-gaps.test.ts`, `smooth-streets.test.ts` | Nothing stands where it cannot; kerbs, layers, overlaps; no gaps in beds. |
+| `even-roads.test.ts` | Rules of the street surface, and unevenness per plot, tile and seam against `tests/even-limits.json` (numbers may only go down). After a change of the street rules run `node scripts/road-patches.mjs kosice`, then `node scripts/build-osm-level.mjs kosice corridor`. |
 | `flight-path.test.ts`, `intro-path.test.ts`, `menu-path.test.ts`, `freecam.test.ts`, `corridor.test.ts` | Camera paths are smooth, clear of buildings, and the same every time. |
 | `story.test.ts`, `tutorial.test.ts`, `typewriter.test.ts`, `foreman-pose.test.ts` | Story and tutorial rules and timing; Fero pose maths. |
 | `christmas.test.ts`, `winter-trees.test.ts` | Season rules, plan of stalls and garlands clear of obstacles. |
