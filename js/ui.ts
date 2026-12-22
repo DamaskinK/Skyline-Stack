@@ -39,7 +39,7 @@ import { createDistrictMap } from './district-map.js';
 import { Sfx } from './audio.js';
 import { menuWorld } from './menu-world.js';
 import { S, UI, applyStrings } from './strings.js';
-import { xmasOn } from './christmas.js';
+import { xmasOn, xmasWouldBe } from './christmas.js';
 import { FreeCam } from './freecam.js';
 import { scene } from './world.js';
 import { People } from './fx.js';
@@ -295,7 +295,9 @@ export function createUI(game: Game): GameUi {
   const plProgress = (p: number): void => { plShown = Math.max(plShown, p); $plFill.style.width = `${(plShown * 100).toFixed(0)}%`; $plBar.setAttribute('aria-valuenow', String(Math.round(plShown * 100))); };
   const plHint = (text: string): void => { $plHint.textContent = text; };
   async function plotLoaderOn(cityId: string, plot: Plot): Promise<void> {
-    const city = cityById(cityId) as Level, plots = (city.district as District).plots, still = Stills.get(plot.id);
+    const city = cityById(cityId) as Level, plots = (city.district as District).plots;
+    const xmas = xmasWouldBe(settings.xmas), still = Stills.get(plot.id, xmas);   // S0027: the season of the scene about to load
+    document.body.classList.toggle('xmas', xmas);
     $('#plKicker').textContent = `${city.city} · ${S.introPlot(city.fictional ? S.madeUpCity : city.country, plots.indexOf(plot) + 1, plots.length)}`;
     $('#plName').textContent = plot.name; $('#plGoal').textContent = S.plotLoadGoal(plot.target);
     $plStill.style.backgroundImage = still ? `url(${still})` : ''; $plStill.classList.toggle('has', !!still);
