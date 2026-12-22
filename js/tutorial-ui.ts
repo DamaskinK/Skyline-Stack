@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { CFG, TUTORIAL, BTYPES } from './config.js';
 import { createDialogue, type Mood } from './dialogue-ui.js';
 import { Sfx } from './audio.js';
-import { S } from './strings.js';
+import { S, onLanguage } from './strings.js';
 import { loadTutorialSeen, saveTutorialSeen, loadStorySeen, saveStorySeen } from './settings.js';
 import { PROLOGUE_KEY, startKey, markSeen } from './core/story.js';
 import { STEPS, begin, next, skip, onEvent, holds, canContinue, stepOf, isRunning, stored, shouldRun, type TutState, type TutEvent, type Target } from './core/tutorial.js';
@@ -40,7 +40,8 @@ export function createTutorial(game: Game) {
   let intro: StoryIntro | null = null, introIdx = 0, introKeys: string[] = [];   // story prologue + Terasa briefing folded into the same Fero visit
   let shown = '', shownStep = '', heldByMe = false, session = 0;
   const tut = $('tut'), ring = $('tutRing'), line = $('tutLine'), box = $('tutBox'), progEl = $('tutProg'), tapEl = $('tutTap'), nextBtn = $<HTMLButtonElement>('tutNext'), skipBtn = $('tutSkip');
-  $('tutName').textContent = S.tutorial.name; skipBtn.textContent = S.tutorial.skip;
+  const labels = (): void => { $('tutName').textContent = S.tutorial.name; skipBtn.textContent = S.tutorial.skip; };
+  labels();
 
   // ── the dialogue: the live foreman and the typing text (js/dialogue-ui.ts) ──
   const dlg = createDialogue({ canvas: $<HTMLCanvasElement>('tutFig'), line, panel: box, spot: $('tutSpot') });
@@ -85,6 +86,8 @@ export function createTutorial(game: Game) {
   }
 
   // ── steps ──
+  // S0037: the language can change in the pause of a step that waits for the player: the line is shown again, whole
+  onLanguage(() => { labels(); if (st && !intro && !dlg.entering()) { if (dlg.typing()) dlg.finish(); render(true); } });
   function holdGame(on: boolean): void {
     if (on && !game.paused) { game.paused = true; heldByMe = true; game.keys.focus = false; }
     else if (!on && heldByMe) { game.paused = false; heldByMe = false; }
@@ -105,12 +108,12 @@ export function createTutorial(game: Game) {
     dlg.say(intro.lines[introIdx], { clip: 'talk', mood: intro.mood, point: null, onDone: () => lineDone() });
     box.classList.toggle('typing', dlg.typing());
   }
-  function render(): void {
+  function render(relabel = false): void {
     const s = st, d = s && stepOf(s);
     if (!s || !d) return;
     const total = STEPS.length, last = s.step === total - 1;
     let text = d.id === 'done' ? S.tutorial.done(game.plotDef?.target ?? 12) : (d.id === 'welcome' && afterStory ? S.tutorial.steps.welcomeAfterStory : d.id === 'welcome' && xmasOn() ? S.xmas.tutorialWelcome : S.tutorial.steps[d.id]);
-    if (d.id === 'nextblock') text += ' ' + S.tutorial.kinds(Object.values(BTYPES).map((t) => t.label));
+    if (d.id === 'nextblock') text += ' ' + S.tutorial.kinds(Object.values(S.names.block).map((t) => t.label));
     const stuck = !holds(s) && canContinue(s);
     if (stuck) text += ' ' + S.tutorial.stuck;
     progEl.hidden = false; progEl.textContent = S.tutorial.progress(s.step + 1, total);
@@ -128,7 +131,7 @@ export function createTutorial(game: Game) {
       else if (d.clip === 'thumbsup') dlg.react('thumbsup', 0.65);
       else if (d.clip === 'facepalm') dlg.react('facepalm', 0.75);
     }
-    else if (stuck && !dlg.typing()) dlg.show(text);
+    else if ((stuck || relabel) && !dlg.typing()) dlg.show(text);
     shown = `${s.step}|${stuck}`;
     box.classList.toggle('typing', dlg.typing());
   }

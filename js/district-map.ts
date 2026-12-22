@@ -2,7 +2,6 @@
 // the centre, a card per plot (type, target, requirement, bonuses, stars) and the residents bar towards the goal.
 // Plot positions come from the plot data (lat/lon, or x/z metres for Newtown); nothing is placed by hand.
 import { S } from './strings.js';
-import { BUILDING_TYPES } from './building-types.js';
 import { cityById } from './levels.js';
 import { loadDistrictProgress } from './settings.js';
 import { cityProgress } from './core/district-progress.js';
@@ -67,7 +66,7 @@ export function createDistrictMap({ onPlay, onBack }: DistrictMapHandlers): Dist
     if (!selected || !d.plots.some((p) => p.id === selected)) selected = (next || d.plots[d.plots.length - 1]).id;
     const playable = !!city.built;
 
-    $('#mapTitle').textContent = S.mapTitle(city.city);
+    $('#mapTitle').textContent = S.mapTitle(S.names.city[city.id] ?? city.city);
     $('#mapSub').textContent = city.fictional ? S.mapSubFictional : S.mapSubReal;
     const pct = Math.min(100, Math.round(tot.residents / tot.goal * 100));
     $('#mapRes').innerHTML = `<div class="lbl">${S.mapResidents(tot.residents, tot.goal, progress.goalReached || tot.residents >= tot.goal)}</div>`
@@ -87,20 +86,20 @@ export function createDistrictMap({ onPlay, onBack }: DistrictMapHandlers): Dist
       + d.plots.map((p, i) => {
         const s = stateOf(city, plots, p);
         return `<button type="button" class="pin ${s.kind}${p.id === selected ? ' sel' : ''}" data-plot="${esc(p.id)}" style="left:${(pos[i].x / W * 100).toFixed(2)}%;top:${(pos[i].y / H * 100).toFixed(2)}%" `
-          + `aria-label="${S.plotAria(i + 1, esc(p.name), S.kind[s.kind])}"><span>${s.kind === 'built' ? pixelIcon('check') : s.kind === 'locked' ? pixelIcon('lock') : i + 1}</span></button>`
-          + `<span class="pinlbl${i % 2 ? "" : " up"}" style="left:${(pos[i].x / W * 100).toFixed(2)}%;top:${(pos[i].y / H * 100).toFixed(2)}%">${esc(p.name)}</span>`;
+          + `aria-label="${S.plotAria(i + 1, esc(S.names.plot[p.id] ?? p.name), S.kind[s.kind])}"><span>${s.kind === 'built' ? pixelIcon('check') : s.kind === 'locked' ? pixelIcon('lock') : i + 1}</span></button>`
+          + `<span class="pinlbl${i % 2 ? "" : " up"}" style="left:${(pos[i].x / W * 100).toFixed(2)}%;top:${(pos[i].y / H * 100).toFixed(2)}%">${esc(S.names.plot[p.id] ?? p.name)}</span>`;
       }).join('');
 
     $('#plotCards').innerHTML = d.plots.map((p, i) => {
-      const s = stateOf(city, plots, p), t = BUILDING_TYPES[p.buildingType] || { label: p.buildingType };
+      const s = stateOf(city, plots, p);
       const rate = RESIDENTS_PER_FLOOR[p.buildingType] ?? DEFAULT_RESIDENTS_PER_FLOOR;
       const status = s.kind === 'built' ? S.statusBuilt(plotResidents(d, plots, p.id), s.st.bestHeight)
         : s.kind === 'open' ? (s.st.bestHeight ? S.statusOpenMissed(s.st.bestHeight) : S.statusOpen) : S.statusLocked;
       const why = !s.open ? (s.kind === 'built' ? S.whyBuilt : '')
         : !playable ? S.whyNotBuilt : '';
-      return `<article class="pcard ${s.kind}${p.id === selected ? ' sel' : ''}" data-plot="${esc(p.id)}" aria-label="${esc(p.name)}">`
-        + `<header><span class="num">${i + 1}</span><b>${esc(p.name)}</b><span class="stars sm" role="img" aria-label="${S.starsOf(s.st.stars)}">${[1, 2, 3].map((n) => STAR(n <= s.st.stars)).join('')}</span></header>`
-        + `<div class="meta"><span class="tag">${esc(t.label)}</span><span>${S.plotMeta(p.target, rate)}</span></div>`
+      return `<article class="pcard ${s.kind}${p.id === selected ? ' sel' : ''}" data-plot="${esc(p.id)}" aria-label="${esc(S.names.plot[p.id] ?? p.name)}">`
+        + `<header><span class="num">${i + 1}</span><b>${esc(S.names.plot[p.id] ?? p.name)}</b><span class="stars sm" role="img" aria-label="${S.starsOf(s.st.stars)}">${[1, 2, 3].map((n) => STAR(n <= s.st.stars)).join('')}</span></header>`
+        + `<div class="meta"><span class="tag">${esc(S.names.building[p.buildingType]?.label ?? p.buildingType)}</span><span>${S.plotMeta(p.target, rate)}</span></div>`
         + `<p class="req">${S.countIt(requirementText(p))}</p>`
         + `<ul class="bon">${bonusLines(p)}</ul>`
         + `<div class="foot2"><span class="st">${status}</span>`

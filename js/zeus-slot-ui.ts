@@ -9,7 +9,7 @@ import { SPRITE, ZEUS_SVG, symbolSvg } from './zeus-art.js';
 import { ZeusSfx } from './zeus-audio.js';
 import { ZeusFX } from './zeus-fx.js';
 import { CasinoTrip } from './casino-entry.js';
-import { S, UI } from './strings.js';
+import { S, UI, onLanguage } from './strings.js';
 import { Sfx } from './audio.js';
 import type { Game } from './game.js';
 
@@ -71,7 +71,7 @@ export function installZeus(game: Game): void {
     await new Promise<void>((r) => setTimeout(r, d));
     if (g !== gen) throw CANCELLED;
   };
-  const fmt = (n: number): string => Math.round(n).toLocaleString('en-US');
+  const fmt = (n: number): string => S.group(n);
 
   /** Viewport centre of a grid cell [c, r]. */
   function cellCenter(c: number, r: number): { x: number; y: number } {
@@ -165,6 +165,8 @@ export function installZeus(game: Game): void {
     fastBtn.onclick = () => { fast = !fast; syncFast(); save(); ZeusSfx.click(); };
     modalEl.addEventListener('pointerdown', (e) => { if (modalSkip) { e.preventDefault(); modalSkip(); } });
   }
+
+  onLanguage(() => { if (root && !open) { clearTimeout(hideTimer); root.remove(); root = null; } });   // the texts are written once: the next visit builds the slot again
 
   function syncFast(): void {
     fastBtn.classList.toggle('on', fast);
