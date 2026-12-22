@@ -730,6 +730,7 @@ Other scripts (by file header; one-off or topic checks, many named after tickets
 | `s22-blizzard.mjs`, `s27-loaders.mjs` | The blizzard; the loading screens per season. |
 | `s36-weather.mjs`, `s36-sound.mjs` | Shots and frame times of every weather, day and night, game and free camera; the sound of every weather measured (loudness, spectrum, seams, fades, live game). |
 | `s24-pause-confirm.mjs` | The pause asks before Restart and Quit to menu throw a run away: mouse, keyboard, touch, Cancel, Esc, no block placed, pause opened again. |
+| `s35-hud-panel.mjs` | The Anchor and Steady buttons are as wide as the bars above them at five screen sizes, nothing cut, clear of the target line. |
 | `plot-run.mjs`, `newtown-run.mjs`, `district-life.mjs` | Scripted district runs, result screen, finished towers on the next plot. |
 | others (`s5-*`, `s6-*`, `*-shots.mjs`) | Screenshot and review tools for tickets. Not all are checks. |
 
