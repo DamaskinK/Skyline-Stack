@@ -394,10 +394,6 @@ export const CORRIDOR = {
 // `detail`: kerbs, paint and rails of a chunk show while the camera is this close; `release`: after a flight the detail of chunks farther than this from the plot goes;
 // `plotHalf`: the square round the plot on screen that its near ring owns; `seam`: its ground hands over to the tiles this far inside that square (S0029: at the very edge the near ring's plan does not know what lies beyond, so its corners, kerbs and pavements ended differently); `budget`: milliseconds of corridor building per frame in the background (`loader`: behind a loader).
 export const CITY_TILES = {
-  view: { high: 900, medium: 800, low: 650 } as Record<string, number>,
-  detail: { high: 700, medium: 500, low: 0 } as Record<string, number>,
-  flightView: { high: 1250, medium: 1050, low: 650 } as Record<string, number>,     // S0028 03: the same two in a flight between plots (js/core/far-sight.ts)
-  flightDetail: { high: 950, medium: 700, low: 0 } as Record<string, number>,
   release: 900, plotHalf: 250, seam: 12, budget: 4, loader: 24,
 };
 

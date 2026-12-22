@@ -292,6 +292,8 @@ Input handlers are in `ui.ts`: `keydown` (Space drop, A anchor, P/Esc pause, S s
 | `core/city-tiles.ts` | Tile and chunk grid of the story zone, chunks of a camera path, triangle clipping. | `ZONE`, `GRID`, `chunkCount`, `chunkAt`, `clipTris` | city-tiles, scripts/corridor-bake |
 | `core/near-plane.ts` | The near plane by the camera's height, so far surfaces do not flicker. | `nearPlane` | main |
 | `core/far-sight.ts` | How much farther flights and the finale draw than play. | `FAR_SIGHT`, `farEase`, `farReach` | main, city-tiles, world |
+| `core/draw-range.ts`, `draw-ranges.ts` | How far everything small is drawn: one table per quality, how far the levels of the landmark models and the blades of the lawns stretch, and which row the "Draw distance" of Custom picks; then the same at work on LODs and shader uniforms, live when a setting changes. A new thing with a range takes it from here. | `RANGES`, `LOD_STRETCH`, `rangeLevel`, `fadeOut`, `drawRange`, `goesAt`, `stretchLevels`, `rangeUniform` | landmarks, city-tiles, city-furniture, street-detail, ground-life |
+| `city-furniture.ts` | Lamps, benches, bins, bikes, shelters, signs, traffic lights, hedges and parked cars of the streets beyond the plot: one instanced mesh per kind for the whole city, cut to its range on the CPU when the camera moves. Not on Low. | `CityFurniture` | city-tiles |
 | `finale-look.ts` | The light of the finale as data: golden hour, or a blue winter evening at Christmas. | `FINALE_LOOKS` | main, world |
 
 The gameplay camera itself is inside `render()` in `main.ts`. It rides at `tower top + 4.5 m` and takes its offset
@@ -375,6 +377,8 @@ Since S0009 02 every plot has the same distance, height and pitch; only the yaw 
 | `core/street-surface.ts` | Everything drawn on the ground of the streets as one list (`plan.surface`): carriageways, junction fills, rounded corners, car parks, bays, track beds, footways, patches, street kerbs, lawn kerbs. The near ring and the tile bake both draw from it. | `streetSurface`, `roundCorners`, `cutBehindSite`, `dropStubs`, `openTo` | placement, near-ring, corridor-bake |
 | `core/street-outline.ts` | The outline of a set of overlapping street shapes; kerbs and rounded corners follow it. | `outline`, `ribbonShape`, `ringShape`, `wayEnds` | street-surface, road-even |
 | `core/walk-ends.ts` | No pavement ends in the middle of a lawn: joins the ends of sidewalks and footways to the next pavement, street or wall, or leaves the strip out. Runs before anything is placed, for the near ring and the city tiles. | `joinPavements`, `endOf`, `SITE_CUT` | placement, road-even, road-layers |
+| `core/crossing-lines.ts` | One straight crossing per arm: strings the crossing nodes of one footway together, gives them one direction and one row of stripes cut at kerbs and islands, and the stop line parallel to it. | `crossingLines`, `lineOf`, `pieces`, `stripesOf` | road-plan, street-detail |
+| `core/courts.ts` | The ground of a landmark (plaza of Galeria, square of the Magistrat) as a layer of the game: footways, car parks and squares are cut off at its edge. The models bring no ground of their own. The rings are `KOSICE_COURTS` in `core/landmark-sites.ts`. | `clearCourts`, `withoutAll`, `walled` | street-surface, placement |
 | `core/surface-patches.ts` | Closes slits narrower than 0.8 m between ground surfaces. Too slow for the browser, so `scripts/road-patches.mjs` bakes the patches into the plot files; a slit that crosses the line where the near ring hands over to the tiles comes from the tiles. | `surfacePatches` | road-patches, corridor-bake |
 | `core/tram-beds.ts` | The track beds as data: paved and grass runs, aprons. | `buildTramBeds` | street-surface, trams |
 | `core/road-even.ts`, `core/road-layers.ts` | Measures uneven streets (gaps, slivers, corners, kerb breaks, loose ends, seams) on a plan or a city tile. | `measureEven`, `seams`, `layersOfPlan` | placement-audit, tests |
@@ -630,7 +634,7 @@ All map data is (c) OpenStreetMap contributors, ODbL. It is built by scripts in 
 | `plots/<plotId>.json` (5 files) | `scripts/build-osm-level.mjs <id> plots`, then `build-osm-transit.mjs` | Near-ring map of one plot: roads (tags, lanes), footprints with heights and levels, parks, water, tram lines, bus stops and lines, car parks. Frame: metres, x east, z south, origin = plot site. | `loadPlotExtract`, `buildNearRing`, `buildRoadPlan` |
 | `far.bin` | `scripts/build-far-city.mjs` | Every OSM building within 6 km: class, height, simplified footprint (binary `FAR1`). | `far-city.ts` |
 | `land.bin` | `scripts/build-far-land.mjs` | Land cover polygons and streets (binary `LND1`). | `far-land.ts` |
-| `corridor/` (tiles and `index.json`) | `scripts/road-patches.mjs kosice`, then `build-osm-level.mjs kosice corridor` (`corridor-bake.mjs`) | The streets, houses and greenery between the plots, planned per tile. | `city-tiles.ts` |
+| `corridor/` (tiles, `index.json`, `furniture.json`) | `build-osm-level.mjs kosice corridor` (`corridor-bake.mjs`), then `scripts/road-patches.mjs kosice` | The streets, houses, greenery and street furniture between the plots, planned per tile. | `city-tiles.ts`, `city-furniture.ts` |
 | `dem.bin`, `dem.json`, `dem2.bin`, `dem2.json` | `scripts/build-dem.mjs` | Heightmaps (14 km detailed, 40 km coarse) from AWS Terrain Tiles (NASA SRTM and others). | `far-ring.ts` |
 | `river.json` | `scripts/build-river.mjs` | The Hornad centre line and width. | `far-ring.ts` |
 | `manifest.json` | by hand | The list of files of the level, with type and size. | `loadLevelAssets` |
@@ -698,6 +702,7 @@ The two fonts of the UI, Press Start 2P (headings, numbers) and VT323 (text), ar
 | `lang.test.ts` | The three languages: same keys, no empty text, same numbers and names, plurals, letters the fonts have, the switch. |
 | `placement.test.ts`, `geometry-audit.test.ts`, `bed-gaps.test.ts`, `smooth-streets.test.ts` | Nothing stands where it cannot; kerbs, layers, overlaps; no gaps in beds. |
 | `even-roads.test.ts` | Rules of the street surface, and unevenness per plot, tile and seam against `tests/even-limits.json` (numbers may only go down). After a change of the street rules run `node scripts/build-osm-level.mjs kosice corridor`, then `node scripts/road-patches.mjs kosice` (a slit on the line where a near ring hands over is taken from the tiles, so they come first). |
+| `crossing-lines.test.ts`, `courts.test.ts`, `draw-range.test.ts` | One straight crossing per arm; one owner for the ground of the landmarks; no draw distance below what plot, free camera and approach need. |
 | `flight-path.test.ts`, `intro-path.test.ts`, `menu-path.test.ts`, `freecam.test.ts`, `corridor.test.ts` | Camera paths are smooth, clear of buildings, and the same every time. |
 | `story.test.ts`, `tutorial.test.ts`, `typewriter.test.ts`, `foreman-pose.test.ts` | Story and tutorial rules and timing; Fero pose maths. |
 | `christmas.test.ts`, `winter-trees.test.ts` | Season rules, plan of stalls and garlands clear of obstacles. |
@@ -733,6 +738,7 @@ Other scripts (by file header; one-off or topic checks, many named after tickets
 | `s6-13-weather.mjs`, `s6-14-christmas.mjs`, `s6-53-winter.mjs` | A shot of every weather and its frame time; Christmas setting, market clear of traffic, finale; winter trees. |
 | `s6-23-settings.mjs`, `s6-30-freecam.mjs` | Graphics rows and presets survive reload; free camera limits and exact resume. |
 | `s16-corridor.mjs`, `s28-far.mjs`, `s28-rails.mjs` | City tiles on flights and in the finale; draw distance; rails that stay visible far away. |
+| `s40-terasa-places.mjs` | The places at Terasa reported in S0040, near and far, and that the ground of the courts has one owner. |
 | `s26-burst.mjs`, `s26-attribute.mjs` | What flickers in the distance and which surface causes it. |
 | `s22-blizzard.mjs`, `s27-loaders.mjs` | The blizzard; the loading screens per season. |
 | `s36-weather.mjs`, `s36-sound.mjs` | Shots and frame times of every weather, day and night, game and free camera; the sound of every weather measured (loudness, spectrum, seams, fades, live game). |
@@ -804,6 +810,7 @@ have no ticket folder, their record is the commits. Everything below is merged i
 | S0031 | Course documentation and this guide after S0026 to S0030. |
 | S0036 | Every weather reviewed: air, ground and light answer to the wind; a sound for every weather. |
 | S0037 | Slovak and Russian in the settings and in the whole game. |
+| S0040 | The places at Terasa: straight crossings, one owner for the ground of Galeria and the Magistrat, longer draw distances and street furniture beyond the plot. |
 
 ---
 

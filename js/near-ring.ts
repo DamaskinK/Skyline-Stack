@@ -19,6 +19,7 @@ import { buildStreetLife } from './street-life.js';
 import { buildStreetDetail } from './street-detail.js';
 import { surface } from './surfaces.js';
 import { addTrees, addHedges, addFlowerBeds } from './vegetation.js';
+import type { SiteGround } from './core/landmark-sites.js';
 import { planGround, pavedField } from './core/ground-plan.js';
 import { addLivingGround, earthMaterial, lawnGeometry, lawnMaterial } from './ground-life.js';
 import { GROUND, PAVED } from './config.js';
@@ -58,7 +59,7 @@ export const ROOF_COLORS = [0xb4573c, 0xa84c36, 0x9a5a44, 0x8a4a3a, 0xc0623f, 0x
 
 // ground heights: every layer a real step above the one below, plus a depth bias for the far distance
 export const LAYER = { ...LAYER_Y, plaza: GROUND_Y.walk };   // bike lanes and their paint sit above roads and footway
-export const BIAS = { urban: 1, park: 2, water: 2.5, square: 3, lot: 3.5, path: 4, road: 4.5, bed: 5.2, plaza: 7, basin: 9, bike: 6, mark: 8, oldtrack: 6.6, rail: 8 };   // the plaza top always wins over the flat layers around it
+export const BIAS = { urban: 1, court: 1.5, park: 2, water: 2.5, square: 3, lot: 3.5, path: 4, road: 4.5, bed: 5.2, plaza: 7, basin: 9, bike: 6, mark: 8, oldtrack: 6.6, rail: 8 };   // the plaza top always wins over the flat layers around it
 export const FILL_GROW = 0.05;       // m: the fills of the street corners reach this far under the kerb beside them and over the ribbon they touch, so no thread of ground shows between the two (S0029)
 const ROAD_KEYS = new Set<string>(['road', 'lot', 'mark', 'bike', 'oldtrack']);
 const CURB_COLOR = new THREE.Color(0xb9b4a8), RIM_COLOR = new THREE.Color(0xa8a498);
@@ -140,6 +141,17 @@ export function squareTex(): THREE.Texture {
   x.strokeStyle = 'rgba(70,65,58,.4)'; x.lineWidth = 1.5; x.strokeRect(0, 0, 128, 128); x.beginPath(); x.moveTo(64, 0); x.lineTo(64, 128); x.moveTo(0, 64); x.lineTo(128, 64); x.stroke();
   return (squareMap = toTex(c, true));
 }
+/** S0040: the light paving of the landmarks' squares: slabs of 0.8 m with a darker row every 8 m, along the grid of the buildings of Terasa (turned 13.3 degrees); the uv run 8 m to a tile. */
+export const COURT_TILE = 8;
+let courtMap: THREE.Texture | null = null;
+function courtTex(): THREE.Texture {
+  if (courtMap) return courtMap;
+  const N = 512, k = N / 10, [c, x] = canvas2d(N, N); let s = 17; const r = (): number => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296;
+  for (let j = 0; j < 10; j++) for (let i = 0; i < 10; i++) { const v = 196 + Math.floor(r() * 15) - (i === 0 || j === 0 ? 30 : 0); x.fillStyle = `rgb(${v},${v - 3},${v - 10})`; x.fillRect(i * k, j * k, k + 1, k + 1); }
+  x.strokeStyle = 'rgba(92,87,78,.5)'; x.lineWidth = 1.6; x.beginPath(); for (let i = 0; i <= 10; i++) { x.moveTo(i * k, 0); x.lineTo(i * k, N); x.moveTo(0, i * k); x.lineTo(N, i * k); } x.stroke();
+  courtMap = toTex(c, true); courtMap.rotation = 13.3 * Math.PI / 180; return courtMap;
+}
+export const courtMat = (): THREE.MeshStandardMaterial => layerMat(courtTex(), 'court', { color: 0xffffff, ...surface('plaster', 4, 0.35) });
 /** Small grey setts (about 25 x 19 cm in the picture, a touch larger than real ones) in staggered rows, no two stones alike; the uv of the paved squares run 4 m to a tile; made on first use, always the same. */
 let settsMap: THREE.Texture | null = null;
 export function settsTex(): THREE.Texture {
@@ -415,8 +427,8 @@ const WIN = {
 // `towers`: circles round the sites of the finished towers of the other plots inside this extract (towerCircles in js/core/placement.ts).
 // Every placement rule (what may stand where) lives in js/core/placement.ts; this file only draws the plan. The plan is on `group.userData.plan`
 // so the browser audit can compare it with the objects of the scene.
-export function buildNearRing(osm0: OsmExtract, kit: LevelAssets = {}, hide: Set<string> | null = null, towers: Circle[] = [], landmarks: number[][] = [], modelParks: number[][] = [], extras: { paved?: number[][]; woods?: number[][]; trims?: number[]; lots?: number[][]; roofs?: RoofOverride[]; square?: SquareSpec | null; view?: { yaw?: number; scale?: number } } = {}): THREE.Group {
-  const plan = planNearRing(osm0, { towers, landmarks, modelParks, paved: extras.paved, trims: extras.trims, woods: extras.woods, lots: extras.lots, square: extras.square }), osm = plan.osm;
+export function buildNearRing(osm0: OsmExtract, kit: LevelAssets = {}, hide: Set<string> | null = null, towers: Circle[] = [], landmarks: number[][] = [], modelParks: number[][] = [], extras: { paved?: number[][]; woods?: number[][]; trims?: number[]; lots?: number[][]; ground?: SiteGround; roofs?: RoofOverride[]; square?: SquareSpec | null; view?: { yaw?: number; scale?: number } } = {}): THREE.Group {
+  const plan = planNearRing(osm0, { towers, landmarks, modelParks, paved: extras.paved, trims: extras.trims, woods: extras.woods, lots: extras.lots, ground: extras.ground, square: extras.square }), osm = plan.osm;
   const group = new THREE.Group(); group.name = 'near-ring'; group.userData.plan = plan;
 
   // ── ground ──
@@ -446,6 +458,7 @@ export function buildNearRing(osm0: OsmExtract, kit: LevelAssets = {}, hide: Set
   for (const g of surf.bays) fillPoly(road, g, LAYER.road, 9, UP, 0.04);       // the parking bays along the streets are part of the carriageway: their kerb runs behind the cars
   for (const q of surf.paths) ribbon(path, q.p, q.w, LAYER.path, 3);       // footways and sidewalks: under the carriageways, so they meet every street at its edge
   // S0029: the slits between the surfaces, closed (js/core/surface-patches.ts); those of the track beds are drawn with the beds (js/trams.ts)
+  for (const g of surf.cut) fillPoly(path, g, LAYER.path, 3);
   for (const q of surf.patches) if (q.k === 'path') fillPoly(path, q.p, LAYER.path, 3); else if (q.k === 'road') fillPoly(lot, q.p, LAYER.lot, 9); else if (q.k === 'top') fillPoly(road, q.p, LAYER.road, 9);
   // S0006 44: the paved squares of Kulturpark (concrete slabs, 2 m), under every road, path and car park that crosses them
   if (plan.site.paved?.length) {
@@ -455,6 +468,8 @@ export function buildNearRing(osm0: OsmExtract, kit: LevelAssets = {}, hide: Set
     mesh(setts, layerMat(settsTex(), 'square', { color: 0xffffff, roughness: 0.95 }), group);      // S0008 05: the square of Aupark is paved with small grey setts
     if (plan.square) { const sb = buildSquareBenches(plan.square); if (sb) group.add(sb); }
   }
+  // S0040: the paved ground of the landmarks, under the lawns that lie in it
+  if (plan.site.courts?.length) { const court = new Builder(); for (const g of plan.site.courts) fillPoly(court, g.r, LAYER.court, COURT_TILE); const cm = mesh(court, courtMat(), group); if (cm) cm.name = 'court'; }
   const bays = new Builder();      // S0005 14: white bay lines on every car park: rows of 2.6 m bays along the long side, 5 m deep from each long edge (one row across a narrow strip)
   // a bay line is left out where the hoarding of the construction site stands (the site took the lot over) and where a street, a sidewalk or a bike lane is drawn over the lot (S0006 03)
   const paved = [...plan.site.carriage, ...plan.site.foot, ...plan.site.bikes, ...plan.walks.map((w, i) => ({ p: w.p, w: w.w, box: ringBox(w.p), id: i }))];

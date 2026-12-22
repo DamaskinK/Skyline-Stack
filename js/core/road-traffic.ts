@@ -194,7 +194,7 @@ export function buildNet(plan: RoadPlan, half: number, lights: Light[], rails: n
   const entryOf = (ji: number, ai: number): number => {
     const a = J[ji].arms[ai]; if (a.stop !== undefined) return a.stop;
     let e = mouthOf(ji, ai);
-    for (const c of plan.crossings) if (c.kind === 'zebra' && c.junction === ji && c.arm === ai) { const along = (c.s - a.s) * a.sign; if (along > 0 && along < e + 10) e = Math.max(e, along + 1.7 + 1.1); }
+    for (const c of plan.crossings) if (c.kind === 'zebra' && c.junction === ji && c.arm === ai) { const along = (c.s - a.s) * a.sign; if (along > 0 && along < e + 10) e = Math.max(e, along + 1.7 + 1.1 + (c.pad ?? 0)); }
     return e;
   };
   // stations: the junction nodes along every carriageway

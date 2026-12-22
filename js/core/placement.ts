@@ -35,6 +35,8 @@ import type { StreetSurface } from './street-surface.js';
 import type { OsmBuilding, OsmExtract, OsmPoly, OsmRoad, Site as MapSite } from '../types.js';
 import { fitSiteOutline, PAD_MARGIN } from './site-outline.js';
 import { clearLandmarkPinch, clipOldTracks, clipRoutes, HLAVNA, onBikeLane, planHlavna, runsWhere } from './hlavna.js';
+import { liesIn, walled } from './courts.js';
+import type { SiteGround } from './landmark-sites.js';
 import { crossPoint, onZebra, pathLength, planCrossWalks } from './crossings.js';
 import type { Crossing } from './crossings.js';
 import { carvePassages, planAlleys } from './passages.js';
@@ -78,6 +80,8 @@ export interface Site {
   pad?: Box4;                                          // the hole in the street network round the construction site (x0, z0, x1, z1; `planPad`); the square PAD_HALF when absent
   woods?: Obs[];                                       // inside the model park, trees are planned here all the same (Kulturpark, S0006 44)
   paved?: Obs[];                                       // paved squares drawn under the roads (Kulturpark, S0006 44): no lawn grows on them
+  courts?: Obs[];                                      // S0040: the paved ground of the landmarks (js/core/courts.ts), under the lawns and instead of the footways that cross it
+  islands?: Ring[]; yards?: Ring[]; open?: Ring[];                     // S0040: the planting islands of a landmark's car park (lawn, cut out of its asphalt); its yards (asphalt without bays); the landmark hulls that are only such ground
   modelParks?: Obs[];                                  // parks whose trees, benches and props are part of a model (Kulturpark, S0006 10): MODEL_OWNED kinds are not placed inside
 }
 
@@ -557,11 +561,12 @@ export function trimCorners(osm: OsmExtract, pts: number[]): OsmExtract {
   }) };
 }
 
-export function planNearRing(osm000: OsmExtract, opts: { towers?: Circle[]; landmarks?: Ring[]; modelParks?: Ring[]; paved?: Ring[]; trims?: number[]; woods?: Ring[]; square?: SquareSpec | null; hide?: Set<string> | null; lots?: Ring[]; keep?: { edge: (x: number, z: number) => boolean; line: (x: number, z: number) => boolean } } = {}): Plan {      // keep: where the ends of pavements are left alone (js/core/walk-ends.ts Ground; absent: along the border of the extract)
-  const osm00: OsmExtract = opts.lots?.length ? { ...osm000, parking: [...(osm000.parking ?? []), ...opts.lots.map((p) => ({ p, pk: 'surface' }))] } : osm000;      // S0008 07: car parks a landmark model leaves to the plan
+export function planNearRing(osm000: OsmExtract, opts: { towers?: Circle[]; landmarks?: Ring[]; modelParks?: Ring[]; paved?: Ring[]; trims?: number[]; woods?: Ring[]; square?: SquareSpec | null; hide?: Set<string> | null; lots?: Ring[]; ground?: SiteGround; tile?: boolean; keep?: { edge: (x: number, z: number) => boolean; line: (x: number, z: number) => boolean } } = {}): Plan {      // keep: where the ends of pavements are left alone (js/core/walk-ends.ts Ground; absent: along the border of the extract); tile: a city tile (S0040): its furniture has no site to stay near to and no budget of a plot
+  const yard = opts.ground, isles = yard?.islands ?? [];
+  const osm00: OsmExtract = opts.lots?.length ? { ...osm000, ...(isles.length ? { parks: [...osm000.parks.filter((g) => !liesIn(g.p, opts.lots as Ring[], 0)), ...isles.map((p) => ({ k: 'park' as const, p }))] } : {}), parking: [...(osm000.parking ?? []), ...opts.lots.map((p) => ({ p, pk: 'surface' }))] } : osm000;      // S0008 07: car parks a landmark model leaves to the plan
   const osmBase = carvePassages(trimCorners(stopBays(evenWidths(osm00)), opts.trims || [])).osm, towers = opts.towers || [], lms = opts.landmarks || [], kept = keptBuildings(osmBase, towers, lms);
   const osm0 = clearLandmarkPinch(osmBase, kept.map((i) => obs(osmBase.buildings[i].p)), lms.map(obs)), pad = planPad(osm0, kept, towers, lms);
-  const osm = clipNetwork(trimNetwork(osm0, towers, pad, opts.paved || []), kept, towers, lms), site = { ...makeSite(osm, kept, towers, lms, opts.modelParks || [], opts.paved || [], opts.woods || []), pad };
+  const osm = clipNetwork(trimNetwork(osm0, towers, pad, opts.paved || []), kept, towers, lms), site = { ...makeSite(osm, kept, towers, lms, opts.modelParks || [], opts.paved || [], opts.woods || []), pad, courts: (yard?.courts ?? []).map(obs), yards: yard?.yards ?? [], islands: isles, open: yard?.open ?? [] };
   const plan: Plan = {
     source: { roads: osm0.roads, rails: osm0.rails || [] },
     osm, site, trees: [], hedges: [], beds: [], bushes: [], lamps: [], cars: [], carKinds: [], bikeLanes: [], walks: [], bikeRoutes: [], items: { bin: [], bollard: [], rack: [], planter: [], kiosk: [], stop: [], sign: [] }, benches: [],
@@ -610,7 +615,7 @@ export function planNearRing(osm000: OsmExtract, opts: { towers?: Circle[]; land
   };
   const zebras = roads ? roads.crossings.filter((c) => c.kind === 'zebra') : [];
   for (const zb of zebras) {       // the plan's zebras stand where OSM has them: nothing is planned on them (they are not moved for a lamp or a lane)
-    const ring = boxRing(zb.x, zb.z, zb.w / 2, ZEBRA_DEPTH / 2, zb.rot);
+    const ring = boxRing(zb.x, zb.z, zb.w / 2 - (zb.line !== undefined ? 0.26 : 0), ZEBRA_DEPTH / 2, zb.rot);      // (a piece of a crossing line: its stripes, the next piece goes on after one gap)
     // the zebra lies on its own carriageway; where OSM puts the crossing at the corner of another carriageway its stripes may reach onto that one too (`reach` of the plan)
     const owns = [...roads!.carriageways[zb.cw].roads, ...(zb.reach ?? [])];
     plan.placed.push({ kind: 'zebra', x: zb.x, z: zb.z, rot: zb.rot, own: zb.road, owns, ring }); zebraRings.push(ring);
@@ -708,7 +713,7 @@ export function planNearRing(osm000: OsmExtract, opts: { towers?: Circle[]; land
       for (let s = acc; s < l; s += gap) {
         const x = x0 + tx * s, z = z0 + tz * s, side = (Math.floor(x * 7 + z * 3) & 1) ? 1 : -1, off = r.w / 2 + (profiled(r) ? WALK_OFF + 0.3 : 1.2);   // on the sidewalk, beyond kerb and bike lane (S0004 18)
         const lx = x + nx * off * side, lz = z + nz * off * side;
-        if (plan.lamps.length < 40 && bbIn(lx, lz, 8) && !clearPlaza(lx, lz) && solidFree('lamp', lx, lz)) plan.lamps.push([lx, 0.03, lz, Math.atan2(-nx * side, -nz * side)]);
+        if (plan.lamps.length < (opts.tile ? 1e3 : 40) && bbIn(lx, lz, 8) && !clearPlaza(lx, lz) && solidFree('lamp', lx, lz)) plan.lamps.push([lx, 0.03, lz, Math.atan2(-nx * side, -nz * side)]);
         const t = hash(x, z);
         if (!roads && t < 0.7 && carN < 120 && r.w >= 5.5) {
           const cx = x + tx * 9 - nx * (r.w / 2 - 1.3) * side, cz = z + tz * 9 - nz * (r.w / 2 - 1.3) * side, crot = rot + (t < 0.27 ? 0 : Math.PI);
@@ -724,7 +729,7 @@ export function planNearRing(osm000: OsmExtract, opts: { towers?: Circle[]; land
   plan.cars = order.map((i) => plan.cars[i]); plan.carKinds = order.map((i) => plan.carKinds[i]);
 
   planWalkRoutes(osm, plan);
-  planStreetLife(osm, plan, bbIn, clearPlaza, solidFree, opts.hide);
+  planStreetLife(osm, plan, bbIn, clearPlaza, solidFree, opts.hide, opts.tile);
   planStreetTrees(osm, plan, bbIn, clearPlaza, solidFree);
   planRoutes(osm, plan);
   plan.surface = streetSurface(plan); plan.detail.kerbs = plan.surface.kerbs;      // S0029: the kerbs follow the outline of the asphalt as it is drawn
@@ -1016,8 +1021,8 @@ function joinWalks(plan: Plan, keep: Pick<Ground, 'edge' | 'line'>): void {
   const cars = osm.roads.filter((r) => r.k === 'main' || r.k === 'street' || r.k === 'lane'), foot = osm.roads.filter((r) => (r.k === 'walk' || r.k === 'path') && r.bike !== 2 && r.p.length >= 4), zebra = plan.detail.zebras;
   const got = joinPavements([...foot.map((r) => ({ p: roadLine(r.p, r.w, false), w: r.w, made: false })), ...plan.walks.map((w) => ({ ...w, made: true }))], {
     road: insideTester([...cars.map((r) => ribbonShape('c', roadLine(r.p, r.w), r.w)), ...plan.fills.map((f) => ringShape('f', f)), ...(osm.parking ?? []).filter((g) => g.pk !== 'underground' && Math.abs(polyArea(g.p)) > 40).map((g) => ringShape('l', g.p))]),
-    bed: insideTester((osm.rails ?? []).map((r) => ribbonShape('b', r.p, BED_W))), wall: insideTester([...rings(site.buildings), ...rings(site.landmarks), ...site.towers.map((t) => ringShape('t', boxRing(t.x, t.z, t.r, t.r, 0)))]),
-    water: insideTester([...rings(site.basins), ...rings(site.river)]), square: insideTester(rings(site.paved)), bike: insideTester(plan.bikeLanes.map((b) => ribbonShape('k', b.p, b.w))),
+    bed: insideTester((osm.rails ?? []).map((r) => ribbonShape('b', r.p, BED_W))), wall: insideTester([...rings(site.buildings), ...rings(walled(site.landmarks, site.open, site.courts)), ...site.towers.map((t) => ringShape('t', boxRing(t.x, t.z, t.r, t.r, 0)))]),
+    water: insideTester([...rings(site.basins), ...rings(site.river)]), square: insideTester([...rings(site.paved), ...rings(site.courts)]), bike: insideTester(plan.bikeLanes.map((b) => ribbonShape('k', b.p, b.w))),
     zebra: (x, z) => zebra.some((q) => Math.hypot(q.x - x, q.z - z) < q.w / 2 + 5 && pointInRing(boxRing(q.x, q.z, q.w / 2 + ZEBRA_REACH, ZEBRA_DEPTH / 2 + 0.5, q.rot), x, z)), edge: (x, z) => keep.edge(x, z) || (x > P[0] - c && x < P[2] + c && z > P[1] - c && z < P[3] + c), line: keep.line,
   });
   plan.noWalks = new Set(foot.filter((_, i) => !got.ways[i]));
@@ -1206,15 +1211,15 @@ export function bedKerbFills(beds: { p: Line; paved: boolean }[], roads: OsmRoad
 
 // ── street furniture, shops, cafe terraces, musicians ──
 function planStreetLife(osm: OsmExtract, plan: Plan, bbIn: (x: number, z: number, m?: number) => boolean, clearPlaza: (x: number, z: number) => boolean,
-  free: (kind: Kind, x: number, z: number, rot?: number, own?: number, ring?: Ring) => boolean, hide?: Set<string> | null): void {
+  free: (kind: Kind, x: number, z: number, rot?: number, own?: number, ring?: Ring) => boolean, hide?: Set<string> | null, tile = false): void {
   const { site } = plan;
   const Y = 0.05;
-  const walks = osm.roads.filter((r) => (r.k === 'walk' || r.k === 'path') && !r.bike).map((r) => ({ r, d: dOf(r.p), len: lineLen(r.p) })).filter((o) => o.len > 25 && o.d < 200).sort((a, b) => a.d - b.d);
+  const walks = osm.roads.filter((r) => (r.k === 'walk' || r.k === 'path') && !r.bike).map((r) => ({ r, d: dOf(r.p), len: lineLen(r.p) })).filter((o) => o.len > 25 && (tile || o.d < 200)).sort((a, b) => a.d - b.d);
   const KINDS = ['bench', 'bin', 'planter', 'bench', 'rack', 'bollard', 'bin', 'bench', 'planter'] as const;
   const { items, benches, sit, stand } = plan;
   let idx = 0, kiosks = 0;
   for (const { r } of walks) {
-    if (items.bin.length + benches.length > 150) break;
+    if (!tile && items.bin.length + benches.length > 150) break;
     let acc = 8 + hash(r.p[0], r.p[1]) * 10;
     for (let i = 0; i + 3 < r.p.length; i += 2) {
       const x0 = r.p[i], z0 = r.p[i + 1], dx = r.p[i + 2] - x0, dz = r.p[i + 3] - z0, l = Math.hypot(dx, dz); if (l < 1) continue;
@@ -1275,7 +1280,7 @@ function planStreetLife(osm: OsmExtract, plan: Plan, bbIn: (x: number, z: number
   // bus stops and street signs on streets (no real stops in the extract: three made-up ones, as before)
   let stops = osm.busStops ? 3 : 0, signs = 0;
   for (const r of osm.roads.filter((q) => q.k === 'street' && q.w >= 6)) {
-    const d = dOf(r.p); if (d < 25 || d > 190) continue;
+    const d = dOf(r.p); if (d < 25 || (!tile && d > 190)) continue;
     for (let i = 0; i + 3 < r.p.length; i += 2) {
       const x0 = r.p[i], z0 = r.p[i + 1], dx = r.p[i + 2] - x0, dz = r.p[i + 3] - z0, l = Math.hypot(dx, dz); if (l < 30) continue;
       const tx = dx / l, tz = dz / l, nx = -tz, nz = tx, side = hash(x0, z0) < 0.5 ? 1 : -1, off = r.w / 2 + 2.2;
@@ -1284,7 +1289,7 @@ function planStreetLife(osm: OsmExtract, plan: Plan, bbIn: (x: number, z: number
       if (stops < 3 && l > 45) {
         const rot = Math.atan2(nx * side, nz * side) + Math.PI;
         if (free('stop', x, z, rot)) { items.stop.push([x, Y, z, rot]); stops++; stand.push({ x: x - nx * side * 1.4, z: z - nz * side * 1.4, rot: Math.atan2(-nx * side, -nz * side), mate: false }); }
-      } else if (signs < 14) {
+      } else if (tile || signs < 14) {
         const sx = x0 + tx * 3 + nx * (r.w / 2 + 0.6) * side, sz = z0 + tz * 3 + nz * (r.w / 2 + 0.6) * side, rot = Math.atan2(tx, tz);
         if (bbIn(sx, sz, 10) && !clearPlaza(sx, sz) && free('sign', sx, sz, rot)) { items.sign.push([sx, Y, sz, rot]); signs++; }
       }
@@ -1412,19 +1417,31 @@ function planCrossWalkways(plan: Plan): void {
   };
   plan.crossings = planCrossWalks([...plan.detail.zebras, ...zebraPairs(plan.roads)].map(toKerb), (x, z) => ok(x, z) && !bed(x, z), bed, 160, 24, { over });
   // S0007 08: the walk lamps of a pair are timed for the whole way across, not for the one zebra of their arm
-  for (const c of plan.crossings) for (const l of plan.detail.lights) for (const a of l.arms) if (a.zx !== undefined && a.zz !== undefined && a.zw !== undefined && c.half > a.zw + 1 && onZebra(c, a.zx, a.zz)) a.walk = c.half;
+  // (S0040: the stripes of a crossing line are cut to whole ones, so the way over is a little longer than they are and the lamp must know it)
+  const lined = (x: number, z: number): boolean => !!plan.roads?.crossings.some((c) => c.line !== undefined && Math.hypot(c.x - x, c.z - z) < 0.3);
+  for (const c of plan.crossings) for (const l of plan.detail.lights) for (const a of l.arms) if (a.zx !== undefined && a.zz !== undefined && a.zw !== undefined && c.half > a.zw + (lined(a.zx, a.zz) ? 0.05 : 1) && onZebra(c, a.zx, a.zz)) a.walk = c.half;
 }
 /** Two zebras of a road plan that cross the two halves of a divided road in line (parallel streets, the near ends within a few metres of each other, side by side by less
  *  than their depth plus a metre, so that a line between them along the street runs over the stripes of both) as one zebra from the outer end of one to the outer end of the other; `ax, az`: the first zebra (its signal rules the crossing). */
 export function zebraPairs(roads: RoadPlan): { x: number; z: number; rot: number; w: number; ax: number; az: number }[] {
   const zs = roads.crossings.filter((c) => c.kind === 'zebra'), out: { x: number; z: number; rot: number; w: number; ax: number; az: number }[] = [];
   for (let i = 0; i < zs.length; i++) for (let k = i + 1; k < zs.length; k++) {
-    const A = zs[i], B = zs[k]; if (A.cw === B.cw || Math.abs(A.tx * B.tx + A.tz * B.tz) < 0.9) continue;
+    const A = zs[i], B = zs[k]; if (A.cw === B.cw || (A.line !== undefined && A.line === B.line) || Math.abs(A.tx * B.tx + A.tz * B.tz) < 0.9) continue;
     const ux = -A.tz, uz = A.tx, dx = B.x - A.x, dz = B.z - A.z, du = dx * ux + dz * uz, dt = dx * A.tx + dz * A.tz, reach = (A.w + B.w) / 2;
     if (Math.abs(du) < reach - 1.5 || Math.abs(du) > reach + 2.5 || Math.abs(dt) > ZEBRA_DEPTH - 0.4) continue;
     // the walkers' line runs straight across both, between the two zebras along the street (inside the stripes of each), from the outer end of one to the outer end of the other
     const sg = Math.sign(du), m = dt / 2, u0 = -sg * A.w / 2, u1 = du + sg * B.w / 2, uc = (u0 + u1) / 2;
     out.push({ x: A.x + A.tx * m + ux * uc, z: A.z + A.tz * m + uz * uc, rot: A.rot, w: Math.abs(u1 - u0), ax: A.x, az: A.z });
+  }
+  // S0040: the pieces of one crossing line are walked as one from kerb to kerb, up to an island wide enough to wait on
+  const lines = new Map<number, typeof zs>(); for (const c of zs) if (c.line !== undefined) lines.set(c.line, [...(lines.get(c.line) ?? []), c]);
+  for (const g of lines.values()) {
+    const A = g[0], ux = A.tz, uz = -A.tx, at = (c: { x: number; z: number }): number => (c.x - A.x) * ux + (c.z - A.z) * uz, run = g.slice().sort((p, q) => at(p) - at(q));
+    for (let i = 0; i < run.length;) {
+      let n = i; while (n + 1 < run.length && at(run[n + 1]) - run[n + 1].w / 2 - at(run[n]) - run[n].w / 2 <= 2.5) n++;
+      if (n > i) { const u0 = at(run[i]) - run[i].w / 2, u1 = at(run[n]) + run[n].w / 2, uc = (u0 + u1) / 2; out.push({ x: A.x + ux * uc, z: A.z + uz * uc, rot: A.rot, w: u1 - u0, ax: run[i].x, az: run[i].z }); }
+      i = n + 1;
+    }
   }
   return out;
 }

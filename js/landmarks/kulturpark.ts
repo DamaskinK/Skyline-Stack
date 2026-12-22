@@ -16,6 +16,7 @@ import { windClock } from '../vegetation.js';
 import { buildFigure } from '../people/figure.js';
 import { ballsAt, kidsAt, type Kid } from '../core/court-play.js';
 import { KULTURPARK_CANOPY } from '../core/landmark-sites.js';
+import { goesAt } from '../draw-ranges.js';
 
 export const ORIGIN = { x: -100, z: 760 };
 const HEIGHT: Record<string, number> = { 'kulturpark-charlie': 23, 'kulturpark-delta': 7.5, 'kulturpark-november': 7.5, 'kulturpark-uniform': 4.5, 'kulturpark-court': 3.3, 'kulturpark-hall': 8.6, 'kulturpark-litpark': 14.3 };
@@ -150,7 +151,7 @@ function kidsMesh(): THREE.LOD {
   };
   update(0);
   mesh.onBeforeRender = () => update(windClock.frozen ?? performance.now() / 1000);               // before the first draw of each frame; idempotent for a given time
-  const lod = new THREE.LOD(); lod.name = 'kulturpark-kids'; lod.addLevel(mesh, 0); lod.addLevel(new THREE.Object3D(), 170);       // far away nobody sees the game
+  const lod = goesAt(mesh, 'kids'); lod.name = 'kulturpark-kids';       // far away nobody sees the game
   return lod;
 }
 

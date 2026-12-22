@@ -21,7 +21,8 @@
 // Frame: metres, x east, z south. A lateral offset is positive to the right of a line's direction (offsetLine, the traffic sim's lane offset).
 // Deterministic: no random numbers.
 import { lineLength, pointInRing, pointLine, pointSeg, ringBox, roadLine } from './geometry2d.js';
-import type { Line, Ring } from './geometry2d.js';
+import type { Box4, Line, Ring } from './geometry2d.js';
+import { crossingLines, LINE_SKEW, lineOf, MAIN_SKEW, pieces } from './crossing-lines.js';
 import { junctionFills } from './junction-fill.js';
 import type { OsmExtract, OsmRoad } from '../types.js';
 import type { Bay, CarPark } from './parking.js';
@@ -36,6 +37,9 @@ export const FORK_DEG = 35;          // an arm closer than this to another one a
 export const MIN_PIECE = 1.5;        // m: a marking piece shorter than this after the cuts is left out (no loose fragments)
 export const ZEBRA_DEPTH = 3.4;      // m: depth of the zebra stripes along the street
 export const MOVE_MAX = 12;          // m: a crossing OSM tags on a junction node is drawn at most this far out on an arm
+export const STOP_GAP = 1.1;         // m: a stop line lies this far before the stripes (S0040: everywhere, parallel to them)
+export const LINE_SHIFT = 5;         // m: a crossing line moves at most this far along its street to a place where its ends meet the kerbs
+export const STRAY_REACH = 14;       // m: a crossing node no footway runs over gives way to a real crossing of the same carriageway this close
 export const ZEBRA_MIN_W = 2.4;      // m: a zebra squeezed narrower than this (a track bed beside it) is not drawn
 export const STOP_MIN = 1.5;         // m: a stop line squeezed shorter than this by a track bed is not drawn
 export const BIKE_W = 1.5, BIKE_OFF = 0.15 + BIKE_W / 2;      // an on-street bike lane: width, and its centre from the carriageway edge (outside the kerb, the street profile of S0004 18)
@@ -50,7 +54,7 @@ export interface Carriageway { id: number; k: OsmRoad['k']; roads: number[]; p: 
 export type EndKind = 'junction' | 'edge' | 'parking' | 'dead';
 export interface JunctionArm { cw: number; s: number; sign: 1 | -1; tx: number; tz: number; w: number; clear: number; mouth: number; right: number; left: number; group: 0 | 1; stop?: number; sx?: number; sz?: number }    // s: arc of the node on the carriageway, sign: the arm runs toward +s or -s; clear: where its edges leave the other arms, mouth: where its lane lines start, right / left: where its edge line on that side starts (seen along the arm)
 export interface RoadJunction { x: number; z: number; arms: JunctionArm[]; signal: boolean; cluster: number }
-export interface RoadCrossing { x: number; z: number; rot: number; w: number; tx: number; tz: number; kind: 'zebra' | 'unmarked'; signal: boolean; node: [number, number]; road: number; cw: number; s: number; junction: number; arm: number; moved?: boolean; reach?: number[] }      // moved: OSM put the node in the middle of the junction, the zebra lies on the arm the footway crosses; reach: the OSM roads of other carriageways its stripes run onto (a crossing at a corner)
+export interface RoadCrossing { x: number; z: number; rot: number; w: number; tx: number; tz: number; kind: 'zebra' | 'unmarked'; signal: boolean; node: [number, number]; road: number; cw: number; s: number; junction: number; arm: number; moved?: boolean; reach?: number[]; line?: number; pad?: number }      // moved: OSM put the node in the middle of the junction, the zebra lies on the arm the footway crosses; line: S0040, the crossing line it is a piece of; pad: m a vehicle stops farther out because the stripes lie askew to its lanes; reach: the OSM roads of other carriageways its stripes run onto (a crossing at a corner)
 export interface StopLine { x: number; z: number; rot: number; w: number; junction: number; arm: number }       // x, z: the end of the line at the carriageway centre; it runs `w` m to the left of `rot` (the incoming lanes)
 export interface Marking { kind: 'centre' | 'lane' | 'edge'; cw: number; p: Line; w: number; dash?: [number, number]; phase?: number; bus?: boolean }
 export interface BikeStrip { p: Line; w: number; cycleway: boolean; ow?: boolean }       // ow: a one-way cycleway, ridden along p (S0007 09)
@@ -507,12 +511,15 @@ function planCrossings(plan: RoadPlan, osm: OsmExtract, paths: Path[], cwOf: Map
     }
     if (!placed && kind === 'zebra') plan.skipped.push([x, z]);
   }
+  layLines(plan, osm, paths, cwOf, cars.map((o) => ({ p: o.p, h: o.h })), (px, pz) => !onGrid(rails, px, pz, 0.15, () => false), houses);
   // two zebras of one carriageway closer than their depth (a crossing drawn twice) are one, between them
   const out: RoadCrossing[] = [];
   for (const c of plan.crossings) {
-    const twin = c.kind === 'zebra' ? out.find((o) => o.kind === 'zebra' && o.cw === c.cw && Math.abs(o.s - c.s) < ZEBRA_DEPTH + 0.6) : undefined;
+    const twin = c.kind === 'zebra' ? out.find((o) => o.kind === 'zebra' && o.cw === c.cw && Math.abs(o.s - c.s) < ZEBRA_DEPTH + 0.6 && !(c.line !== undefined && c.line === o.line)) : undefined;
     if (!twin) { out.push(c); continue; }
     twin.signal ||= c.signal;
+    if (twin.line !== undefined) continue;                      // (a piece of a crossing line stays as it lies)
+    if (c.line !== undefined) { Object.assign(twin, c, { signal: twin.signal }); continue; }
     if (c.moved) continue;                                      // a crossing moved off the junction node gives way to a real one beside it
     if (twin.moved) { Object.assign(twin, c, { signal: twin.signal }); continue; }
     twin.s = (twin.s + c.s) / 2; twin.x = (twin.x + c.x) / 2; twin.z = (twin.z + c.z) / 2;
@@ -526,6 +533,8 @@ function planCrossings(plan: RoadPlan, osm: OsmExtract, paths: Path[], cwOf: Map
   for (let i = 0; i < zs.length; i++) for (let k = 0; k < i; k++) {
     const A = zs[i], B = zs[k];
     if (gone.has(A) || gone.has(B) || !zebraOverlap(A, B, 0.05)) continue;
+    if (A.line !== undefined && B.line !== undefined) { if (A.line === B.line) continue; }
+    else if (A.line !== undefined || B.line !== undefined) { const [own, o] = A.line !== undefined ? [B, A] : [A, B]; if (!trimZebra(own, o, true) && !trimZebra(own, o)) { o.signal ||= own.signal; gone.add(own); } continue; }      // (the line keeps its pieces)
     if (trimZebra(A, B, true) || trimZebra(B, A, true)) continue;
     const keep = [A, B].filter((c) => covers(c, c === A ? B : A)).sort((p, q) => q.w - p.w)[0];
     if (keep) { const drop = keep === A ? B : A; keep.signal ||= drop.signal; gone.add(drop); continue; }
@@ -550,6 +559,81 @@ function planCrossings(plan: RoadPlan, osm: OsmExtract, paths: Path[], cwOf: Map
     const along = (c.s - a.s) * a.sign; if (along <= a.clear) continue;
     const m = Math.max(a.clear, along - ZEBRA_DEPTH / 2); a.mouth = Math.min(a.mouth, m); a.right = Math.min(a.right, m); a.left = Math.min(a.left, m);
   }
+}
+
+/** S0040: the zebras of the crossing nodes strung along one straight footway become one crossing: one line, one direction, the pieces on one grid of stripes from kerb to kerb and a
+ *  refuge at every island. The line stands where OSM has it, or up to LINE_SHIFT m along the street where its ends meet a kerb (not in the mouth of a slip road). A crossing node that no
+ *  footway runs over (a signal tagged as a crossing on the junction) gives way to a real crossing of the same carriageway beside it. */
+function layLines(plan: RoadPlan, osm: OsmExtract, paths: Path[], cwOf: Map<number, number>, cars: { p: Line; h: number }[], free: (x: number, z: number) => boolean, houses: { r: Ring; loop: Line; box: Box4 }[]): void {
+  const foot = osm.roads.filter((r) => r.k === 'path' || r.k === 'walk').map((r) => r.p), marked = (osm.crossings ?? []).filter(markedCrossing);
+  const roadsOf = marked.map((q) => osm.roads.flatMap((r, ri) => (isCar(r) && cwOf.has(ri) && pointLine(q.p[0], q.p[1], r.p) < 0.6 ? [ri] : [])));
+  const nodes = marked.map((q, i) => ({ x: q.p[0], z: q.p[1], rail: !roadsOf[i].length }));
+  const at = (c: RoadCrossing): string => `${c.node[0]},${c.node[1]}`, onFoot = new Set<string>();
+  marked.forEach((q) => { if (foot.some((p) => { for (let i = 0; i < p.length; i += 2) if (Math.hypot(p[i] - q.p[0], p[i + 1] - q.p[1]) < 0.3) return true; return false; })) onFoot.add(`${q.p[0]},${q.p[1]}`); });
+  const fills = junctionFills(osm.roads, osm.half).map((f) => ({ r: f.ring, box: ringBox(f.ring) }));
+  const groups = crossingLines(nodes, foot), taken = new Set<string>(), made: RoadCrossing[] = [];
+  groups.forEach((g0, line) => {
+    // the carriageway of every node: at a junction node the one the line crosses most squarely
+    const a = nodes[g0[0]], b = nodes[g0[g0.length - 1]], l = Math.hypot(b.x - a.x, b.z - a.z) || 1, ux0 = (b.x - a.x) / l, uz0 = (b.z - a.z) / l;
+    const on = g0.filter((k) => !nodes[k].rail).flatMap((k) => {
+      const best = [...new Set(roadsOf[k].map((ri) => cwOf.get(ri) as number))].map((cw) => { const [, , tx, tz] = pointAt(paths[cw], project(paths[cw], nodes[k].x, nodes[k].z).s); return { node: k, cw, tx, tz, w: plan.carriageways[cw].w }; }).sort((p, q) => Math.abs(p.tx * ux0 + p.tz * uz0) - Math.abs(q.tx * ux0 + q.tz * uz0))[0];
+      return best && Math.abs(best.tx * ux0 + best.tz * uz0) < Math.sin(LINE_SKEW * Math.PI / 180) ? [best] : [];
+    }).filter((o, i, all) => all.findIndex((q) => q.cw === o.cw) === i);
+    if (on.length < 2) return;
+    const L0 = lineOf(nodes, g0, on), L = { ...L0 }, near = cars.filter((o) => pointLine(L.x, L.z, o.p) < 45), nearFills = fills.filter((f) => f.box[0] < L.x + 45 && f.box[2] > L.x - 45 && f.box[1] < L.z + 45 && f.box[3] > L.z - 45);
+    const walls = houses.filter((h) => h.box[0] < L.x + 45 && h.box[2] > L.x - 45 && h.box[1] < L.z + 45 && h.box[3] > L.z - 45);
+    const asphalt = (x: number, z: number): boolean => near.some((o) => pointLine(x, z, o.p) < o.h) || nearFills.some((f) => x > f.box[0] && x < f.box[2] && z > f.box[1] && z < f.box[3] && pointInRing(f.r, x, z));
+    const open = (x: number, z: number): boolean => asphalt(x, z) && free(x, z) && walls.every((h) => !pointInRing(h.r, x, z) && pointLine(x, z, h.loop) > 0.25);
+    let best: { cost: number; out: RoadCrossing[] } | null = null;
+    for (let k = 0; k <= 4 * LINE_SHIFT; k++) {
+      const v = (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.5; Object.assign(L, L0);
+      let tx = L.uz, tz = -L.ux, lx = L.x + tx * v, lz = L.z + tz * v;
+      if (best && Math.abs(v) * 0.6 >= best.cost) break;
+      const hits = () => on.flatMap((o) => { const hit = crossAt(paths[o.cw], lx, lz, L.ux, L.uz, (nodes[o.node].x - lx) * L.ux + (nodes[o.node].z - lz) * L.uz); return hit ? [{ ...o, ...hit }] : []; });
+      let spots = hits();
+      if (v) { const at = lineOf(nodes, g0, spots); L.ux = at.ux; L.uz = at.uz; tx = L.uz; tz = -L.ux; lx = L.x + tx * v; lz = L.z + tz * v; spots = hits(); }      // (square to the street where the line now lies)
+      spots.sort((p, q) => p.u - q.u);
+      // the widest street is crossed square, or nearly so; a slip road beside it may lie askew
+      const skew = (o: { tx: number; tz: number }): number => Math.asin(Math.min(1, Math.abs(o.tx * L.ux + o.tz * L.uz))) * 180 / Math.PI, half = (o: { tx: number; tz: number; w: number }): number => o.w / 2 / Math.cos(skew(o) * Math.PI / 180);
+      if (spots.length !== on.length || spots.some((o) => skew(o) > LINE_SKEW) || skew(spots.slice().sort((p, q) => q.w - p.w)[0]) > MAIN_SKEW) continue;
+      const P = (u: number, f: number): [number, number] => [lx + L.ux * u + tx * f * ZEBRA_DEPTH / 2, lz + L.uz * u + tz * f * ZEBRA_DEPTH / 2];
+      const all = (u: number): boolean => [-1, -0.5, 0, 0.5, 1].every((f) => open(...P(u, f)));
+      let cost = Math.abs(v) * 0.6; const out: RoadCrossing[] = [];
+      for (let i = 0; i < spots.length;) {
+        // the asphalt from the first carriageway on, over every next one that joins it
+        const s0 = spots[i], cap0 = s0.u - half(s0) - 2; let lo = s0.u, hi = s0.u, n = i;
+        while (lo - 0.1 >= cap0 && all(lo - 0.1)) lo -= 0.1;
+        if (!all(s0.u)) cost += 6;
+        for (;;) { const cap = spots[n].u + half(spots[n]) + 2; while (hi + 0.1 <= cap && all(hi + 0.1)) hi += 0.1; if (n + 1 < spots.length && spots[n + 1].u - half(spots[n + 1]) < hi + 0.3 && all(spots[n + 1].u)) { n++; hi = Math.max(hi, spots[n].u); } else break; }
+        // an end that finds no kerb (the asphalt of the junction runs on), and one that meets it askew
+        if (all(lo - 0.6)) cost += 4; else cost += 1.2 * [-1, 1].filter((f) => asphalt(...P(lo - 0.8, f))).length;
+        if (all(hi + 0.6)) cost += 4; else cost += 1.2 * [-1, 1].filter((f) => asphalt(...P(hi + 0.8, f))).length;
+        const run = spots.slice(i, n + 1), cut = pieces(lo + 0.3, hi - 0.3, run.map((q) => q.u), run.map(half));
+        if (!cut) cost += 8;
+        else run.forEach((q, m) => {
+          const mid = (cut[m][0] + cut[m][1]) / 2, sg = q.tx * tx + q.tz * tz >= 0 ? 1 : -1, c = Math.min(1, Math.abs(q.tx * tx + q.tz * tz)), node = marked[q.node];
+          out.push({ x: lx + L.ux * mid, z: lz + L.uz * mid, rot: Math.atan2(tx * sg, tz * sg), w: cut[m][1] - cut[m][0], tx: tx * sg, tz: tz * sg, kind: 'zebra', signal: node.c === 'traffic_signals', node: node.p, road: roadsOf[q.node].find((ri) => cwOf.get(ri) === q.cw) as number, cw: q.cw, s: q.s, junction: -1, arm: -1, line, pad: Math.min(3, (ZEBRA_DEPTH / 2) * (1 / c - 1) + (q.w / 2) * Math.sqrt(Math.max(0, 1 - c * c)) / c) });
+        });
+        i = n + 1;
+      }
+      if (out.length >= 2 && (!best || cost < best.cost - 1e-6)) best = { cost, out };
+    }
+    if (!best) return;
+    for (const c of best.out) made.push(c);
+    for (const o of on) taken.add(`${marked[o.node].p[0]},${marked[o.node].p[1]}`);
+  });
+  const real = [...made, ...plan.crossings.filter((c) => c.kind === 'zebra' && !taken.has(at(c)) && !c.moved && onFoot.has(at(c)))];
+  plan.crossings = [...plan.crossings.filter((c) => !taken.has(at(c)) && !(c.kind === 'zebra' && !onFoot.has(at(c)) && real.some((o) => o.cw === c.cw && Math.abs(o.s - c.s) < STRAY_REACH))), ...made];
+}
+/** Where a line through (x, z) along (ux, uz) crosses a path, the place nearest to `u0` along it: the distance along the line, the arc and the path's direction there. */
+function crossAt(P: Path, x: number, z: number, ux: number, uz: number, u0: number): { u: number; s: number; tx: number; tz: number } | null {
+  let best: { u: number; s: number; tx: number; tz: number } | null = null; const p = P.p;
+  for (let i = 0; i + 3 < p.length; i += 2) {
+    const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], det = ux * dz - uz * dx, l = Math.hypot(dx, dz); if (Math.abs(det) < 1e-9 || l < 1e-9) continue;
+    const ax = p[i] - x, az = p[i + 1] - z, u = (ax * dz - az * dx) / det, t = (ax * uz - az * ux) / det; if (t < -1e-6 || t > 1 + 1e-6) continue;
+    if (!best || Math.abs(u - u0) < Math.abs(best.u - u0)) best = { u, s: P.cum[i / 2] + t * l, tx: dx / l, tz: dz / l };
+  }
+  return best && Math.abs(best.u - u0) < 12 ? best : null;
 }
 
 /** Do the stripe rectangles of two zebras overlap (each grown `grow` m)? Separating axes: the two along and the two across directions. */
@@ -617,11 +701,13 @@ function planSignals(plan: RoadPlan, osm: OsmExtract, paths: Path[]): void {
     j.arms.forEach((a, ai) => {
       // an arm that leads to another node of the same signalled junction (the strip between the two halves of a divided road) has no stop line: it is inside the junction
       if (plan.junctions.some((k) => k !== j && k.cluster === j.cluster && k.arms.some((b) => b.cw === a.cw && (b.s - a.s) * a.sign > 0.5 && (b.s - a.s) * a.sign < 25))) return;
-      const z = plan.crossings.filter((c) => c.junction === ji && c.arm === ai && c.kind === 'zebra').map((c) => (c.s - a.s) * a.sign).sort((p, q) => p - q)[0];
-      const stop = z !== undefined ? z + ZEBRA_DEPTH / 2 + 1.1 : Math.max(a.mouth, a.clear) + 1;        // (clear: a fork has no mouth, its stop line stands where it leaves the other arm)
+      const zb = plan.crossings.filter((c) => c.junction === ji && c.arm === ai && c.kind === 'zebra').sort((p, q) => (p.s - q.s) * a.sign)[0], z = zb && (zb.s - a.s) * a.sign;
+      // (S0040: a line parallel to stripes that lie askew to the lanes stands the same way before them at every lane)
+      const cosZ = zb ? Math.max(0.5, Math.abs(zb.tx * pointAt(paths[a.cw], zb.s)[2] + zb.tz * pointAt(paths[a.cw], zb.s)[3])) : 1;
+      const stop = z !== undefined ? z + (ZEBRA_DEPTH / 2 + STOP_GAP) / cosZ : Math.max(a.mouth, a.clear) + 1;        // (clear: a fork has no mouth, its stop line stands where it leaves the other arm)
       const P = paths[a.cw], c = plan.carriageways[a.cw], s = a.s + a.sign * stop; if (s < 0 || s > P.len) return;
       const [cx, cz, tx, tz] = pointAt(P, s);
-      a.stop = stop; a.sx = cx; a.sz = cz;          // the stop distance (arc) and the point on the centre line where the stop line crosses it
+      a.stop = stop + (zb?.pad ?? 0); a.sx = cx; a.sz = cz;          // the stop distance (arc) and the point on the centre line where the stop line crosses it
       // the incoming lanes: the lanes whose traffic runs toward the junction (against the arm)
       const part = c.parts.find((q) => s >= q.s0 - 1e-6 && s <= q.s1 + 1e-6) ?? c.parts[0], inc = part.lanes.filter((l) => l.dir === -a.sign || l.dir === 0);
       if (!inc.length) return;
@@ -637,12 +723,13 @@ function planSignals(plan: RoadPlan, osm: OsmExtract, paths: Path[]): void {
       const o0 = Math.min(...inc.map((l) => l.off - l.w / 2)), o1 = Math.max(...inc.map((l) => l.off + l.w / 2));
       // in the arm's frame (away from the junction) the right normal is the path's right normal times sign
       const lo = a.sign > 0 ? o0 : -o1, hi = a.sign > 0 ? o1 : -o0;            // offsets right of the arm direction
-      const ax = tx * a.sign, az = tz * a.sign, rx = -az, rz = ax;
+      const along = zb?.line !== undefined, sgn = along && zb.tx * tx + zb.tz * tz < 0 ? -a.sign : a.sign, ax = (along ? zb.tx : tx) * sgn, az = (along ? zb.tz : tz) * sgn, rx = -az, rz = ax;
       let inner = Math.max(lo, -c.w / 2 + EDGE_IN), outer = Math.min(hi, c.w / 2 - EDGE_IN);
+      const fork = new Set(along ? j.arms.filter((b) => b.cw !== a.cw && b.tx * a.tx + b.tz * a.tz > 0.6).map((b) => b.cw) : []);      // (a crossing line over both ways of a fork: its stop line runs on over the slip road beside)
       // Keep stop lines off track beds, crossing carriageways and zebra stripes: keep the longest clear stretch, none under STOP_MIN
       const free = (u: number): boolean => {
         const px = cx + rx * u, pz = cz + rz * u;
-        return !onGrid(rails, px, pz, 0.15, () => false) && !onGrid(others, px, pz, 0.15, (o) => o === a.cw || service.has(o)) && !onZebra(px, pz, 0.25);
+        return !onGrid(rails, px, pz, 0.15, () => false) && !onGrid(others, px, pz, 0.15, (o) => o === a.cw || service.has(o) || fork.has(o)) && !onZebra(px, pz, 0.25);
       };
       let best: [number, number] = [0, 0];
       for (let u = inner; u <= outer + 1e-6;) {

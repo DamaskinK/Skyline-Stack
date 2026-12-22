@@ -9,6 +9,7 @@
 //  - A service way that stops on open ground ends with rounded corners.
 // Pure and deterministic. Frame: metres, x east, z south.
 import { BoxGrid, boxHit, boxRing, lineLength, offsetLine, offsetMitre, pointInRing, pointLine, pointSeg, ringArea, ringBox, ringRing, roadLine, unpackRing } from './geometry2d.js';
+import { clearCourts, walled, withoutAll } from './courts.js';
 import type { Line, Ring } from './geometry2d.js';
 import { CHAIN_TOL, chainIndex, cornersOf, insideTester, outline, ribbonShape, ribbonQuads, ringShape, wayEnds } from './street-outline.js';
 import type { OutlinePiece, Shape } from './street-outline.js';
@@ -41,6 +42,7 @@ export interface Carriage { p: Line; w: number; street: boolean }
 export interface StreetSurface {
   cars: Carriage[]; fills: Ring[]; corners: Ring[]; lots: Ring[]; bays: Ring[]; lotCorners: Ring[];     // asphalt: ribbons, street corners and tapers, the corners and ends of service ways, car parks, the parking bays along streets and rows of stalls (they have a kerb), their corners
   beds: TramBeds; paths: { p: Line; w: number }[]; over: { p: Line; w: number }[];      // over: the bits of the footways laid on top of a grass track bed
+  cut: Ring[];                                                                 // S0040: what is left of the footways that run into a court, outside it (js/core/courts.ts)
   patches: { k: 'path' | 'road' | 'bed' | 'top'; p: Ring }[];                 // the slits between the surfaces, closed: found offline (js/core/surface-patches.ts), kept in the extract
   kerbs: number[][]; parkKerbs: number[][];                          // straight pieces [x0, z0, x1, z1]
 }
@@ -346,7 +348,9 @@ export function streetSurface(plan: Plan): StreetSurface {
     }
     flush();
   }
-  const surf: StreetSurface = { cars, fills, corners, lots: parks, bays: lots.slice(parks.length), lotCorners, beds, paths, over, patches: (osm.patches ?? []).map((q) => ({ k: q.k, p: unpackRing(q.p, 10) })), kerbs, parkKerbs: [] };
+  // S0040: the courts of the landmarks own their ground: footways end at their edge; the planting islands of a car park are lawn, its asphalt leaves them free
+  const off = clearCourts(paths, (plan.site.courts ?? []).map((c) => c.r)), isles = plan.site.islands ?? [];
+  const surf: StreetSurface = { cars, fills, corners, lots: [...(isles.length ? parks.flatMap((g) => withoutAll(g, isles)) : parks), ...(plan.site.yards ?? [])], bays: lots.slice(parks.length), lotCorners, beds, paths: off.paths, over, cut: off.pieces, patches: (osm.patches ?? []).map((q) => ({ k: q.k, p: unpackRing(q.p, 10) })), kerbs, parkKerbs: [] };
   surf.parkKerbs = parkKerbs(plan, surf, chains.map((q) => q.c));
   return surf;
 }
@@ -400,8 +404,8 @@ function insideSquare(plan: Plan, p: Line): boolean {
 /** The kerbs of the parks: their edges, except inside another park, under the plaza, on or beside anything hard, and beside a street edge (that one has its own kerb). */
 function parkKerbs(plan: Plan, s: StreetSurface, chains: ChainPt[][]): number[][] {
   const parks = plan.osm.parks.filter((g) => Math.abs(ringArea(g.p)) >= LAWN_MIN), P = plan.site.pad, out: number[][] = [];
-  const hard = insideTester([...s.cars.map((c) => ribbonShape('c', c.p, c.w)), ...[...s.fills, ...s.corners, ...s.lots, ...s.bays, ...s.lotCorners, ...s.beds.pavedAprons, ...s.beds.grassAprons].map((r) => ringShape('r', r)), ...s.beds.runs.map((b) => ribbonShape('b', b.p, 2 * BED_HALF)), ...plan.bikeLanes.filter((b) => b.p.length >= 4).map((b) => ribbonShape('l', b.p, b.w)), ...s.paths.map((q) => ribbonShape('p', q.p, q.w))]);
-  const onPath = insideTester(s.paths.map((q) => ribbonShape('p', q.p, q.w))), inPark = insideTester(parks.map((g) => ringShape('park', g.p))), walls = insideTester([...plan.site.buildings, ...plan.site.landmarks].map((b) => ringShape('w', b.r)));
+  const hard = insideTester([...s.cars.map((c) => ribbonShape('c', c.p, c.w)), ...[...s.fills, ...s.corners, ...s.lots, ...s.bays, ...s.lotCorners, ...s.beds.pavedAprons, ...s.beds.grassAprons].map((r) => ringShape('r', r)), ...s.beds.runs.map((b) => ribbonShape('b', b.p, 2 * BED_HALF)), ...plan.bikeLanes.filter((b) => b.p.length >= 4).map((b) => ribbonShape('l', b.p, b.w)), ...s.paths.map((q) => ribbonShape('p', q.p, q.w)), ...s.cut.map((r) => ringShape('p', r))]);
+  const onPath = insideTester([...s.paths.map((q) => ribbonShape('p', q.p, q.w)), ...s.cut.map((r) => ringShape('p', r))]), inPark = insideTester(parks.map((g) => ringShape('park', g.p))), walls = insideTester([...plan.site.buildings, ...walled(plan.site.landmarks, plan.site.open, plan.site.courts)].map((b) => ringShape('w', b.r)));
   const edges = new BoxGrid<number[]>(6); for (const c of chains) for (let i = 0; i + 1 < c.length; i++) if (c[i].tag !== 'lot') { const e = [c[i].x, c[i].z, c[i + 1].x, c[i + 1].z]; edges.add(e, ringBox(e), 0.8); }
   for (const k of s.kerbs) edges.add(k, ringBox(k), 0.8);
   parks.forEach((g, gi) => {
