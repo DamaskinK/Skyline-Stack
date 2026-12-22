@@ -14,7 +14,7 @@ describe('the shared haze (S0021)', () => {
       const sh = shader(`#include <fog_pars_fragment>\nvoid main() {\n${lit}\n#include <fog_fragment>\n}`);
       patchHaze(sh);
       expect(sh.fragmentShader).not.toContain('#include <fog_fragment>');
-      expect(sh.fragmentShader).toContain('hazeCap');
+      expect(sh.fragmentShader).toContain('hzAmount(vFogDepth');
       expect(sh.uniforms.uHzLook).toBe(hazeU.uHzLook);
     }
   });
@@ -26,7 +26,7 @@ describe('the shared haze (S0021)', () => {
   });
   it('brings the cap in gradually, so a blizzard gust or a change of weather never makes the city jump', () => {
     expect(HAZE_FOG_GLSL).not.toMatch(/step\(\s*500/);
-    expect(HAZE_FOG_GLSL).toContain('hazeCap, smoothstep(350.0, 560.0, fogFar)');
+    expect(HAZE_FOG_GLSL).toContain('hzAmount(vFogDepth, fogNear, fogFar)');   // the cap and its ramp: tests/core/haze-amount.test.ts
   });
   it('leaves a shader without fog alone', () => {
     const sh = shader('void main() { gl_FragColor = vec4(1.0); }');

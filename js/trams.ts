@@ -18,6 +18,8 @@ import type { Route, Schedule } from './core/tram-route.js';
 import type { OsmExtract } from './types.js';
 import type { Plan } from './core/placement.js';
 import { aniso } from './aniso.js';
+import { keepRailWidth, trackRailHeight } from './rail-width.js';
+import { RAIL } from './core/rail-width.js';
 import { Riders } from './passengers.js';
 
 const GAUGE = 1.435, RAIL_Y0 = LAYER.bed, RAIL_Y1 = LAYER.bed + 0.09, WIRE_HI = 5.9, SAG = 0.32, SPAN = 36;
@@ -362,12 +364,14 @@ export function buildTramLine(osm: OsmExtract, { group, plan, model }: TramHost)
   for (const r of lines) {
     for (const side of [-1, 1]) {
       const q = offsetLine(r.p, side * GAUGE / 2);
-      for (let i = 0; i + 3 < q.length; i += 2) stripe(steel, q[i], q[i + 1], q[i + 2], q[i + 3], 0.11, RAIL_Y0, RAIL_Y1, STEEL);
+      for (let i = 0; i + 3 < q.length; i += 2) stripe(steel, q[i], q[i + 1], q[i + 2], q[i + 3], RAIL.w, RAIL_Y0, RAIL_Y1, STEEL, true);
     }
   }
   mesh(paved, layerMat(null, 'bed', { color: 0x5d5c58, roughness: 1 }), group);
   mesh(grass, layerMat(null, 'bed', { color: 0x6f9a58, roughness: 1 }), group);
-  mesh(steel, material(null, { vertexColors: true, roughness: 0.45, metalness: 0.5 }), group);
+  // S0028 01: the rails need their own depth bias (the bed's bias pulled it over them from some 25 m on) and a minimum width on screen (11 cm is under a pixel from 85 m)
+  const rails = mesh(steel, keepRailWidth(layerMat(null, 'rail', { vertexColors: true, roughness: 0.45, metalness: 0.5 })), group);
+  if (rails) { rails.name = 'tram-rails'; trackRailHeight(rails); }
   group.add(wireMesh(lines));
 
   // poles on alternate sides every 36 m (the plan keeps those whose spot is free; one instanced mesh), painted yellow like the DPMK poles

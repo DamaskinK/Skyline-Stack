@@ -8,6 +8,10 @@
 //
 // Second, the AO fades out between AO_FADE.near and AO_FADE.far: a 1.15 m radius is under two half-res pixels at 700 m, and past a few kilometres the
 // 24-bit depth itself steps by metres. Fragments past the far end skip the pass (the AO target is cleared to white).
+//
+// S0028 02: the pass is multiplied over the finished picture, after the fog. So the AO also fades by the haze that the materials got at that depth
+// (js/core/haze-amount.ts); without this creases stayed dark where the haze had already hidden the wall. A blizzard fades it earlier still (S0022).
+import { HAZE_AMOUNT_GLSL } from './haze-amount.js';
 
 /** View distance (m along the view axis) where the AO starts to fade and where it is gone. */
 export const AO_FADE = { near: 250, far: 700 } as const;
@@ -23,6 +27,8 @@ const n = AO_FADE.near.toFixed(1), f = AO_FADE.far.toFixed(1);
 // [text in the vendor shader, how often it occurs, its replacement]
 const EDITS: readonly (readonly [string, number, string])[] = [
   ['void main() {', 1, `${MARK}
+		uniform vec3 uAoFog; uniform float uHzLook; uniform float uHzReach; uniform vec3 uHzAir;   // fog near, far, blizzard 0..1; the finale haze (js/haze.ts)
+		${HAZE_AMOUNT_GLSL}
 		vec2 texelCentre(vec2 uv, float bias) { vec2 s = vec2(textureSize(tDepth, 0)); return (floor(uv * s + bias) + 0.5) / s; }
 		bool otherTexel(vec2 a, vec2 b) { vec2 d = abs(a - b) * vec2(textureSize(tDepth, 0)); return max(d.x, d.y) > 0.5; }
 		void main() {
@@ -33,6 +39,7 @@ const EDITS: readonly (readonly [string, number, string])[] = [
   ['vec2 sampleUv = sampleClipPos.xy / sampleClipPos.w * 0.5 + 0.5;', 1, 'vec2 sampleUv = texelCentre(sampleClipPos.xy / sampleClipPos.w * 0.5 + 0.5, 0.0);'],
   ['if (abs(viewDelta.z) < thickness) {', 2, 'if (abs(viewDelta.z) < thickness && otherTexel(sampleSceneUvDepth.xy, cUv)) {'],
   ['ao = pow(ao, scale);', 1, `ao = mix(ao, 1., smoothstep(${n}, ${f}, -viewPos.z));\n\t\t\tao = pow(ao, scale);`],
+  ['gl_FragColor = FRAGMENT_OUTPUT;', 1, 'ao = mix(ao, 1.0, max(hzAmount(-viewPos.z, uAoFog.x, uAoFog.y), uAoFog.z * smoothstep(uAoFog.x * 0.5, uAoFog.y * 0.75, -viewPos.z)));\n\t\t\tgl_FragColor = FRAGMENT_OUTPUT;'],
 ];
 /** The corrected GTAO fragment shader; throws when the shader does not have the expected lines, so a three.js update cannot drop the fix silently. */
 export function patchGtaoShader(frag: string): string {

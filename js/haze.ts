@@ -9,9 +9,11 @@
 //   1  the finale (js/finale-look.ts): aerial perspective. The haze thickens exponentially with distance and takes its colour from the direction looked in: warm towards
 //      the sun, cool away from it. The sky dome (js/world.ts) uses the same colour at its horizon, so the land melts into the sky.
 import * as THREE from 'three';
+import { HAZE_AMOUNT_GLSL } from './core/haze-amount.js';
 
 export const hazeU = {
   uHzLook: { value: 0 },
+  uHzReach: { value: 1 },                                  // S0028 03: > 1 in flights and the finale (js/core/far-sight.ts)
   uHzWarm: { value: new THREE.Color(0xffffff) }, uHzCool: { value: new THREE.Color(0xffffff) },
   uHzSun: { value: new THREE.Vector3(0, 0, -1) },          // horizontal direction of the sun, in view space
   uHzUp: { value: new THREE.Vector3(0, 1, 0) },            // world up, in view space
@@ -23,23 +25,21 @@ export const hazeU = {
 export const HAZE_WARM_GLSL = 'float hzWarm(float c) { return pow(0.5 + 0.5 * c, 3.0); }';
 
 const DECL = `#ifdef USE_FOG
-uniform float uHzLook; uniform vec3 uHzWarm; uniform vec3 uHzCool; uniform vec3 uHzSun; uniform vec3 uHzUp; uniform vec4 uHzRay; uniform vec3 uHzAir;
+uniform float uHzLook; uniform float uHzReach; uniform vec3 uHzWarm; uniform vec3 uHzCool; uniform vec3 uHzSun; uniform vec3 uHzUp; uniform vec4 uHzRay; uniform vec3 uHzAir;
 ${HAZE_WARM_GLSL}
+${HAZE_AMOUNT_GLSL}
 #endif
 void main() {`;
 
 /** Takes the place of Three's `fog_fragment`. */
 export const HAZE_FOG_GLSL = `
   #ifdef USE_FOG
-    float fogFactor = smoothstep(fogNear, fogFar, vFogDepth);
-    float hazeCap = 0.30 + 0.36 * clamp((vFogDepth - 1500.0) / 3000.0, 0.0, 1.0) + 0.14 * clamp((vFogDepth - 6000.0) / 12000.0, 0.0, 1.0);
-    fogFactor = min(fogFactor, mix(1.0, hazeCap, smoothstep(350.0, 560.0, fogFar)));
+    float fogFactor = hzAmount(vFogDepth, fogNear, fogFar);
     vec3 hazeCol = fogColor;
     if (uHzLook > 0.001) {
       vec3 hzD = normalize(vec3(gl_FragCoord.xy * uHzRay.xy + uHzRay.zw, -1.0));
       hzD = normalize(hzD - uHzUp * dot(hzD, uHzUp) + vec3(1e-5));
       hazeCol = mix(fogColor, mix(uHzCool, uHzWarm, hzWarm(dot(hzD, uHzSun))), uHzLook);
-      fogFactor = mix(fogFactor, uHzAir.z * (1.0 - exp(-pow(vFogDepth / uHzAir.x, uHzAir.y))), uHzLook);
     }
     gl_FragColor.rgb = mix(gl_FragColor.rgb, hazeCol, fogFactor);
   #endif`;
