@@ -20,6 +20,7 @@ import { setCraneHint } from './birds.js';
 import { facade, roofTex, specialRoofTex, lobbyTexture, latticeTex, canvas2d, toTex } from './textures.js';
 import { roomGlass } from './house-kit.js';
 import { settings } from './settings.js';
+import { drawTogether } from './low-batch.js';
 import { PLOT_KIT_IDS, floorNodeName, kitMaterialKind, isSpecialKind, specialFloorNode, specialPartLook, SPECIAL_TRIM, SPECIAL_BODY, SPECIAL_BODY_RECOLOUR, recolourVertex } from './core/tower-kits.js';
 import type { KitMaterialKind, SpecialKind, SpecialLook } from './core/tower-kits.js';
 
@@ -162,7 +163,7 @@ function towerParts(g: THREE.Object3D, kit: TowerKit | null | undefined, name: s
     const isGlass = p.kind === 'glass' || p.kind === 'warmglass';
     const geo = special && p.kind === 'detail' ? specialBodyGeo(p.geo, plotId) : p.geo;
     const m = new THREE.Mesh(geo, special ? specialMaterial(specialPartLook(special, p.kind), p) : materialForPart(p));
-    m.castShadow = !isGlass; m.receiveShadow = true; g.add(m);
+    m.castShadow = !isGlass; m.receiveShadow = true; g.add(m); drawTogether(m);
   }
   return true;
 }

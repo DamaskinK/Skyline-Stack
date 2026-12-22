@@ -363,6 +363,7 @@ Since S0009 02 every plot has the same distance, height and pitch; only the yaw 
 | File | What it does | Main exports | Used by |
 | --- | --- | --- | --- |
 | `fx.ts` | Particles (`FX`), weather particles, lightning, people who move into each new floor, and `People`: walkers, cyclists, dogs, crossing walkers, parked cars. | `FX`, `People`, `updateWeather`, `strikeBolt`, `makePerson`, `lifeCount` | main, game, level-scene, ui |
+| `low-batch.ts` | Low preset only: many small moving meshes of one material (people, dogs, bicycles, umbrellas, floors, machines) and the particles drawn as one mesh each. The meshes stay in the scene; matrices go through a float texture. | `LiveBatch`, `drawTogether`, `SpriteBatch`, `installLowBatches` | fx, entities, construction-site |
 | `people/figure.ts` | A low-poly person as one merged mesh; limbs swing in the vertex shader. | `buildFigure`, `makeFigureMaterial` | fx, passengers, landmarks/kulturpark |
 | `people/styles.ts` | Clothing styles per city (pure data). | `STYLES`, `styleFor`, `skinFor`, `dressForCold` | fx, passengers, figure |
 | `passengers.ts` | Passengers seen through tram windows. | `Riders`, `riding` | buses, stop-life, trams |

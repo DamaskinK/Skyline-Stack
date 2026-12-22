@@ -1,0 +1,51 @@
+# S0033: draw calls on phones, the walker on Juzna, loose ends of pavements
+
+**Status:** claimed
+
+- [x] 1. Low at 265 draw calls or fewer everywhere
+- [ ] 2. The walker of Juzna stays off the asphalt
+- [ ] 3. No pavement ends in the middle of a lawn
+
+Known open points from the hand-off of 2026-12-22. One commit per part.
+
+1. **Low (phones) goes over 265 draw calls** outside plain play: about 400 in the finale, 281 to 323 in some flights, up to 327 in snow games, 272 on tall
+   Terasa towers. Find what adds the calls and bring all of them to at most 265 by merging, instancing and culling, without a visible loss
+   and without a shorter draw distance. If the finale cannot reach it, say what is left and why. Do not change High's picture.
+2. **Traffic soak, Juzna, High:** a walker steps off a crossing (`s6-34-traffic-soak.mjs`, seeds 1 to 3). Find the cause and fix it; the rules of cars
+   stay as they are (the developer likes them), no limit is loosened.
+3. **Loose ends of pavements** (left by S0029): narrow strips of paving that end square in the middle of a lawn, e.g. Terasa (90, 76) and
+   Hlavna south (95, -169), plot frame. A pavement goes on to the next pavement or crossing, or the strip is not drawn. Fix by rule, for the near ring and
+   the tiles. After a change of street rules: `node scripts/road-patches.mjs kosice`, then `node scripts/build-osm-level.mjs kosice corridor`.
+   The numbers in `tests/even-limits.json` may only go down.
+
+Before and after pictures for 1 and 3, numbers for 1 and 2.
+
+## Comments
+
+### Part 1: draw calls on Low
+
+Cause: every person was one draw call and an umbrella two more, a cyclist fifteen, a dog several; so were every particle of the dust, every part of a tower floor and the moving
+machines of the site. Nothing of the city itself was the problem. `js/low-batch.ts` draws all small moving meshes of one material as one mesh (`LiveBatch`: one buffer, the
+matrices in a small float texture, whatever is outside the view or hidden left out) and the particles of one picture as one instanced mesh (`SpriteBatch`). It is on for Low only; the
+meshes, their motion and the draw distances are what they were. High and Medium draw as before.
+
+Measured with `tests/browser/s33-calls.mjs` (the most of all frames, 1280 x 720, play with all three cameras; `play` on all five plots, `tall` from floor 40 up):
+
+| Low | before, normal | after | before, Christmas | after |
+|---|---:|---:|---:|---:|
+| play, floor 0 to 18 | 271 | 199 | 267 | 207 |
+| play, tall towers | 300 | 191 | 309 | 202 |
+| snow | 289 | 200 | 295 | 207 |
+| flight menu to Terasa | 297 | 221 | 258 | 226 |
+| flight menu to Hlavna south | 351 | 194 | 296 | 203 |
+| flight menu to Kulturpark | 237 | 196 | 247 | 204 |
+| flight menu to Juzna | 259 | 187 | 257 | 192 |
+| flight menu to Cathedral | 341 | 190 | 270 | 217 |
+| flight Terasa to Hlavna south | 371 | 224 | 312 | 233 |
+| flight Hlavna south to Kulturpark | 248 | 190 | 247 | 200 |
+| flight Kulturpark to Juzna | 249 | 186 | 251 | 191 |
+| flight Juzna to Cathedral | 290 | 155 | 216 | 179 |
+| flight Terasa to Kulturpark | 239 | 190 | 239 | 210 |
+| finale | 396 | 233 | 324 | 261 |
+
+The same frame with the batches on and off differs by more than 6 of 255 in at most 0.4 % of the pixels (rain on Juzna; 0.03 % in clear weather).
