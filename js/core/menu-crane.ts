@@ -16,6 +16,9 @@ export const MAST = { x: -14, z: -3, half: 2.8 };                              /
 const HOOK = { half: 0.8, below: 2, above: 1 };                         // the hook block round its own origin
 const JIB_BELOW = 1.6;                                                  // trolley and sheaves under the jib
 
+/** S0032 03: where the hook waits after a run: as high as ever over the crane's climb height `y`, but its block clear of a crown that reaches `crownTop`. */
+export const hookRestY = (y: number, crownTop: number): number => Math.max(y + IDLE_HOOK, crownTop + HOOK.below);
+
 /** The menu crane for the tower on the plot: high enough to hang its hook over the top, its foot moved away only from a tower that leans at the mast. */
 export function menuCrane(t: TowerBox | null): CranePose {
   if (!t) return { cx: 0, cz: 0, y: IDLE_Y };
