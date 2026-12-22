@@ -34,7 +34,7 @@ import { offsetLine, pointInRing, ringArea, ringBox, unpackRing } from './core/g
 import {
   Builder, fillPoly, ribbon, stripe, layerMat, tile, pitchedRoof, rectAxis, hash, LAYER, BIAS,
   OLD_PALETTE, ROOF_COLORS, MID_PALETTE, BK_PALETTE, BK_ROOF, RS_PALETTE, RS_CLAD, OF_PALETTE, OF_FIN, groundTex, squareTex, settsTex,
-  FILL_GROW,
+  FILL_GROW, COURT_TILE, courtMat,
 } from './near-ring.js';
 import { keepRailWidth, trackRailHeight } from './rail-width.js';
 import { RAIL } from './core/rail-width.js';
@@ -49,6 +49,9 @@ import { sidewalkTex, STOREY_H } from './textures.js';
 import { BED_GRASS, BED_PAVED, BED_WALK } from './trams.js';
 import { beginCorridorFarCity } from './far-ring.js';
 import type { LevelAssets, Pt2 } from './types.js';
+import { drawRange, setFinaleRanges } from './draw-ranges.js';
+import { CityFurniture } from './city-furniture.js';
+import type { FurnitureFile } from './city-furniture.js';
 
 const BASE = 'assets/levels/kosice/corridor/';
 const UP = [0, 1, 0];
@@ -56,7 +59,7 @@ const BED_W = 3.2, GAUGE = 1.435;
 const MARK = new THREE.Color(0xf2efe6), BAY_MARK = new THREE.Color(0xe6e3d8), KERB = new THREE.Color(0xa9a69e), KERB_TOP = new THREE.Color(0xb7b4ab), CURB = new THREE.Color(0xb9b4a8);
 const BIKE = new THREE.Color(0xa8483c), STEEL = new THREE.Color(0x8a8d92);
 // Low: flat colours of the street layers (the near ring's materials without their maps), the tints of lawn and water on the earth texture
-const ROAD_C = new THREE.Color(0x2b2d31), PATH_C = new THREE.Color(0x8f8a80), SQUARE_C = new THREE.Color(0xbdb9b0), SETTS_C = new THREE.Color(0x8e8b85);
+const ROAD_C = new THREE.Color(0x2b2d31), PATH_C = new THREE.Color(0x8f8a80), SQUARE_C = new THREE.Color(0xbdb9b0), SETTS_C = new THREE.Color(0x8e8b85), COURT_C = new THREE.Color(0xbfbcb2), LAWN_C = new THREE.Color(0x6a8a45);
 const LAWN_TINT = new THREE.Color(0.66, 1.08, 0.62), WATER_TINT = new THREE.Color(0.42, 0.92, 1.47);
 const SETTS = new THREE.Color(0x8a847a), OLD_STEEL = new THREE.Color(0x7d6652), WHITE = new THREE.Color(0xffffff), GARAGE = new THREE.Color(0xb3aea2), DARK_ROOF = new THREE.Color(0x5b5955);
 
@@ -65,7 +68,7 @@ interface Bld { p: number[]; m: number; h?: number; lv?: number; a?: boolean | n
 interface TileData {
   v: number; q: number; i: number; j: number; box: Box4;
   car: number[][]; paths: number[][]; over: number[][]; beds: number[][]; bikes: number[][]; rails: number[][]; old: number[][];
-  fills: number[][]; corners: number[][]; lots: number[][]; bays: number[][]; lotCorners: number[][]; bedFills: number[][]; grassFills: number[][]; patches: number[][]; water: number[][]; paved: number[][]; parks: number[][];
+  fills: number[][]; corners: number[][]; lots: number[][]; bays: number[][]; lotCorners: number[][]; bedFills: number[][]; grassFills: number[][]; patches: number[][]; water: number[][]; paved: number[][]; courts?: number[][]; cut?: number[][]; parks: number[][];
   kerbs: number[][]; curbs: number[][]; paint: number[]; bld: Bld[]; trees: number[]; lamps: number[];
 }
 interface Index { v: number; q: number; plots: { id: string; x: number; z: number }[]; plotHalf: number; tiles: { i: number; j: number; file: string }[] }
@@ -117,6 +120,21 @@ function drape<M extends THREE.Material>(m: M, o: { ground: boolean; uv?: number
   if (o.fold) (m as unknown as { defaultAttributeValues: Record<string, number[]> }).defaultAttributeValues = { ...((m as unknown as { defaultAttributeValues?: Record<string, number[]> }).defaultAttributeValues ?? {}), aCtGrp: [0] };
   const key = m.customProgramCacheKey.bind(m);
   m.customProgramCacheKey = () => `${key()}|ct-${o.key}${o.fold ? '-fold' : ''}`;
+  return m;
+}
+/** S0040: the red cycle lanes lie in the mesh of the track beds (one draw call less for every chunk than a mesh of their own); under snow they are ploughed as the streets are (js/weather-look.ts,
+ *  mode `road`: wet and dark, a few slush patches), and the beds beside them stay white. */
+function ploughRed<M extends THREE.Material>(m: M): M {
+  const prev = m.onBeforeCompile;
+  m.onBeforeCompile = (sh, r) => {
+    prev?.call(m, sh, r);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <alphamap_fragment>', `#include <alphamap_fragment>
+      if (uSnow > 0.001 && vColor.r > 2.0 * vColor.g) {
+        vec2 ctQ = (uInvView * vec4(-vViewPosition, 1.0)).xz; float ctS = clamp(uSnow, 0.0, 1.0);
+        wxCov = ctS * 0.5 * smoothstep(0.72, 0.95, wxN(ctQ * 0.09) * 0.55 + wxN(ctQ * 0.35) * 0.45);
+        diffuseColor.rgb = mix(diffuse * vColor.rgb * (1.0 - 0.2 * uWet - 0.3 * ctS), vec3(0.68, 0.72, 0.79), wxCov);
+      }`);
+  };
   return m;
 }
 /** The far terrain and the river under a shown chunk are hidden (the chunk has its own ground and water); inside the plot square they stay. */
@@ -203,7 +221,7 @@ function setLongShadows(on: boolean): void {
 
 // ── materials: the near ring's, with the drape ──
 interface Mats {
-  earth: THREE.Material; lawn: THREE.Material; square: THREE.Material; setts: THREE.Material; water: THREE.Material; road: THREE.Material; lot: THREE.Material;
+  earth: THREE.Material; lawn: THREE.Material; court: THREE.Material; square: THREE.Material; setts: THREE.Material; water: THREE.Material; road: THREE.Material; lot: THREE.Material;
   path: THREE.Material; bed: THREE.Material; mark: THREE.Material; facade: THREE.Material | null; tiles: THREE.Material; flats: THREE.Material;
   groundLow: THREE.Material; streetsLow: THREE.Material; roofsLow: THREE.Material;
 }
@@ -213,13 +231,14 @@ function makeMats(kit: LevelAssets): Mats {
   return {
     earth: drape(earthMaterial(layerMat(tile(groundTex), 'urban', { color: 0xffffff, roughness: 1, ...surface('cobble', 6, 1.1) })), { ground: true, uv: 12, key: 'earth' }),
     lawn: drape(lawnMaterial(BIAS.park), { ground: true, uv: 2.6, key: 'lawn' }),
+    court: drape(courtMat(), { ground: true, uv: COURT_TILE, key: 'court' }),
     square: drape(layerMat(squareTex(), 'square', { color: 0xffffff, ...surface('plaster', 4, 0.35) }), { ground: true, uv: 4, key: 'square' }),
     setts: drape(layerMat(settsTex(), 'square', { color: 0xffffff, roughness: 0.95 }), { ground: true, uv: 4, key: 'setts' }),
     water: drape(layerMat(null, 'water', { color: 0x3b79a8, roughness: 0.15, metalness: 0.1 }), { ground: true, key: 'water' }),
     road: drape(layerMat(null, 'road', { color: 0x2b2d31, ...surface('asphalt', 3, 0.9) }), { ground: true, uv: 9, key: 'road' }),
     lot: drape(layerMat(null, 'lot', { color: 0x2b2d31, ...surface('asphalt', 3, 0.9) }), { ground: true, uv: 9, key: 'lot' }),
     path: drape(layerMat(tile(sidewalkTex), 'path', { color: 0x9b968c, ...surface('cobble', 1.5, 1.1) }), { ground: true, uv: 3, key: 'path' }),
-    bed: drape(layerMat(null, 'bed', { vertexColors: true, roughness: 1 }), { ground: true, key: 'bed' }),
+    bed: drape(ploughRed(layerMat(null, 'bed', { vertexColors: true, roughness: 1 })), { ground: true, key: 'bed' }),
     mark: drape(keepRailWidth(layerMat(null, 'mark', { vertexColors: true, roughness: 0.85 })), { ground: true, key: 'mark' }),
     facade: facade && drape(facade, { ground: false, key: 'facade', fold: settings.quality === 'low' }),
     tiles: drape(tileMaterial(kit) ?? new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, color: 0xb4573c }), { ground: false, key: 'tiles' }),
@@ -311,6 +330,18 @@ const over = (): boolean => performance.now() > deadline;
 
 function loadIndex(): Promise<Index | null> {
   return indexP ??= fetch(`${BASE}index.json`).then((r) => (r.ok ? r.json() as Promise<Index> : null)).catch(() => null).then((x) => (index = x));
+}
+// S0040: lamps, benches, signals, parked cars of the streets round the plot (js/city-furniture.ts), made once per kit when their file is there
+let furniture: CityFurniture | null = null, furnitureKit: LevelAssets | null = null, furnitureP: Promise<FurnitureFile | null> | null = null;
+async function furnish(): Promise<void> {
+  if (settings.quality === 'low') return;
+  const file = await (furnitureP ??= fetch(`${BASE}furniture.json`).then((r) => (r.ok ? r.json() as Promise<FurnitureFile> : null)).catch(() => null));
+  if (!file || !root || !kitRef || !active || buildQuality === 'low' || (furniture && furnitureKit === kitRef)) return;
+  furniture?.dispose(); furnitureKit = kitRef; furniture = new CityFurniture(file, kitRef); root.add(furniture.group); placeFurniture();
+}
+function placeFurniture(): void {
+  const flat = U.uCtFlat.value;
+  furniture?.attach(off, CITY_TILES.plotHalf, (x, z) => { const k = Math.min(1, Math.max(0, (Math.hypot(x - flat.x, z - flat.y) - 330) / 770)); return (elevationAt(x, z) - flat.z) * k * k * (3 - 2 * k); });      // as `drape` lifts the ground
 }
 function loadTile(i: number, j: number): Promise<TileData | null> {
   const k = `${i}_${j}`;
@@ -411,7 +442,7 @@ function* buildChunk(c: number, list: TileData[]): Generator<void, Chunk | null>
   let spent = 0, mark = performance.now();
   const pause = function* (): Generator<void> { if (over()) { spent += performance.now() - mark; yield; mark = performance.now(); } };
   const box = chunkBox(c), low = settings.quality === 'low';
-  const earth = new Builder(), lawn = new Builder(), square = new Builder(), setts = new Builder(), water = new Builder(), road = new Builder(), lot = new Builder(), path = new Builder();
+  const court = new Builder(), courtLawn = new Builder(), earth = new Builder(), lawn = new Builder(), square = new Builder(), setts = new Builder(), water = new Builder(), road = new Builder(), lot = new Builder(), path = new Builder();
   const bed = new Builder(), mk = new Builder(), T = new Builder(), R = new Builder(), F = new FacadeBuilder();
   const plotOfF: number[] = [], plotOfT: number[] = [], plotOfR: number[] = [];       // [vertex start, end, mask] per house
   // the ground: a lattice on the slicing grid over the chunk, with a skirt 3 m down round its edge (the far terrain beside a hidden chunk never shows a slit);
@@ -452,12 +483,15 @@ function* buildChunk(c: number, list: TileData[]): Generator<void, Chunk | null>
     const P = (a: number[], from = 0): number[] => { const o: number[] = new Array(a.length - from); for (let k = from; k < a.length; k++) o[k - from] = (k - from) % 2 ? Z + a[k] / q : X + a[k] / q; return o; };
     for (const r of t.parks) { if (r.length < 7) continue; const p = P(r, 1); if (low) parkRings.push({ r: p, b: ringBox(p) }); else fillPoly(lawn, p, LAYER.park, 2.6, UP, 0.05); }
     for (const r of t.water) { const p = P(r); if (low) waterRings.push({ r: p, b: ringBox(p) }); else fillPoly(water, p, LAYER.water, 8, UP, 0.05); }
+    for (const r of t.courts ?? []) fillPoly(court, P(r), low ? LAYER.park : LAYER.court, COURT_TILE);
+    if (low && t.courts?.length) for (const r of t.parks) { const p = P(r, 1), b = ringBox(p); if (r.length >= 7 && t.courts.some((c) => { const q = ringBox(P(c)); return b[0] < q[2] && b[2] > q[0] && b[1] < q[3] && b[3] > q[1]; })) fillPoly(courtLawn, p, LAYER.square, 4); }      // (on Low the lawns are tints of the ground, under the court)
     for (const r of t.paved) fillPoly(r[0] ? setts : square, P(r, 1), LAYER.square, 4);
     yield* pause();
     for (const r of t.car) ribbon(road, P(r, 2), r[0] / q, LAYER.road, 9);
     for (const r of t.fills) fillPoly(road, P(r), LAYER.road, 9, UP, FILL_GROW);
     for (const r of t.corners) fillPoly(road, P(r), LAYER.road, 9);
     for (const r of t.bays) fillPoly(road, P(r), LAYER.road, 9, UP, 0.04);
+    for (const r of t.cut ?? []) fillPoly(path, P(r), LAYER.path, 3);
     for (const r of t.patches) { const p = unpackRing(r.slice(1), q, X, Z); if (r[0] === 0) fillPoly(path, p, LAYER.path, 3); else if (r[0] === 1) fillPoly(lot, p, LAYER.lot, 9); else if (r[0] === 3) fillPoly(road, p, LAYER.road, 9); else fillPoly(bed, p, LAYER.bed + 0.004, 3, UP, 0, BED_PAVED); }       // S0029: the slits between the surfaces, closed
     for (const r of t.lots) fillPoly(lot, P(r), LAYER.lot, 9, UP, 0.04);
     for (const r of t.lotCorners) fillPoly(lot, P(r), LAYER.lot, 9);
@@ -505,7 +539,7 @@ function* buildChunk(c: number, list: TileData[]): Generator<void, Chunk | null>
     add(tris(earth), M.groundLow, 'ct-ground', base); yield* pause();
     const st: Tris = { pos: [], nor: [], uv: [], col: [] };
     const put = (b: Builder, c: THREE.Color | null): void => { if (b.empty) return; const t = sliced(b); for (let k = 0; k < t.pos.length; k++) st.pos.push(t.pos[k]); for (let k = 0; k < t.nor.length; k++) st.nor.push(t.nor[k]); for (let k = 0; k < t.uv.length; k++) st.uv.push(t.uv[k]); if (c) for (let k = 0; k < t.pos.length / 3; k++) st.col.push(c.r, c.g, c.b); else for (let k = 0; k < t.col.length; k++) st.col.push(t.col[k]); };
-    put(square, SQUARE_C); put(setts, SETTS_C); put(lot, ROAD_C); put(path, PATH_C); put(road, ROAD_C); put(bed, null);
+    put(court, COURT_C); put(courtLawn, LAWN_C); put(square, SQUARE_C); put(setts, SETTS_C); put(lot, ROAD_C); put(path, PATH_C); put(road, ROAD_C); put(bed, null);
     add(st, M.streetsLow, 'ct-streets', base); yield* pause();
     if (M.facade && !F.empty) {
       const fm = F.mesh(new THREE.Group(), true, 'ct-facades');
@@ -520,7 +554,7 @@ function* buildChunk(c: number, list: TileData[]): Generator<void, Chunk | null>
   }
   add(tris(earth), M.earth, 'ct-earth', base); yield* pause();
   if (!lawn.empty) { const t = sliced(lawn); add(t, M.lawn, 'ct-lawn', base, { aMow: { a: new Float32Array(t.pos.length / 3), n: 1 } }); } yield* pause();
-  add(sliced(square), M.square, 'ct-square', base); add(sliced(setts), M.setts, 'ct-setts', base); add(sliced(water), M.water, 'ct-water', base); yield* pause();
+  add(sliced(court), M.court, 'ct-court', base); add(sliced(square), M.square, 'ct-square', base); add(sliced(setts), M.setts, 'ct-setts', base); add(sliced(water), M.water, 'ct-water', base); yield* pause();
   add(sliced(road), M.road, 'ct-road', base); yield* pause();
   add(sliced(lot), M.lot, 'ct-lot', base); add(sliced(path), M.path, 'ct-path', base); yield* pause();
   add(sliced(bed), M.bed, 'ct-bed', base); yield* pause();
@@ -571,7 +605,7 @@ function setMask(): void {
 // new materials (the kit of the level changed): the built meshes take them by name
 function restyle(base: THREE.Mesh[], detail: THREE.Mesh[]): void {
   if (!mats) return;
-  const by: Record<string, THREE.Material | null> = { 'ct-ground': mats.groundLow, 'ct-streets': mats.streetsLow, 'ct-roofs': mats.roofsLow, 'ct-earth': mats.earth, 'ct-lawn': mats.lawn, 'ct-square': mats.square, 'ct-setts': mats.setts, 'ct-water': mats.water, 'ct-road': mats.road, 'ct-lot': mats.lot, 'ct-path': mats.path, 'ct-bed': mats.bed, 'ct-mark': mats.mark, 'ct-facades': mats.facade, 'ct-tiles': mats.tiles, 'ct-flats': mats.flats };
+  const by: Record<string, THREE.Material | null> = { 'ct-ground': mats.groundLow, 'ct-streets': mats.streetsLow, 'ct-roofs': mats.roofsLow, 'ct-earth': mats.earth, 'ct-lawn': mats.lawn, 'ct-court': mats.court, 'ct-square': mats.square, 'ct-setts': mats.setts, 'ct-water': mats.water, 'ct-road': mats.road, 'ct-lot': mats.lot, 'ct-path': mats.path, 'ct-bed': mats.bed, 'ct-mark': mats.mark, 'ct-facades': mats.facade, 'ct-tiles': mats.tiles, 'ct-flats': mats.flats };
   for (const m of [...base, ...detail]) { const x = by[m.name]; if (x) m.material = x; }
 }
 function disposeChunk(ch: Chunk): void {
@@ -622,7 +656,8 @@ export const CityTiles = {
     for (const ch of chunks.values()) { ch.shown = false; ch.detailOn = false; for (const m of [...ch.base, ...ch.detail]) m.visible = false; }
     for (const g of groups.values()) for (const m of g.meshes) m.visible = false;
     setMask();
-    void loadIndex();
+    if (furniture && furnitureKit === kit) placeFurniture();
+    void loadIndex(); void furnish();
   },
   /** The near ring's ground layers (roads, sidewalks, kerbs, paint, beds, rails, lawn) end `CITY_TILES.seam` m inside its square, the rest at the square; the corridor draws on from there. */
   clipNear(near: THREE.Object3D, square: number): void {
@@ -656,12 +691,12 @@ export const CityTiles = {
   /** Every frame: a few milliseconds of building in the background (not while a flight or the finale runs), and which chunks show. */
   update(cam: THREE.Vector3, m: 'play' | 'flight' | 'finale', sight = 0): void {
     if (!root || !active) return;
-    mode = m;
+    mode = m; setFinaleRanges(m === 'finale');
     if ((m === 'finale') !== longShadows && settings.quality !== 'low') setLongShadows(m === 'finale');
     for (const w of warmed.splice(0)) { w.frustumCulled = true; w.visible = visibleNow(w); }
     if (m === 'play') step(CITY_TILES.budget);
     camCity.set(cam.x + off.x, cam.y, cam.z + off.z);
-    const q = settings.quality, R = farReach(CITY_TILES.view[q] ?? CITY_TILES.view.high, CITY_TILES.flightView[q] ?? CITY_TILES.flightView.high, sight), D = farReach(CITY_TILES.detail[q] ?? 0, CITY_TILES.flightDetail[q] ?? 0, sight);
+    const R = farReach(drawRange('view'), drawRange('flightView'), sight), D = m === 'finale' ? drawRange('finaleDetail') : farReach(drawRange('detail'), drawRange('flightDetail'), sight);       // S0040: js/core/draw-range.ts
     let changed = false;
     for (const ch of chunks.values()) {
       const d = boxDist(chunkBox(ch.c), camCity.x, camCity.z), show = m === 'finale' || d < R, det = show && d < D;
@@ -669,13 +704,14 @@ export const CityTiles = {
       if (det !== ch.detailOn) { ch.detailOn = det; for (const x of ch.detail) x.visible = det; }
     }
     if (changed) { setMask(); for (const g of groups.values()) { const on = groupShown(g); setSpans(g); for (const x of g.meshes) if (!warmed.includes(x)) x.visible = on; } }
+    if (furniture) { const on = m !== 'finale'; if (furniture.group.visible !== on) { furniture.group.visible = on; changed = true; } if (on) furniture.update(camCity, (c) => !!chunks.get(c)?.shown, changed); }
     // upload: one mesh a frame drawn once wherever it is, so a chunk never uploads all its buffers in the frame it first shows
     if (m === 'play') for (let k = 0; k < 2 && warmQueue.length; k++) { const w = warmQueue.shift() as THREE.Mesh; if (!w.parent) continue; w.frustumCulled = false; w.visible = true; warmed.push(w); }
   },
   /** Builds (behind a loader, large slices) and uploads the chunks of `list`; resolves when all of them are ready. */
   async ensure(list: number[], onProgress?: (p: number) => void): Promise<void> {
     if (!active || !root) return;
-    await loadIndex();
+    await loadIndex(); await furnish();
     const need = list.filter((c) => c >= 0 && c < chunkCount() && chunkHasData(c));
     const left = (): number[] => need.filter((c) => !chunks.has(c));
     const total = Math.max(1, left().length);
@@ -692,7 +728,7 @@ export const CityTiles = {
   },
   /** The chunks a camera path (plot frame of the scene on screen) needs. */
   need(path: readonly { x: number; z: number }[], radius?: number): number[] {
-    const R = radius ?? CITY_TILES.flightView[settings.quality] ?? CITY_TILES.flightView.high;   // a flight's list: its far sight
+    const R = radius ?? drawRange('flightView');   // a flight's list: its far sight
     return chunksNear(path.map((p) => ({ x: p.x + off.x, z: p.z + off.z })), R);
   },
   all(): number[] { return Array.from({ length: chunkCount() }, (_, c) => c); },
@@ -707,13 +743,15 @@ export const CityTiles = {
   },
   /** Everything goes (quality change, city change). */
   dispose(): void {
-    building = null; loading = null;
+    building = null; loading = null; furniture?.dispose(); furniture = null; furnitureKit = null;
     for (const ch of chunks.values()) disposeChunk(ch);
     for (const g of groups.values()) { g.node.removeFromParent(); for (const m of g.meshes) m.geometry.dispose(); }
     groups.clear();
     chunks.clear(); warmQueue.length = 0; warmed.length = 0;
     setMask();
   },
+  /** The furniture on screen by kind (browser checks). */
+  furniture(): { name: string; shown: number; all: number }[] { return furniture?.info() ?? []; },
   info(): CityTilesInfo {
     const list = [...chunks.values()];
     return { active, built: list.map((c) => c.c), shown: list.filter((c) => c.shown).map((c) => c.c), detail: list.filter((c) => c.detailOn).map((c) => c.c), pending: chunkCount() - list.length, tris: list.reduce((s, c) => s + (c.shown ? c.tris : 0), 0), ms: Object.fromEntries(list.map((c) => [c.c, c.ms])) };

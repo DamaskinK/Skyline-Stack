@@ -18,7 +18,7 @@ const box = (w: number, h: number, d: number, x: number, y: number, z: number) =
 
 // ── furniture shapes: merged and vertex-coloured, one InstancedMesh each ──
 const SMALL_PROPS = new Set(['bin', 'bollard', 'rack', 'planter']);   // under a metre: they cast only into the near shadow cascade (js/csm.ts)
-const SHAPES: Record<string, () => Part[]> = {
+export const SHAPES: Record<string, () => Part[]> = {
   bin: () => [[cyl(0.26, 0.22, 0.75, 0.4), 0x3d5a45], [cyl(0.28, 0.28, 0.06, 0.8), 0x2b2f2c], [box(0.1, 0.04, 0.02, 0, 0.62, 0.27), 0xd8d2c0]],
   bollard: () => [[cyl(0.09, 0.09, 0.8, 0.4, 6), 0x4a4d52], [cyl(0.092, 0.092, 0.08, 0.66, 6), 0xe8e4d8]],
   rack: () => [-0.55, 0, 0.55].map((x) => [new THREE.TorusGeometry(0.3, 0.025, 4, 10, Math.PI).translate(x, 0.02, 0), 0x6b7078]),
@@ -57,7 +57,7 @@ glowMats.push(glassMat);               // world.js lights these windows as night
 // What is out at each count of finished plots (index = plots, 0..5), as shares of what the scene could hold
 // shares of what the plot could hold (S0006 45: the shop fronts are part of the street, a half of them is open from the start; the cafe terraces and the musician come with the district)
 export const LIFE_STEPS = { shops: [0.5, 0.6, 0.72, 0.86, 1, 1], terraces: [0, 0.12, 0.3, 0.55, 0.8, 1], musicians: [0, 0, 0, 0, 1, 1] };
-const furnitureMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, flatShading: true });
+export const furnitureMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, flatShading: true });
 
 function dashes(b: Builder, p: number[], y: number, every = 3, len = 1.3, w = 0.12): void {
   let carry = 0;

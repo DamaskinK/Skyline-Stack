@@ -134,6 +134,14 @@ export function buildOldTracks(plan: Plan, group: THREE.Group): void {
   mesh(steel, layerMat(null, 'oldtrack', { color: OLD_STEEL, roughness: 0.8, metalness: 0.2 }), group);
 }
 
+/** The poles of the overhead wire [x, z, direction of the arm], one instanced mesh. */
+export function tramPoles(poles: number[][]): THREE.InstancedMesh {
+  const geo = mergeColored([[new THREE.CylinderGeometry(0.07, 0.1, 6.3, 6).translate(0, 3.15, 0), POLE], [box(2.4, 0.09, 0.09, 1.2, 6.0, 0), POLE]]);
+  const im = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.3 }), poles.length), m = new THREE.Matrix4();
+  poles.forEach(([x, z, a], i) => { m.makeRotationY(a).setPosition(x, 0, z); im.setMatrixAt(i, m); });
+  return im;
+}
+
 export interface TramHost { group: THREE.Group; plan: Plan; model?: THREE.Object3D | null }
 interface TramRun { sections: THREE.Object3D[]; run: { r: Route; sch: Schedule }; sch: Schedule; phase: number; visible: boolean; at?: { s: number; moving: boolean }; still: number; dwellId: number; runId: number }
 export interface TramPlatform { x: number; z: number; rot: number; tx: number; tz: number; w: number; len: number; line: number; s: number }
@@ -183,10 +191,7 @@ export function buildTramLine(osm: OsmExtract, { group, plan, model }: TramHost)
   // poles on alternate sides every 36 m (the plan keeps those whose spot is free; one instanced mesh), painted yellow like the DPMK poles
   const poles = plan.poles;
   if (poles.length) {
-    const geo = mergeColored([[new THREE.CylinderGeometry(0.07, 0.1, 6.3, 6).translate(0, 3.15, 0), POLE], [box(2.4, 0.09, 0.09, 1.2, 6.0, 0), POLE]]);
-    const im = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.3 }), poles.length), m = new THREE.Matrix4();
-    poles.forEach(([x, z, a], i) => { m.makeRotationY(a).setPosition(x, 0, z); im.setMatrixAt(i, m); });
-    im.castShadow = true; group.add(im);
+    const im = tramPoles(poles); im.castShadow = true; group.add(im);
   }
 
   // stops: a platform of paving with a red tactile strip on one side of the line and a small shelter (fitted inside platform width); trams align their front doors with the platform

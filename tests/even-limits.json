@@ -9,58 +9,63 @@
   "built": 0,
   "plots": {
     "terasa": {
-      "gap": 7,
-      "crumb": 14,
-      "sliver": 23,
+      "gap": 3,
+      "crumb": 8,
+      "sliver": 22,
       "corner": 50,
       "kerb": 18,
-      "parkkerb": 13,
-      "lane": 4
+      "parkkerb": 5,
+      "lane": 4,
+      "walk": 2
     },
     "hlavna-south": {
       "gap": 3,
-      "crumb": 18,
+      "crumb": 14,
       "sliver": 33,
       "corner": 65,
       "stub": 8,
       "kerb": 36,
-      "parkkerb": 14
+      "parkkerb": 12,
+      "walk": 3
     },
     "kulturpark": {
       "gap": 2,
-      "crumb": 16,
-      "sliver": 25,
+      "crumb": 11,
+      "sliver": 20,
       "corner": 68,
       "stub": 7,
       "kerb": 19,
       "parkkerb": 27,
-      "lot": 2
+      "lot": 2,
+      "walk": 4
     },
     "juzna": {
-      "gap": 13,
-      "crumb": 10,
-      "sliver": 25,
+      "gap": 5,
+      "crumb": 9,
+      "sliver": 21,
       "corner": 49,
       "stub": 6,
       "kerb": 21,
-      "parkkerb": 14
+      "parkkerb": 7,
+      "walk": 5
     },
     "cathedral": {
-      "crumb": 4,
-      "sliver": 16,
+      "crumb": 3,
+      "sliver": 12,
       "corner": 17,
       "stub": 13,
       "kerb": 10,
       "parkkerb": 7,
-      "lot": 1
+      "lot": 1,
+      "walk": 8
     }
   },
   "seams": {
-    "terasa": 18,
-    "hlavna-south": 15,
+    "terasa": 10,
+    "hlavna-south": 10,
     "kulturpark": 4,
-    "juzna": 10,
-    "cathedral": 5
+    "juzna": 3,
+    "cathedral": 4
   },
-  "tileSeams": 32
+  "tileSeams": 23
 }

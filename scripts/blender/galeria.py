@@ -583,7 +583,7 @@ def build_mall():
     C = Face((61.4, -16.2), (67.8, -16.2)); downlights(C, 0.5, 6.0, -22.0, -0.4, 5.6, 3)
     Face((61.4, 6.5), (east_u(6.5), 6.5)).wall(0.0, east_u(6.5) - 61.4, 0.0, MB_TOP, 'panel')
     EA = Face((east_u(6.5), 6.5), (east_u(25.0), 25.0)); EA.wall(0.0, EA.L, 0.0, MB_TOP, 'panel')
-    slab(rect(61.6, 89.2, -16.4, 6.3), 0.06, 'asph', skirt=0.0)
+    # (the asphalt of the bay is the game's: KOSICE_YARDS of js/core/landmark-sites.ts, S0040)
     with fb.detail(2):                                       # a lorry backed up to the middle door
         tw, tl = 1.25, 13.0
         fb.box(63.5, 63.5 + tl, 1.15, 4.0, -5.0 - tw, -5.0 + tw, 'white', bottom=True)
@@ -669,52 +669,45 @@ def build_mall():
             Face((5.28, wb), (5.28, wa)).wall(0.0, wb - wa, ya, yb, r_)
         fb.box(30, 42, TOP, TOP + 2.8, 40, 48, 'metal'); fb.box(50, 56, TOP, TOP + 2.2, 52, 60, 'metal'); fb.box(62, 74, TOP, TOP + 1.6, 34, 38, 'grey')
         for k in range(3): fb.cyl(66 + k * 2.6, 44.0, 1.0, TOP, TOP + 1.9, 'grey', 10)
-    # ---- the plaza: paving, fountain basin, planters with small trees and lawns
-    PL = ccw([(-48.6, 9.9), (5.9, 9.9), (5.9, 73.5), (-6.0, 73.5), (-6.0, 45.0), (-48.6, 45.0)])
-    slab(PL, 0.06, 'pave', skirt=1.5)
-    # (S0008 07: no walk over Toryska to the car park any more: the street, its crossing and the car park entrance are the game's road plan)
-    LAWN = ccw([(-48.6, 45.0), (-6.0, 45.0), (-6.0, 73.5), (-48.6, 73.5)])
-    slab(LAWN, 0.04, 'grass', skirt=1.5)
-    for (u, w, s) in ((-40, 55, 1), (-28, 64, 2), (-16, 52, 3), (-36, 68, 4), (-20, 70, 5)):
-        with fb.detail(2): tree(u, w, 0.04, 8.0, 2.6, s)
+    # ---- the plaza: fountain basin, planters with small trees, lawn trees. The ground itself (light paving, the OSM lawns with their kerbs) is the game's street surface
+    # (S0040: COURTS of js/core/landmark-sites.ts): a slab of paving or grass in the model lies in the same place and the two take turns with the distance
+    for (u, w, s) in ((-40, 55, 1), (-28, 64, 2), (-16, 55, 3), (-36, 68, 4), (-20, 70, 5)):
+        with fb.detail(2): tree(u, w, 0.0, 8.0, 2.6, s)
     # fountain basin (OSM 576434098): a rim 0.45 m high, the water 0.17 below it
     with exact():
         FB_ = rect(-38.8, -4.9, 16.4, 33.8)
-        fb.prism(FB_, 0.06, 0.5, 'grey', top=None)
+        fb.prism(FB_, 0.0, 0.5, 'grey', top=None)
         fb.walls(offset(FB_, -0.4)[::-1], 0.33, 0.5, 'grey')
         fb.band(offset(FB_, -0.4), FB_, 0.5, 0.5001, 'grey', front=False, bottom=False)
         fb.cap(offset(FB_, -0.4), 0.33, 'water')
     with fb.detail(2):
         for (u, w) in ((2.8, 15.0), (2.8, 23.0), (2.8, 31.0), (2.8, 39.0), (-2.0, 58.0), (-2.0, 66.0)):
-            fb.box(u - 0.6, u + 0.6, 0.06, 0.95, w - 0.6, w + 0.6, 'rubber')
+            fb.box(u - 0.6, u + 0.6, 0.0, 0.95, w - 0.6, w + 0.6, 'rubber')
             tree(u, w, 0.95, 3.2, 0.9, int(w))
         for (u, w) in ((-44.0, 40.0), (-24.0, 40.0), (-10.0, 30.0)):
-            lamp_post(u, w, 0.06, 6.0, 1)
+            lamp_post(u, w, 0.0, 6.0, 1)
 
 # ================================================================== the surface car park south-west of the mall, and the sign pylon
 def build_lot():
     """S0008 07: the asphalt, the bay lines, the aisles and the parked and moving cars of the car park belong to the game (the road plan of the Terasa plot,
-    js/core/parking.ts, on the OSM parking aisles). The model keeps what stands on the ground: the planting islands with their trees and lamps (one lamp on each
-    island, none in the aisles), the grass verges on the north side and the sign pylon. The islands are listed for the game in js/core/landmark-sites.ts
+    js/core/parking.ts, on the OSM parking aisles). The model keeps what stands on the ground: the trees and lamps of the planting islands (one lamp on each
+    island, none in the aisles), the trees of the verges on the north side and the sign pylon. The islands are listed for the game in js/core/landmark-sites.ts
     (GALERIA_ISLANDS, the same numbers): no bay and no car on them."""
     U0, NM, W0 = -165.5, 5, 27.0
-    # grass verges with trees on the north side (OSM grass 590411309 / 590411310)
+    # trees on the grass verges of the north side (OSM grass 590411309 / 590411310; the grass is the game's)
     for (u0, u1, w0, w1) in ((-149.5, -111.4, 11.2, 15.4), (-106.3, -91.9, 10.5, 15.2)):
-        slab(rect(u0, u1, w0, w1), 0.12, 'grass', skirt=1.0)
         with fb.detail(2):
-            for k in range(int((u1 - u0) // 9) + 1): tree(u0 + 3 + k * 9, (w0 + w1) / 2, 0.12, 7.5, 2.4, k + 30)
-    # planting islands across the two stall rows between neighbouring aisles (stall 4 and 10 of each 16 m module): a 16 cm kerb, grass, a tree, a lamp
+            for k in range(int((u1 - u0) // 9) + 1): tree(u0 + 3 + k * 9, (w0 + w1) / 2, 0.0, 7.5, 2.4, k + 30)
+    # planting islands across the two stall rows between neighbouring aisles (stall 4 and 10 of each 16 m module): a tree, a lamp; the grass and its kerb are the game's (S0040)
     for m in range(NM):
         ua = U0 + 16 * m
         for k in (4, 10):
             wc = W0 + 1.25 + 2.5 * k
-            fb.prism(rect(ua + 3.4, ua + 12.6, wc - 0.9, wc + 0.9), 0.0, 0.16, 'conc', top='grass')
-            with fb.detail(2): tree(ua + 8.0, wc, 0.16, 7.5, 2.3, 11 + k + 7 * m)
-            lamp_post(ua + 4.4, wc, 0.16, 10.0)
+            with fb.detail(2): tree(ua + 8.0, wc, 0.0, 7.5, 2.3, 11 + k + 7 * m)
+            lamp_post(ua + 4.4, wc, 0.0, 10.0)
     # sign pylon on the corner by the Trieda SNP / Toryska junction (OSM advertising node 8097821638)
     pu, pw = -170.2, 73.1
-    slab(rect(pu - 4.0, pu + 4.0, pw - 4.0, pw + 4.0), 0.1, 'grass', skirt=1.0)
-    with fb.at(pu, 0.1, pw, math.radians(30)):
+    with fb.at(pu, 0.0, pw, math.radians(30)):
         fb.prism(rect(-1.6, 1.6, -1.6, 1.6), 0, 7.6, 'grey', top='grey')
         with fb.detail(1): fb.box(-1.3, 1.3, 5.6, 6.2, 1.6, 1.68, 'b5')                   # running-text strip
         H0, H1, r0, r1 = 7.6, 25.5, 1.7, 3.9

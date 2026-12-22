@@ -167,9 +167,33 @@ export function createUI(game: Game): GameUi {
   });
   // S0024: when the pause swaps its menu and its question under a mouse that rests, the browser reports an "enter" too; that is no choice and must not take the focus
   let mx = NaN, my = NaN;
-  for (const ev of ['pointermove', 'pointerdown'] as const) window.addEventListener(ev, (e) => { mx = e.clientX; my = e.clientY; }, { capture: true, passive: true });
   const still = (e: PointerEvent): boolean => Math.abs(e.clientX - mx) < 1 && Math.abs(e.clientY - my) < 1;
-  for (const b of $$('.mi, .card-opt, .chip-opt, .seg button, .tabs button')) b.addEventListener('pointerenter', (e) => { if (b.closest('#sPause, #sSettings, #sOver') && still(e)) return; if (document.activeElement !== b) { b.focus({ preventScroll: true }); Sfx.ui(); } });
+  // S0039: hover is CSS only and moves no focus. body.ptr (a mouse in use) allows the hover styles, body.kbd (keys in use) the focus mark; after a touch neither.
+  const NAV = 'button:not([disabled]), input';
+  let pointed: HTMLElement | null = null;   // the control the mouse was last on, forgotten when the focus moves
+  let revealed = false;                     // this arrow press only shows the mark where the player is
+  const inputMode = (m: 'ptr' | 'kbd' | ''): void => { document.body.classList.toggle('ptr', m === 'ptr'); document.body.classList.toggle('kbd', m === 'kbd'); };
+  inputMode('ptr');
+  for (const ev of ['pointermove', 'pointerdown'] as const) window.addEventListener(ev, (e) => {
+    if (e.type === 'pointermove' && still(e)) return;
+    inputMode(e.pointerType === 'touch' ? '' : 'ptr');
+    pointed = (e.target as Element).closest<HTMLElement>(NAV) ?? pointed;
+  }, { capture: true, passive: true });
+  document.addEventListener('focusin', () => { pointed = null; });
+  window.addEventListener('keydown', (e) => {
+    revealed = false;
+    const arrow = e.key.startsWith('Arrow'), scr = current();
+    if (!(arrow || ['Tab', 'Enter', 'Escape', 'Backspace', 'Home', 'End'].includes(e.key) || (e.key === ' ' && scr))) return;
+    if ((e.target as HTMLInputElement).type === 'text' || document.body.classList.contains('kbd')) return;
+    // from the mouse to the keys: go on from the pointed control. Enter and Space take it only while it is still under the cursor, so they press what looks highlighted.
+    const p = pointed?.offsetParent && (!scr || scr.contains(pointed)) ? pointed : null;
+    if (p && (arrow || p.matches(':hover'))) p.focus({ preventScroll: true });
+    inputMode('kbd');
+    revealed = arrow && !!scr?.contains(document.activeElement) && !!document.activeElement?.matches(NAV);
+  }, true);
+  // the positions are kept after the checks above have compared with them
+  for (const ev of ['pointermove', 'pointerdown'] as const) window.addEventListener(ev, (e) => { mx = e.clientX; my = e.clientY; }, { capture: true, passive: true });
+  for (const b of $$('.mi, .card-opt, .chip-opt, .seg button, .tabs button')) b.addEventListener('pointerenter', (e) => { if (e.pointerType !== 'touch' && !still(e)) Sfx.ui(); });
 
   // ── new game (desktop: all sections on one page; phones <= 720px: 2-step mode choice -> Story / Districts or Custom Run + difficulty) ──
   type NewStep = 'choose' | 'story' | 'custom';
@@ -480,9 +504,11 @@ export function createUI(game: Game): GameUi {
     const key = seg.dataset.gfx as keyof Gfx, v = b.dataset.v as string;
     askClose(); setGfx(key, (key === 'aa' ? v : +v) as never); Sfx.ui(); syncSettings();
   };
+  // S0039: the track is filled up to the middle of the thumb (16 px wide in style.css)
+  const fillTrack = (el: HTMLInputElement): void => el.style.setProperty('--fill', `calc(8px + (100% - 16px) * ${Number(el.value) / 100})`);
   const bindVol = (id: string, key: 'music' | 'sfx'): void => {
     const el = $<HTMLInputElement>(id), out = $(id + 'V');
-    el.oninput = () => { setSetting(key, Number(el.value) / 100); out.textContent = el.value; };
+    el.oninput = () => { setSetting(key, Number(el.value) / 100); out.textContent = el.value; fillTrack(el); };
     el.onchange = () => { Sfx.init(); if (key === 'sfx') Sfx.uiOk(); };
   };
   bindVol('#volMusic', 'music'); bindVol('#volSfx', 'sfx');
@@ -500,6 +526,7 @@ export function createUI(game: Game): GameUi {
     const volMusic = $<HTMLInputElement>('#volMusic'), volSfx = $<HTMLInputElement>('#volSfx');
     volMusic.value = String(Math.round(settings.music * 100)); $('#volMusicV').textContent = volMusic.value;
     volSfx.value = String(Math.round(settings.sfx * 100)); $('#volSfxV').textContent = volSfx.value;
+    fillTrack(volMusic); fillTrack(volSfx);
     syncMute();
   }
   game.camMode = settings.camera;
@@ -541,12 +568,15 @@ export function createUI(game: Game): GameUi {
         if (scr.id === 'sPause') { togglePause(); e.preventDefault(); return; }
         back(); e.preventDefault(); return;
       }
-      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key) && tgt.type !== 'range') {
+      // a slider takes left and right; up and down leave it
+      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key) && !(tgt.type === 'range' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight'))) {
+        e.preventDefault();
+        if (revealed) { Sfx.ui(); return; }
         const items = [...scr.querySelectorAll<HTMLElement>('button:not([disabled]), input')].filter((x) => x.offsetParent);
         const i = items.indexOf(document.activeElement as HTMLElement);
         const d = e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? -1 : 1;
-        const nx = items[(i + d + items.length) % items.length]; if (nx) { nx.focus(); Sfx.ui(); }
-        e.preventDefault(); return;
+        const nx = items[i < 0 ? (d > 0 ? 0 : items.length - 1) : (i + d + items.length) % items.length]; if (nx) { nx.focus(); Sfx.ui(); }
+        return;
       }
       if (e.key === 'Enter' && scr.id === 'sPlot' && nextRef && !(document.activeElement instanceof HTMLButtonElement)) { e.preventDefault(); $('#btnPlotNext').click(); return; }
       if (e.key === 'Enter' && scr.id === 'sTitle' && !scr.contains(document.activeElement)) { (scr.querySelector('.mi') as HTMLElement).click(); return; }

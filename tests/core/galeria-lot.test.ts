@@ -11,7 +11,7 @@ const fs = (await import(/* @vite-ignore */ 'node:fs')) as unknown as { readFile
 const city = cityById('kosice')!, plots = city.district!.plots;
 const offsetOf = (id: string) => { const c = city.site as { lat: number; lon: number }, p = plots.find((q) => q.id === id)!.site as { lat: number; lon: number }; return { x: (p.lon - c.lon) * 111320 * Math.cos(c.lat * Math.PI / 180), z: -(p.lat - c.lat) * 111320 }; };
 const off = offsetOf('terasa'), sites = nearRingSites('kosice', off), osm = JSON.parse(fs.readFileSync('assets/levels/kosice/plots/terasa.json', 'utf8')) as OsmExtract;
-const plan = planNearRing(osm, { towers: towerCircles(city.site, plots, 'terasa', osm.half), landmarks: sites.landmarks, lots: sites.lots, modelParks: modelParkRings('kosice', off), paved: pavedRings('kosice', off), trims: buildingTrims('kosice', off), woods: woodRings('kosice', off) });
+const plan = planNearRing(osm, { towers: towerCircles(city.site, plots, 'terasa', osm.half), landmarks: sites.landmarks, lots: sites.lots, ground: sites.ground, modelParks: modelParkRings('kosice', off), paved: pavedRings('kosice', off), trims: buildingTrims('kosice', off), woods: woodRings('kosice', off) });
 const lot = sites.lots[0], islands = GALERIA_ISLANDS.map((r) => r.map((v, i) => v - (i % 2 ? off.z : off.x))), roads = plan.roads!;
 const ringDist = (r: number[], x: number, z: number): number => (pointInRing(r, x, z) ? 0 : pointLine(x, z, [...r, r[0], r[1]]));
 

@@ -16,6 +16,7 @@ import { buildDargov, clearance as dargovClear } from './dargov.js';
 import { buildUrbanMall, clearance as urbanMallClear } from './urbanmall.js';
 import { buildDuettCsob, clearance as duettClear } from './duettcsob.js';
 import { Parts, landmarkMaterials, lathe, box, cyl, extrude, archShape, roundArch, gableRoof, shedRoof, stretchUV } from './style.js';
+import { stretchLevels } from '../draw-ranges.js';
 
 // OSM names of the footprints the models replace
 export const hide = new Set(['Dóm svätej Alžbety', 'Kaplnka sv. Michala', 'Národné divadlo Košice', 'Urbanova veža']);
@@ -190,7 +191,7 @@ function blenderModel(srcNode: THREE.Object3D, id: string, dist: number[] = LOD_
     lod.addLevel(m, dist[i] ?? 400);
   });
   lod.userData.tris = levels[0] ? tris(levels[0]) : 0;
-  return lod;
+  return stretchLevels(lod);       // S0040: how far each level reaches follows the draw distance
 }
 
 export function build(assets?: LevelAssets) {

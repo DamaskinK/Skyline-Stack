@@ -10,7 +10,7 @@ import { chainPieces, cornersOf, outline, ribbonShape, ringShape, wayEnds } from
 import { cutBehindSite, dropStubs, openTo, roundCorners, simplify, stallRows } from '../../js/core/street-surface.js';
 import { measureEven, seams } from '../../js/core/road-even.js';
 import type { StreetLayers } from '../../js/core/road-even.js';
-import { layersOfPlan, layersOfTile } from '../../js/core/road-layers.js';
+import { layersOfPlan, layersOfTile, patchesOfTiles } from '../../js/core/road-layers.js';
 import type { BakedTile } from '../../js/core/road-layers.js';
 import { surfacePatches } from '../../js/core/surface-patches.js';
 import { CITY_TILES } from '../../js/config.js';
@@ -36,7 +36,7 @@ const planOf = (id: string): Plan => {
   const osm = JSON.parse(readFileSync(`assets/levels/kosice/plots/${id}.json`, 'utf8')) as OsmExtract, off = offsetOf(id), sites = nearRingSites('kosice', off);
   const plan = planNearRing(osm, {
     towers: towerCircles(city?.site, plots, id, osm.half), landmarks: sites.landmarks, modelParks: modelParkRings('kosice', off),
-    paved: pavedRings('kosice', off), trims: buildingTrims('kosice', off), woods: woodRings('kosice', off), lots: sites.lots, square: squareSpec('kosice', off),
+    paved: pavedRings('kosice', off), trims: buildingTrims('kosice', off), woods: woodRings('kosice', off), lots: sites.lots, ground: sites.ground, square: squareSpec('kosice', off),
   });
   cache.set(id, plan); return plan;
 };
@@ -133,6 +133,16 @@ describe('the measurement sees each kind', () => {
       expect(count(measureEven({ ...L, kerbs: [side[0], [-30, -3.09, 0, -3.09], [5, -3.09, 30, -3.09]] })).kerb).toBeGreaterThan(0);
     }
   });
+  it('a pavement that ends in the middle of a lawn', () => {
+    const L = (z: number): StreetLayers => ({ ...base(), walks: [{ p: [0, -20, 0, z], w: 2 }], draw: [{ s: 'lawn' as const, rings: [quad(-30, -30, 30, 30)] }, { s: 'path' as const, rings: [quad(-1, -20, 1, z), quad(-20, -22, 20, -20), quad(-20, 10, 20, 12)] }] });
+    expect(count(measureEven(L(0))).walk).toBe(1); expect(count(measureEven(L(10))).walk ?? 0).toBe(0);
+  });
+  it('a slit that crosses the line where a plot hands over is closed as the tile closes it', () => {
+    const L = { ...base(), draw: [{ s: 'road' as const, rings: [quad(-40, -3, 40, 3)] }, { s: 'path' as const, rings: [quad(-40, 3.5, 40, 6)] }] }, tile = [{ k: 'path' as const, p: quad(24, 2.8, 36, 3.6) }];
+    const own = surfacePatches(L), got = surfacePatches(L, { tile, h: 30 }), across = got.filter((q) => { const x = q.p.filter((_, i) => i % 2 === 0); return Math.min(...x) < 30 && Math.max(...x) > 30; });
+    expect(own.length).toBeGreaterThan(0); expect(across).toEqual(tile);
+    expect(count(measureEven({ ...L, draw: [...L.draw, { s: 'path' as const, rings: got.map((q) => q.p) }] }, { within: (x) => Math.abs(x) < 30 })).gap ?? 0).toBe(0);
+  });
   it('a street that jumps sideways at a seam', () => {
     const a = { ...base(), draw: [{ s: 'road' as const, rings: [quad(-3, -40, 3, 40)] }] }, b = { ...base(), draw: [{ s: 'road' as const, rings: [quad(-2, -40, 4, 40)] }] };
     expect(seams(a, a, [-40, 0, 40, 0])).toHaveLength(0); expect(seams(a, b, [-40, 0, 40, 0]).length).toBeGreaterThan(0);
@@ -149,8 +159,9 @@ describe('every Kosice plot', () => {
     expect(kerb / way).toBeGreaterThan(0.4);
   });
   it.each(plots.map((p) => p.id))('%s: the patches fit the street rules (else run scripts/road-patches.mjs)', (id) => {
+    const dir = 'assets/levels/kosice/corridor', tiles = readdirSync(dir).filter((f) => /^\d+_\d+\.json$/.test(f)).sort().map((f) => JSON.parse(readFileSync(`${dir}/${f}`, 'utf8')) as BakedTile), h = CITY_TILES.plotHalf - CITY_TILES.seam;
     const plan = planOf(id), s = plan.surface as NonNullable<Plan['surface']>, kept = s.patches; s.patches = [];
-    try { expect(JSON.stringify(surfacePatches(layersOfPlan(plan)).map((q) => ({ k: q.k, p: unpackRing(packRing(q.p, 10), 10) })))).toBe(JSON.stringify(kept)); } finally { s.patches = kept; }
+    try { expect(JSON.stringify(surfacePatches(layersOfPlan(plan), { tile: patchesOfTiles(tiles, offsetOf(id)), h }).map((q) => ({ k: q.k, p: unpackRing(packRing(q.p, 10), 10) })))).toBe(JSON.stringify(kept)); } finally { s.patches = kept; }
   }, 60000);
 });
 

@@ -19,6 +19,8 @@ import { bindZebras, clipWays, crossPoint, newWalkerPool, stepWalkerPool, walker
 import type { CrossWalker, Crossing, WalkerPool, ZebraState } from './core/crossings.js';
 import { puffTex, starTex, canvas2d, toTex } from './textures.js';
 import { settings } from './settings.js';
+import { drawTogether, installLowBatches, LiveBatch, SpriteBatch } from './low-batch.js';
+import { WALK_REACH } from './core/path-clip.js';
 import { inSite, type SiteOutline } from './core/site-outline.js';
 import { footY, type WalkHeight } from './core/walk-height.js';
 import { flipLaneLat, LANE_OFFSET, laneJitter, PLAZA_LANE_OFFSET, steerWalker } from './core/walker-steer.js';
@@ -85,6 +87,7 @@ export const FX: FxApi = {
     });
   },
 };
+scene.add(new SpriteBatch(() => FX.live).group); installLowBatches(scene);
 
 // ── who is out in the weather (rain, leaves and wind lines: js/weather-air.ts, snow: js/blizzard.ts) ──
 let snowNow = false;      // S0006 13: it snows, so people dress for the cold
@@ -139,7 +142,8 @@ function dress(extra: PersonExtra | null = null) {
   if (extra?.ride) o = { ...o, ride: true };
   return { geo: buildFigure(o, skins[Math.floor(Math.random() * skins.length)]), scale: extra?.ride ? 1 : o.scale ?? 1 };   // a rider is always full size, the arms are posed for it
 }
-const umbrellaTexs = ([[0xe74c3c, 0xffffff], [0x3498db, 0xffffff], [0xf1c40f, 0xe67e22], [0x2ecc71, 0xffffff], [0x9b59b6, 0xffd34d]] as [number, number][]).map(([a, b]) => {
+const UMBRELLA_COLS: [number, number][] = [[0xe74c3c, 0xffffff], [0x3498db, 0xffffff], [0xf1c40f, 0xe67e22], [0x2ecc71, 0xffffff], [0x9b59b6, 0xffd34d]];
+const umbrellaTexs = UMBRELLA_COLS.map(([a, b]) => {
   const [c, x] = canvas2d(128, 8);
   for (let i = 0; i < 8; i++) { x.fillStyle = '#' + new THREE.Color(i % 2 ? b : a).getHexString(); x.fillRect(i * 16, 0, 16, 8); }
   return toTex(c);
@@ -149,13 +153,25 @@ const handleGeo = new THREE.CylinderGeometry(0.03, 0.03, 0.9, 4).translate(0.22,
 const umbrellaMats = umbrellaTexs.map((t) => new THREE.MeshStandardMaterial({ map: t, side: THREE.DoubleSide, roughness: 0.7 }));
 const handleMat = new THREE.MeshStandardMaterial({ color: 0x333333 });
 
+// Low (S0033): everybody's bodies in one draw call, all umbrellas in a second; an umbrella's stripes and its handle are vertex colours there
+const bodies = new LiveBatch(makeFigureMaterial(), { name: 'people', keys: { position: 3, normal: 3, color: 3, aLimb: 1 }, limbs: true });
+const umbrellas = new LiveBatch(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.7 }), { name: 'umbrellas', keys: { position: 3, normal: 3, color: 3 } });
+const striped = UMBRELLA_COLS.map(([a, b]) => paint(umbrellaGeo, (u) => (Math.min(7, Math.floor(u * 8)) % 2 ? b : a))), handlePainted = paint(handleGeo, () => 0x333333);
+function paint(src: THREE.BufferGeometry, at: (u: number) => number): THREE.BufferGeometry {
+  const g = src.toNonIndexed(), n = g.attributes.position.count, uv = g.attributes.uv, col = new Float32Array(n * 3), c = new THREE.Color();
+  for (let i = 0; i < n; i += 3) { c.setHex(at((uv.getX(i) + uv.getX(i + 1) + uv.getX(i + 2)) / 3)); for (let k = 0; k < 3; k++) c.toArray(col, (i + k) * 3); }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3)); return g;
+}
+
 export function makePerson(withUmbrella: boolean, extra: PersonExtra | null = null) {
   const g = new THREE.Group();
   const { geo, scale } = dress(extra), mat = makeFigureMaterial();
   const body = new THREE.Mesh(geo, mat); body.castShadow = true; body.userData.noAo = true; body.userData.smallShadow = true; body.scale.setScalar(scale); g.add(body);
   const um = new THREE.Group();
-  const canopy = new THREE.Mesh(umbrellaGeo, umbrellaMats[Math.floor(Math.random() * umbrellaMats.length)]); canopy.position.x = 0.22;
-  um.add(canopy, new THREE.Mesh(handleGeo, handleMat)); um.visible = withUmbrella; g.add(um);
+  const k = Math.floor(Math.random() * umbrellaMats.length), handle = new THREE.Mesh(handleGeo, handleMat);
+  const canopy = new THREE.Mesh(umbrellaGeo, umbrellaMats[k]); canopy.position.x = 0.22;
+  um.add(canopy, handle); um.visible = withUmbrella; g.add(um);
+  bodies.put(body, null, mat.userData.u); umbrellas.put(canopy, striped[k]); umbrellas.put(handle, handlePainted);
   mat.userData.u.uAmp.value = geo.userData.amp * 0.6; mat.userData.u.uRaise.value = withUmbrella ? 1 : 0;
   g.userData.extra = extra; g.userData.umbrella = um; g.userData.body = body; g.userData.u = mat.userData.u; g.userData.baseAmp = geo.userData.amp;
   g.scale.setScalar(1.25); scene.add(g); return g;
@@ -248,7 +264,7 @@ function dog() {
     for (const x of [-0.07, 0.07]) for (const z of [-0.18, 0.18]) P.push([new THREE.BoxGeometry(0.06, 0.24, 0.06).translate(x, 0.12, z), c]);
     dogGeo = mergeCol(P);
   }
-  const m = new THREE.Mesh(dogGeo, bikeMat); m.castShadow = true; m.userData.smallShadow = true; m.scale.setScalar(1.3); scene.add(m); return m;
+  const m = new THREE.Mesh(dogGeo, bikeMat); m.castShadow = true; m.userData.smallShadow = true; m.scale.setScalar(1.3); drawTogether(m); scene.add(m); return m;
 }
 interface Blocker { p: number[]; x0: number; x1: number; z0: number; z1: number }
 interface Route { p: number[]; cum: number[]; len: number }
@@ -412,7 +428,7 @@ export const People = {
       g.add(...legs);
       const arms: THREE.Mesh[] = [];
       for (let k = 0; k < 4; k++) arms.push(new THREE.Mesh(armGeo(k % 2 ? 'fore' : 'upper', gd.sleeveCol, gd.skinCol, gd.longSleeves), bikeMat));
-      poseArms(arms, 1); g.add(...arms);
+      poseArms(arms, 1); g.add(...arms); for (const m of [bike, wf, wr, crank, ...legs, ...arms]) drawTogether(m);
       g.scale.setScalar(1.2); scene.add(g);
       this.cyclists.push({ g, rider, r, s: nearestS(r, i), dir: 1, turn: 0, v: 3 + (i % 3) * 0.6, ph: Math.random() * 6, wf, wr, crank, legs, arms });
     }
@@ -589,7 +605,7 @@ export const People = {
         const r = this.routes[w.rt % this.routes.length];
         w.s ??= (w.rt * 0.37 % 1) * r.len; w.d ??= w.v > 0 ? 1 : -1; w.lat ??= 0;
         const baseLane = LANE_OFFSET + laneJitter(w.rt);
-        const maxTotal = Math.min(0.88, Math.max(0.75, r.off + 0.38));
+        const maxTotal = Math.min(WALK_REACH, Math.max(0.75, r.off + 0.38));
         const atLine = (sv: number, dv: number): [number, number, number, number] => { const [x, z, ux, uz] = along(r, sv); return [x, z, ux * dv, uz * dv]; };
         const atPos = (sv: number, dv: number, off: number): [number, number, number, number] => { const [x, z, ux, uz] = along(r, sv); const hx = ux * dv, hz = uz * dv; return [x - hz * off, z + hx * off, hx, hz]; };
         if (this.blockers.length || this.site) { for (let k = 0; k < 60; k++) { const q = atPos(w.s, w.d, baseLane + w.lat); if (!blocked(q[0], q[1])) break; w.s = Math.max(0, Math.min(r.len, w.s + w.d * 0.8)); } }   // started inside a basin: step out

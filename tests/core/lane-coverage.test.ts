@@ -31,7 +31,7 @@ function reachable(net: Net): Set<number> {
 }
 
 describe('every lane is fed', () => {
-  for (const id of ['terasa', 'juzna', 'kulturpark', 'hlavna-south', 'cathedral']) it(`${id}: in 5 game minutes of seeds 1 to 3 every street lane a car can reach sees a car`, () => {
+  for (const id of ['terasa', 'juzna', 'kulturpark', 'hlavna-south', 'cathedral']) it(`${id}: in 5 game minutes of seeds 1 to 6 every street lane a car can reach sees a car`, () => {
     const plan = planNearRing(JSON.parse(fs.readFileSync(`assets/levels/kosice/plots/${id}.json`, 'utf8')) as OsmExtract), roads = plan.roads!, half = plan.osm.half;
     const make = (seed: number): RoadTraffic => { const t = new RoadTraffic(roads, specs(PLOT_CARS[id]), { half, lights: plan.detail.lights, seed, transit: transitOf(roads, { stops: plan.busStops, tracks: tramTracks(plan) }), rails: plan.tramLines.map((r) => r.p), view: plotView(LEVELS[0].district!.plots.find((p) => p.id === id)) }); t.setTarget(PLOT_CARS[id]); t.setTramTarget(ROAD_TRAMS); return t; }, t = make(1);       // S0007 08: the cars of the plot in the game
     const segs = t.net.segs, cws = roads.carriageways, reach = reachable(t.net);
@@ -42,13 +42,16 @@ describe('every lane is fed', () => {
     // main lanes (printed only): two lanes or more in their direction, on a street that runs to the plot edge
     const main = new Set(lanes.filter((s) => s.n >= 2 && cws[s.cw].ends.includes('edge') && s.len >= 60).map((s) => s.id));
     const seen = new Map(lanes.map((s) => [s.id, new Set<number>()])), last = new Map(lanes.map((s) => [s.id, 0])), gap = new Map(lanes.map((s) => [s.id, 0]));
-    // three seeds (S0007 08): a side-street lane fed by one turn sees 1 to 4 cars in 300 s, by chance none (Hlavna L40, before this ticket too: none on 4 of 12 seeds)
-    for (const t of [make(1), make(2), make(3)]) {
+    // Six runs for every plot and lane (S0040; three before). A side-street lane fed by one turn sees 1 to 4 cars in 300 s, by chance none (S0007 08). Counted over seeds 1 to 30, the lanes with the
+    // fewest cars, as cars in a run -> to be expected in six: Tajovskeho L20 of Hlavna south 1.4 -> 8 (1.6 -> 10 before S0040; 11 of its 30 runs are empty, 5 before), a lane at Galeria L11 of Terasa
+    // 1.5 -> 9, Skladna L36 of Kulturpark 2.6 -> 16, Mojmirova L60 of Juzna 3.6 -> 22, Vratna L23 of the cathedral 35 -> 212. So a fed lane is empty in all six about once in 400 sets of seeds.
+    for (let seed = 1; seed <= 6; seed++) {
+      const t = make(seed);
       last.forEach((_, i) => last.set(i, 0));
       for (let k = 0; k < WARM_S / STEP; k++) t.step();
       for (let k = 1; k <= 300 / STEP; k++) {
         t.step();
-        const on = new Set<number>(); for (const c of t.cars) if (c.active && c.kind === 'car') { seen.get(c.seg)?.add(c.id); on.add(c.seg); }
+        const on = new Set<number>(); for (const c of t.cars) if (c.active && c.kind === 'car') { seen.get(c.seg)?.add(c.id + seed * 1e5); on.add(c.seg); }
         for (const s of lanes) { if (on.has(s.id)) last.set(s.id, k * STEP); gap.set(s.id, Math.max(gap.get(s.id) as number, k * STEP - (last.get(s.id) as number))); }
       }
     }

@@ -12,6 +12,7 @@ import { settings } from '../settings.js';
 import { windClock } from '../vegetation.js';
 import { buildFigure } from '../people/figure.js';
 import type { Outfit } from '../people/styles.js';
+import { goesAt } from '../draw-ranges.js';
 import {
   GALERIA_ORIGIN, GALERIA_TH, GALERIA_BENCHES, GALERIA_FLOWER_BOXES, GALERIA_BIKE_RACKS, GALERIA_FLAGS, GALERIA_BINS,
   SHOPPER_PATHS, SHOPPER_COUNT, shoppersAt,
@@ -190,8 +191,7 @@ function buildPlazaProps(low: boolean): THREE.Group {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, flatShading: true });
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = 'galeria-plaza-props'; mesh.castShadow = !low; mesh.receiveShadow = true;
-  const lod = new THREE.LOD(); lod.name = 'galeria-plaza-props';
-  lod.addLevel(mesh, 0); lod.addLevel(new THREE.Object3D(), low ? 340 : 420);
+  const lod = goesAt(mesh, 'props'); lod.name = 'galeria-plaza-props';
   const g = new THREE.Group(); g.name = 'galeria-plaza-props';
   g.position.set(GALERIA_ORIGIN.x, 0, GALERIA_ORIGIN.z); g.rotation.y = GALERIA_TH;
   g.add(lod); g.userData.tris = geo.attributes.position.count / 3;
@@ -288,8 +288,7 @@ function buildShoppers(low: boolean): THREE.Group {
   };
   update(12);
   mesh.onBeforeRender = () => update(fixedTime ?? windClock.frozen ?? performance.now() / 1000);
-  const lod = new THREE.LOD(); lod.name = 'galeria-shoppers';
-  lod.addLevel(mesh, 0); lod.addLevel(new THREE.Object3D(), low ? 300 : 380);
+  const lod = goesAt(mesh, 'shoppers'); lod.name = 'galeria-shoppers';
   const g = new THREE.Group(); g.name = 'galeria-shoppers';
   g.position.set(GALERIA_ORIGIN.x, 0, GALERIA_ORIGIN.z); g.rotation.y = GALERIA_TH;
   g.add(lod); g.userData.tris = total / 3;

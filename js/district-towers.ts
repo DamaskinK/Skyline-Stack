@@ -14,6 +14,7 @@ import type { TowerBox } from './core/menu-crane.js';
 import { cityById } from './levels.js';
 import { plotOf } from './core/district.js';
 import { People } from './fx.js';
+import { drawTogether } from './low-batch.js';
 import { glowMats, farHazeMats } from './world.js';
 import type { BuildingTypeId, Plot, PlotStates, TowerShape } from './types.js';
 import { floorLook } from './core/tower-shape.js';
@@ -89,6 +90,7 @@ function realTower(plot: Plot, floors: number, x: number, y: number, z: number, 
   }
   if (top && (!shape || shape.crown)) { const crown = makeCrown(plot.buildingType, plot.id); crown.position.y = CFG.H / 2; top.add(crown); }
   const merged = mergeByMaterial(g); merged.position.set(x, y, z);
+  for (const m of merged.children) drawTogether(m as THREE.Mesh);       // S0033: a tower with special floors has up to 11 materials; on Low all towers are drawn together
   return merged;
 }
 

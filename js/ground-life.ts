@@ -10,6 +10,7 @@ import { windUniform, tickWind } from './vegetation.js';
 import { aniso } from './aniso.js';
 import { canvas2d, toTex } from './textures.js';
 import { settings } from './settings.js';
+import { rangeUniform } from './draw-ranges.js';
 
 const TILE = 2.6;                 // metres one tile of the grass texture covers
 const loader = new THREE.TextureLoader();
@@ -168,9 +169,9 @@ type Fade = { far: number; sway: number };
 /** Instanced vegetation material: vertex colours, an instance tint (`tintFrom` = lowest vertex height that takes the instance colour), wind sway growing with
  *  height and a distance limit that differs a little per instance (so the lawn thins out instead of ending on a line). */
 function growMaterial(o: Fade & { tintFrom?: number; side?: THREE.Side; flat?: boolean }): THREE.MeshStandardMaterial {
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: o.side ?? THREE.FrontSide, flatShading: !!o.flat });
+  const far = rangeUniform(o.far), m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: o.side ?? THREE.FrontSide, flatShading: !!o.flat });
   m.onBeforeCompile = (sh) => {
-    sh.uniforms.uWind = windUniform; sh.uniforms.uFar = { value: o.far };
+    sh.uniforms.uWind = windUniform; sh.uniforms.uFar = far;
     sh.vertexShader = 'uniform float uWind;\nuniform float uFar;\n' + sh.vertexShader
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         #ifdef USE_INSTANCING
