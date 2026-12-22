@@ -11,6 +11,9 @@
 // using 8-sample Halton(2, 3) subpixel jitter, 5-tap Catmull-Rom history lookup, YCoCg variance clipping, and gentle RCAS sharpening.
 import * as THREE from 'three';
 import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
+import { screenSegment, type ClipPoint } from './core/cable-screen.js';
+import { hazeU } from './haze.js';
+import { HAZE_AMOUNT_GLSL } from './core/haze-amount.js';
 
 export const TAA_JITTER_SAMPLES = 8;
 
@@ -41,6 +44,21 @@ export const TAA_CUT_FOV = 3;
 /** View distance (m) from which the shimmer memory sets in, and where it is in full force. */
 export const TAA_CALM_NEAR = 55;
 export const TAA_CALM_FAR = 75;
+/** S0030: colour of the crane cables on the finished picture (sRGB, 0..1). */
+export const TAA_CABLE_COLOR = [0.06, 0.065, 0.075] as const;
+
+/** S0030: the crane cables are not part of the temporally accumulated picture; the last pass draws them on top (at most this many segments). */
+export const TAA_CABLES = 6;
+
+/** S0030: things that move by themselves near the camera (the hook block, the carried block): at most this many. */
+export const TAA_MOVERS = 2;
+
+/** A rigid object and the box (its own coordinates) that holds what it draws. */
+export interface TaaMover {
+  readonly object: THREE.Object3D;
+  readonly min: THREE.Vector3;
+  readonly max: THREE.Vector3;
+}
 
 export interface Vec3Like {
   readonly x: number;
@@ -81,6 +99,12 @@ uniform sampler2D tCurrent;
 uniform sampler2D tHistory;
 uniform sampler2D tDepth;
 uniform mat4 uCurrToPrev;
+// S0030: the depth of a pixel inside the box of a mover is carried back by that object's own motion, not only the camera's (else the history smears the hook and the block)
+uniform mat4 uToLocal[${TAA_MOVERS}];      // current clip -> the mover's own coordinates
+uniform mat4 uMoverToPrev[${TAA_MOVERS}];  // current clip -> previous clip, for a point that moved with the mover
+uniform vec3 uMoverMin[${TAA_MOVERS}];
+uniform vec3 uMoverMax[${TAA_MOVERS}];
+uniform int uMoverCount;
 uniform vec2 uResolution;
 uniform vec2 uInvResolution;
 uniform float uFirst;
@@ -170,6 +194,12 @@ void main() {
   // Unjittered depth reprojection: current clip -> previous UV
   vec4 clip = vec4(vUv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0);
   vec4 prevClip = uCurrToPrev * clip;
+  for (int i = 0; i < ${TAA_MOVERS}; i++) {
+    if (i >= uMoverCount) break;
+    vec4 l = uToLocal[i] * clip;
+    vec3 q = l.xyz / l.w;
+    if (all(greaterThanEqual(q, uMoverMin[i])) && all(lessThanEqual(q, uMoverMax[i]))) prevClip = uMoverToPrev[i] * clip;
+  }
   vec2 prevUv = (prevClip.xy / max(prevClip.w, 1e-5)) * 0.5 + 0.5;
 
   bool valid = (prevClip.w > 1e-4)
@@ -248,8 +278,42 @@ precision highp float;
 
 uniform sampler2D tDiffuse;
 uniform vec2 uInvResolution;
+// S0030: the crane cables. One pixel wide and moving, they cannot be accumulated over frames: the history has no motion of theirs (depth and camera only) and the
+// clamp lets the background through, so a moving cable went pale and left a second one. They are drawn here, after the history, from their place in this frame.
+uniform sampler2D tDepth;
+uniform vec4 uCable[${TAA_CABLES}];       // x0, y0, x1, y1 in pixels
+uniform vec2 uCableW[${TAA_CABLES}];      // 1 / distance of the two ends
+uniform int uCableCount;
+uniform vec4 uCableBox;                   // pixels round all of them: elsewhere nothing to do
+uniform vec2 uNearFar;
+uniform vec2 uFog;
+uniform float uHzLook;                    // the haze of the air by the rule every material has (js/core/haze-amount.ts)
+uniform float uHzReach;
+uniform vec3 uHzAir;
+${HAZE_AMOUNT_GLSL}
+uniform vec3 uCableColor;
 
 varying vec2 vUv;
+
+// how much of this pixel the cables cover: one pixel of ink across the line (as the accumulated and sharpened 1 px line had), the same standing or moving
+float cableCover() {
+  vec2 p = gl_FragCoord.xy;
+  if (uCableCount == 0 || p.x < uCableBox.x || p.y < uCableBox.y || p.x > uCableBox.z || p.y > uCableBox.w) return 0.0;
+  float d = texture2D(tDepth, vUv).r;
+  float sceneZ = uNearFar.x * uNearFar.y / max(uNearFar.y - d * (uNearFar.y - uNearFar.x), 1e-4);
+  float cover = 0.0;
+  for (int i = 0; i < ${TAA_CABLES}; i++) {
+    if (i >= uCableCount) break;
+    vec2 a = uCable[i].xy, ab = uCable[i].zw - a;
+    float t = clamp(dot(p - a, ab) / max(dot(ab, ab), 1e-6), 0.0, 1.0);
+    float c = clamp(1.5 * (1.0 - length(p - a - ab * t)) - 0.25, 0.0, 1.0);
+    if (c <= 0.0) continue;
+    float z = 1.0 / mix(uCableW[i].x, uCableW[i].y, t);
+    if (z > sceneZ + 0.15) continue;      // behind something (the slings end on the roof of the block they carry)
+    cover = max(cover, c * (1.0 - hzAmount(z, uFog.x, uFog.y)));
+  }
+  return cover;
+}
 
 void main() {
   vec2 uvMin = 0.5 * uInvResolution;
@@ -271,7 +335,7 @@ void main() {
   vec3 sharp = (c + weight * (n + s + e + w)) / (1.0 + 4.0 * weight);
   sharp = clamp(sharp, max(vec3(0.0), mn - 0.04), min(vec3(1.0), mx + 0.04));
 
-  gl_FragColor = vec4(sharp, 1.0);
+  gl_FragColor = vec4(mix(sharp, uCableColor, cableCover()), 1.0);
 }`;
 
 export class TAAPass extends Pass {
@@ -296,6 +360,13 @@ export class TAAPass extends Pass {
   private readonly prevCamFwd = new THREE.Vector3();
   private readonly currCamFwd = new THREE.Vector3();
   private prevFov = 50;
+  private movers: readonly TaaMover[] = [];
+  private readonly moverWas = new WeakMap<THREE.Object3D, { frame: number; world: THREE.Matrix4 }>();
+  private readonly inv = new THREE.Matrix4();
+  private frame = 0;
+  private cables: THREE.LineSegments | null = null;
+  private fog: THREE.Fog | null = null;
+  private readonly clip = new THREE.Vector4();
 
   constructor(width: number, height: number) {
     super();
@@ -321,6 +392,11 @@ export class TAAPass extends Pass {
         tHistory: { value: null },
         tDepth: { value: null },
         uCurrToPrev: { value: new THREE.Matrix4() },
+        uToLocal: { value: Array.from({ length: TAA_MOVERS }, () => new THREE.Matrix4()) },
+        uMoverToPrev: { value: Array.from({ length: TAA_MOVERS }, () => new THREE.Matrix4()) },
+        uMoverMin: { value: Array.from({ length: TAA_MOVERS }, () => new THREE.Vector3()) },
+        uMoverMax: { value: Array.from({ length: TAA_MOVERS }, () => new THREE.Vector3()) },
+        uMoverCount: { value: 0 },
         uResolution: { value: new THREE.Vector2(this.width, this.height) },
         uInvResolution: { value: new THREE.Vector2(1 / this.width, 1 / this.height) },
         uFirst: { value: 1 },
@@ -339,6 +415,17 @@ export class TAAPass extends Pass {
       uniforms: {
         tDiffuse: { value: null },
         uInvResolution: { value: new THREE.Vector2(1 / this.width, 1 / this.height) },
+        tDepth: { value: null },
+        uCable: { value: Array.from({ length: TAA_CABLES }, () => new THREE.Vector4()) },
+        uCableW: { value: Array.from({ length: TAA_CABLES }, () => new THREE.Vector2()) },
+        uCableCount: { value: 0 },
+        uCableBox: { value: new THREE.Vector4() },
+        uNearFar: { value: new THREE.Vector2(0.5, 6000) },
+        uFog: { value: new THREE.Vector2(1e5, 2e5) },
+        uHzLook: hazeU.uHzLook,
+        uHzReach: hazeU.uHzReach,
+        uHzAir: hazeU.uHzAir,
+        uCableColor: { value: new THREE.Vector3(...TAA_CABLE_COLOR) },
       },
       vertexShader: FULLSCREEN_VERT,
       fragmentShader: TAA_RCAS_FRAG,
@@ -348,6 +435,63 @@ export class TAAPass extends Pass {
     });
 
     this.fsQuad = new FullScreenQuad(this.resolveMaterial);
+  }
+
+  /** The objects with a motion of their own for the next frame. */
+  setMovers(movers: readonly TaaMover[]): void {
+    this.movers = movers;
+  }
+
+  /** Call inside beginFrame, after the current matrices and before prevVP is overwritten. */
+  private placeMovers(): void {
+    const u = this.resolveMaterial.uniforms;
+    let n = 0;
+    this.frame++;
+    for (const m of this.movers) {
+      if (n >= TAA_MOVERS) break;
+      m.object.updateWorldMatrix(true, false);
+      let was = this.moverWas.get(m.object);
+      if (!was) this.moverWas.set(m.object, (was = { frame: -1, world: new THREE.Matrix4() }));
+      // seen in the frame before: its place then; new in the picture: the camera's motion alone is as good
+      if (was.frame === this.frame - 1 && !this.first) {
+        u.uToLocal.value[n].multiplyMatrices(this.inv.copy(m.object.matrixWorld).invert(), this.invCurrVP);
+        u.uMoverToPrev.value[n].multiplyMatrices(this.prevVP, was.world).multiply(u.uToLocal.value[n]);
+        u.uMoverMin.value[n].copy(m.min);
+        u.uMoverMax.value[n].copy(m.max);
+        n++;
+      }
+      was.frame = this.frame;
+      was.world.copy(m.object.matrixWorld);
+    }
+    u.uMoverCount.value = n;
+  }
+
+  /** The cables to draw over the accumulated picture in the next frame (the caller keeps them out of the scene picture), or null. */
+  setCables(lines: THREE.LineSegments | null, fog: THREE.Fog | null): void {
+    this.cables = lines;
+    this.fog = fog;
+  }
+
+  private placeCables(): void {
+    const u = this.sharpenMaterial.uniforms;
+    let n = 0, x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    if (this.cables) {
+      const at = this.cables.geometry.attributes.position as THREE.BufferAttribute;
+      const point = (i: number): ClipPoint => this.clip.set(at.getX(i), at.getY(i), at.getZ(i), 1).applyMatrix4(this.currVP).toArray() as unknown as ClipPoint;
+      for (let i = 0; i + 1 < at.count && n < TAA_CABLES; i += 2) {
+        const s = screenSegment(point(i), point(i + 1), this.width, this.height, this.resolveMaterial.uniforms.uNearFar.value.x);
+        if (!s) continue;
+        u.uCable.value[n].set(s.x0, s.y0, s.x1, s.y1);
+        u.uCableW.value[n].set(s.invW0, s.invW1);
+        x0 = Math.min(x0, s.x0, s.x1); y0 = Math.min(y0, s.y0, s.y1); x1 = Math.max(x1, s.x0, s.x1); y1 = Math.max(y1, s.y0, s.y1);
+        n++;
+      }
+    }
+    u.uCableCount.value = n;
+    u.uCableBox.value.set(x0 - 2, y0 - 2, x1 + 2, y1 + 2);
+    u.tDepth.value = this.resolveMaterial.uniforms.tDepth.value;
+    u.uNearFar.value.copy(this.resolveMaterial.uniforms.uNearFar.value);
+    if (this.fog) u.uFog.value.set(this.fog.near, this.fog.far); else u.uFog.value.set(1e5, 2e5);
   }
 
   /** Resets temporal history on the next frame (e.g. after resize or preset switch). */
@@ -388,6 +532,7 @@ export class TAAPass extends Pass {
     this.resolveMaterial.uniforms.tDepth.value = depthTexture;
     this.resolveMaterial.uniforms.uFirst.value = this.first ? 1 : 0;
     this.resolveMaterial.uniforms.uNearFar.value.set(camera.near, camera.far);
+    this.placeMovers();
 
     // Store current unjittered state for next frame's reprojection
     this.prevVP.copy(this.currVP);
@@ -433,6 +578,7 @@ export class TAAPass extends Pass {
 
     // Pass 2: Gentle RCAS sharpen from clean resolved historyWrite into composer writeBuffer / screen
     this.sharpenMaterial.uniforms.tDiffuse.value = this.historyWrite.texture;
+    this.placeCables();
     this.fsQuad.material = this.sharpenMaterial;
     renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer);
     this.fsQuad.render(renderer);

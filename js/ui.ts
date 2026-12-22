@@ -291,9 +291,12 @@ export function createUI(game: Game): GameUi {
   // The plot loader (S0006 22): between "Next plot" or the map's Play and the flight, instead of the plain dark veil. Plot name, city, plot number, goal, a blurred still of the plot
   // (js/plot-stills.ts), a progress bar and a hint, in the style of the boot loader (#plotLoader in index.html, css/style.css).
   const $pl = $('#plotLoader'), $plStill = $('#plStill'), $plFill = ($pl.querySelector('.bar i') as HTMLElement), $plBar = $pl.querySelector('.bar') as HTMLElement, $plHint = $('#plHint');
-  let plTimer = 0, plShown = 0, plHideAt = 0;
+  let plTimer = 0, plShown = 0, plHideAt = 0, plTip = 0;
   const plProgress = (p: number): void => { plShown = Math.max(plShown, p); $plFill.style.width = `${(plShown * 100).toFixed(0)}%`; $plBar.setAttribute('aria-valuenow', String(Math.round(plShown * 100))); };
   const plHint = (text: string): void => { $plHint.textContent = text; };
+  const plTips = (): void => { window.clearInterval(plTimer); plTimer = window.setInterval(() => { plTip = (plTip + 1) % S.bootHints.length; plHint(S.bootHints[plTip]); }, 2600); };
+  // a message that has to be read (a failed file): no tip replaces it while it is shown, the tips go on afterwards
+  async function plMessage(text: string, ms: number): Promise<void> { window.clearInterval(plTimer); plHint(text); await new Promise((r) => setTimeout(r, ms)); plTips(); }
   async function plotLoaderOn(cityId: string, plot: Plot): Promise<void> {
     const city = cityById(cityId) as Level, plots = (city.district as District).plots;
     const xmas = xmasWouldBe(settings.xmas), still = Stills.get(plot.id, xmas);   // S0027: the season of the scene about to load
@@ -302,8 +305,7 @@ export function createUI(game: Game): GameUi {
     $('#plName').textContent = plot.name; $('#plGoal').textContent = S.plotLoadGoal(plot.target);
     $plStill.style.backgroundImage = still ? `url(${still})` : ''; $plStill.classList.toggle('has', !!still);
     plShown = 0; plProgress(0); plHint(S.plotLoadSteps[0]);
-    let hi = Math.floor(Math.random() * S.bootHints.length);
-    window.clearInterval(plTimer); plTimer = window.setInterval(() => { hi = (hi + 1) % S.bootHints.length; plHint(S.bootHints[hi]); }, 2600);
+    plTip = Math.floor(Math.random() * S.bootHints.length); plTips();
     window.clearTimeout(plHideAt); $pl.hidden = false; $pl.classList.remove('off'); void $pl.offsetWidth; $pl.classList.add('on');
     await new Promise((r) => setTimeout(r, 380));
   }
@@ -315,8 +317,8 @@ export function createUI(game: Game): GameUi {
   async function loadPlotBehindLoader(level: string, pid: string): Promise<void> {
     try {
       const errors = await game.loadPlot(level, pid, (p) => plProgress(0.04 + p * 0.62));
-      if (errors.length) { plHint(S.filesFailed(errors.map((e: AssetError) => e.url.split('/').pop()).join(', '))); await new Promise((r) => setTimeout(r, 1800)); }
-    } catch (e) { plHint(S.loadFailed(e instanceof Error ? e.message : String(e))); await new Promise((r) => setTimeout(r, 2200)); }
+      if (errors.length) await plMessage(S.filesFailed(errors.map((e: AssetError) => e.url.split('/').pop()).join(', ')), 1800);
+    } catch (e) { await plMessage(S.loadFailed(e instanceof Error ? e.message : String(e)), 2200); }
   }
   async function runIntro(cityId: string, plot: Plot, came: Came, onStart?: () => void): Promise<void> {
     const city = cityById(cityId) as Level, plots = (city.district as District).plots;

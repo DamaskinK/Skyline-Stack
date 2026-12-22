@@ -380,6 +380,7 @@ Since S0009 02 every plot has the same distance, height and pitch; only the yaw 
 | `weather-look.ts` | What weather does to looks: snow on upward faces, wet ground, precipitation. Patches materials; must be the first game import in `main.ts`. | `updateLook`, `shownWeather`, `forceWeather`, `stormFlash`, `installWeatherPicker` | main, ui |
 | `blizzard.ts` | All falling snow in one draw call, moved on the GPU: the calm festive snow of Christmas Kosice and the blizzard of `snow` weather, snow blown off roofs, halos of lamps and cars. A look only. | `updateSnowfall`, `stormNow` | main |
 | `storm-shader.ts` | Shared uniforms of the blizzard and the haze curtains added to every lit material and the sky. | `stormU`, `STORM_GLSL`, `patchStorm` | blizzard, weather-look, world, post, vegetation |
+| `core/cable-screen.ts` | Places a crane cable in pixels for High's anti-aliasing (`js/taa.ts`), which draws the cables over its accumulated picture; the hook and the carried block get their own motion there (`setMovers`). | `screenSegment` | taa |
 | `core/blizzard.ts` | Pure rules: how much snow falls per weather and mode (`SNOWFALL` in `config.ts`), the gust level, the state of the storm. | `snowGoal`, `gustLevel`, `stepStorm`, `roofEdges` | blizzard |
 | `core/dayarc.ts` | Time of day as data: from start hour to end hour over the floors of a level. | `dayAt`, `arcProgress`, `DEFAULT_ARC` | main |
 | (inside `world.ts`) | Sky shader, sun, fog, clouds, night glow, hills; eases towards the weather's values. | `updateWorld`, `aimSun` | main |
