@@ -58,7 +58,7 @@ export const DIFFICULTY: Record<DifficultyId, Difficulty> = {
   },
   normal: {
     label: 'Normal', lives: 3, perfect: 0.08, good: 0.25, swingAmp: 1, swingSpeed: 1, wind: 1, sway: 1, slide: 1, score: 1,
-    desc: 'The intended balance. Weather starts to bite after floor 30.',
+    desc: 'The intended balance. Weather can turn after floor 10.',
     meters: { crane: 0.6, wind: 0.6, precision: 0.6, lives: 0.6 },
   },
   hard: {
