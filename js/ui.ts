@@ -12,7 +12,7 @@ import { BUILDING_TYPES, buildingTypeById } from './building-types.js';
 import { CFG, DIFFICULTY, BTYPES, WEATHER, TUTORIAL, specialFor } from './config.js';
 import { createTutorial } from './tutorial-ui.js';
 import { createStory } from './story-ui.js';
-import { NAME_KEY, settings, setSetting, gfx, pickPreset, setGfx, enterCustom, loadScores, addScore, resetScores, loadProgress, saveLastCity, loadCustomConfig, saveCustomConfig } from './settings.js';
+import { NAME_KEY, settings, setSetting, gfx, pickPreset, setGfx, enterCustom, loadScores, addScore, resetScores, loadProgress, saveLastCity, loadCustomConfig, saveCustomConfig, loadStorySeen } from './settings.js';
 import { CUSTOM_LOCATIONS, CUSTOM_WEATHERS, CUSTOM_TARGETS, buildCustomRunSpec, type CustomConfig, type CustomLocationId, type CustomWeatherId, type CustomTarget } from './core/custom.js';
 import { levelById, cityById, nextLevel, DISTRICT_CITIES, LEVELS } from './levels.js';
 import { landmarkSpots, plotOffset } from './level-scene.js';
@@ -29,6 +29,7 @@ import { showDistrictTowers, clearDistrictTowers } from './district-towers.js';
 import { Stills } from './plot-stills.js';
 import { loadDistrictProgress, isXmasUnlocked } from './settings.js';
 import { campaign, switchCampaign, takeGo } from './campaign.js';
+import { runAtStake, scoreAtStake, customAtStake } from './core/confirm.js';
 import { XMAS_GOAL } from './core/xmas-campaign.js';
 import type { XmasSetting } from './core/christmas.js';
 const XMAS_RESUME = 'skyline_xmas_resume';   // sessionStorage: the plot to start again after the reload for the Christmas setting
@@ -70,24 +71,38 @@ export function createUI(game: Game): GameUi {
   let xmasPending: XmasSetting | null = null;       // S0013 03: the Christmas setting waiting for the restart warning
   function xmasClose(): void { xmasPending = null; $('#xmasWarn').hidden = true; }
   // S0024: a run in progress is thrown away only after a question, in the look of the Christmas warning. One question at a time, Cancel has the focus.
-  // In the pause the question takes the place of the menu, so the keys and the mouse reach nothing else; in Settings it opens under its row.
-  let ask: { row: HTMLElement; opener: HTMLElement; act: () => void } | null = null;
+  // In the pause and on the result screen the question takes the place of the buttons, so the keys and the mouse reach nothing else; in Settings it opens under its row.
+  // S0032 01: the same question stands before an unsaved score, the seen story lines and the Custom graphics values.
+  let ask: { row: HTMLElement; opener: HTMLElement; hide: HTMLElement[]; act: () => void } | null = null;
   function askClose(cancel = false): void {
     if (!ask) return;
-    const { row, opener } = ask; ask = null; row.hidden = true; $('#sPause .menu').hidden = false;
+    const { row, opener, hide } = ask; ask = null; row.hidden = true; for (const el of hide) el.hidden = false;
     if (cancel) { Sfx.uiBack(); opener.focus({ preventScroll: true }); }
   }
-  function askLeave(what: 'Restart' | 'Quit' | 'Tutorial', row: HTMLElement, opener: HTMLElement, act: () => void): void {
+  function askFirst(row: HTMLElement, opener: HTMLElement, text: string, yes: string, act: () => void, hide: HTMLElement[] = []): void {
     askClose(); xmasClose();
-    if (game.state !== 'play' || !game.run?.landings) { act(); return; }   // no block placed yet: nothing to lose
-    ask = { row, opener, act };
-    (row.querySelector('.rl') as HTMLElement).textContent = UI[`pause.ask${what}${game.levelDef ? '' : 'Endless'}`];
-    (row.querySelector('[data-ask="yes"]') as HTMLElement).textContent = UI[`pause.yes${what}`];
-    $('#sPause .menu').hidden = row.id === 'pauseAsk'; row.hidden = false;
+    ask = { row, opener, act, hide };
+    (row.querySelector('.rl') as HTMLElement).textContent = text;
+    (row.querySelector('[data-ask="yes"]') as HTMLElement).textContent = yes;
+    for (const el of hide) el.hidden = true; row.hidden = false;
     (row.querySelector('[data-ask="no"]') as HTMLElement).focus(); Sfx.ui();
+  }
+  function askLeave(what: 'Restart' | 'Quit' | 'Tutorial', row: HTMLElement, opener: HTMLElement, act: () => void): void {
+    if (!runAtStake(game.state, game.run?.landings)) { askClose(); xmasClose(); act(); return; }   // no block placed yet: nothing to lose
+    askFirst(row, opener, UI[`pause.ask${what}${game.levelDef ? '' : 'Endless'}`], UI[`pause.yes${what}`], act, row.id === 'pauseAsk' ? [$('#sPause .menu')] : []);
+  }
+  function askScore(opener: HTMLElement, what: 'Menu' | 'Again', act: () => void): void {
+    if (!scoreAtStake(!game.levelDef, game.saved, game.lastResult?.score ?? 0)) { act(); return; }
+    askFirst($('#overAsk'), opener, UI[`over.ask${what}`], UI[`over.yes${what}`], act, [$('#saveForm'), $('#overActions')]);
   }
   for (const b of $$('[data-ask="no"]')) b.onclick = () => askClose(true);
   for (const b of $$('[data-ask="yes"]')) b.onclick = (e) => { if (e.detail > 1) return; const act = ask?.act; askClose(); act?.(); };   // the second click of a double click on the opener is no answer
+  // S0032 01: closing or reloading the tab loses a run with floors, so the browser asks with its own question. Not for the game's own reload.
+  let ownReload = false;
+  window.addEventListener('beforeunload', (e) => {
+    if (ownReload || !runAtStake(game.state, game.run?.landings)) return;
+    e.preventDefault(); e.returnValue = '';
+  });
   const screens = $$('.screen');
   // The menu screens sit over one fixed pre-rendered picture (#menuBg); the 3D city loads only when a plot starts. Other screens keep what shows.
   const MENU_SCREENS = new Set(['sTitle', 'sNew', 'sMap', 'sScores', 'sSettings', 'sHelp']);
@@ -148,7 +163,7 @@ export function createUI(game: Game): GameUi {
   let mx = NaN, my = NaN;
   for (const ev of ['pointermove', 'pointerdown'] as const) window.addEventListener(ev, (e) => { mx = e.clientX; my = e.clientY; }, { capture: true, passive: true });
   const still = (e: PointerEvent): boolean => Math.abs(e.clientX - mx) < 1 && Math.abs(e.clientY - my) < 1;
-  for (const b of $$('.mi, .card-opt, .chip-opt, .seg button, .tabs button')) b.addEventListener('pointerenter', (e) => { if (b.closest('#sPause') && still(e)) return; if (document.activeElement !== b) { b.focus({ preventScroll: true }); Sfx.ui(); } });
+  for (const b of $$('.mi, .card-opt, .chip-opt, .seg button, .tabs button')) b.addEventListener('pointerenter', (e) => { if (b.closest('#sPause, #sSettings, #sOver') && still(e)) return; if (document.activeElement !== b) { b.focus({ preventScroll: true }); Sfx.ui(); } });
 
   // ── new game (desktop: all sections on one page; phones <= 720px: 2-step mode choice -> Story / Districts or Custom Run + difficulty) ──
   type NewStep = 'choose' | 'story' | 'custom';
@@ -427,6 +442,7 @@ export function createUI(game: Game): GameUi {
   $('#xmasRestart').onclick = () => {
     const v = xmasPending; if (!v) return; xmasClose(); setSetting('xmas', v); Sfx.uiOk();
     try { if (game.mode === 'plot' && game.cityId && game.plotId) sessionStorage.setItem(XMAS_RESUME, JSON.stringify({ city: game.cityId, plot: game.plotId, diff: game.diffKey })); } catch { /* storage blocked: the menu comes back */ }
+    ownReload = true;   // the player just agreed to lose the run in the warning
     location.reload();
   };
   for (const seg of $$('.seg')) {
@@ -446,12 +462,14 @@ export function createUI(game: Game): GameUi {
   }
   // graphics: the preset row picks Low, Medium or High (fills the detail rows) or Custom; touching a detail row switches to Custom
   for (const b of $$('[data-preset] button')) b.onclick = () => {
-    const v = b.dataset.v as string; if (v === 'custom') enterCustom(); else pickPreset(v as QualityId);
-    Sfx.ui(); syncSettings();
+    const v = b.dataset.v as string;
+    const use = (): void => { if (v === 'custom') enterCustom(); else pickPreset(v as QualityId); Sfx.ui(); syncSettings(); };
+    if (v !== 'custom' && customAtStake(settings.custom, gfx())) { askFirst($('#graphicsAsk'), b, S.askPreset(b.textContent ?? ''), UI['set.yesPreset'], () => { use(); b.focus({ preventScroll: true }); }); return; }
+    askClose(); use();
   };
   for (const seg of $$('[data-gfx]')) for (const b of seg.querySelectorAll('button')) b.onclick = () => {
     const key = seg.dataset.gfx as keyof Gfx, v = b.dataset.v as string;
-    setGfx(key, (key === 'aa' ? v : +v) as never); Sfx.ui(); syncSettings();
+    askClose(); setGfx(key, (key === 'aa' ? v : +v) as never); Sfx.ui(); syncSettings();
   };
   const bindVol = (id: string, key: 'music' | 'sfx'): void => {
     const el = $<HTMLInputElement>(id), out = $(id + 'V');
@@ -568,8 +586,8 @@ export function createUI(game: Game): GameUi {
     stack = []; show('sTitle');
   }
   $('#btnQuit').onclick = () => askLeave('Quit', $('#pauseAsk'), $('#btnQuit'), () => { Sfx.uiBack(); toMenu(); });
-  $('#btnMenu').onclick = () => { Sfx.uiBack(); toMenu(); };
-  $('#btnAgain').onclick = restart;
+  $('#btnMenu').onclick = () => askScore($('#btnMenu'), 'Menu', () => { Sfx.uiBack(); toMenu(); });
+  $('#btnAgain').onclick = () => askScore($('#btnAgain'), 'Again', () => void restart());
   $('#btnPlotRetry').onclick = restart;
   // Next plot (S0005 03): the same flight as the map's Play button, from the plot just built to the next open one (or the next city's first).
   let nextRef: PlotRef | null = null;
@@ -598,11 +616,15 @@ export function createUI(game: Game): GameUi {
   const story = createStory(game);
   $('#btnTutorial').onclick = () => askLeave('Tutorial', $('#tutorialAsk'), $('#btnTutorial'), () => { Sfx.uiOk(); tutorial.replay(); void startGame('plot', settings.difficulty, TUTORIAL.cityId, TUTORIAL.plotId); });
   let storyArm: number | null = null;
-  $('#btnStory').onclick = () => {
+  const replayStory = (): void => {
     Sfx.uiOk(); story.replay();
     $('#btnStory').textContent = S.resetDone;
     if (storyArm) clearTimeout(storyArm);
     storyArm = window.setTimeout(() => { $('#btnStory').textContent = UI['set.storyReplay']; storyArm = null; }, 2000);
+  };
+  $('#btnStory').onclick = () => {
+    if (!loadStorySeen().seen.length) { askClose(); replayStory(); return; }   // nothing was seen yet: nothing to forget
+    askFirst($('#storyAsk'), $('#btnStory'), UI['set.askStory'], UI['set.storyReplay'], () => { replayStory(); $('#btnStory').focus({ preventScroll: true }); });
   };
   const ui: GameUi = {
     show, toMenu,

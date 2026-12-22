@@ -244,6 +244,7 @@ Paths are relative to `js/`.
 | `core/district.ts` | District rules: plot requirements, residents per floor, view and skyline bonuses, totals, goal. | `resultCounts`, `plotStars`, `towerResidents`, `towerBonuses`, `districtTotals`, `nextPlot`, `goalReached` | game, district-map, district-towers, core/bot |
 | `core/district-progress.ts` | Saved progress per city and plot as pure functions. | `sanitizeDistrict`, `recordCityPlot`, `cityProgress`, `migrateFromLevels` | settings, game, ui, story-ui |
 | `core/custom.ts` | Custom mode: chosen plot, weather, floor target; makes the run spec. | `sanitizeCustom`, `buildCustomRunSpec`, `CUSTOM_LOCATIONS` | game, settings, ui |
+| `core/confirm.ts` | When the menus ask before something is lost: a run with floors, an unsaved Endless score, Custom graphics values. | `runAtStake`, `scoreAtStake`, `customAtStake` | ui |
 | `core/bot.ts` | A seeded balance bot that plays a run through public input only. Tests only. | `playPlot`, `playDistrict`, `mulberry32` | balance tests |
 
 ### 4.2 Physics and blocks, crane and input

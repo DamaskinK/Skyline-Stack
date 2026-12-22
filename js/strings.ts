@@ -73,6 +73,10 @@ export const UI: Record<string, string> = {
   'pause.yesRestart': 'Restart', 'pause.yesQuit': 'Quit', 'pause.yesTutorial': 'Start', 'pause.cancel': 'Cancel',
   'plot.next': 'Next plot', 'plot.toMap': 'Back to district map', 'plot.retry': 'Retry',
   'over.record': 'New record', 'over.name': 'Your name for the high scores', 'over.save': 'Save', 'over.menu': 'Menu',
+  // S0032 01: the questions before something else is lost: an unsaved score, the seen story lines, the Custom graphics values (`S.askPreset`).
+  'over.askMenu': 'Back to the menu? Your score is not saved.', 'over.askAgain': 'Play again? Your score is not saved.',
+  'over.yesMenu': 'Leave', 'over.yesAgain': 'Play again',
+  'set.askStory': 'Replay the story? The game forgets which lines you have seen.', 'set.yesPreset': 'Switch',
 
   'hud.score': 'Score', 'hud.residents': 'Residents', 'hud.floor': 'Floor', 'hud.wind': 'Wind', 'hud.stability': 'Stability',
   'hud.slowmo': 'Slow-mo', 'hud.slowmoKey': '[Shift]', 'hud.anchor': 'Anchor', 'hud.anchorKey': '[A]', 'hud.steady': 'Steady', 'hud.steadyKey': '[S]', 'hud.next': 'Next',
@@ -363,6 +367,7 @@ export const S = {
 
   // settings
   resetConfirm: 'Sure? Click again', resetDone: 'Done',
+  askPreset: (preset: string): string => `Switch to ${preset}? Your Custom graphics values are lost.`,
   muteOn: 'Mute sound', muteOff: 'Unmute sound',
 
   // scores
