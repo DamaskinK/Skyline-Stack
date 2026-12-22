@@ -1,6 +1,6 @@
 // S0018 01: screenshots for the semester-project documentation (docs/dokumentacia/img/), taken from the running game.
 // Each scene starts a fresh page with its own saved state, so the scenes can be run one at a time.
-//   node tests/browser/s18-doc-shots.mjs [menus|xmas|story|play|weather|custom|finale|errors|quality|all] [--app URL] [--out dir]
+//   node tests/browser/s18-doc-shots.mjs [menus|xmas|story|play|result|weather|custom|finale|errors|quality|all] [--app URL] [--out dir]
 // Needs the game served (node scripts/serve.mjs . 8056). Uses the system Chrome with the Metal ANGLE backend (real GPU), High quality, 1280x720.
 import { chromium } from 'playwright';
 import { mkdirSync } from 'node:fs';
@@ -37,7 +37,7 @@ async function open(seed, query = '', { wait = true, vp = { width: 1280, height:
 }
 const shot = async (page, name, ms = 500, clip) => { if (ms) await page.waitForTimeout(ms); await page.screenshot({ path: join(out, `${name}.jpg`), type: 'jpeg', quality: 88, ...(clip ? { clip } : {}) }); console.log(`shot ${name}`); };
 const frames = (page, n = 3) => page.evaluate((k) => new Promise((r) => { let i = 0; const f = () => (++i >= k ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); }), n);
-// a bot that drops the block when it hangs over the tower top (tol in metres); bad = drops far off to lose lives
+// a bot that drops the block when it hangs over the tower top (tol in metres); bad = drops so far off that the block slides down and costs a life
 const botOn = (page, tol = 0.15, bad = false) => page.evaluate(([tol, bad]) => {
   clearInterval(window.__bot);
   window.__bot = setInterval(() => {
@@ -46,7 +46,7 @@ const botOn = (page, tol = 0.15, bad = false) => page.evaluate(([tol, bad]) => {
     const dt = last ? (now - last.t) / 1000 : 0, vx = dt > 0 ? (b.x - last.x) / dt : 0, vz = dt > 0 ? (b.z - last.z) / dt : 0;
     const top = T.n ? T.top() : { x: T.bx, z: T.bz }, lead = bad ? 0 : 0.35 * 0.48;
     const d = Math.max(Math.abs(b.x + vx * lead - top.x), Math.abs(b.z + vz * lead - top.z));
-    if (bad ? d > 4.2 : d < tol) g.drop();
+    if (bad ? d > 2.3 : d < tol) g.drop();   // over half a block off slides down (2 m)
   }, 8);
 }, [tol, bad]);
 const botOff = (page) => page.evaluate(() => clearInterval(window.__bot));
@@ -134,7 +134,8 @@ const SCENES = {
     await page.keyboard.press('Space');
     await shot(page, 'u13-briefing', 900);
     for (let k = 0; k < 8; k++) { await nextLine(page); if (/^First job: Terasa/.test((await lineOf(page)) ?? '')) break; }
-    await page.keyboard.press('Space'); await shot(page, 'u13b-briefing-terasa', 900);
+    for (let was = '', now = null; was !== now;) { was = now; await page.waitForTimeout(700); now = await lineOf(page); }   // the line is typed to its end
+    await shot(page, 'u13b-briefing-terasa', 0);
     for (let k = 0; k < 8; k++) { await nextLine(page); if (/^Now the controls/.test((await lineOf(page)) ?? '')) break; }
     for (let k = 0; k < 3; k++) await nextLine(page);
     await shot(page, 'u14-tutorial', 1200);
@@ -169,6 +170,10 @@ const SCENES = {
     await shot(page, 'u19-freecam', 600);
     await page.keyboard.press('KeyF'); await page.waitForTimeout(1200);
     await page.keyboard.press('KeyP'); await page.waitForSelector('#sPause:not([hidden])'); await shot(page, 'u20-pause');
+    // S0024: a run with a placed block is thrown away only after a question
+    await page.click('#btnRestart'); await page.waitForSelector('#pauseAsk:not([hidden])'); await shot(page, 'u20b-pause-ask', 400);
+    ok(/^Restart this level\?/.test(await page.textContent('#pauseAskText')), `Restart asks first: ${await page.textContent('#pauseAskText')}`);
+    await page.click('#pauseAsk [data-ask="no"]'); await page.waitForSelector('#btnRestart:visible');
     // the Christmas setting changed during a run asks before it restarts the level
     await page.click('#sPause [data-go="sSettings"]'); await page.waitForSelector('#sSettings:not([hidden])');
     await page.click('[data-set="xmas"] [data-v="on"]'); await page.waitForSelector('#xmasWarn:not([hidden])');
@@ -176,10 +181,11 @@ const SCENES = {
     await shot(page, 'u27-xmas-warn', 300);
     await page.click('#xmasCancel'); await page.keyboard.press('Escape'); await page.waitForSelector('#sPause:not([hidden])');
     await page.click('#btnResume'); await page.waitForTimeout(500);
-    await botOn(page, 0.1);
+    await botOn(page, 0, true);   // lost on purpose: the result of a plot that does not count
     await page.waitForSelector('#sPlot:not([hidden])', { timeout: 240000 });
     await botOff(page);
-    await shot(page, 'u21-plot-result', 1500);
+    await shot(page, 'u21b-plot-failed', 1500);
+    ok(/not counted/i.test(await page.textContent('#plotTitle')), `plot not counted: ${await page.textContent('#plotTitle')}`);
     await done(o, 'play');
   },
   // a plot built to its target on Easy: the result screen of a counted plot
@@ -200,7 +206,7 @@ const SCENES = {
   },
   // the weather looks on one plot
   async weather() {
-    const o = await open({ store: { skyline_story_v1: { v: 1, seen: ['prologue'] } } }, '?story=0&tutorial=0');
+    const o = await open({ settings: { difficulty: 'easy' }, store: { skyline_story_v1: { v: 1, seen: ['prologue'] } } }, '?story=0&tutorial=0');
     const { page } = o;
     await toMap(page);
     await page.click('[data-play="terasa"]');
@@ -211,7 +217,8 @@ const SCENES = {
     for (const k of ['rain', 'snow', 'storm', 'fog']) {
       await page.evaluate((k) => window.__weather.set(k), k);
       await page.waitForTimeout(2500);
-      await shot(page, `u22-weather-${k}`, 200);
+      if (k === 'snow') await page.waitForFunction(() => window.__storm.gust > 0.85 && window.__storm.storm > 0.95, null, { timeout: 60000, polling: 50 });   // S0022: the blizzard at a gust
+      await shot(page, `u22-weather-${k}`, k === 'snow' ? 0 : 200);
     }
     await page.evaluate(() => window.__weather.set(null));
     await done(o, 'weather');
@@ -242,9 +249,9 @@ const SCENES = {
       await page.waitForFunction(() => window.__game.finale, null, { timeout: 180000 });
       const dur = await page.evaluate(() => window.__game.finale.dur);
       const setT = async (t) => { await page.evaluate((tt) => { window.__game.finale.t = tt; }, t); await frames(page, 3); };
-      if (xm) { await setT(dur - 12); await shot(page, 'u25-finale-xmas', 1500); }
+      if (xm) { await setT(72); await shot(page, 'u25-finale-xmas', 1500); }
       else {
-        await setT(18); await shot(page, 'u24-finale', 1200);
+        await setT(72); await shot(page, 'u24-finale', 1500);   // low over a tower the player built, long shadows
         // the credits block with the About lines
         let found = false;
         for (let t = 10; t < dur && !found; t += 2) {
@@ -264,7 +271,7 @@ const SCENES = {
     await toMap(page);
     await page.click('[data-play="terasa"]');
     await page.waitForFunction(() => /did not load|Could not load/.test(document.getElementById('plHint').textContent), null, { timeout: 120000 }).catch(() => {});
-    await shot(page, 'u28-load-error', 100);
+    await shot(page, 'u28-load-error', 0);   // at once: the next tip replaces the message
     ok(/did not load|Could not load/.test(await page.textContent('#plHint')), `load error is named: ${await page.textContent('#plHint')}`);
     o.errors.length = 0;
     await done(o, 'errors');

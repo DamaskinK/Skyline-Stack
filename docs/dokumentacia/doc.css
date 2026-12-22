@@ -46,12 +46,12 @@ kbd { border: 0.5pt solid #888; border-radius: 1mm; padding: 0 1mm; background: 
 
 /* ── contents and list of figures with dot leaders ── */
 .toc { list-style: none; padding: 0; margin: 0; }
-.toc li { display: flex; align-items: baseline; margin: 0 0 0.6mm; }
+.toc li { display: flex; align-items: baseline; margin: 0 0 0.2mm; }
 .toc li a { flex: 0 1 auto; }
 .toc li::after { content: none; }
 .toc .dots { flex: 1; border-bottom: 0.8pt dotted #777; margin: 0 1.5mm; transform: translateY(-1mm); }
 .toc .pg { flex: 0 0 auto; min-width: 6mm; text-align: right; }
-.toc .l1 { font-weight: bold; margin-top: 1.4mm; }
+.toc .l1 { font-weight: bold; margin-top: 1mm; }
 .toc .l2 { padding-left: 6mm; }
 .toc .l3 { padding-left: 12mm; font-size: 10pt; }
 
