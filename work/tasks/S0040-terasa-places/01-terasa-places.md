@@ -7,7 +7,7 @@ Reported by the developer from the free camera at Terasa (High), pictures 8 to 1
 - [x] A. One arm of a junction has one straight crossing, its parts in line on both sides of the median, the stop line parallel to it
 - [x] B. Ground at Galeria: one owner for every patch, the same picture near and far
 - [x] C. Ground at the Magistrat: the light stone square is complete
-- [ ] D. Draw distance: benches, lamps, flags, banners and bikes stay in sight from the plot, the free camera and the approach
+- [x] D. Draw distance: benches, lamps, flags, banners and bikes stay in sight from the plot, the free camera and the approach
 
 ## Comments
 
@@ -54,3 +54,50 @@ The limits are as they were, the seeds are now 1, 3, 5 (Hlavna south) and 1, 2, 
 
 Left: a generated house stands in the loading bay behind Galeria (plot frame about 325, -205), it was there before. The thin dark line and the change of tone in the lawns along the
 borders of the tiles (S0033, fourth row of its picture) come from something else and are not looked into.
+
+### D. Draw distance
+
+Causes, in the order of what they did:
+
+1. `js/main.ts` moved the city tiles after the camera of the game and only then put the free camera in place: in the free camera the tiles, their kerbs and paint showed round the tower,
+   not round the viewer. Now they follow the free camera, as far as in a flight.
+2. The tiles had no street furniture at all, and Galeria lies half outside the square of the plot. `js/city-furniture.ts` now draws it from `corridor/furniture.json` (353 KB): 1510
+   benches, 1031 bins, 613 bollards, 420 bike racks with their bikes, 943 planters, 88 kiosks, 17 shelters, 355 signs, 1104 lamps, 497 heads of traffic lights, 240 tram poles, 1085
+   bushes, 5698 hedge pieces, 6803 parked cars; one instanced mesh per kind, chosen by range when the camera has moved 20 m. Not on Low.
+3. Every module had a range of its own. They are one table now, `js/core/draw-range.ts`; the "Draw distance" row of Custom picks its column (long: High, medium: Medium, short: Short),
+   live, without building the scene again.
+
+| What | before (High / Medium / Low) | High | Medium | Low | Custom short |
+|---|---|---|---|---|---|
+| City tiles, streets and houses | 900 / 800 / 650 | 1200 | 900 | 650 | 650 |
+| their kerbs and paint | 700 / 500 / 0 | 1000 | 650 | 0 | 400 |
+| City tiles in a flight and in the free camera | 1250 / 1050 / 650 | 1250 | 1050 | 650 | 800 |
+| their kerbs and paint | 950 / 700 / 0 | 1050 | 750 | 0 | 500 |
+| Lamps, signals, shelters, kiosks, signs, poles of the tiles | none | 1200 | 700 | none | 400 |
+| Benches, bins, bikes, planters, bushes, parked cars of the tiles | none | 700 | 400 | none | 220 |
+| Furniture, flags and flower boxes on the plaza of Galeria | 420 / 420 / 340 | 6000 | 2500 | 340 | 600 |
+| Shoppers at Galeria | 380 / 380 / 300 | 1000 | 650 | 300 | 380 |
+| The game on the court of Kulturpark | 170 | 700 | 350 | 170 | 170 |
+| Lit lamps of the traffic lights (now shrink away) | 150 / 150 / 100 | 420 | 260 | 100 | 150 |
+| Blades, flowers, shrubs of the lawns | 85, 55, 140 / 65, 42, 110 / 40, 28, 70 | x 1.8 | x 1.4 | x 1 | x 1 |
+| Levels of the landmark models | see below | x 3.5 | x 2 | x 1 | x 1 |
+
+Levels of the models before (level 1 / level 2, m): Galeria and its car park 250 / 600, Trade center and police 220 / 500, Magistrat 300 / 650, cathedral 150 / 380, theatre 160 / 400,
+Urban tower 130 / 320, St Michael 120 / 300, Immaculata 90 / 220, fountain 70 / 180, casino 220 / 600, Dargov 300 / 700, Duett and CSOB 260 / 650, Urban mall 250 / 600, Kulturpark 120 / 350,
+its halls 110 to 130 / 300 to 340, Business centre 230 / 560, court 210 / 500, arena 230 / 520, Business centre 3 210 / 500, Aupark 300 / 700, Osloboditelov 120 / 300. A level costs the same draw
+calls as the next, so the stretch costs triangles only.
+
+Not changed: furniture and trees of the plot itself (no range, always on), cars change their level at 80 / 55 / 0 m, the ties of the canopy at Kulturpark at 55 / 40 m (S0026, against
+flicker), the light garlands and the sleigh of Christmas (simpler mesh from 150 m, never gone), the far plane (`draw`).
+
+Measured (before is 3eee98a):
+
+| | before | after |
+|---|---|---|
+| High, most draw calls in play, tower of 30, five plots | 876 | 892 |
+| High, most draw calls in the ten flights | 851 | 877 |
+| High, free camera at Terasa and Kulturpark, 1920 x 1080, p90 of the frame time | 11.1 to 11.6 ms | 11.6 to 13.1 ms |
+
+Still missing beyond the plot: trees there are the simple ones of the far city, no walkers, moving cars or trams, no blades on the lawns, no lit lamps in the traffic lights, no
+shadows of the furniture. The draw calls would allow
+part of it; what it costs to build and to simulate was not tried.

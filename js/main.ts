@@ -197,8 +197,8 @@ function render(rdt: number) {
   }
   camera.lookAt(camLook);
   camera.updateMatrixWorld();
-  CityTiles.update(camera.position, game.intro ? 'flight' : game.finale ? 'finale' : 'play', sight);      // S0016: the city corridor builds in the background and shows round the camera
   FreeCam.update(rdt); FreeCam.apply(camera, rdt, camLook);   // the free camera (S0006 30) replaces the game pose, or blends back to it
+  CityTiles.update(camera.position, game.intro ? 'flight' : game.finale ? 'finale' : 'play', FreeCam.active ? 1 : sight);      // S0016: the city corridor builds in the background and shows round the camera; S0040: round the free camera too (it followed the game's), as far as in a flight
   { const near = nearPlane(camera.position.y, FreeCam.active); if (camera.near !== near) { camera.near = near; camera.updateProjectionMatrix(); } }   // S0026: finer depth from high up
   CasinoTrip.syncButton(game);
   const focus = FreeCam.active ? FreeCam.focus : camLook;

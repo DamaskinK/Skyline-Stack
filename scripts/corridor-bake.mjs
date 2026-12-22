@@ -112,6 +112,9 @@ export { LEVELS } from './js/levels.ts';`,
   const jz = plots.find((p) => p.id === 'juzna'), shift = (o, dx, dz) => o.roads.forEach((r) => { r.p = r.p.map((v, i) => (i % 2 ? v + dz : v + dx)); });
   shift(zone, -jz.x, -jz.z); trimJuzna(zone); shift(zone, jz.x, jz.z);
   const base = K.evenWidths({ ...zone, half: 1e5 });
+  // S0040: the bus stops are in the extracts of the plots only
+  const busStops = plots.flatMap((p) => { const f = path.join(dir, '..', 'plots', `${p.id}.json`); return fs.existsSync(f) ? (JSON.parse(fs.readFileSync(f, 'utf8')).busStops || []).map((b) => ({ ...b, p: [b.p[0] + p.x, b.p[1] + p.z], ...(b.sp ? { sp: [b.sp[0] + p.x, b.sp[1] + p.z] } : {}) })) : []; });
+  console.log(`bus stops: ${busStops.length}`);
   fs.mkdirSync(dir, { recursive: true });
   const index = { v: 3, q: Q, source: 'OpenStreetMap contributors, ODbL', frame: 'city frame: metres, x east, z south, origin = the city site', grid: K.GRID, plots: plots.map((p) => ({ id: p.id, x: r2(p.x), z: r2(p.z) })), plotHalf: PLOT_HALF, tiles: [] };
   const plotMask = (pts) => { let m = 0; plots.forEach((p, k) => { for (let i = 0; i < pts.length; i += 2) if (Math.abs(pts[i] - p.x) < PLOT_HALF && Math.abs(pts[i + 1] - p.z) < PLOT_HALF) { m |= 1 << k; break; } }); return m; };
@@ -128,12 +131,12 @@ export { LEVELS } from './js/levels.ts';`,
       parking: polys(base.parking || []), buildings: polys(base.buildings), parks: polys(base.parks), water: polys(base.water), names: [],
       crossings: (base.crossings || []).filter((c) => inBox(C, c.p[0], c.p[1])).map((c) => ({ ...c, p: to(c.p) })),
       signals: (base.signals || []).filter((c) => inBox(C, c.p[0], c.p[1])).map((c) => ({ ...c, p: to(c.p) })),
-      routes: [], busStops: [], busLines: [],
+      routes: [], busStops: busStops.filter((b) => inBox(C, b.p[0], b.p[1])).map((b) => ({ ...b, p: to(b.p), ...(b.sp ? { sp: to(b.sp) } : {}) })), busLines: [],
     };
     if (!osm.roads.length && !osm.buildings.length) continue;
     const sites = K.nearRingSites('kosice', O);
     const plan = K.planNearRing(osm, {
-      towers: plots.map((p) => ({ x: p.x - O.x, z: p.z - O.z, r: K.TOWER_R })), landmarks: sites.landmarks, lots: sites.lots, ground: sites.ground, modelParks: K.modelParkRings('kosice', O),
+      towers: plots.map((p) => ({ x: p.x - O.x, z: p.z - O.z, r: K.TOWER_R })), landmarks: sites.landmarks, lots: sites.lots, ground: sites.ground, tile: true, modelParks: K.modelParkRings('kosice', O),
       paved: K.pavedRings('kosice', O), trims: K.buildingTrims('kosice', O), woods: K.woodRings('kosice', O), square: K.squareSpec('kosice', O),
       // S0033 03: where a tile and its neighbours, or a tile and a near ring (it hands over EXTRACT_CUT inside PLOT_HALF, and what lies between is cut off in its extract), must decide alike about the ends of pavements
       keep: {

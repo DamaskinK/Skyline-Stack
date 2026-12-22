@@ -80,7 +80,7 @@ const hops: [string | null, string][] = [
 ];
 
 describe('chunks a flight needs', () => {
-  const R = CITY_TILES.view.high, H = CITY_TILES.plotHalf;
+  const R = RANGES.view.high, H = CITY_TILES.plotHalf;
   for (const [a, b] of hops) it(`${a ?? 'menu'} -> ${b}: every ground point of the zone within the view distance of the camera, outside the plot square, is in a needed chunk`, () => {
     const f = flightOf(a, b), o = off(b), path = f.path.map((q) => ({ x: q[0] + o.x, z: q[2] + o.z })), need = new Set(chunksNear(path, R));
     expect(need.size).toBeGreaterThan(0); expect(need.size).toBeLessThanOrEqual(chunkCount());
@@ -105,6 +105,7 @@ describe('chunks a flight needs', () => {
 
 // ── slicing flat layers to a grid (the relief is laid on per vertex, so a big triangle must not span cells) ──
 import { gridSlice } from '../../js/core/city-tiles.js';
+import { RANGES } from '../../js/core/draw-range.js';
 describe('gridSlice', () => {
   const big = { pos: [-3, 0.03, -2, 31, 0.03, 4, 7, 0.03, 29], nor: [0, 1, 0, 0, 1, 0, 0, 1, 0], uv: [-3, -2, 31, 4, 7, 29], col: [] as number[] };
   it('keeps the area and leaves every piece inside one cell of the grid, with the uv carried along', () => {

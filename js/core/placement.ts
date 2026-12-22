@@ -561,7 +561,7 @@ export function trimCorners(osm: OsmExtract, pts: number[]): OsmExtract {
   }) };
 }
 
-export function planNearRing(osm000: OsmExtract, opts: { towers?: Circle[]; landmarks?: Ring[]; modelParks?: Ring[]; paved?: Ring[]; trims?: number[]; woods?: Ring[]; square?: SquareSpec | null; hide?: Set<string> | null; lots?: Ring[]; ground?: SiteGround; keep?: { edge: (x: number, z: number) => boolean; line: (x: number, z: number) => boolean } } = {}): Plan {      // keep: where the ends of pavements are left alone (js/core/walk-ends.ts Ground; absent: along the border of the extract)
+export function planNearRing(osm000: OsmExtract, opts: { towers?: Circle[]; landmarks?: Ring[]; modelParks?: Ring[]; paved?: Ring[]; trims?: number[]; woods?: Ring[]; square?: SquareSpec | null; hide?: Set<string> | null; lots?: Ring[]; ground?: SiteGround; tile?: boolean; keep?: { edge: (x: number, z: number) => boolean; line: (x: number, z: number) => boolean } } = {}): Plan {      // keep: where the ends of pavements are left alone (js/core/walk-ends.ts Ground; absent: along the border of the extract); tile: a city tile (S0040): its furniture has no site to stay near to and no budget of a plot
   const yard = opts.ground, isles = yard?.islands ?? [];
   const osm00: OsmExtract = opts.lots?.length ? { ...osm000, ...(isles.length ? { parks: [...osm000.parks.filter((g) => !liesIn(g.p, opts.lots as Ring[], 0)), ...isles.map((p) => ({ k: 'park' as const, p }))] } : {}), parking: [...(osm000.parking ?? []), ...opts.lots.map((p) => ({ p, pk: 'surface' }))] } : osm000;      // S0008 07: car parks a landmark model leaves to the plan
   const osmBase = carvePassages(trimCorners(stopBays(evenWidths(osm00)), opts.trims || [])).osm, towers = opts.towers || [], lms = opts.landmarks || [], kept = keptBuildings(osmBase, towers, lms);
@@ -713,7 +713,7 @@ export function planNearRing(osm000: OsmExtract, opts: { towers?: Circle[]; land
       for (let s = acc; s < l; s += gap) {
         const x = x0 + tx * s, z = z0 + tz * s, side = (Math.floor(x * 7 + z * 3) & 1) ? 1 : -1, off = r.w / 2 + (profiled(r) ? WALK_OFF + 0.3 : 1.2);   // on the sidewalk, beyond kerb and bike lane (S0004 18)
         const lx = x + nx * off * side, lz = z + nz * off * side;
-        if (plan.lamps.length < 40 && bbIn(lx, lz, 8) && !clearPlaza(lx, lz) && solidFree('lamp', lx, lz)) plan.lamps.push([lx, 0.03, lz, Math.atan2(-nx * side, -nz * side)]);
+        if (plan.lamps.length < (opts.tile ? 1e3 : 40) && bbIn(lx, lz, 8) && !clearPlaza(lx, lz) && solidFree('lamp', lx, lz)) plan.lamps.push([lx, 0.03, lz, Math.atan2(-nx * side, -nz * side)]);
         const t = hash(x, z);
         if (!roads && t < 0.7 && carN < 120 && r.w >= 5.5) {
           const cx = x + tx * 9 - nx * (r.w / 2 - 1.3) * side, cz = z + tz * 9 - nz * (r.w / 2 - 1.3) * side, crot = rot + (t < 0.27 ? 0 : Math.PI);
@@ -729,7 +729,7 @@ export function planNearRing(osm000: OsmExtract, opts: { towers?: Circle[]; land
   plan.cars = order.map((i) => plan.cars[i]); plan.carKinds = order.map((i) => plan.carKinds[i]);
 
   planWalkRoutes(osm, plan);
-  planStreetLife(osm, plan, bbIn, clearPlaza, solidFree, opts.hide);
+  planStreetLife(osm, plan, bbIn, clearPlaza, solidFree, opts.hide, opts.tile);
   planStreetTrees(osm, plan, bbIn, clearPlaza, solidFree);
   planRoutes(osm, plan);
   plan.surface = streetSurface(plan); plan.detail.kerbs = plan.surface.kerbs;      // S0029: the kerbs follow the outline of the asphalt as it is drawn
@@ -1211,15 +1211,15 @@ export function bedKerbFills(beds: { p: Line; paved: boolean }[], roads: OsmRoad
 
 // ── street furniture, shops, cafe terraces, musicians ──
 function planStreetLife(osm: OsmExtract, plan: Plan, bbIn: (x: number, z: number, m?: number) => boolean, clearPlaza: (x: number, z: number) => boolean,
-  free: (kind: Kind, x: number, z: number, rot?: number, own?: number, ring?: Ring) => boolean, hide?: Set<string> | null): void {
+  free: (kind: Kind, x: number, z: number, rot?: number, own?: number, ring?: Ring) => boolean, hide?: Set<string> | null, tile = false): void {
   const { site } = plan;
   const Y = 0.05;
-  const walks = osm.roads.filter((r) => (r.k === 'walk' || r.k === 'path') && !r.bike).map((r) => ({ r, d: dOf(r.p), len: lineLen(r.p) })).filter((o) => o.len > 25 && o.d < 200).sort((a, b) => a.d - b.d);
+  const walks = osm.roads.filter((r) => (r.k === 'walk' || r.k === 'path') && !r.bike).map((r) => ({ r, d: dOf(r.p), len: lineLen(r.p) })).filter((o) => o.len > 25 && (tile || o.d < 200)).sort((a, b) => a.d - b.d);
   const KINDS = ['bench', 'bin', 'planter', 'bench', 'rack', 'bollard', 'bin', 'bench', 'planter'] as const;
   const { items, benches, sit, stand } = plan;
   let idx = 0, kiosks = 0;
   for (const { r } of walks) {
-    if (items.bin.length + benches.length > 150) break;
+    if (!tile && items.bin.length + benches.length > 150) break;
     let acc = 8 + hash(r.p[0], r.p[1]) * 10;
     for (let i = 0; i + 3 < r.p.length; i += 2) {
       const x0 = r.p[i], z0 = r.p[i + 1], dx = r.p[i + 2] - x0, dz = r.p[i + 3] - z0, l = Math.hypot(dx, dz); if (l < 1) continue;
@@ -1280,7 +1280,7 @@ function planStreetLife(osm: OsmExtract, plan: Plan, bbIn: (x: number, z: number
   // bus stops and street signs on streets (no real stops in the extract: three made-up ones, as before)
   let stops = osm.busStops ? 3 : 0, signs = 0;
   for (const r of osm.roads.filter((q) => q.k === 'street' && q.w >= 6)) {
-    const d = dOf(r.p); if (d < 25 || d > 190) continue;
+    const d = dOf(r.p); if (d < 25 || (!tile && d > 190)) continue;
     for (let i = 0; i + 3 < r.p.length; i += 2) {
       const x0 = r.p[i], z0 = r.p[i + 1], dx = r.p[i + 2] - x0, dz = r.p[i + 3] - z0, l = Math.hypot(dx, dz); if (l < 30) continue;
       const tx = dx / l, tz = dz / l, nx = -tz, nz = tx, side = hash(x0, z0) < 0.5 ? 1 : -1, off = r.w / 2 + 2.2;
@@ -1289,7 +1289,7 @@ function planStreetLife(osm: OsmExtract, plan: Plan, bbIn: (x: number, z: number
       if (stops < 3 && l > 45) {
         const rot = Math.atan2(nx * side, nz * side) + Math.PI;
         if (free('stop', x, z, rot)) { items.stop.push([x, Y, z, rot]); stops++; stand.push({ x: x - nx * side * 1.4, z: z - nz * side * 1.4, rot: Math.atan2(-nx * side, -nz * side), mate: false }); }
-      } else if (signs < 14) {
+      } else if (tile || signs < 14) {
         const sx = x0 + tx * 3 + nx * (r.w / 2 + 0.6) * side, sz = z0 + tz * 3 + nz * (r.w / 2 + 0.6) * side, rot = Math.atan2(tx, tz);
         if (bbIn(sx, sz, 10) && !clearPlaza(sx, sz) && free('sign', sx, sz, rot)) { items.sign.push([sx, Y, sz, rot]); signs++; }
       }

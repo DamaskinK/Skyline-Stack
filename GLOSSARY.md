@@ -25,6 +25,9 @@ OpenStreetMap. **Middle ring**: the city's typical buildings. **Far ring**: hori
 
 **Landmark**: a real, recognisable structure of the city, drawn in the far ring at its real bearing.
 
+**Court**: the ground that belongs to a landmark (the plaza of Galeria, the square of the Magistrat), drawn by the game as a layer
+of the street surface and not by the landmark's model.
+
 **Weather**: the sky and air conditions of a part of a level (clear, rain, snow, fog, storm, heat haze, sandstorm,
 typhoon). It changes friction, wind and visibility.
 

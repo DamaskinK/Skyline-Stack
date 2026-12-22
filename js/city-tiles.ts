@@ -49,6 +49,9 @@ import { sidewalkTex, STOREY_H } from './textures.js';
 import { BED_GRASS, BED_PAVED, BED_WALK } from './trams.js';
 import { beginCorridorFarCity } from './far-ring.js';
 import type { LevelAssets, Pt2 } from './types.js';
+import { drawRange } from './draw-ranges.js';
+import { CityFurniture } from './city-furniture.js';
+import type { FurnitureFile } from './city-furniture.js';
 
 const BASE = 'assets/levels/kosice/corridor/';
 const UP = [0, 1, 0];
@@ -313,6 +316,18 @@ const over = (): boolean => performance.now() > deadline;
 
 function loadIndex(): Promise<Index | null> {
   return indexP ??= fetch(`${BASE}index.json`).then((r) => (r.ok ? r.json() as Promise<Index> : null)).catch(() => null).then((x) => (index = x));
+}
+// S0040: lamps, benches, signals, parked cars of the streets round the plot (js/city-furniture.ts), made once per kit when their file is there
+let furniture: CityFurniture | null = null, furnitureKit: LevelAssets | null = null, furnitureP: Promise<FurnitureFile | null> | null = null;
+async function furnish(): Promise<void> {
+  if (settings.quality === 'low') return;
+  const file = await (furnitureP ??= fetch(`${BASE}furniture.json`).then((r) => (r.ok ? r.json() as Promise<FurnitureFile> : null)).catch(() => null));
+  if (!file || !root || !kitRef || !active || buildQuality === 'low' || (furniture && furnitureKit === kitRef)) return;
+  furniture?.dispose(); furnitureKit = kitRef; furniture = new CityFurniture(file, kitRef); root.add(furniture.group); placeFurniture();
+}
+function placeFurniture(): void {
+  const flat = U.uCtFlat.value;
+  furniture?.attach(off, CITY_TILES.plotHalf, (x, z) => { const k = Math.min(1, Math.max(0, (Math.hypot(x - flat.x, z - flat.y) - 330) / 770)); return (elevationAt(x, z) - flat.z) * k * k * (3 - 2 * k); });      // as `drape` lifts the ground
 }
 function loadTile(i: number, j: number): Promise<TileData | null> {
   const k = `${i}_${j}`;
@@ -627,7 +642,8 @@ export const CityTiles = {
     for (const ch of chunks.values()) { ch.shown = false; ch.detailOn = false; for (const m of [...ch.base, ...ch.detail]) m.visible = false; }
     for (const g of groups.values()) for (const m of g.meshes) m.visible = false;
     setMask();
-    void loadIndex();
+    if (furniture && furnitureKit === kit) placeFurniture();
+    void loadIndex(); void furnish();
   },
   /** The near ring's ground layers (roads, sidewalks, kerbs, paint, beds, rails, lawn) end `CITY_TILES.seam` m inside its square, the rest at the square; the corridor draws on from there. */
   clipNear(near: THREE.Object3D, square: number): void {
@@ -666,7 +682,7 @@ export const CityTiles = {
     for (const w of warmed.splice(0)) { w.frustumCulled = true; w.visible = visibleNow(w); }
     if (m === 'play') step(CITY_TILES.budget);
     camCity.set(cam.x + off.x, cam.y, cam.z + off.z);
-    const q = settings.quality, R = farReach(CITY_TILES.view[q] ?? CITY_TILES.view.high, CITY_TILES.flightView[q] ?? CITY_TILES.flightView.high, sight), D = farReach(CITY_TILES.detail[q] ?? 0, CITY_TILES.flightDetail[q] ?? 0, sight);
+    const R = farReach(drawRange('view'), drawRange('flightView'), sight), D = farReach(drawRange('detail'), drawRange('flightDetail'), sight);       // S0040: js/core/draw-range.ts
     let changed = false;
     for (const ch of chunks.values()) {
       const d = boxDist(chunkBox(ch.c), camCity.x, camCity.z), show = m === 'finale' || d < R, det = show && d < D;
@@ -674,13 +690,14 @@ export const CityTiles = {
       if (det !== ch.detailOn) { ch.detailOn = det; for (const x of ch.detail) x.visible = det; }
     }
     if (changed) { setMask(); for (const g of groups.values()) { const on = groupShown(g); setSpans(g); for (const x of g.meshes) if (!warmed.includes(x)) x.visible = on; } }
+    furniture?.update(camCity, (c) => !!chunks.get(c)?.shown, changed);
     // upload: one mesh a frame drawn once wherever it is, so a chunk never uploads all its buffers in the frame it first shows
     if (m === 'play') for (let k = 0; k < 2 && warmQueue.length; k++) { const w = warmQueue.shift() as THREE.Mesh; if (!w.parent) continue; w.frustumCulled = false; w.visible = true; warmed.push(w); }
   },
   /** Builds (behind a loader, large slices) and uploads the chunks of `list`; resolves when all of them are ready. */
   async ensure(list: number[], onProgress?: (p: number) => void): Promise<void> {
     if (!active || !root) return;
-    await loadIndex();
+    await loadIndex(); await furnish();
     const need = list.filter((c) => c >= 0 && c < chunkCount() && chunkHasData(c));
     const left = (): number[] => need.filter((c) => !chunks.has(c));
     const total = Math.max(1, left().length);
@@ -697,7 +714,7 @@ export const CityTiles = {
   },
   /** The chunks a camera path (plot frame of the scene on screen) needs. */
   need(path: readonly { x: number; z: number }[], radius?: number): number[] {
-    const R = radius ?? CITY_TILES.flightView[settings.quality] ?? CITY_TILES.flightView.high;   // a flight's list: its far sight
+    const R = radius ?? drawRange('flightView');   // a flight's list: its far sight
     return chunksNear(path.map((p) => ({ x: p.x + off.x, z: p.z + off.z })), R);
   },
   all(): number[] { return Array.from({ length: chunkCount() }, (_, c) => c); },
@@ -712,13 +729,15 @@ export const CityTiles = {
   },
   /** Everything goes (quality change, city change). */
   dispose(): void {
-    building = null; loading = null;
+    building = null; loading = null; furniture?.dispose(); furniture = null; furnitureKit = null;
     for (const ch of chunks.values()) disposeChunk(ch);
     for (const g of groups.values()) { g.node.removeFromParent(); for (const m of g.meshes) m.geometry.dispose(); }
     groups.clear();
     chunks.clear(); warmQueue.length = 0; warmed.length = 0;
     setMask();
   },
+  /** The furniture on screen by kind (browser checks). */
+  furniture(): { name: string; shown: number; all: number }[] { return furniture?.info() ?? []; },
   info(): CityTilesInfo {
     const list = [...chunks.values()];
     return { active, built: list.map((c) => c.c), shown: list.filter((c) => c.shown).map((c) => c.c), detail: list.filter((c) => c.detailOn).map((c) => c.c), pending: chunkCount() - list.length, tris: list.reduce((s, c) => s + (c.shown ? c.tris : 0), 0), ms: Object.fromEntries(list.map((c) => [c.c, c.ms])) };

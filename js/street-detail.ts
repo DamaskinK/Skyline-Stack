@@ -15,6 +15,7 @@ import { pointInRing, pointLine } from './core/geometry2d.js';
 import { stripesOf } from './core/crossing-lines.js';
 import { aniso } from './aniso.js';
 import { xmasOn } from './christmas.js';
+import { rangeUniform } from './draw-ranges.js';
 
 const MARK = new THREE.Color(0xf2efe6), BUS_MARK = new THREE.Color(0xe4b838), KERB = new THREE.Color(0xa9a69e), KERB_TOP = new THREE.Color(0xb7b4ab);
 const UP = [0, 1, 0];
@@ -55,7 +56,7 @@ function rod(a: number[], b: number[], r: number): THREE.BufferGeometry {
   return g.translate((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2);
 }
 // A parked bike, length along z, wheels 0.33 m, frame white (tinted per instance).
-const BIKE = (): [THREE.BufferGeometry, number][] => {
+export const BIKE = (): [THREE.BufferGeometry, number][] => {
   const W = 0x1b1b1d, F = 0xffffff, rear = [0, 0.34, -0.55], front = [0, 0.34, 0.55], bb = [0, 0.3, -0.12], seat = [0, 0.78, -0.3], head = [0, 0.72, 0.38];
   return [
     [new THREE.TorusGeometry(0.33, 0.022, 5, 14).rotateY(Math.PI / 2).translate(0, 0.34, -0.55), W], [new THREE.TorusGeometry(0.33, 0.022, 5, 14).rotateY(Math.PI / 2).translate(0, 0.34, 0.55), W],
@@ -82,6 +83,50 @@ function plateAtlas(names: string[]): { tex: THREE.CanvasTexture; rows: Map<stri
 
 export interface LightsHandle { lights: Light[]; heads: Head[]; arrows: { head: Head; arrow: ArrowSignal }[]; setArrows(list: ArrowSignal[]): void; update(dt: number): void; time(): number; reset(): void }
 export interface DetailHandle { lights: LightsHandle | null; counts: Record<string, number> }
+
+export const BIKE_TINTS = [0xc6483c, 0x2f6fb0, 0x3f8f4a, 0xe0a52a, 0x8a8f96, 0x1f2a36];
+/** The parked bikes of the racks [x, y, z, rot]: [x, z, rot] each. */
+export function bikesAt(racks: number[][]): number[][] {
+  const bikes: number[][] = [];
+  for (const [x, , z, rot] of racks) {
+    const cx = Math.cos(rot), sx = -Math.sin(rot);
+    [-0.275, 0.275].forEach((u, k) => { if (((Math.abs(Math.floor(x * 3 + z * 5 + k * 7)) % 5) as number) < 3) bikes.push([x + cx * u, z + sx * u, rot]); });
+  }
+  return bikes;
+}
+interface Part { x: number; y: number; z: number; rot: number; sx: number; sy: number; sz: number; c: number }
+interface LampAt { m: THREE.Matrix4; head: number; k: number }
+const fwd = (h: { x: number; z: number; rot: number }, f: number, side = 0): [number, number] => [h.x + Math.sin(h.rot) * f + Math.cos(h.rot) * side, h.z + Math.cos(h.rot) * f - Math.sin(h.rot) * side];
+const mk = new THREE.Object3D();
+const lampM = (h: { x: number; z: number; rot: number }, y: number, f: number, sx: number, sy: number): THREE.Matrix4 => { const [x, z] = fwd(h, f); mk.position.set(x, y, z); mk.rotation.set(0, h.rot, 0); mk.scale.set(sx, sy, 1); mk.updateMatrix(); return mk.matrix.clone(); };
+/** The bodies (boxes), poles (cylinders), round lamps and bar lamps of the heads; `mastOf`: the `light:arm` whose pole carries a mast (also used by js/city-furniture.ts). */
+export function signalParts(heads: Pick<Head, 'kind' | 'light' | 'arm' | 'x' | 'y' | 'z' | 'rot' | 'px' | 'pz'>[], mastOf: Set<string>): { boxes: Part[]; poles: Part[]; lamps: LampAt[]; bars: LampAt[] } {
+  const boxes: Part[] = [], poles: Part[] = [], lamps: LampAt[] = [], bars: LampAt[] = [];
+  const body = (h: { x: number; z: number; rot: number }, y: number, w: number, hh: number, dd: number, f: number, c: number): void => { const [x, z] = fwd(h, f); boxes.push({ x, y, z, rot: h.rot, sx: w, sy: hh, sz: dd, c }); };
+  heads.forEach((h, hi) => {
+    const y = h.y;
+    if (h.kind === 'car') {
+      poles.push({ x: h.px, y: 0.05, z: h.pz, rot: 0, sx: 0.16, sy: mastOf.has(`${h.light}:${h.arm}`) ? 5.9 : 3.9, sz: 0.16, c: 0x3b4047 });
+      body(h, y, 0.5, 1.22, 0.05, 0.14, 0xe9e1c0); body(h, y, 0.34, 1.05, 0.26, 0.22, 0x1d1f23);
+      [0.33, 0, -0.33].forEach((dy, k) => lamps.push({ m: lampM(h, y + dy, 0.375, 0.13, 0.13), head: hi, k }));
+    } else if (h.kind === 'mast') {
+      const dx = h.x - h.px, dz = h.z - h.pz, len = Math.hypot(dx, dz), ang = Math.atan2(dx, dz);
+      boxes.push({ x: (h.x + h.px) / 2, y: 5.78, z: (h.z + h.pz) / 2, rot: ang, sx: 0.09, sy: 0.09, sz: len, c: 0x3b4047 });
+      boxes.push({ x: h.x, y: 5.62, z: h.z, rot: h.rot, sx: 0.07, sy: 0.3, sz: 0.07, c: 0x3b4047 });
+      body(h, y, 0.5, 1.22, 0.05, -0.1, 0xe9e1c0); body(h, y, 0.34, 1.05, 0.26, 0, 0x1d1f23);
+      [0.33, 0, -0.33].forEach((dy, k) => lamps.push({ m: lampM(h, y + dy, 0.15, 0.13, 0.13), head: hi, k }));
+    } else if (h.kind === 'ped') {
+      poles.push({ x: h.px, y: 0.05, z: h.pz, rot: 0, sx: 0.1, sy: 2.7, sz: 0.1, c: 0x3b4047 });
+      body(h, y, 0.36, 0.62, 0.04, 0.12, 0xe9e1c0); body(h, y, 0.26, 0.52, 0.2, 0.2, 0x1d1f23);
+      [0.12, -0.12].forEach((dy, k) => lamps.push({ m: lampM(h, y + dy, 0.32, 0.085, 0.085), head: hi, k }));
+    } else {
+      poles.push({ x: h.px, y: 0.05, z: h.pz, rot: 0, sx: 0.12, sy: 2.9, sz: 0.12, c: 0x3b4047 });
+      body(h, y, 0.42, 0.74, 0.04, 0.12, 0xe9e1c0); body(h, y, 0.32, 0.64, 0.2, 0.2, 0x1d1f23);
+      bars.push({ m: lampM(h, y + 0.15, 0.32, 0.22, 0.05), head: hi, k: 0 }); bars.push({ m: lampM(h, y - 0.15, 0.32, 0.05, 0.22), head: hi, k: 1 });
+    }
+  });
+  return { boxes, poles, lamps, bars };
+}
 
 export function buildStreetDetail(plan: Plan, group: THREE.Group): DetailHandle {
   const d: Detail = plan.detail, counts: Record<string, number> = {};
@@ -213,34 +258,7 @@ export function buildStreetDetail(plan: Plan, group: THREE.Group): DetailHandle 
   let handle: LightsHandle | null = null;
   const heads = planHeads(d.lights, { mast: settings.quality !== 'low' }), mastOf = new Set(heads.filter((h) => h.kind === 'mast').map((h) => `${h.light}:${h.arm}`));
   if (heads.length) {
-    interface Part { x: number; y: number; z: number; rot: number; sx: number; sy: number; sz: number; c: number }
-    const boxes: Part[] = [], poles: Part[] = [], lamps: { m: THREE.Matrix4; head: number; k: number }[] = [], bars: { m: THREE.Matrix4; head: number; k: number }[] = [];
-    const fwd = (h: { x: number; z: number; rot: number }, f: number, side = 0): [number, number] => [h.x + Math.sin(h.rot) * f + Math.cos(h.rot) * side, h.z + Math.cos(h.rot) * f - Math.sin(h.rot) * side];
-    const body = (h: { x: number; z: number; rot: number }, y: number, w: number, hh: number, dd: number, f: number, c: number): void => { const [x, z] = fwd(h, f); boxes.push({ x, y, z, rot: h.rot, sx: w, sy: hh, sz: dd, c }); };
-    const mk = new THREE.Object3D();
-    const lampM = (h: { x: number; z: number; rot: number }, y: number, f: number, sx: number, sy: number): THREE.Matrix4 => { const [x, z] = fwd(h, f); mk.position.set(x, y, z); mk.rotation.set(0, h.rot, 0); mk.scale.set(sx, sy, 1); mk.updateMatrix(); return mk.matrix.clone(); };
-    heads.forEach((h, hi) => {
-      const y = h.y;
-      if (h.kind === 'car') {
-        poles.push({ x: h.px, y: 0.05, z: h.pz, rot: 0, sx: 0.16, sy: mastOf.has(`${h.light}:${h.arm}`) ? 5.9 : 3.9, sz: 0.16, c: 0x3b4047 });
-        body(h, y, 0.5, 1.22, 0.05, 0.14, 0xe9e1c0); body(h, y, 0.34, 1.05, 0.26, 0.22, 0x1d1f23);
-        [0.33, 0, -0.33].forEach((dy, k) => lamps.push({ m: lampM(h, y + dy, 0.375, 0.13, 0.13), head: hi, k }));
-      } else if (h.kind === 'mast') {
-        const dx = h.x - h.px, dz = h.z - h.pz, len = Math.hypot(dx, dz), ang = Math.atan2(dx, dz);
-        boxes.push({ x: (h.x + h.px) / 2, y: 5.78, z: (h.z + h.pz) / 2, rot: ang, sx: 0.09, sy: 0.09, sz: len, c: 0x3b4047 });
-        boxes.push({ x: h.x, y: 5.62, z: h.z, rot: h.rot, sx: 0.07, sy: 0.3, sz: 0.07, c: 0x3b4047 });
-        body(h, y, 0.5, 1.22, 0.05, -0.1, 0xe9e1c0); body(h, y, 0.34, 1.05, 0.26, 0, 0x1d1f23);
-        [0.33, 0, -0.33].forEach((dy, k) => lamps.push({ m: lampM(h, y + dy, 0.15, 0.13, 0.13), head: hi, k }));
-      } else if (h.kind === 'ped') {
-        poles.push({ x: h.px, y: 0.05, z: h.pz, rot: 0, sx: 0.1, sy: 2.7, sz: 0.1, c: 0x3b4047 });
-        body(h, y, 0.36, 0.62, 0.04, 0.12, 0xe9e1c0); body(h, y, 0.26, 0.52, 0.2, 0.2, 0x1d1f23);
-        [0.12, -0.12].forEach((dy, k) => lamps.push({ m: lampM(h, y + dy, 0.32, 0.085, 0.085), head: hi, k }));
-      } else {
-        poles.push({ x: h.px, y: 0.05, z: h.pz, rot: 0, sx: 0.12, sy: 2.9, sz: 0.12, c: 0x3b4047 });
-        body(h, y, 0.42, 0.74, 0.04, 0.12, 0xe9e1c0); body(h, y, 0.32, 0.64, 0.2, 0.2, 0x1d1f23);
-        bars.push({ m: lampM(h, y + 0.15, 0.32, 0.22, 0.05), head: hi, k: 0 }); bars.push({ m: lampM(h, y - 0.15, 0.32, 0.05, 0.22), head: hi, k: 1 });
-      }
-    });
+    const { boxes, poles, lamps, bars } = signalParts(heads, mastOf);
     const stdMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, flatShading: true });
     const solid = (name: string, geo: THREE.BufferGeometry, list: Part[], shadow: boolean, spare = 0): ((more: Part[]) => void) => {
       const im = new THREE.InstancedMesh(geo, stdMat, Math.max(1, list.length + spare)); const col = new THREE.Color();
@@ -249,10 +267,10 @@ export function buildStreetDetail(plan: Plan, group: THREE.Group): DetailHandle 
       return (more) => { more.forEach((q, i) => put(q, list.length + i)); im.count = list.length + more.length; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; im.computeBoundingSphere(); };       // (the parts added later replace those added before)
     };
     solid('traffic-lights', new THREE.CylinderGeometry(0.5, 0.6, 1, 6).translate(0, 0.5, 0), poles, true); const addBoxes = solid('signal-heads', new THREE.BoxGeometry(1, 1, 1), boxes, false, 2 * heads.filter((h) => h.kind === 'car' || h.kind === 'mast').length);
-    // LOD: beyond LOD_M from the camera only the bodies stay (a lamp is a pixel or two there), decided in the vertex shader from the camera that draws, no CPU work
-    const LOD_M = settings.quality === 'low' ? 100 : 150, lampMat = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
-    lampMat.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>\n if (dot(mvPosition.xyz, mvPosition.xyz) > ${(LOD_M * LOD_M).toFixed(1)}) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);`); };
-    lampMat.customProgramCacheKey = () => `signal-lamps-${LOD_M}`;
+    // LOD: a lamp shrinks away over the last seventh of its range (a pixel or two there, js/core/draw-range.ts) and only the bodies stay, decided in the vertex shader from the camera that draws, no CPU work
+    const reach = rangeUniform('lamps'), lampMat = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
+    lampMat.onBeforeCompile = (sh) => { sh.uniforms.uReach = reach; sh.vertexShader = 'uniform float uReach;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n transformed *= clamp((uReach - distance((modelMatrix * vec4(instanceMatrix[3].xyz, 1.0)).xyz, cameraPosition)) / (uReach / 7.0), 0.0, 1.0);'); };
+    lampMat.customProgramCacheKey = () => 'signal-lamps';
     const lampMesh = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 10), lampMat, Math.max(1, lamps.length)), barMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), lampMat, Math.max(1, bars.length));
     lampMesh.name = 'signal-lamps'; barMesh.name = 'signal-bars'; lampMesh.count = lamps.length; barMesh.count = bars.length;
     for (const im of [lampMesh, barMesh]) im.frustumCulled = false;
@@ -304,13 +322,9 @@ export function buildStreetDetail(plan: Plan, group: THREE.Group): DetailHandle 
   counts.lights = d.lights.length;
 
   // parked bikes at the racks: between the hoops, one or two per rack
-  const bikes: number[][] = [];
-  for (const [x, , z, rot] of plan.items.rack) {
-    const cx = Math.cos(rot), sx = -Math.sin(rot);
-    [-0.275, 0.275].forEach((u, k) => { if (((Math.abs(Math.floor(x * 3 + z * 5 + k * 7)) % 5) as number) < 3) bikes.push([x + cx * u, z + sx * u, rot]); });
-  }
+  const bikes = bikesAt(plan.items.rack);
   if (bikes.length) {
-    const im = new THREE.InstancedMesh(mergeParts(BIKE()), furnitureMat, bikes.length), tints = [0xc6483c, 0x2f6fb0, 0x3f8f4a, 0xe0a52a, 0x8a8f96, 0x1f2a36], c = new THREE.Color();
+    const im = new THREE.InstancedMesh(mergeParts(BIKE()), furnitureMat, bikes.length), tints = BIKE_TINTS, c = new THREE.Color();
     bikes.forEach(([x, z, rot], i) => { o.position.set(x, 0.05, z); o.rotation.set(0, rot, 0); o.scale.setScalar(1); o.updateMatrix(); im.setMatrixAt(i, o.matrix); im.setColorAt(i, c.setHex(tints[i % tints.length])); });
     im.castShadow = true; im.receiveShadow = true; im.name = 'parked-bikes'; group.add(im);
   }
