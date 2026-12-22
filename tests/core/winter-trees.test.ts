@@ -29,10 +29,10 @@ describe('winter trees', () => {
   it('decorates only trees the camera can see: a wall in front hides them', () => {
     const view = VIEWS[4], { eye, inFrame, seen } = winterView(view);
     // a tall wall across the middle of the frame, between the camera and the far half of it
-    const wall = { x0: -12, x1: 12, z0: -12, z1: 12, h: 60 }, blocked = winterView({ ...view, boxes: [wall] });
+    const wall = { p: [-12, -12, 12, -12, 12, 12, -12, 12], h: 60 }, blocked = winterView({ ...view, walls: [wall] });
     const hidden = park.filter(([x, z]) => inFrame(x, z) && seen(x, z) && !blocked.seen(x, z));
     expect(hidden.length).toBeGreaterThan(0); expect(eye[1]).toBeGreaterThan(10);
-    for (const [x, z] of decorated(winterPick(park, { ...view, boxes: [wall] })).filter(([x, z]) => inFrame(x, z))) expect(blocked.seen(x, z)).toBe(true);
+    for (const [x, z] of decorated(winterPick(park, { ...view, walls: [wall] })).filter(([x, z]) => inFrame(x, z))) expect(blocked.seen(x, z)).toBe(true);
   });
   it('still decorates two when only a few trees are in view and they stand close', () => {
     const few: [number, number][] = [[25, 25], [31, 27], [37, 29], [-150, -150]], v = winterPick(few, { yaw: 0, scale: 1 });

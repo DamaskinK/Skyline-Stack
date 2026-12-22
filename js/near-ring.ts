@@ -19,7 +19,6 @@ import { buildStreetLife } from './street-life.js';
 import { buildStreetDetail } from './street-detail.js';
 import { surface } from './surfaces.js';
 import { addTrees, addHedges, addFlowerBeds } from './vegetation.js';
-import { plotBoxes } from './core/menu-clear.js';
 import { planGround, pavedField } from './core/ground-plan.js';
 import { addLivingGround, earthMaterial, lawnGeometry, lawnMaterial } from './ground-life.js';
 import { GROUND, PAVED } from './config.js';
@@ -720,7 +719,7 @@ export function buildNearRing(osm0: OsmExtract, kit: LevelAssets = {}, hide: Set
   // ── trees in parks, bushes on park corners, street lights, parked cars: all placed by the plan (js/core/placement.ts) ──
   const { trees, bushes, lamps, hedges, beds } = plan;
   // trees (several canopy lumps, tints, wind sway), hedge rows along park kerbs, flower beds (js/vegetation.js)
-  addTrees(group, trees, LAYER.park, { ...extras.view, boxes: plotBoxes(osm.buildings, landmarks).slice(0, -1) });   // (the last box is the menu's crane)
+  addTrees(group, trees, LAYER.park, { ...extras.view, walls: plan.site.buildings.map(({ i }) => osm.buildings[i]).map((b) => ({ p: b.p, h: (b.h ?? 0) >= 3 ? b.h as number : (b.lv ?? 3) * 3.4 })) });
   addHedges(group, hedges, LAYER.park);
   addFlowerBeds(group, beds, LAYER.park);
   addFlowerBeds(group, ground.beds as [number, number, number, number, number][], LAYER.park, false);       // S0006 04: beds by the entrances of houses on a lawn
