@@ -9,7 +9,8 @@
 // The finale camera (S0006 08) as a pure path: from the roof of the last tower, up to an overview of all the towers, then low past each of the others in story
 // order, and back to the roof. Waypoints come from the UI (tower positions, heights, ground); this file only makes the smooth, timed curve.
 export type V3 = [number, number, number];
-export interface Waypoint { p: V3; l: V3; w: number }          // camera position, look-at point, weight of the leg that arrives here (longer legs take longer)
+export interface Waypoint { p: V3; l: V3; w: number; lift?: number }   // camera position, look-at point, weight of the leg that arrives here (longer legs take longer)
+// `lift`: metres the look-at rises in the middle of the arriving leg (S0032 02: the camera looks up at the fireworks on a long low leg)
 export interface FinalePath { dur: number; pose(t: number): { p: V3; l: V3 } }
 
 const smooth = (x: number): number => { const c = Math.min(1, Math.max(0, x)); return c * c * c * (c * (c * 6 - 15) + 10); };
@@ -38,7 +39,8 @@ export function buildFinale(wps: readonly Waypoint[], dur: number, ground: (x: n
       }
       let i = 0; while (i < ends.length - 1 && t > ends[i]) i++;
       const t0 = i === 0 ? 0 : ends[i - 1], f = smooth((t - t0) / (ends[i] - t0));
-      return { p: lift(at(P, i, f)), l: at(L, i, f) };
+      const l = at(L, i, f), up = (wps[i + 1].lift ?? 0) * Math.sin(Math.PI * f) ** 2;
+      return { p: lift(at(P, i, f)), l: up ? [l[0], l[1] + up, l[2]] : l };
     },
   };
 }

@@ -228,7 +228,8 @@
       <div class="row"><label class="rl" for="volMusic" data-t="set.music"></label><input type="range" id="volMusic" min="0" max="100" step="5"><output id="volMusicV"></output></div>
       <div class="row"><label class="rl" for="volSfx" data-t="set.sfx"></label><input type="range" id="volSfx" min="0" max="100" step="5"><output id="volSfxV"></output></div>
       <div class="row"><span class="rl" data-t="set.graphics"></span><div class="seg" data-preset="preset"><button type="button" data-v="low" data-t="set.low"></button><button type="button" data-v="medium" data-t="set.medium"></button><button type="button" data-v="high" data-t="set.high"></button><button type="button" data-v="custom" data-t="set.custom"></button></div></div>
-      <div class="row sub"><span class="rl" data-t="set.shadowDist"></span><div class="seg" data-gfx="shadowDist"><button type="button" data-v="24" data-t="set.d24"></button><button type="button" data-v="36" data-t="set.d36"></button><button type="button" data-v="48" data-t="set.d48"></button><button type="button" data-v="72" data-t="set.d72"></button><button type="button" data-v="96" data-t="set.d96"></button></div></div>
+      <div class="row sub" id="graphicsAsk" role="alert" hidden><span class="rl" id="graphicsAskText"></span><div class="seg"><button type="button" data-ask="yes"></button><button type="button" data-ask="no" aria-describedby="graphicsAskText" data-t="pause.cancel"></button></div></div>
+      <div class="row sub"><span class="rl" data-t="set.shadowDist"></span><div class="seg" data-gfx="shadowDist"><button type="button" data-v="24" data-t="set.d24"></button><button type="button" data-v="36" data-t="set.d36"></button><button type="button" data-v="48" data-t="set.d48"></button><button type="button" data-v="72" data-t="set.d72"></button><button type="button" data-v="84" data-t="set.d84"></button><button type="button" data-v="96" data-t="set.d96"></button></div></div>
       <div class="row sub"><span class="rl" data-t="set.shadowSize"></span><div class="seg" data-gfx="shadowSize"><button type="button" data-v="0" data-t="set.off"></button><button type="button" data-v="1024" data-t="set.sLow"></button><button type="button" data-v="2048" data-t="set.medium"></button><button type="button" data-v="4096" data-t="set.high"></button></div></div>
       <div class="row sub"><span class="rl" data-t="set.aa"></span><div class="seg" data-gfx="aa"><button type="button" data-v="off" data-t="set.off"></button><button type="button" data-v="fxaa" data-t="set.fxaa"></button><button type="button" data-v="smaa" data-t="set.smaa"></button><button type="button" data-v="msaa4" data-t="set.msaa4"></button></div></div>
       <div class="row sub"><span class="rl" data-t="set.scale"></span><div class="seg" data-gfx="scale"><button type="button" data-v="75" data-t="set.p75"></button><button type="button" data-v="100" data-t="set.p100"></button><button type="button" data-v="125" data-t="set.p125"></button><button type="button" data-v="150" data-t="set.p150"></button></div></div>
@@ -241,6 +242,7 @@
       <div class="row"><span class="rl" data-t="set.tutorial"></span><button type="button" class="btn sm" id="btnTutorial" data-t="set.tutorialReplay"></button></div>
       <div class="row sub" id="tutorialAsk" role="alert" hidden><span class="rl" id="tutorialAskText"></span><div class="seg"><button type="button" data-ask="yes"></button><button type="button" data-ask="no" aria-describedby="tutorialAskText" data-t="pause.cancel"></button></div></div>
       <div class="row"><span class="rl" data-t="set.story"></span><button type="button" class="btn sm" id="btnStory" data-t="set.storyReplay"></button></div>
+      <div class="row sub" id="storyAsk" role="alert" hidden><span class="rl" id="storyAskText"></span><div class="seg"><button type="button" data-ask="yes"></button><button type="button" data-ask="no" aria-describedby="storyAskText" data-t="pause.cancel"></button></div></div>
       <div class="row"><span class="rl" data-t="set.scores"></span><button type="button" class="btn sm danger" id="btnReset" data-t="set.reset"></button></div>
     </div>
   </div>
@@ -346,7 +348,8 @@
       <button type="submit" class="btn" id="btnSave" data-t="over.save"></button>
     </form>
     <table class="hs" id="overHs"></table>
-    <div class="actions"><button type="button" class="btn" id="btnAgain"></button><button type="button" class="btn ghost" id="btnMenu" data-t="over.menu"></button></div>
+    <div class="actions" id="overActions"><button type="button" class="btn" id="btnAgain"></button><button type="button" class="btn ghost" id="btnMenu" data-t="over.menu"></button></div>
+    <div class="row sub ask" id="overAsk" role="alert" hidden><span class="rl" id="overAskText"></span><div class="seg"><button type="button" data-ask="yes"></button><button type="button" data-ask="no" aria-describedby="overAskText" data-t="pause.cancel"></button></div></div>
   </div>
 </section>
 <!-- ── story finale (S0006 08, js/story-ui.ts): sunset flyover, Fero's final words, scrolling credits, Skip / Close ── -->

@@ -479,7 +479,7 @@ export function shopTex(i: number) {
   return { map: toTex(c), emis: toTex(ce) };
 }
 
-const BILL = [['BLOXX COLA', '#e74c3c', '#fff'], ['FLY AIR', '#2980b9', '#fff'], ['BUILD HIGH', '#f1c40f', '#222'], ['RETRO FM', '#8e44ad', '#fff']];
+const BILL = [['SKYLINE COLA', '#e74c3c', '#fff'], ['FLY AIR', '#2980b9', '#fff'], ['BUILD HIGH', '#f1c40f', '#222'], ['RADIO SKYLINE', '#8e44ad', '#fff']];
 export function billboardTex(i: number) {
   const [t, bg, fg] = BILL[i % BILL.length];
   const [c, x] = canvas2d(256, 96);

@@ -34,7 +34,7 @@ import { menuWorld } from './menu-world.js';
 import { nearPlane } from './core/near-plane.js';
 import { CityTiles } from './city-tiles.js';
 import { FINALE_LOOKS } from './finale-look.js';
-import { menuCrane, IDLE_Y, IDLE_SWING, IDLE_HOOK } from './core/menu-crane.js';
+import { menuCrane, hookRestY, IDLE_Y, IDLE_SWING, IDLE_HOOK } from './core/menu-crane.js';
 import { standingBox } from './district-towers.js';
 import { Stills } from './plot-stills.js';
 import { FreeCam } from './freecam.js';
@@ -89,7 +89,7 @@ function hideBuilt(on: boolean): void {
 
 let stormMix = 0, stormSent = 0;
 let lastRunRef: typeof game.run = null, lastState = '', lastPlotId: string | undefined = undefined, lastLoadedPlotId: string | null = null, lastFlying = false;
-let visCraneY = NaN, visHookY = NaN, menuCraneY = IDLE_Y;
+let visCraneY = NaN, visHookY = NaN, visHookX = NaN, visHookZ = NaN, menuCraneY = IDLE_Y;
 function render(rdt: number) {
   clock += rdt;
   // main menu: the live 3D menu (js/menu-world.ts); only if it could not be built the pixel picture stands in and nothing is drawn
@@ -135,11 +135,17 @@ function render(rdt: number) {
   const jibY = visCraneY + CFG.dropGap + CFG.H + CFG.ropeLen;
   const hx = playing && game.hook ? game.hook.x : fin ? cx - 10 : cx + Math.sin(clock * 1.2) * IDLE_SWING;
   const hz = playing && game.hook ? game.hook.z : fin ? cz - 2 : cz;
-  const targetHookY = b && b.state === 'hang' ? b.y + CFG.H / 2 + 1.2 : (playing ? targetCraneY + CFG.dropGap + CFG.H + 1.6 : visCraneY + IDLE_HOOK);
+  // S0032 03: after a run the hook glides from where it was to its idle swing
+  const glide = game.state === 'over' && !fin && !runChanged && Number.isFinite(visHookX), kHook = 1 - Math.exp(-Math.max(0, rdt) * 4);
+  visHookX = glide ? visHookX + (hx - visHookX) * kHook : hx; visHookZ = glide ? visHookZ + (hz - visHookZ) * kHook : hz;
+  // and waits over the crown; while the last floor of a level falls it lifts that floor higher, so the crown does not appear around it
+  const lastFall = playing && b?.state === 'fall' && !!game.levelDef && T.n + 1 >= game.levelDef.target;
+  const targetHookY = b && b.state === 'hang' ? b.y + CFG.H / 2 + 1.2 : playing ? targetCraneY + CFG.dropGap + CFG.H + 1.6 + (lastFall ? CFG.H : 0)
+    : game.state === 'over' && T ? hookRestY(visCraneY, T.topY() + game.crownH) : visCraneY + IDLE_HOOK;
   if ((b && b.state === 'hang') || craneSnap || !Number.isFinite(visHookY) || targetHookY < visHookY - 6) visHookY = targetHookY;
   else visHookY += (targetHookY - visHookY) * kCrane;
   setCarriedMesh(b && bv ? bv.mesh : null);
-  updateCrane(cx, cz, jibY, hx, visHookY, hz, b && b.state === 'hang' ? b : null, b && bv ? bv.mesh : null, clock);
+  updateCrane(cx, cz, jibY, visHookX, visHookY, visHookZ, b && b.state === 'hang' ? b : null, b && bv ? bv.mesh : null, clock);
   const top = T && T.n ? T.top() : { x: cx, z: cz };
   const markerOn = !!(playing && b) && Math.max(Math.abs(b.x - top.x), Math.abs(b.z - top.z)) < CFG.W;
   updateMarker(markerOn, b?.x ?? 0, T ? T.topY() + 0.02 : 0, b?.z ?? 0, ph.name === 'Fog' ? 0.45 : 0.22 + 0.2 * stormNow.storm);

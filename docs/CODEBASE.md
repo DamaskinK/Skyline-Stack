@@ -246,6 +246,7 @@ Paths are relative to `js/`.
 | `core/district.ts` | District rules: plot requirements, residents per floor, view and skyline bonuses, totals, goal. | `resultCounts`, `plotStars`, `towerResidents`, `towerBonuses`, `districtTotals`, `nextPlot`, `goalReached` | game, district-map, district-towers, core/bot |
 | `core/district-progress.ts` | Saved progress per city and plot as pure functions. | `sanitizeDistrict`, `recordCityPlot`, `cityProgress`, `migrateFromLevels` | settings, game, ui, story-ui |
 | `core/custom.ts` | Custom mode: chosen plot, weather, floor target; makes the run spec. | `sanitizeCustom`, `buildCustomRunSpec`, `CUSTOM_LOCATIONS` | game, settings, ui |
+| `core/confirm.ts` | When the menus ask before something is lost: a run with floors, an unsaved Endless score, Custom graphics values. | `runAtStake`, `scoreAtStake`, `customAtStake` | ui |
 | `campaign.ts` | Which campaign this page runs: the normal one or Christmas Kosice. A switch is kept in `sessionStorage` and reloads the page. | `campaign`, `inXmasCampaign`, `switchCampaign`, `takeGo` | levels, settings, christmas, ui, story-ui, tutorial-ui |
 | `core/xmas-campaign.ts` | Rules of the Christmas campaign: targets 18/20/24/28/32, stricter stars, own storage keys, unlock after the epilogue. | `XMAS_TARGETS`, `UNLOCK_KEY`, `CampaignId` | levels, settings, campaign, ui |
 | `core/still-keys.ts` | Storage keys of the plot stills, one set per season. | `stillKey`, `staleStillKeys`, `stillAllowed` | plot-stills |

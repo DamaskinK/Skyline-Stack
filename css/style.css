@@ -195,7 +195,8 @@ body.xmas .tagline { color: #ffd34d; }
 .row .seg, .row > .btn { grid-column: 2 / 4; justify-self: end; }
 .row.sub { padding: 5px 0 5px 14px; }
 .row.sub .rl { color: var(--dim); }
-.row.sub .seg button { padding: 8px 8px; }
+.row.sub .seg button { padding: 8px 8px; white-space: nowrap; }
+@media (max-width: 400px) { .row.sub .seg[data-gfx="shadowDist"] button { padding: 8px 4px; } }   /* S0032 04: six distances in one row on a small phone */
 .rl { font-size: 22px; }
 .row.ask { grid-template-columns: 1fr; gap: 16px; padding: 0; border-bottom: 0; }   /* S0024: the question in the narrow pause panel */
 .row.ask .rl { color: var(--ink); }

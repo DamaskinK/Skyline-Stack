@@ -397,6 +397,8 @@ export function createStory(game: Game) {
     const wps = raw.map((w, i) => ({
       ...w,
       w: i === 0 ? 0 : Math.hypot(w.p[0] - raw[i - 1].p[0], w.p[1] - raw[i - 1].p[1], w.p[2] - raw[i - 1].p[2]),
+      // S0032 02: a long leg from one tower to the next is flown low and fast, looking at the ground: at Christmas the camera looks up to the fireworks there
+      lift: xmasOn() && i >= 3 && i <= others.length + 1 && Math.hypot(w.p[0] - raw[i - 1].p[0], w.p[2] - raw[i - 1].p[2]) > STORY.longLeg ? STORY.skyLift : 0,
     }));
     const minAbove = Math.min(STORY.minAbove, Math.max(12, roofY + STORY.roofUp));
     return { path: buildFinale(wps, STORY.finaleSec, ground, minAbove), faceYaw };

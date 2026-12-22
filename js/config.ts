@@ -58,7 +58,7 @@ export const DIFFICULTY: Record<DifficultyId, Difficulty> = {
   },
   normal: {
     label: 'Normal', lives: 3, perfect: 0.08, good: 0.25, swingAmp: 1, swingSpeed: 1, wind: 1, sway: 1, slide: 1, score: 1,
-    desc: 'The intended balance. Weather starts to bite after floor 30.',
+    desc: 'The intended balance. Weather can turn after floor 10.',
     meters: { crane: 0.6, wind: 0.6, precision: 0.6, lives: 0.6 },
   },
   hard: {
@@ -278,6 +278,8 @@ export const CHRISTMAS = {
     fov: 50, aspect: 16 / 9, aim: 1.0, spread: 0.72, right: 0.3,   // shells are placed in the frame the finale camera has `aim` s after they open, within `spread` of its half width, left of the middle and up to `right` of that on the right (the credits scroll there)
     lowShare: 0.4, low: { above: [50, 95] as [number, number], dist: [200, 380] as [number, number] }, high: { above: [140, 320] as [number, number], dist: [480, 1000] as [number, number] },
     lowest: 45, maxAbove: 420,
+    // S0032 02: from `from` s to the crescendo, sampled every `step` s, at least `min` shells are in the frame; one more is born `lead` s before a thin moment, `dist` m away, the best of `tries` places (one that puts `most` or more in view counts against it)
+    fill: { from: 6, step: 0.25, min: 3, most: 6, lead: 0.3, tries: 40, dist: [300, 900] as [number, number] },
     kinds: {
       peony: { speed: 145, life: 3.0, drag: 1.5, gravity: 10, share: 0.34 },
       ring: { speed: 155, life: 2.7, drag: 1.5, gravity: 8, share: 0.2 },
@@ -308,6 +310,7 @@ export const STORY = {
   towerBack: 150, towerUp: 95,          // metres: the camera passes each tower this far away and this high
   overviewBack: 1.1, overviewUp: 0.55,  // overview shot: times the spread of the towers, behind the cathedral and above ground
   minAbove: 60,                         // metres: the finale camera stays this far above the ground below it
+  longLeg: 700, skyLift: 26,            // metres: at Christmas the look-at rises `skyLift` in the middle of a leg between towers that are farther apart than `longLeg`
   crew: 3,                              // site figures on the roof next to the foreman
 };
 
