@@ -1,6 +1,6 @@
 # Skyline Stack
 
-A tower-stacking game in Three.js with an arcade look. Drop swinging floors from a crane and build towers on five real plots of Kosice, while wind, weather and sway physics make each floor harder than the last.
+A tower-stacking game in Three.js with an arcade look. Drop swinging floors from a crane and build towers on five real plots of Kosice, while wind, weather and sway physics make each floor harder than the last. The interface is in English, Slovak and Russian (Settings, first row; English is the default).
 
 A map of the code is in `docs/CODEBASE.md`; the course documentation in Slovak is in `docs/dokumentacia/`.
 
@@ -75,7 +75,7 @@ js/config.ts        all balance numbers, difficulty presets, weather
 js/physics.ts       wind, crane swing, tower sway, stability rule
 js/game.ts          adapter between the rules and the picture, sound and UI
 js/world.ts         renderer, sky, clouds, traffic
-js/strings.ts       every UI text in one place
+js/strings.ts       UI texts of the chosen language; the texts are in js/lang/ (en, sk, ru)
 js/settings.ts      settings and progress in localStorage (keys skyline_*; old tb3d_* keys are copied once)
 js/core/            the rules and all pure logic, no Three.js; unit-tested
 js/landmarks/       the hand-made buildings of Kosice and Newtown

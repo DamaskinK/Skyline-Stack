@@ -188,7 +188,22 @@ algoritmus prejde jeho obrys (<code>js/core/street-outline.ts</code>), zaoblí r
 a 0,8 m na konci ostrovčeka) a vedie po ňom súvislý obrubník, ktorý sa preruší iba pri priechode, vjazde, cyklopruhu alebo koľajach. Chodníky ležia pod vozovkou,
 takže sa jej dotýkajú presne na okraji. Úzke medzery, ktoré medzi čiarami rôznych prvkov OSM zostanú, nájde <code>js/core/surface-patches.ts</code> na mape s bunkou 12,5 cm;
 výpočet trvá sekundy, preto sa záplaty počítajú vopred a sú uložené v údajoch parciel a dlaždíc. Rovnosť ulíc meria <code>js/core/road-even.ts</code> (medzery, úlomky plôch, ostré rohy,
-prerušené obrubníky, švy medzi dlaždicami) a testy strážia, aby počet chýb neprekročil hodnoty v <code>tests/even-limits.json</code>.</p>
+prerušené obrubníky, voľné konce chodníkov, švy medzi dlaždicami) a testy strážia, aby počet chýb neprekročil hodnoty v <code>tests/even-limits.json</code>.</p>
+<p><b>Priechody.</b> OpenStreetMap má na každej vozovke ulice samostatný bod priechodu, chodník cez ne však vedie jednou čiarou. <code>js/core/crossing-lines.ts</code> preto
+spojí body, ktoré ležia na jednom rovnom úseku chodníka (najviac 28 m od seba a najviac 0,9 m od priamky), do jedného priechodu:</p>
+<ol>
+  <li>smer priechodu je smer chodníka; ak sa od kolmice na najširšiu vozovku líši o menej než 9°, použije sa presná kolmica,</li>
+  <li>priamka priechodu sa môže posunúť pozdĺž ulice najviac o 5 m na miesto, kde sa jej konce stretnú s obrubníkmi,</li>
+  <li>pruhy zebry sú rozložené po 1 m v jednom rade od obrubníka po obrubník a prerušia sa pri ostrovčekoch,</li>
+  <li>stopčiara je s priechodom rovnobežná, 1,1 m pred ním.</li>
+</ol>
+<p>Zebry na oboch stranách stredného pásu tak ležia v jednej priamke. Chodec prejde celý priechod naraz, pokiaľ v ňom nie je ostrovček širší než 2,5 m, na ktorom môže počkať.</p>
+<p><b>Konce chodníkov.</b> Chodník nesmie skončiť uprostred trávnika (<code>js/core/walk-ends.ts</code>). Voľný koniec sa predĺži k chodníku do vzdialenosti 8 m alebo k ulici či stene, ktorá je
+najviac 3,2 m pred ním; ak to nejde, naplánovaný chodník sa skráti po posledný chodník alebo priechod, ktorého sa dotýka, prípadne sa vynechá. Pravidlo beží pred rozmiestnením stromov a lámp.</p>
+<p><b>Jeden vlastník plochy.</b> Vrstvy zeme ležia iba milimetre nad sebou, preto ich poradie zabezpečuje aj posun hĺbky (<i>polygon offset</i>), pre každú vrstvu iný. Dlažba, ktorú by priniesol model pamiatky,
+by tento posun nemala: zblízka by vyhrala ona, z diaľky plocha hry, a námestie by pri pohybe kamery menilo povrch. Modely preto vlastnú zem nemajú. Pamiatka iba určí mnohouholníky svojho námestia
+(<code>KOSICE_COURTS</code> v <code>js/core/landmark-sites.ts</code>, námestie pri Galerii a pri Magistráte) a hra ich nakreslí ako samostatnú vrstvu, rovnako na parcele aj v dlaždiciach koridoru.
+<code>js/core/courts.ts</code> od nich odreže chodníky a z parkoviska vyreže ostrovčeky so zeleňou: mnohouholník sa postupne delí priamkami hrán konvexného výrezu a ponechajú sa časti mimo neho.</p>
 <p><b>Stredný a vzdialený prstenec</b> (<code>js/far-ring.ts</code>, <code>js/far-city.ts</code>) tvorí skutočný reliéf Košickej kotliny z výškových máp
 (14 km podrobne, 40 km zhruba, zo služby AWS Terrain Tiles [16], skript <code>scripts/build-dem.mjs</code>), rieka Hornád a všetky budovy z OSM
 do vzdialenosti 6 km od mesta. Pôdorysy vzdialených budov sa zjednodušia algoritmom Douglas-Peucker [15] na najviac 8 vrcholov (tolerancia začína
@@ -206,19 +221,41 @@ iba skladá siete (<code>js/city-tiles.ts</code>, čisté výpočty v <code>js/c
 <ul>
   <li>Siete chunkov sa stavajú na pozadí počas hry s rozpočtom 4 ms na snímok, najbližší chunk ako prvý; pred letom alebo finále sa za načítavačom
       počká (<code>CityTiles.ensure</code>), kým nie sú postavené všetky chunky, ktoré kamera na dráhe uvidí (<code>CityTiles.need</code>).</li>
-  <li>Zobrazujú sa chunky do vzdialenosti dohľadu (High 900 m, Medium 800 m, Low 650 m), drobné detaily (obrubníky, značenie, koľajnice) iba do
-      vzdialenosti detailu (High 700 m, Medium 500 m, Low žiadne). Počas letov a finále kamera vidí ďalej: chunky do 1250, 1050 a 650 m, detaily do 950, 700 a 0 m
-      (<code>flightView</code>, <code>flightDetail</code>); prechod medzi oboma dosahmi trvá 3 s (<code>js/core/far-sight.ts</code>). Postavené siete zostávajú v pamäti do konca relácie a používajú ich všetky parcely.</li>
+  <li>Chunky sa zobrazujú do vzdialenosti dohľadu, drobné detaily (obrubníky, značenie, koľajnice) iba do vzdialenosti detailu (tab. 2). Počas letov a pri voľnej kamere je dohľad väčší;
+      na začiatku a na konci letu sa medzi oboma dosahmi prechádza 3 s (<code>js/core/far-sight.ts</code>). Vo finále, ktoré ukazuje celé mesto naraz, sú detaily iba do 400 m (High). Postavené siete zostávajú v pamäti do konca relácie a používajú ich všetky parcely.</li>
   <li>Reliéf sa na siete koridoru nanáša až vo vertex shaderi z výškovej mapy, preto sa pri zmene parcely iba posunie koreň scény.
       Kde je chunk zobrazený, vertex shader vzdialeného mesta „zloží“ jeho domy pod zem a skryje terén pod ním, takže sa budovy neprekrývajú.</li>
   <li>Koľajnica má šírku 0,11 m a zďaleka by bola tenšia než pixel. Vertex shader ju preto rozšíri aspoň na 1,4 pixela, najviac však päťnásobne
       (<code>js/core/rail-width.ts</code>), takže koľaje pri pohľade z výšky neblikajú a nestrácajú sa.</li>
 </ul>
-<p>Počet vykresľovacích volaní (draw calls) udržiava <b>inštancovanie</b>: steny domov zo stavebnice, lampy, kríky, zaparkované aj idúce autá,
-chodci a vianočná výzdoba sú objekty <code>InstancedMesh</code> – jedna sieť na modul a materiál, poloha a farba každého kusu je v matici a farbe inštancie.
+<p><b>Vzdialenosti kreslenia.</b> Dosah všetkých drobných vecí je v jednej tabuľke <code>RANGES</code> (<code>js/core/draw-range.ts</code>, výber v tab. 2). Riadok určuje predvoľba kvality; pri vlastnej grafike
+(<i>Custom</i>) ho vyberá voľba <i>Draw distance</i> (Short, Medium, Long) a zmena sa prejaví hneď, bez novej stavby scény. Ak <i>Custom</i> vychádza z kvality Low, dosah je najviac ako na Medium a mobiliár ulíc mimo parcely sa nekreslí.
+Hodnoty pre High vychádzajú z pravidla dvoch pixelov: vec nemá zmiznúť skôr, než má na obrazovke výšku asi 2 pixely. Vec vysoká <i>h</i> má pri 1080 riadkoch a zornom uhle 50° výšku 2 pixely vo vzdialenosti
+<i>d</i> = 1080<i>h</i> / (4 · tan 25°) ≈ 579<i>h</i>, teda lavička vysoká 0,9 m asi v 520 m. V poslednej sedmine dosahu sa mobiliár ulíc plynulo zmenší, takže nezmizne naraz.</p>
+<table>
+  <caption>Tab. 2 Vzdialenosti kreslenia v metroch (výber z <code>js/core/draw-range.ts</code>)</caption>
+  <tr><th>Čo sa kreslí</th><th>High</th><th>Medium</th><th>Low</th><th>Custom, Short</th></tr>
+  <tr><td>chunky mesta: ulice, trávniky, domy</td><td>1200</td><td>900</td><td>650</td><td>650</td></tr>
+  <tr><td>chunky počas letu a pri voľnej kamere</td><td>1250</td><td>1050</td><td>650</td><td>800</td></tr>
+  <tr><td>obrubníky, značenie, koľajnice</td><td>1000</td><td>650</td><td>–</td><td>400</td></tr>
+  <tr><td>to isté počas letu a pri voľnej kamere</td><td>1050</td><td>750</td><td>–</td><td>500</td></tr>
+  <tr><td>lampy, semafory, zastávky, kiosky mimo parcely</td><td>1200</td><td>700</td><td>–</td><td>400</td></tr>
+  <tr><td>lavičky, koše, bicykle, kríky, zaparkované autá mimo parcely</td><td>700</td><td>400</td><td>–</td><td>220</td></tr>
+  <tr><td>rozsvietené lampy semaforov na parcele</td><td>420</td><td>260</td><td>100</td><td>150</td></tr>
+  <tr><td>násobok vzdialeností úrovní detailu pamiatok</td><td>3,5×</td><td>2×</td><td>1×</td><td>1×</td></tr>
+</table>
+<p><b>Mobiliár ulíc mimo parcely</b> (<code>js/city-furniture.ts</code>) má polohy pripravené vopred v súbore <code>corridor/furniture.json</code> (napr. 1104 lámp, 1510 lavičiek a 6803 zaparkovaných áut). Každý druh tvorí
+jednu alebo niekoľko inštancovaných sietí pre celé mesto. Keď sa kamera posunie o 20 m, procesor vyberie kusy v dosahu, ktoré ležia na zobrazených chunkoch a mimo aktuálnej parcely.</p>
+<p>Počet vykresľovacích volaní (draw calls) udržiava <b>inštancovanie</b>: steny domov zo stavebnice, lampy, kríky, zaparkované aj idúce autá
+a vianočná výzdoba sú objekty <code>InstancedMesh</code> – jedna sieť na modul a materiál, poloha a farba každého kusu je v matici a farbe inštancie.
 <b>Úrovne detailov</b> (LOD): auto sa do 80 m (High) alebo 55 m (Medium) kreslí plným modelom, ďalej obalom s 300 trojuholníkmi; vianočné girlandy
 majú zjednodušené siete <code>_lod</code>; vzdialené mesto má jednoduché kvádre. Počet chodcov a áut závisí od kvality (napr. na High až 36 chodcov,
 90 idúcich a 560 zaparkovaných áut, na Low 14 chodcov a 24 áut) a rastie s počtom dokončených parciel.</p>
+<p><b>Spoločné kreslenie na kvalite Low.</b> Chodci, bicykle, psy, dáždniky, poschodia veží a pohyblivé stroje sú rôzne siete, ktoré sa hýbu samostatne, takže ich nemožno inštancovať a na Medium a High má každá vlastné volanie.
+Na telefóne je to priveľa, preto ich predvoľba Low kreslí spolu (<code>js/low-batch.ts</code>). Trieda <code>LiveBatch</code> skopíruje vrcholy sietí s rovnakým materiálom do jedného zásobníka a každému vrcholu pridá číslo jeho siete.
+Matice sietí sa v každej snímke zapíšu do malej textúry s plávajúcou rádovou čiarkou: štyri texely na sieť, tri riadky matice a štvrtý texel s krokom, pohybom rúk a priehľadnosťou chodca. Vertex shader si podľa čísla prečíta maticu
+funkciou <code>texelFetch</code> a vrchol posunie na miesto. Do indexu sa zapíšu iba siete v zornom poli kamery. Častice s rovnakým obrázkom kreslí jedna inštancovaná sieť (<code>SpriteBatch</code>).
+Skript <code>tests/browser/s33-calls.mjs</code> nameral na Low v hre, pri letoch aj vo finále najviac 261 volaní (cieľ je 265); pred touto úpravou ich bolo až 396.</p>
 <figure id="f-q"><img class="half" src="img/s-quality-low.jpg" alt=""> <img class="half" src="img/s-quality-high.jpg" alt=""><figcaption>Rovnaký pohľad na kvalite Low (vľavo) a High (vpravo)</figcaption></figure>
 
 <h3>3.1.8. Doprava a chodci</h3>
@@ -235,7 +272,7 @@ nie je v spoločnom úseku, cieľový pruh má za posledným autom miesto, na pr
 kto čaká naňho, križovatky sa nezablokujú. Semafory majú cyklus 34 s (zelená 14 s, žltá 2 s), druhá skupina beží o pol cyklu posunutá.
 Autobusy a električky sú vozidlá tej istej simulácie na pevnej trase, vypúšťané podľa cestovného poriadku; na zastávkach zastavujú.</p>
 <p><b>Chodci</b> chodia po chodníkoch s pravidlom pravej strany (<code>js/core/walker-steer.ts</code>): plynulo sa vyhýbajú a predbiehajú, udržujú osobný
-priestor a dolná hranica rýchlosti bráni ich vzájomnému zablokovaniu. Cez vozovku prechádzajú iba po priechodoch (<code>js/core/crossings.ts</code>):
+priestor a dolná hranica rýchlosti bráni ich vzájomnému zablokovaniu. Trasy vedú aspoň 0,8 m od vozovky a o rovnakú vzdialenosť (<code>WALK_REACH</code>) sa chodec môže od trasy najviac odchýliť, takže pri vyhýbaní nevstúpi na vozovku. Cez vozovku prechádzajú iba po priechodoch (<code>js/core/crossings.ts</code>):
 na semafore len počas zeleného svetla pre chodcov s dostatočnou rezervou času, na priechode bez semafora iba vtedy, keď nejde auto, ktoré by nezastavilo;
 čakajúci chodec núti autá spomaliť.</p>
 
@@ -316,10 +353,10 @@ a <i>p</i> = 1; pri hvizde a zrnkách piesku <i>p</i> = 2, takže zaznejú až p
 Vtáky spievajú iba cez deň a ruch mesta v noci zoslabne. Jedno počasie prejde do druhého za 4 s, pauza zvuk stíši za 0,6 s.
 Snehová búrka má navyše kvílenie syntetizované zo šumu troma pásmovými priepusťami (hlboký tón, hvizd a šum zŕn), ktorých frekvencia aj hlasitosť rastie s nárazom.
 Hrom je nahrávka: vzdialený hrom je tichší, nabieha pomalšie a dolná priepusť mu uberie výšky (od 6500 Hz nad vežou po 260 Hz na okraji mesta).</p>
-<p>Hlasitosť sa merala skriptom <code>tests/browser/s36-sound.mjs</code> cez <code>OfflineAudioContext</code>: 22 s každého počasia cez deň, na zbernici efektov pred nastavením hlasitosti (tab. 2).
+<p>Hlasitosť sa merala skriptom <code>tests/browser/s36-sound.mjs</code> cez <code>OfflineAudioContext</code>: 22 s každého počasia cez deň, na zbernici efektov pred nastavením hlasitosti (tab. 3).
 Pri predvolených hlasitostiach vychádza pokojná hudba na −54 dBA, väčšina druhov počasia na −53 až −58 dBA, búrka na −47,5 dBA a snehová búrka na −37 dBA.</p>
 <table>
-  <caption>Tab. 2 Vrstvy zvuku počasia a nameraná hlasitosť</caption>
+  <caption>Tab. 3 Vrstvy zvuku počasia a nameraná hlasitosť</caption>
   <tr><th style="width:17%">Počasie</th><th>Vrstvy</th><th style="width:13%">RMS [dB]</th><th style="width:13%">[dBA]</th></tr>
   <tr><td>Clear</td><td>mesto, vtáky, vánok</td><td>−46,0</td><td>−48,9</td></tr>
   <tr><td>Partly cloudy</td><td>vánok, mesto, vtáky</td><td>−48,9</td><td>−51,7</td></tr>
@@ -385,9 +422,9 @@ s časovým rozpočtom, aby sa počas načítavania dala kresliť animácia nač
 <figure id="f-stream"><img class="diagram" src="img/d-streaming.svg" alt="" style="max-height:165mm"><figcaption>Sekvenčný diagram streamovania koridoru mesta</figcaption></figure>
 
 <h3>3.2.5. Údajové štruktúry</h3>
-<p>Typy spoločné pre viac modulov sú v súbore <code>js/types.ts</code>. Najdôležitejšie štruktúry uvádza tab. 3.</p>
+<p>Typy spoločné pre viac modulov sú v súbore <code>js/types.ts</code>. Najdôležitejšie štruktúry uvádza tab. 4.</p>
 <table>
-  <caption>Tab. 3 Hlavné údajové štruktúry</caption>
+  <caption>Tab. 4 Hlavné údajové štruktúry</caption>
   <tr><th style="width:26%">Štruktúra (súbor)</th><th>Obsah</th></tr>
   <tr><td><code>Block</code> (<code>js/types.ts</code>)</td><td>padajúci blok: stav (<code>hang</code>, <code>fall</code>), druh, hmotnosť <code>m</code>, príznaky <code>bouncy</code> a <code>golden</code>, poloha <code>x, y, z</code>, rýchlosť <code>vx, vy, vz</code></td></tr>
   <tr><td><code>Tower</code> (<code>js/physics.ts</code>)</td><td>pole poschodí <code>f</code> (posun <code>x, z</code>, hmotnosť), výchylka <code>s</code> a rýchlosť <code>v</code> kývania, časovače upokojenia, kotvy a nestability</td></tr>
@@ -395,17 +432,17 @@ s časovým rozpočtom, aby sa počas načítavania dala kresliť animácia nač
   <tr><td><code>Level</code>, <code>District</code>, <code>Plot</code> (<code>js/types.ts</code>, údaje v <code>js/levels.ts</code>)</td><td>mesto, jeho štvrť s cieľom obyvateľov a parcely: poloha, typ budovy, cieľ poschodí, podmienka, vietor, viditeľné pamiatky</td></tr>
   <tr><td><code>WeatherSegment</code> (<code>js/types.ts</code>)</td><td>úsek počasia: prvé poschodie a druh počasia</td></tr>
   <tr><td><code>Plan</code> (<code>js/core/placement.ts</code>)</td><td>plán okolia parcely alebo dlaždice: budovy, stromy, lampy, plochy a cesty; <code>surface</code> je zoznam plôch a obrubníkov ulíc na kreslenie (<code>js/core/street-surface.ts</code>)</td></tr>
-  <tr><td><code>RoadPlan</code> (<code>js/core/road-plan.ts</code>)</td><td>graf ciest parcely: vozovky s pruhmi, križovatky, značenie, priechody a svetlá</td></tr>
+  <tr><td><code>RoadPlan</code> (<code>js/core/road-plan.ts</code>)</td><td>graf ciest parcely: vozovky s pruhmi, križovatky, značenie, priechody, stopčiary a svetlá</td></tr>
   <tr><td><code>Seg</code>, <code>Net</code> (<code>js/core/road-traffic.ts</code>)</td><td>jazdný pruh alebo prejazd križovatkou ako lomená čiara s kumulovanou dĺžkou; <code>Net</code> je zoznam úsekov a ich konfliktov</td></tr>
   <tr><td><code>Gfx</code> (<code>js/core/gfx.ts</code>)</td><td>nastavenie grafiky: dosah a rozlíšenie tieňov, vyhladzovanie, mierka vykresľovania, dohľadnosť</td></tr>
 </table>
 
 <h3>3.2.6. Globálne premenné a konštanty</h3>
 <p>Program nepoužíva globálne premenné v zmysle spoločného menného priestoru; každý súbor je ES modul a vyváža iba svoje rozhranie.
-Spoločný stav tvoria jedináčikovia modulov uvedení v tab. 4. Na objekte <code>window</code> sú iba pomôcky pre automatické
+Spoločný stav tvoria jedináčikovia modulov uvedení v tab. 5. Na objekte <code>window</code> sú iba pomôcky pre automatické
 kontroly v prehliadači (nastavujú ich najmä <code>js/main.ts</code> a <code>js/debug.ts</code>).</p>
 <table>
-  <caption>Tab. 4 Zdieľané objekty a konštanty</caption>
+  <caption>Tab. 5 Zdieľané objekty a konštanty</caption>
   <tr><th style="width:36%">Názov (súbor)</th><th>Význam</th></tr>
   <tr><td><code>CFG</code>, <code>DIFFICULTY</code>, <code>WEATHER_DRAW</code>, <code>AIR</code>, <code>SNOWFALL</code>, <code>SOUND</code>, <code>CITY_TILES</code> (<code>js/config.ts</code>)</td><td>všetky herné a technické konštanty</td></tr>
   <tr><td><code>LEVELS</code>, <code>NEWTOWN</code> (<code>js/levels.ts</code>)</td><td>definície miest a parciel</td></tr>
@@ -498,7 +535,7 @@ nikdy nevolajú moduly vykresľovania; smerom von komunikujú iba návratovými 
 
 <h3>3.3.8. Ostatné moduly</h3>
 <table>
-  <caption>Tab. 5 Ostatné dôležité moduly</caption>
+  <caption>Tab. 6 Ostatné dôležité moduly</caption>
   <tr><th style="width:46%">Súbor</th><th>Funkcia</th></tr>
   <tr><td><code>js/ui.ts</code></td><td>obrazovky ponuky, nastavenia, skóre, HUD, klávesnica, spúšťanie parciel</td></tr>
   <tr><td><code>js/story-ui.ts</code>, <code>js/tutorial-ui.ts</code>, <code>js/dialogue-ui.ts</code></td><td>rozhovory s Ferom, finále a titulky, tutoriál, 3D postava v okne rozhovoru</td></tr>
@@ -523,6 +560,10 @@ nikdy nevolajú moduly vykresľovania; smerom von komunikujú iba návratovými 
   <tr><td><code>js/settings.ts</code></td><td>nastavenia a postup v <code>localStorage</code></td></tr>
   <tr><td><code>js/core/placement.ts</code>, <code>js/core/road-plan.ts</code></td><td>plán okolia parcely: ktoré budovy a predmety kde stoja, plán ciest</td></tr>
   <tr><td><code>js/core/street-surface.ts</code>, <code>js/core/street-outline.ts</code>, <code>js/core/surface-patches.ts</code>, <code>js/core/tram-beds.ts</code></td><td>povrch ulíc: spoločný obrys vozoviek so zaoblenými rohmi, obrubníky, záplaty medzier, električkové pásy</td></tr>
+  <tr><td><code>js/core/crossing-lines.ts</code>, <code>js/core/walk-ends.ts</code>, <code>js/core/courts.ts</code></td><td>jeden rovný priechod na rameno križovatky, konce chodníkov, námestia pamiatok ako vrstva hry</td></tr>
+  <tr><td><code>js/core/draw-range.ts</code>, <code>js/draw-ranges.ts</code></td><td>tabuľka vzdialeností kreslenia (tab. 2) a jej použitie pri zmene nastavení</td></tr>
+  <tr><td><code>js/city-furniture.ts</code></td><td>lampy, lavičky, semafory a zaparkované autá mimo parcely</td></tr>
+  <tr><td><code>js/low-batch.ts</code></td><td>spoločné kreslenie malých pohyblivých sietí a častíc na kvalite Low</td></tr>
   <tr><td><code>js/core/road-even.ts</code>, <code>js/core/road-layers.ts</code></td><td>meranie rovnosti ulíc pre testy a kontroly</td></tr>
   <tr><td><code>js/core/weather.ts</code>, <code>js/core/dayarc.ts</code></td><td>losovanie počasia, denná doba podľa poschodia</td></tr>
   <tr><td><code>js/core/stars.ts</code>, <code>js/core/district.ts</code></td><td>hviezdy, najlepšie skóre, obyvatelia a bonusy štvrte</td></tr>
@@ -558,7 +599,7 @@ Opis usporiadania a výpis kľúčových modulov obsahuje tretia časť dokument
 
 <h2>4.3. Požiadavky na programové prostriedky pri preklade</h2>
 <table>
-  <caption>Tab. 6 Nástroje potrebné na preklad (verzie z <code>package.json</code>)</caption>
+  <caption>Tab. 7 Nástroje potrebné na preklad (verzie z <code>package.json</code>)</caption>
   <tr><th>Nástroj</th><th>Verzia</th><th>Použitie</th></tr>
   <tr><td>Node.js a npm [21]</td><td>overené s 24.21</td><td>beh skriptov a inštalácia závislostí</td></tr>
   <tr><td>TypeScript [22]</td><td>^7.0.2</td><td>typová kontrola (<code>tsc --noEmit</code>, prísny režim)</td></tr>
@@ -586,9 +627,9 @@ service worker s číslom zostavenia. Adresár <code>dist/</code> je statická s
 <p>Údaje mesta sa pri bežnom preklade negenerujú. Ak sa zmenia, postupuje sa skriptmi <code>scripts/build-osm-level.mjs</code> (parcely a koridor),
 <code>scripts/build-far-city.mjs</code>, <code>scripts/build-dem.mjs</code>, <code>scripts/build-river.mjs</code> a <code>scripts/build-far-land.mjs</code>;
 tieto skripty potrebujú pripojenie na internet. Po zmene údajov parciel alebo pravidiel kreslenia ulíc treba znova vypočítať
-záplaty medzier a po nich dlaždice koridoru; ak sú záplaty parciel neaktuálne, upozorní na to test <code>tests/core/even-roads.test.ts</code>:</p>
-<pre class="listing">node scripts/road-patches.mjs kosice               záplaty ulíc na parcelách
-node scripts/build-osm-level.mjs kosice corridor   dlaždice koridoru</pre>
+dlaždice koridoru s mobiliárom ulíc a po nich záplaty medzier na parcelách, ktoré na hranici parcely preberajú záplaty dlaždíc; ak sú záplaty parciel neaktuálne, upozorní na to test <code>tests/core/even-roads.test.ts</code>:</p>
+<pre class="listing">node scripts/build-osm-level.mjs kosice corridor   dlaždice koridoru
+node scripts/road-patches.mjs kosice               záplaty ulíc na parcelách</pre>
 
 <!-- ═══════════════════════════════ 5 ═══════════════════════════════ -->
 <h1>5. Nadväznosť na iné programové produkty</h1>
@@ -616,7 +657,11 @@ sú overené automatickými testami bez prehliadača a vykresľovanie sa dalo me
   <li>Fyzika veže je zjednodušený model s jedným stupňom voľnosti kývania na os; bloky sa počas stavby neotáčajú a navzájom nedeformujú.</li>
   <li>Úder blesku do veže, zemetrasenie a nárazy piesočnej búrky sú v jadre hotové, žiadna súčasná úroveň ich však nezapína.</li>
   <li>Rozohraný beh sa neukladá: po zatvorení karty prehliadača sa stratí. Hra sa vopred opýta cez prehliadač (udalosť <code>beforeunload</code>), niektoré mobilné prehliadače však otázku nezobrazia.</li>
-  <li>Výkon na telefónoch nebol systematicky meraný.</li>
+  <li>Výkon na telefónoch nebol systematicky meraný; počet volaní na kvalite Low je z prehliadača na počítači, nie z telefónu.</li>
+  <li>Automatická kontrola blikania (<code>check.mjs flicker</code>, limit 1 % pixelov) hlási na štyroch z piatich parciel 1,0 až 1,7 %. Kreslí obraz 320 × 180 bez vyhladzovania
+      a započítava aj obyčajné obrysy predmetov (v preverených pohľadoch 60 až 88 % nájdených pixelov). Limit sa nezvýšil a kontrola zostáva neúspešná.</li>
+  <li>Doprava sa na rušných parcelách občas zdrží: na parcelách Business centre a Južná trieda stálo v 8 a v 5 zo 120 desaťminútových simulácií niektoré vozidlo 120 s alebo dlhšie.
+      Test <code>tests/core/road-transit.test.ts</code> preto beží s pevnými semenami 1 až 10 a dovolí to najviac v dvoch z nich.</li>
   <li>Zvuky počasia boli overené meraním (hlasitosť, spektrum, švy slučiek), nikto ich však zatiaľ neposúdil sluchom.</li>
   <li>Slovenské a ruské texty kontrolujú automatické testy (úplnosť, čísla, znaky, miesto na obrazovke); jazykovú korektúru zatiaľ nikto neurobil.</li>
   <li>Nápisy na modeloch v meste a manifest webovej aplikácie sú iba po anglicky.</li>
@@ -624,7 +669,8 @@ sú overené automatickými testami bez prehliadača a vykresľovanie sa dalo me
   <li>V repozitári zostal modul <code>js/corridor.ts</code> zo staršieho riešenia detailu mesta, ktorý už žiadny modul nepoužíva.</li>
   <li>Koridor mesta pokrýva iba územie medzi parcelami príbehu; mimo neho sú budovy zjednodušené.</li>
   <li>Údaje OSM nie sú všade úplné ani presné. Väčšina medzier medzi plochami ulíc je zakrytá záplatami, meranie však na parcelách stále nachádza
-      drobné nerovnosti (úlomky plôch, ostré rohy); testy strážia iba to, aby ich nepribúdalo.</li>
+      drobné nerovnosti (úlomky plôch, ostré rohy); testy strážia iba to, aby ich nepribúdalo. V dlaždiciach koridoru sa 74 chodníkov stále končí na trávniku, časť z nich na hraniciach dlaždíc, kde sa konce nemenia.</li>
+  <li>Mimo parcely nie sú chodci, idúce vozidlá, vysoká tráva ani tiene mobiliára a semafory tam nesvietia.</li>
 </ul>
 <h2>6.2. Možnosti ďalšieho vývoja</h2>
 <ul>

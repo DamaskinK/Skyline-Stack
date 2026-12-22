@@ -88,7 +88,7 @@ Round 3, 2026-11-22:
   only if needed.
 - **Events follow reality:** earthquakes only in Tokyo, lightning in New York and Tokyo, the sandstorm pushes the tower
   in Dubai. Easy / Normal / Hard stay for all levels; the best stars per level are saved.
-- **UI language:** English, every text in one file, ready for Slovak or Russian later.
+- **UI language:** English (default), Slovak and Russian since S0037, one file per language in `js/lang/`.
 - **Order of work (vertical slice):** M1 foundation (git, folder build, asset loader, post-processing, floor flicker fix,
   tall block prototype and physics retune); M2 Kosice complete (three rings, landmarks, weather, time of day, music,
   stars) as the quality bar; M3 new menu, level map, progress, new title and logo; M4 levels 2-6 on the Kosice

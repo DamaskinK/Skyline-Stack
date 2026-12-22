@@ -105,9 +105,9 @@ ${rest.map(node).join('\n')}
     m('ui', 500, 90, 'ui.ts\nmenu, vstup', 'skin'), m('story', 700, 90, 'story-ui.ts,\ntutorial-ui.ts', 'skin'), m('strings', 880, 90, 'strings.ts, lang/*\ntexty v 3 jazykoch', 'skin', 126),
     m('game', 130, 205, 'game.ts\nadaptér behu', 'box'), m('world', 370, 205, 'world.ts\nrenderer, obloha', 'box'), m('post', 540, 205, 'post.ts, csm.ts,\ntaa.ts', 'box', 120), m('snow', 700, 216, 'weather-look.ts, haze.ts,\nblizzard.ts, weather-air.ts', 'box', 178), m('audio', 865, 205, 'audio.ts, music.ts,\nweather-sound.ts', 'box', 122),
     m('ent', 75, 305, 'entities.ts\nbloky, žeriav', 'box', 116), m('level', 215, 305, 'level-scene.ts\nscéna parcely', 'box', 130), m('near', 400, 305, 'near-ring.ts, far-ring.ts,\nfar-city.ts', 'box', 170),
-    m('fx', 600, 305, 'fx.ts, cars.ts,\nbuses.ts, trams.ts', 'box', 170), m('tiles', 820, 305, 'city-tiles.ts\nkoridor mesta', 'box'),
+    m('fx', 600, 305, 'fx.ts, low-batch.ts,\ncars.ts, buses.ts, trams.ts', 'box', 176), m('tiles', 820, 305, 'city-tiles.ts,\ncity-furniture.ts', 'box'),
     m('run', 130, 440, 'core/run.ts\npravidlá behu', 'core'), m('phys', 320, 440, 'physics.ts\nveža, žeriav, vietor', 'core'), m('wx', 500, 440, 'core/weather.ts, blizzard.ts,\nweather-air.ts, haze-amount.ts,\nweather-sound.ts', 'core', 196, 54),
-    m('road', 680, 440, 'core/road-plan.ts,\nroad-traffic.ts', 'core'), m('ctiles', 860, 440, 'core/city-tiles.ts,\nplacement.ts,\nstreet-surface.ts', 'core', 140, 54),
+    m('road', 680, 440, 'core/road-plan.ts,\ncrossing-lines.ts,\nroad-traffic.ts', 'core', 140, 54), m('ctiles', 860, 440, 'core/city-tiles.ts,\nplacement.ts, courts.ts,\nstreet-surface.ts', 'core', 156, 54),
     m('three', 150, 590, 'vendor/three.module.js\n(Three.js r160)', 'ext', 170), m('assets', 400, 590, 'assets/levels/kosice\nGLB, OSM JSON, .bin', 'data', 180),
     m('settings', 640, 590, 'settings.ts, config.ts\n→ localStorage, čísla', 'data', 180), m('tests', 860, 590, 'tests/core (Vitest)\ntests/browser', 'ext', 150),
   ], [

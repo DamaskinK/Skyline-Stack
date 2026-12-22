@@ -108,7 +108,9 @@ parameter <code>?xmas=0</code> ju naopak vypne. Samotná vianočná kampaň s vl
 <h1>4. Použitie programu</h1>
 <p>Po otvorení stránky sa zobrazí načítavacia obrazovka <i>Building Kosice</i> s priebehom načítania a tipmi k hre (<span data-fig="f-boot"></span>).
 Počas nej sa načítajú modely, údaje mesta a hudba a pripraví sa scéna pre hlavnú ponuku. Celý program sa ovláda myšou (alebo dotykom)
-aj klávesnicou: v ponukách sa medzi položkami prechádza šípkami, výber sa potvrdí klávesom <kbd>Enter</kbd> a kláves <kbd>Esc</kbd> vracia o obrazovku späť.</p>
+aj klávesnicou: v ponukách sa medzi položkami prechádza šípkami, výber sa potvrdí klávesom <kbd>Enter</kbd> a kláves <kbd>Esc</kbd> vracia o obrazovku späť.
+Položka pod kurzorom myši je zvýraznená, iba kým je na nej kurzor; rámik okolo zvolenej položky sa zobrazí až pri použití klávesnice.
+Hodnota posuvníka sa mení šípkami vľavo a vpravo, šípky hore a dole z neho prejdú na inú položku.</p>
 <figure id="f-boot"><img src="img/u01-boot.jpg" alt=""><figcaption>Načítavacia obrazovka po spustení hry</figcaption></figure>
 
 <h2>4.1. Popis funkcií a podfunkcií programu</h2>
@@ -185,7 +187,7 @@ sa stránka hneď znova načíta s novou témou; ak sa voľba zmení počas hry,
   <tr><td>Shadow detail</td><td>Off / Low / Medium / High – rozlíšenie mapy tieňov (vypnuté, 1024², 2048², 4096²)</td></tr>
   <tr><td>Anti-aliasing</td><td>Off / FXAA / SMAA / MSAA ×4 – vyhladzovanie hrán (pri kvalite High sa namiesto MSAA použije časové vyhladzovanie TAA)</td></tr>
   <tr><td>Render scale</td><td>75 / 100 / 125 / 150 % – rozlíšenie vykresľovania voči obrazovke</td></tr>
-  <tr><td>Draw distance</td><td>Short / Medium / Long – dohľadnosť kamery 4, 12 alebo 30 km</td></tr>
+  <tr><td>Draw distance</td><td>Short / Medium / Long – dohľadnosť kamery 4, 12 alebo 30 km; zároveň určuje, ako ďaleko sa kreslia podrobné ulice, lavičky, lampy a detaily pamiatok</td></tr>
   <tr><td>Camera</td><td>Front / Side / Top – predvolený pohľad kamery na vežu</td></tr>
   <tr><td>Screen shake</td><td>On / Off – otrasy obrazu pri náraze vetra, riskantnom dopade, zrútení a zemetrasení</td></tr>
   <tr><td>Tips and hints</td><td>On / Off – nápovedy počas hry</td></tr>
@@ -386,7 +388,7 @@ Voľba <i>Restart level</i> uloží nastavenie, znova načíta stránku a spust�
   <li><b>Tutorial with the foreman → Replay</b> v nastaveniach otvorených z pauzy: <i>Start the tutorial? Progress of this run is lost.</i> s tlačidlami
       <b>Start</b> a <b>Cancel</b>.</li>
 </ul>
-<p>Pri hre <i>Infinite</i> otázka upozorní, že sa stratí veža aj jej skóre (<i>The tower and its score are lost.</i>). Vopred je označené tlačidlo <i>Cancel</i>;
+<p>Pri hre <i>Infinite</i> otázka upozorní, že sa stratí veža aj jej skóre (<i>The tower and its score are lost.</i>). Pri ovládaní klávesnicou je vopred zvolené tlačidlo <i>Cancel</i>;
 to alebo kláves <kbd>Esc</kbd> otázku zavrie a beh zostane pozastavený. Kým na veži nestojí žiadny blok, akcia sa vykoná hneď.</p>
 <figure id="f-ask"><img src="img/u20b-pause-ask.jpg" alt="" style="max-height:60mm"><figcaption>Otázka pred reštartom rozohranej parcely</figcaption></figure>
 
@@ -450,7 +452,10 @@ Vstupné údaje hry na serveri majú tieto formáty:</p>
       ukladá (vo zverejnenej verzii), takže ďalšie spustenia sú rýchlejšie.</li>
   <li>Kvalita <i>High</i> je náročná na grafickú kartu (kaskádové tiene, GTAO, TAA, rozlíšenie 150 %); na slabšom zariadení sa odporúča <i>Medium</i> alebo <i>Low</i>.
       Výkon na telefónoch nebol systematicky meraný.</li>
-  <li>Mesto je podrobné iba okolo parciel a medzi nimi; ďalej od nich sú budovy zjednodušené. Pri nízkej kvalite sa mimo parcely nekreslia ani drobnosti ulíc, napr. obrubníky.</li>
+  <li>Mesto je podrobné iba okolo parciel a medzi nimi; ďalej od nich sú budovy zjednodušené. Medzi parcelami stoja lampy, lavičky aj zaparkované autá, nechodia tam však chodci ani vozidlá
+      a semafory nesvietia. Pri kvalite <i>Low</i> sa mimo parcely nekreslia ani drobnosti ulíc, napr. obrubníky a lavičky.</li>
+  <li>Na rušných parcelách <i>Business centre</i> a <i>Juzna trieda</i> môže výnimočne stáť kolóna áut aj dlhšie než dve minúty; na stavbu veže to nemá vplyv.</li>
+  <li>V prehliadači bez podpory Web Audio hra beží bez zvuku.</li>
   <li>Rozhranie hry je v angličtine, slovenčine a ruštine; nápisy na modeloch v meste a názov a opis nainštalovanej aplikácie sú iba po anglicky.</li>
   <li>Výsledky a postup sú uložené iba lokálne v jednom prehliadači; neexistuje spoločná online tabuľka ani prenos medzi zariadeniami.</li>
   <li>Tabuľka najlepších výsledkov uchováva 10 záznamov na mesto a obrazovka <i>High scores</i> ukazuje iba Košice.</li>
