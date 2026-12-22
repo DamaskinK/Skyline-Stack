@@ -1,5 +1,5 @@
 // S0033 01: draw calls outside plain play, with the objects that make them. Every frame is counted; for the worst frame of each scene the calls are listed by object.
-//   play / snow  every plot, towers of --floors, the three play cameras, clear or blizzard weather
+//   play / snow / rain / storm / typhoon / fog / sandstorm  every plot, towers of --floors, the three play cameras, clear or that weather
 //   flight       from the menu into every plot, and the four hops of the story, in real time
 //   finale       the flyover with every plot finished (stepped, 0.5 s)
 // node tests/browser/s33-calls.mjs [--app URL] [--quality low|high] [--xmas 0|1] [--parts play,snow,flight,finale] [--plots 0,1,2,3,4] [--floors 0,12,30,50] [--top 12] [--cap 265] [--shots dir --tag x]
@@ -17,7 +17,8 @@ async function open(done) {
   page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => { if (m.type() === 'error' && !/fonts|ERR_|net::/.test(m.text())) errors.push(m.text().slice(0, 200)); });
   await page.addInitScript(([q, ids, done]) => {
-    const plots = {}; if (done) for (const id of ids) plots[id] = { stars: 3, bestHeight: 14, residents: 20, counted: true };
+    const plots = {}, k = Array.from({ length: 14 }, (_, i) => ({ 3: 'heavy', 7: 'golden', 10: 'bouncy', 12: 'light' })[i] ?? 'normal');       // every finished tower has each special floor: the most materials
+    if (done) for (const id of ids) plots[id] = { stars: 3, bestHeight: 14, residents: 20, counted: true, tower: { k, x: k.map((_, i) => +(Math.sin(i * 1.3) * 0.6).toFixed(2)), z: k.map((_, i) => +(Math.cos(i * 0.9) * 0.4).toFixed(2)), crown: true } };
     const p = JSON.stringify({ v: 2, cities: { kosice: { plots, opened: true, goalReached: done } } });
     localStorage.setItem('skyline_district_v1', p); localStorage.setItem('skyline_district_xmas_v1', p);
     localStorage.setItem('skyline_settings_v2', JSON.stringify({ quality: q, hints: false, difficulty: 'easy', music: 0, sfx: 0, tutorial: false }));
@@ -45,11 +46,11 @@ async function report(label) {
 }
 const shot = async (s) => { if (shots) await page.screenshot({ path: join(shots, `${tag}-${quality}-${xmas === '1' ? 'xmas' : 'normal'}-${s}.png`) }); };
 
-for (const kind of ['play', 'snow']) if (parts.includes(kind)) {
+for (const kind of ['play', 'snow', 'rain', 'storm', 'typhoon', 'fog', 'sandstorm']) if (parts.includes(kind)) {
   await open(false);
   for (const p of plots) {
     await page.evaluate((n) => window.__debug.loadPlot(n), p);
-    await page.evaluate(([id, wx]) => { window.__game.startCustom({ location: id, weather: wx, target: 50 }); document.querySelectorAll('.screen').forEach((e) => { e.hidden = true; }); }, [ids[p], kind === 'snow' ? 'snow' : 'clear']);
+    await page.evaluate(([id, wx]) => { window.__game.startCustom({ location: id, weather: wx, target: 50 }); document.querySelectorAll('.screen').forEach((e) => { e.hidden = true; }); }, [ids[p], kind === 'play' ? 'clear' : kind]);
     for (const n of floors) {
       // the tower grows fast: the steps of the simulation run without waiting, every block is let go over the middle
       await page.evaluate((n) => new Promise((done) => {

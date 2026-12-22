@@ -29,26 +29,29 @@ machines of the site. Nothing of the city itself was the problem. `js/low-batch.
 matrices in a small float texture, whatever is outside the view or hidden left out) and the particles of one picture as one instanced mesh (`SpriteBatch`). It is on for Low only; the
 meshes, their motion and the draw distances are what they were. High and Medium draw as before.
 
-Measured with `tests/browser/s33-calls.mjs` (the most of all frames, 1280 x 720, play with all three cameras; `play` on all five plots, `tall` from floor 40 up):
+Measured with `tests/browser/s33-calls.mjs` (the most of all frames, 1280 x 720, play with all three cameras; `play` on all five plots, tall towers built to 40 floors where they stood that long):
 
 | Low | before, normal | after | before, Christmas | after |
 |---|---:|---:|---:|---:|
 | play, floor 0 to 18 | 271 | 199 | 267 | 207 |
-| play, tall towers | 300 | 191 | 309 | 202 |
+| play, tall towers | 300 | 191 | 309 | 199 |
 | snow | 289 | 200 | 295 | 207 |
-| flight menu to Terasa | 297 | 221 | 258 | 226 |
-| flight menu to Hlavna south | 351 | 194 | 296 | 203 |
-| flight menu to Kulturpark | 237 | 196 | 247 | 204 |
-| flight menu to Juzna | 259 | 187 | 257 | 192 |
-| flight menu to Cathedral | 341 | 190 | 270 | 217 |
-| flight Terasa to Hlavna south | 371 | 224 | 312 | 233 |
-| flight Hlavna south to Kulturpark | 248 | 190 | 247 | 200 |
-| flight Kulturpark to Juzna | 249 | 186 | 251 | 191 |
-| flight Juzna to Cathedral | 290 | 155 | 216 | 179 |
-| flight Terasa to Kulturpark | 239 | 190 | 239 | 210 |
+| flight menu to Terasa | 297 | 213 | 258 | 229 |
+| flight menu to Hlavna south | 351 | 208 | 296 | 214 |
+| flight menu to Kulturpark | 237 | 199 | 247 | 212 |
+| flight menu to Juzna | 259 | 192 | 257 | 196 |
+| flight menu to Cathedral | 341 | 193 | 270 | 220 |
+| flight Terasa to Hlavna south | 371 | 227 | 312 | 236 |
+| flight Hlavna south to Kulturpark | 248 | 196 | 247 | 207 |
+| flight Kulturpark to Juzna | 249 | 193 | 251 | 198 |
+| flight Juzna to Cathedral | 290 | 161 | 216 | 185 |
+| flight Terasa to Kulturpark | 239 | 205 | 239 | 216 |
 | finale | 396 | 233 | 324 | 261 |
 
-The same frame with the batches on and off differs by more than 6 of 255 in at most 0.4 % of the pixels (rain on Juzna; 0.03 % in clear weather).
+"After" is measured on the final branch, with the new weather of main (S0036) and with every special floor in all finished towers. Such a tower has up to 11 materials instead of 3, which the
+first version missed (269 calls in the Christmas finale of `s17-finale.mjs`); `js/district-towers.ts` gives them to the same batches now. In play with rain: 200 (Christmas 207), with a storm: 198 (205).
+
+The same frame with the batches on and off differs by more than 6 of 255 in at most 0.4 % of the pixels (rain, storm and snow on Juzna; finished towers 0.01 %).
 
 ### Part 2: the walker of Juzna
 
