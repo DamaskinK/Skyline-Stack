@@ -103,16 +103,16 @@ ${rest.map(node).join('\n')}
     { shape: 'lane', x: 480, y: 573, w: 940, h: 120, t: 'Údaje, knižnice a testy', fill: '#f5fbf7' },
     m('index', 100, 90, 'index.html\n(obrazovky, HUD)', 'skin'), m('main', 300, 90, 'main.ts\nslučka snímok', 'skin'),
     m('ui', 500, 90, 'ui.ts\nmenu, vstup', 'skin'), m('story', 700, 90, 'story-ui.ts,\ntutorial-ui.ts', 'skin'), m('strings', 880, 90, 'strings.ts\nvšetky texty', 'skin', 120),
-    m('game', 130, 205, 'game.ts\nadaptér behu', 'box'), m('world', 370, 205, 'world.ts\nrenderer, obloha', 'box'), m('post', 590, 205, 'post.ts, csm.ts,\ntaa.ts', 'box'), m('audio', 820, 205, 'audio.ts,\nmusic.ts', 'box'),
+    m('game', 130, 205, 'game.ts\nadaptér behu', 'box'), m('world', 370, 205, 'world.ts\nrenderer, obloha', 'box'), m('post', 540, 205, 'post.ts, csm.ts,\ntaa.ts', 'box', 120), m('snow', 700, 216, 'weather-look.ts,\nhaze.ts, blizzard.ts', 'box', 145), m('audio', 865, 205, 'audio.ts,\nmusic.ts', 'box', 110),
     m('ent', 75, 305, 'entities.ts\nbloky, žeriav', 'box', 116), m('level', 215, 305, 'level-scene.ts\nscéna parcely', 'box', 130), m('near', 400, 305, 'near-ring.ts, far-ring.ts,\nfar-city.ts', 'box', 170),
     m('fx', 600, 305, 'fx.ts, cars.ts,\nbuses.ts, trams.ts', 'box', 170), m('tiles', 820, 305, 'city-tiles.ts\nkoridor mesta', 'box'),
-    m('run', 130, 440, 'core/run.ts\npravidlá behu', 'core'), m('phys', 320, 440, 'physics.ts\nveža, žeriav, vietor', 'core'), m('wx', 500, 440, 'core/weather.ts\npočasie', 'core'),
+    m('run', 130, 440, 'core/run.ts\npravidlá behu', 'core'), m('phys', 320, 440, 'physics.ts\nveža, žeriav, vietor', 'core'), m('wx', 500, 440, 'core/weather.ts,\nblizzard.ts', 'core'),
     m('road', 680, 440, 'core/road-plan.ts,\nroad-traffic.ts', 'core'), m('ctiles', 860, 440, 'core/city-tiles.ts,\nplacement.ts', 'core'),
     m('three', 150, 590, 'vendor/three.module.js\n(Three.js r160)', 'ext', 170), m('assets', 400, 590, 'assets/levels/kosice\nGLB, OSM JSON, .bin', 'data', 180),
     m('settings', 640, 590, 'settings.ts, config.ts\n→ localStorage, čísla', 'data', 180), m('tests', 860, 590, 'tests/core (Vitest)\ntests/browser', 'ext', 150),
   ], [
     { from: 'index', to: 'main', dash: true }, { from: 'main', to: 'ui' }, { from: 'ui', to: 'story' }, { from: 'story', to: 'strings' },
-    { from: 'main', to: 'game' }, { from: 'main', to: 'world' }, { from: 'main', to: 'post' }, { from: 'main', to: 'audio' }, { from: 'ui', to: 'tiles' },
+    { from: 'main', to: 'game' }, { from: 'main', to: 'world' }, { from: 'main', to: 'post' }, { from: 'main', to: 'audio' }, { from: 'main', to: 'snow' }, { from: 'snow', to: 'wx', via: [[640, 258], [500, 258]] }, { from: 'ui', to: 'tiles', via: [[791, 160], [791, 255]] },
     { from: 'game', to: 'ent' }, { from: 'game', to: 'level' }, { from: 'level', to: 'near' }, { from: 'world', to: 'fx' }, { from: 'world', to: 'road' },
     { from: 'game', to: 'run' }, { from: 'run', to: 'phys' }, { from: 'run', to: 'wx', via: [[130, 485], [500, 485]] },
     { from: 'tiles', to: 'ctiles' }, { from: 'near', to: 'ctiles' }, { from: 'near', to: 'assets', label: 'OSM údaje', at: [400, 515] },
@@ -236,7 +236,7 @@ diagram('d-turn.svg', 760, 940, [
 // ─── 8. the dialogue tree of the menus (user manual) ───
 {
   const b = (id, x, y, t, w = 150) => ({ id, x, y, w, h: 42, t, size: 12 });
-  diagram('d-dialog-tree.svg', 940, 640, [
+  diagram('d-dialog-tree.svg', 940, 650, [
     { id: 'boot', shape: 'round', x: 470, y: 30, w: 220, h: 36, t: 'Spustenie: načítanie (boot)' },
     b('title', 470, 100, 'Hlavná ponuka (sTitle)', 200),
     b('new', 120, 190, 'Play → New Game'), b('sc', 360, 190, 'High scores'), b('set', 580, 190, 'Settings'), b('help', 800, 190, 'How to play\n(+ About)'),
@@ -244,7 +244,8 @@ diagram('d-turn.svg', 760, 940, [
     b('diff', 72, 370, 'Difficulty\nEasy/Normal/Hard', 130), b('map', 222, 370, 'District map\n(5 parciel)', 150),
     b('load', 300, 455, 'Plot loader'), b('fly', 470, 455, 'Let kamery\n(Space preskočí)'), b('story', 640, 455, 'Briefing Fera /\ntutoriál'),
     b('play', 470, 535, 'Herná scéna (HUD)', 200),
-    b('pause', 140, 535, 'Pause: Resume, Restart,\nSettings, Quit → hl. ponuka', 200), b('free', 800, 535, 'Voľná kamera (F)'),
+    b('pause', 140, 535, 'Pause: Resume, Restart*,\nSettings, Quit* → hl. ponuka', 200), b('free', 800, 535, 'Voľná kamera (F)'),
+    { shape: 'note', x: 112, y: 600, w: 190, h: 40, size: 11, t: '* otázka, ak na veži už stojí\naspoň jeden blok' },
     b('res', 300, 610, 'Plot result:\nNext / Map / Retry', 170), b('over', 520, 610, 'Game over:\nmeno, Play again, Menu', 190), b('fin', 770, 610, 'Finále a titulky\n(po poslednej parcele)', 190),
   ], [
     { from: 'boot', to: 'title' }, { from: 'title', to: 'new' }, { from: 'title', to: 'sc' }, { from: 'title', to: 'set' }, { from: 'title', to: 'help' },
