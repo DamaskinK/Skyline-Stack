@@ -1,4 +1,5 @@
 // S0033 03: no pavement ends square in the middle of a lawn (js/core/walk-ends.ts): on small made-up grounds, and on every Kosice plot what the rule adds and leaves out.
+import { walled } from '../../js/core/courts.js';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { AHEAD, JOIN, joinPavements, PIECE } from '../../js/core/walk-ends.js';
@@ -57,11 +58,11 @@ const city = cityById('kosice'), plots = city?.district?.plots ?? [];
 const planOf = (id: string): Plan => {
   const c = city?.site as { lat: number; lon: number }, p = plots.find((q) => q.id === id)?.site as { lat: number; lon: number }, off = { x: (p.lon - c.lon) * 111320 * Math.cos(c.lat * Math.PI / 180), z: -(p.lat - c.lat) * 111320 };
   const osm = JSON.parse(readFileSync(`assets/levels/kosice/plots/${id}.json`, 'utf8')) as OsmExtract, sites = nearRingSites('kosice', off);
-  return planNearRing(osm, { towers: towerCircles(city?.site, plots, id, osm.half), landmarks: sites.landmarks, modelParks: modelParkRings('kosice', off), paved: pavedRings('kosice', off), trims: buildingTrims('kosice', off), woods: woodRings('kosice', off), lots: sites.lots, square: squareSpec('kosice', off) });
+  return planNearRing(osm, { towers: towerCircles(city?.site, plots, id, osm.half), landmarks: sites.landmarks, modelParks: modelParkRings('kosice', off), paved: pavedRings('kosice', off), trims: buildingTrims('kosice', off), woods: woodRings('kosice', off), lots: sites.lots, ground: sites.ground, square: squareSpec('kosice', off) });
 };
 describe('every Kosice plot', () => {
   it.each(plots.map((p) => p.id))('%s: what is added stays short and out of the houses, what is left out is a short piece nobody walks', (id) => {
-    const plan = planOf(id), walls = [...plan.site.buildings, ...plan.site.landmarks];
+    const plan = planOf(id), walls = [...plan.site.buildings, ...walled(plan.site.landmarks, plan.site.open, plan.site.courts)];
     expect(plan.walkEnds?.length).toBeGreaterThan(10);
     for (const w of plan.walkEnds ?? []) {
       expect(lineLength(w.p)).toBeLessThan(JOIN + 1.5);

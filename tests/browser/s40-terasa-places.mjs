@@ -12,6 +12,8 @@ export const VIEWS = {
   9: { from: [178, 62, -22], at: [236, 0, -135] },
   10: { from: [205, 9, -95], at: [238, 6, -160] },
   11: { from: [35, 38, -55], at: [-70, 6, -125] },
+  'gal-near': { from: [212, 14, -112], at: [228, 0, -145] }, 'gal-mid': { from: [185, 62, -60], at: [228, 0, -145] }, 'gal-far': { from: [60, 190, 140], at: [228, 0, -145] },
+  'mag-near': { from: [-30, 14, -125], at: [-55, 0, -140] }, 'mag-mid': { from: [20, 50, -90], at: [-55, 0, -140] }, 'mag-far': { from: [190, 160, 40], at: [-55, 0, -140] },
 };
 if (args.includes('--eye')) Object.assign(VIEWS, JSON.parse(opt('eye')));      // more views by hand: '{"name":{"plot":"juzna","from":[x,y,z],"at":[x,y,z]}}'
 const hide = opt('hide', '');       // names of groups to hide (comma), to see what lies under them
@@ -42,6 +44,27 @@ for (const k of list) {
   await page.waitForTimeout(1800);
   const file = join(out, `${k}-${quality}${xmas === '1' ? '-xmas' : ''}-${tag}.png`); await page.screenshot({ path: file });
   console.log(k, JSON.stringify(await page.evaluate(() => ({ calls: window.__debug.info().calls, pos: window.__freecam.info().pos.map((e) => +e.toFixed(1)) }))), file);
+}
+// one owner of the ground: on the courts of the landmarks no mesh of a model lies on the ground, and one of the game does
+if (!args.includes('--eye')) {
+  await open('terasa');
+  const two = await page.evaluate(async () => {
+    const [T, { KOSICE_COURTS }] = await Promise.all([import('three'), import('/js/core/landmark-sites.js')]), ray = new T.Raycaster(), off = { x: -1669.3078, z: 880.5412 }, bad = []; let n = 0;
+    const inside = (r, x, z) => { let c = false; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) if ((r[i + 1] > z) !== (r[j + 1] > z) && x < (r[j] - r[i]) * (z - r[i + 1]) / (r[j + 1] - r[i + 1]) + r[i]) c = !c; return c; };
+    const seen = (o) => { for (let q = o; q; q = q.parent) if (!q.visible) return false; return true; }, model = (o) => { for (let q = o; q; q = q.parent) if (q.name === 'kosice-landmarks') return true; return false; };
+    const flat = []; window.__scene.updateMatrixWorld(true); window.__scene.traverse((o) => { if (o.isMesh && !o.isInstancedMesh && !o.isSkinnedMesh && seen(o) && o.geometry?.attributes?.position && !/props|shoppers/.test(o.name) && !o.name.startsWith('ct-')) flat.push(o); });
+    for (const c of KOSICE_COURTS) {
+      const r = c.r.map((v, i) => v - (i % 2 ? off.z : off.x)), xs = r.filter((_, i) => i % 2 === 0), zs = r.filter((_, i) => i % 2);
+      for (let x = Math.min(...xs) + 2; x < Math.max(...xs); x += 6) for (let z = Math.min(...zs) + 2; z < Math.max(...zs); z += 6) {
+        if (!inside(r, x, z) || Math.abs(x) > 236 || Math.abs(z) > 236) continue; n++;
+        ray.set(new T.Vector3(x, 0.2, z), new T.Vector3(0, -1, 0)); ray.far = 0.25; let own = 0, theirs = '';
+        for (const o of flat) { const h = ray.intersectObject(o, false)[0]; if (h) { if (model(o)) theirs = `${o.name || o.parent?.name} at ${h.point.y.toFixed(3)}`; else own++; } }
+        if (theirs || !own) bad.push(`${c.hull} ${x.toFixed(0)},${z.toFixed(0)}: ${theirs || 'nothing'}`);
+      }
+    }
+    return { n, bad };
+  });
+  console.log(`one owner of the ground: ${two.n} places, ${two.bad.length} bad`, two.bad.slice(0, 6)); if (two.bad.length || two.n < 50) process.exitCode = 1;
 }
 if (errors.length) { console.log('ERRORS', errors.slice(0, 5)); process.exitCode = 1; }
 await browser.close();

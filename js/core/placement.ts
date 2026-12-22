@@ -35,6 +35,8 @@ import type { StreetSurface } from './street-surface.js';
 import type { OsmBuilding, OsmExtract, OsmPoly, OsmRoad, Site as MapSite } from '../types.js';
 import { fitSiteOutline, PAD_MARGIN } from './site-outline.js';
 import { clearLandmarkPinch, clipOldTracks, clipRoutes, HLAVNA, onBikeLane, planHlavna, runsWhere } from './hlavna.js';
+import { liesIn, walled } from './courts.js';
+import type { SiteGround } from './landmark-sites.js';
 import { crossPoint, onZebra, pathLength, planCrossWalks } from './crossings.js';
 import type { Crossing } from './crossings.js';
 import { carvePassages, planAlleys } from './passages.js';
@@ -78,6 +80,8 @@ export interface Site {
   pad?: Box4;                                          // the hole in the street network round the construction site (x0, z0, x1, z1; `planPad`); the square PAD_HALF when absent
   woods?: Obs[];                                       // inside the model park, trees are planned here all the same (Kulturpark, S0006 44)
   paved?: Obs[];                                       // paved squares drawn under the roads (Kulturpark, S0006 44): no lawn grows on them
+  courts?: Obs[];                                      // S0040: the paved ground of the landmarks (js/core/courts.ts), under the lawns and instead of the footways that cross it
+  islands?: Ring[]; yards?: Ring[]; open?: Ring[];                     // S0040: the planting islands of a landmark's car park (lawn, cut out of its asphalt); its yards (asphalt without bays); the landmark hulls that are only such ground
   modelParks?: Obs[];                                  // parks whose trees, benches and props are part of a model (Kulturpark, S0006 10): MODEL_OWNED kinds are not placed inside
 }
 
@@ -557,11 +561,12 @@ export function trimCorners(osm: OsmExtract, pts: number[]): OsmExtract {
   }) };
 }
 
-export function planNearRing(osm000: OsmExtract, opts: { towers?: Circle[]; landmarks?: Ring[]; modelParks?: Ring[]; paved?: Ring[]; trims?: number[]; woods?: Ring[]; square?: SquareSpec | null; hide?: Set<string> | null; lots?: Ring[]; keep?: { edge: (x: number, z: number) => boolean; line: (x: number, z: number) => boolean } } = {}): Plan {      // keep: where the ends of pavements are left alone (js/core/walk-ends.ts Ground; absent: along the border of the extract)
-  const osm00: OsmExtract = opts.lots?.length ? { ...osm000, parking: [...(osm000.parking ?? []), ...opts.lots.map((p) => ({ p, pk: 'surface' }))] } : osm000;      // S0008 07: car parks a landmark model leaves to the plan
+export function planNearRing(osm000: OsmExtract, opts: { towers?: Circle[]; landmarks?: Ring[]; modelParks?: Ring[]; paved?: Ring[]; trims?: number[]; woods?: Ring[]; square?: SquareSpec | null; hide?: Set<string> | null; lots?: Ring[]; ground?: SiteGround; keep?: { edge: (x: number, z: number) => boolean; line: (x: number, z: number) => boolean } } = {}): Plan {      // keep: where the ends of pavements are left alone (js/core/walk-ends.ts Ground; absent: along the border of the extract)
+  const yard = opts.ground, isles = yard?.islands ?? [];
+  const osm00: OsmExtract = opts.lots?.length ? { ...osm000, ...(isles.length ? { parks: [...osm000.parks.filter((g) => !liesIn(g.p, opts.lots as Ring[], 0)), ...isles.map((p) => ({ k: 'park' as const, p }))] } : {}), parking: [...(osm000.parking ?? []), ...opts.lots.map((p) => ({ p, pk: 'surface' }))] } : osm000;      // S0008 07: car parks a landmark model leaves to the plan
   const osmBase = carvePassages(trimCorners(stopBays(evenWidths(osm00)), opts.trims || [])).osm, towers = opts.towers || [], lms = opts.landmarks || [], kept = keptBuildings(osmBase, towers, lms);
   const osm0 = clearLandmarkPinch(osmBase, kept.map((i) => obs(osmBase.buildings[i].p)), lms.map(obs)), pad = planPad(osm0, kept, towers, lms);
-  const osm = clipNetwork(trimNetwork(osm0, towers, pad, opts.paved || []), kept, towers, lms), site = { ...makeSite(osm, kept, towers, lms, opts.modelParks || [], opts.paved || [], opts.woods || []), pad };
+  const osm = clipNetwork(trimNetwork(osm0, towers, pad, opts.paved || []), kept, towers, lms), site = { ...makeSite(osm, kept, towers, lms, opts.modelParks || [], opts.paved || [], opts.woods || []), pad, courts: (yard?.courts ?? []).map(obs), yards: yard?.yards ?? [], islands: isles, open: yard?.open ?? [] };
   const plan: Plan = {
     source: { roads: osm0.roads, rails: osm0.rails || [] },
     osm, site, trees: [], hedges: [], beds: [], bushes: [], lamps: [], cars: [], carKinds: [], bikeLanes: [], walks: [], bikeRoutes: [], items: { bin: [], bollard: [], rack: [], planter: [], kiosk: [], stop: [], sign: [] }, benches: [],
@@ -1016,8 +1021,8 @@ function joinWalks(plan: Plan, keep: Pick<Ground, 'edge' | 'line'>): void {
   const cars = osm.roads.filter((r) => r.k === 'main' || r.k === 'street' || r.k === 'lane'), foot = osm.roads.filter((r) => (r.k === 'walk' || r.k === 'path') && r.bike !== 2 && r.p.length >= 4), zebra = plan.detail.zebras;
   const got = joinPavements([...foot.map((r) => ({ p: roadLine(r.p, r.w, false), w: r.w, made: false })), ...plan.walks.map((w) => ({ ...w, made: true }))], {
     road: insideTester([...cars.map((r) => ribbonShape('c', roadLine(r.p, r.w), r.w)), ...plan.fills.map((f) => ringShape('f', f)), ...(osm.parking ?? []).filter((g) => g.pk !== 'underground' && Math.abs(polyArea(g.p)) > 40).map((g) => ringShape('l', g.p))]),
-    bed: insideTester((osm.rails ?? []).map((r) => ribbonShape('b', r.p, BED_W))), wall: insideTester([...rings(site.buildings), ...rings(site.landmarks), ...site.towers.map((t) => ringShape('t', boxRing(t.x, t.z, t.r, t.r, 0)))]),
-    water: insideTester([...rings(site.basins), ...rings(site.river)]), square: insideTester(rings(site.paved)), bike: insideTester(plan.bikeLanes.map((b) => ribbonShape('k', b.p, b.w))),
+    bed: insideTester((osm.rails ?? []).map((r) => ribbonShape('b', r.p, BED_W))), wall: insideTester([...rings(site.buildings), ...rings(walled(site.landmarks, site.open, site.courts)), ...site.towers.map((t) => ringShape('t', boxRing(t.x, t.z, t.r, t.r, 0)))]),
+    water: insideTester([...rings(site.basins), ...rings(site.river)]), square: insideTester([...rings(site.paved), ...rings(site.courts)]), bike: insideTester(plan.bikeLanes.map((b) => ribbonShape('k', b.p, b.w))),
     zebra: (x, z) => zebra.some((q) => Math.hypot(q.x - x, q.z - z) < q.w / 2 + 5 && pointInRing(boxRing(q.x, q.z, q.w / 2 + ZEBRA_REACH, ZEBRA_DEPTH / 2 + 0.5, q.rot), x, z)), edge: (x, z) => keep.edge(x, z) || (x > P[0] - c && x < P[2] + c && z > P[1] - c && z < P[3] + c), line: keep.line,
   });
   plan.noWalks = new Set(foot.filter((_, i) => !got.ways[i]));

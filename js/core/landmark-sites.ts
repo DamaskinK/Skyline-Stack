@@ -179,13 +179,25 @@ export const GALERIA_ISLANDS: number[][] = (() => {
 /** S0008 07: car parks whose asphalt, bays, aisles and cars the plan draws although a landmark model stands there (the model keeps only what stands on them):
  *  the hull of the model is left out of the near ring and the car park ring is given to the plan as a surface car park (OSM has it only as a multipolygon). */
 const PLAN_LOTS: Record<string, { hull: string; islands: number[][] }[]> = { kosice: [{ hull: 'galeria-lot', islands: GALERIA_ISLANDS }] };
+/** S0040: the paved ground that belongs to a landmark, city frame, convex rings (a bent one in two): the plaza of Galeria (u -48.6 .. 5.9, w 9.9 .. 73.5 of scripts/blender/galeria.py) and the
+ *  square between the Magistrat and Trieda SNP (scripts/blender/civic.py, grid turned 13.4 degrees round (-1765, 760)). The street surface draws them (js/core/courts.ts), the models stand on them. */
+const turned = (deg: number, x: number, z: number, p: number[]): number[] => { const c = Math.cos(deg * Math.PI / 180), s = Math.sin(deg * Math.PI / 180), o: number[] = []; for (let i = 0; i < p.length; i += 2) o.push(Math.round((x + p[i] * c + p[i + 1] * s) * 100) / 100, Math.round((z - p[i] * s + p[i + 1] * c) * 100) / 100); return o; };
+export const KOSICE_COURTS: { hull: string; r: number[] }[] = [
+  { hull: 'galeria-plaza', r: turned(13.2, -1430, 690, [-48.6, 9.9, 5.9, 9.9, 5.9, 73.5, -48.6, 73.5]) },
+  { hull: 'magistrat-square', r: turned(13.4, -1765, 760, [37.8, -45, 52, -45, 52, 30.5, 48, 30.5, 37.8, 20.55]) },
+  { hull: 'magistrat-square', r: turned(13.4, -1765, 760, [37.8, 20.55, 36.2, 19, 37.8, 17.97]) },
+];
+/** Asphalt that belongs to a landmark, off the plan's own car parks: the loading bay of Galeria (u 61.6 .. 89.2, w -16.4 .. 6.3). */
+export const KOSICE_YARDS: number[][] = [turned(13.2, -1430, 690, [61.6, -16.4, 89.2, -16.4, 89.2, 6.3, 61.6, 6.3])];
+export interface SiteGround { courts: number[][]; yards: number[][]; islands: number[][]; open: number[][] }       // open: the hulls that are nothing but such ground (no wall stands on their edge)
 /** The landmark hulls and the plan's own car parks of a plot's near ring (frame of a plot whose site lies (off.x, off.z) from the city origin). */
-export const nearRingSites = (id: string, off: { x: number; z: number }): { landmarks: number[][]; lots: number[][] } => {
+export const nearRingSites = (id: string, off: { x: number; z: number }): { landmarks: number[][]; lots: number[][]; ground: SiteGround } => {
   const set: Record<string, number[]> = id === 'kosice' ? KOSICE_LANDMARKS : {}, lots = PLAN_LOTS[id] ?? [], mv = (r: number[]): number[] => r.map((v, i) => v - (i % 2 ? off.z : off.x));
   const hulls = new Set(lots.map((l) => l.hull));
   return {
     landmarks: [...Object.entries(set).filter(([k]) => !hulls.has(k)).map(([, r]) => mv(r)), ...lots.flatMap((l) => l.islands.map(mv))],
     lots: lots.map((l) => mv(set[l.hull])).filter((r) => r.length),
+    ground: id === 'kosice' ? { courts: KOSICE_COURTS.map((c) => mv(c.r)), yards: KOSICE_YARDS.map(mv), islands: lots.flatMap((l) => l.islands.map(mv)), open: [...new Set(KOSICE_COURTS.map((c) => c.hull))].map((h) => mv(set[h])).concat(lots.flatMap((l) => l.islands.map(mv))) } : { courts: [], yards: [], islands: [], open: [] },
   };
 };
 /** The rings of a city's landmarks in the frame of a plot whose site lies (off.x, off.z) from the city origin. */

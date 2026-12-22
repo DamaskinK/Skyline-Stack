@@ -92,6 +92,7 @@ export { roadLine, pointLine, pointInRing, ringArea, offsetLine, boxRing, packRi
 export { GRID, tileBox } from './js/core/city-tiles.ts';
 export { layersOfPlan } from './js/core/road-layers.ts';
 export { EXTRACT_CUT } from './js/core/walk-ends.ts';
+export { planHeads } from './js/core/signal-heads.ts';
 export { surfacePatches } from './js/core/surface-patches.ts';
 export { LEVELS } from './js/levels.ts';`,
       resolveDir: root, loader: 'ts',
@@ -114,7 +115,7 @@ export { LEVELS } from './js/levels.ts';`,
   fs.mkdirSync(dir, { recursive: true });
   const index = { v: 3, q: Q, source: 'OpenStreetMap contributors, ODbL', frame: 'city frame: metres, x east, z south, origin = the city site', grid: K.GRID, plots: plots.map((p) => ({ id: p.id, x: r2(p.x), z: r2(p.z) })), plotHalf: PLOT_HALF, tiles: [] };
   const plotMask = (pts) => { let m = 0; plots.forEach((p, k) => { for (let i = 0; i < pts.length; i += 2) if (Math.abs(pts[i] - p.x) < PLOT_HALF && Math.abs(pts[i + 1] - p.z) < PLOT_HALF) { m |= 1 << k; break; } }); return m; };
-  let total = 0; const t0 = Date.now();
+  let total = 0; const t0 = Date.now(), fur = {}, heads = [], HEADS = ['car', 'mast', 'ped', 'tram'];
   for (let j = 0; j < K.GRID.nz; j++) for (let i = 0; i < K.GRID.nx; i++) {
     const B = K.tileBox(i, j), C = [B[0] - CONTEXT, B[1] - CONTEXT, B[2] + CONTEXT, B[3] + CONTEXT];
     const O = { x: (B[0] + B[2]) / 2, z: B[1] - FRAME_OFF }, to = (p) => p.map((v, k) => (k % 2 ? v - O.z : v - O.x)), back = (p) => p.map((v, k) => r2(k % 2 ? v + O.z : v + O.x));
@@ -132,7 +133,7 @@ export { LEVELS } from './js/levels.ts';`,
     if (!osm.roads.length && !osm.buildings.length) continue;
     const sites = K.nearRingSites('kosice', O);
     const plan = K.planNearRing(osm, {
-      towers: plots.map((p) => ({ x: p.x - O.x, z: p.z - O.z, r: K.TOWER_R })), landmarks: sites.landmarks, lots: sites.lots, modelParks: K.modelParkRings('kosice', O),
+      towers: plots.map((p) => ({ x: p.x - O.x, z: p.z - O.z, r: K.TOWER_R })), landmarks: sites.landmarks, lots: sites.lots, ground: sites.ground, modelParks: K.modelParkRings('kosice', O),
       paved: K.pavedRings('kosice', O), trims: K.buildingTrims('kosice', O), woods: K.woodRings('kosice', O), square: K.squareSpec('kosice', O),
       // S0033 03: where a tile and its neighbours, or a tile and a near ring (it hands over EXTRACT_CUT inside PLOT_HALF, and what lies between is cut off in its extract), must decide alike about the ends of pavements
       keep: {
@@ -151,6 +152,8 @@ export { LEVELS } from './js/levels.ts';`,
     t.paths = S.paths.filter((q) => touches(q.p, q.w / 2)).map((q) => [r2(q.w), ...back(q.p)]); t.over = S.over.filter((q) => touches(q.p, q.w / 2)).map((q) => [r2(q.w), ...back(q.p)]);
     const sq = plan.square?.ring;
     t.paved = (plan.site.paved ?? []).filter((g) => touches(g.r)).map((g) => [sq && g.r.length === sq.length && g.r.every((v, k) => v === sq[k]) ? 1 : 0, ...back(g.r)]);
+    t.courts = (plan.site.courts ?? []).filter((g) => touches(g.r)).map((g) => back(g.r));
+    t.cut = S.cut.filter((p) => touches(p)).map(back);
     t.lots = S.lots.filter((p) => touches(p)).map(back); t.bays = S.bays.filter((p) => touches(p)).map(back); t.lotCorners = S.lotCorners.filter((p) => touches(p)).map(back);
     t.kerbs = S.kerbs.filter(([x0, z0, x1, z1]) => own((x0 + x1) / 2, (z0 + z1) / 2)).flatMap(back);
     t.curbs = S.parkKerbs.flatMap(([x0, z0, x1, z1]) => { const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 3)), o = []; for (let k = 0; k < n; k++) { const c = [x0 + (x1 - x0) * k / n, z0 + (z1 - z0) * k / n, x0 + (x1 - x0) * (k + 1) / n, z0 + (z1 - z0) * (k + 1) / n]; if (own((c[0] + c[2]) / 2, (c[1] + c[3]) / 2)) o.push(...back(c)); } return o; });      // in 3 m pieces, each in the tile that holds its middle
@@ -185,13 +188,20 @@ export { LEVELS } from './js/levels.ts';`,
     }
     t.trees = plan.trees.filter(([x, z]) => own(x, z)).flatMap(([x, z, s, k]) => { const [X, Z] = back([x, z]); return [X, Z, r2(s), k, plotMask([X, Z])]; });
     t.lamps = plan.lamps.filter((l) => own(l[0], l[2])).flatMap((l) => { const [X, Z] = back([l[0], l[2]]); return [X, Z, r2(l[3]), plotMask([X, Z])]; });
+    // S0040: the street furniture as the near ring places it, for the whole city in one file (js/city-furniture.ts): places in 1/Q m of the city frame, directions in 1/1000 rad
+    const put = (k, x, z, r) => { if (own(x, z)) { const [X, Z] = back([x, z]); (fur[k] ??= []).push(Math.round(X * Q), Math.round(Z * Q), Math.round(r * 1000)); } };
+    for (const [x, , z, r] of plan.benches) put('bench', x, z, r);
+    for (const [k, list] of Object.entries(plan.items)) for (const [x, , z, r] of list) put(k, x, z, r);
+    for (const [x, z] of plan.bushes) put('bush', x, z, 0); for (const [x, z, r] of plan.hedges) put('hedge', x, z, r); for (const [x, z, r] of plan.poles) put('pole', x, z, r);
+    for (const [x, , z, r] of plan.lamps) put('streetlight', x, z, r); for (const [x, , z, r] of plan.cars) put('car', x, z, r);
+    for (const h of K.planHeads(d.lights)) if (own(h.px, h.pz)) heads.push(HEADS.indexOf(h.kind), ...[...back([h.x, h.z]), h.rot * 1000 / Q, ...back([h.px, h.pz])].map((v) => Math.round(v * Q)));       // the heads of the traffic lights with the foot of their pole
     // encode: every coordinate relative to the tile corner in 1/Q m; lines cut to the tile (plus a margin) and thinned, rings cut to the tile
     const E = encoder(B), pairs = (list, head) => list.flatMap((row) => E.lines(row.slice(head)).map((c) => [...row.slice(0, head).map((v) => Math.round(v * Q)), ...c]));
     const T = { v: 3, q: Q, i, j, box: B, source: zone.source,
       car: pairs(t.car, 2), paths: pairs(t.paths, 1), over: pairs(t.over, 1), beds: pairs(t.beds, 1), bikes: pairs(t.bikes, 2), rails: t.rails.flatMap((p) => E.lines(p, 0.02)), old: t.old.flatMap((p) => E.lines(p, 0.02)),
       fills: t.fills.map(E.ring).filter(Boolean), corners: t.corners.map(E.ring).filter(Boolean), lotCorners: t.lotCorners.map(E.ring).filter(Boolean), grassFills: t.grassFills.map(E.ring).filter(Boolean), zebras: t.zebras.map(E.ring).filter(Boolean), plats: t.plats.map(E.ring).filter(Boolean),
       patches: t.patches.map((g) => { const r = E.ring(g.slice(1)); return r && [g[0], ...K.packRing(r, 1)]; }).filter((r) => r && r.length >= 7), lots: t.lots.map(E.ring).filter(Boolean), bays: t.bays.map(E.ring).filter(Boolean), bedFills: t.bedFills.map(E.ring).filter(Boolean), water: t.water.map(E.ring).filter(Boolean),
-      paved: t.paved.map((g) => { const r = E.ring(g.slice(1)); return r && [g[0], ...r]; }).filter(Boolean), parks: t.parks.map((g) => { const r = E.ring(g.slice(1)); return r && [g[0], ...r]; }).filter(Boolean),
+      courts: t.courts.map(E.ring).filter(Boolean), cut: t.cut.map(E.ring).filter(Boolean), paved: t.paved.map((g) => { const r = E.ring(g.slice(1)); return r && [g[0], ...r]; }).filter(Boolean), parks: t.parks.map((g) => { const r = E.ring(g.slice(1)); return r && [g[0], ...r]; }).filter(Boolean),
       kerbs: chain(t.kerbs).map((c) => E.q(simplify(c, 0.02))), curbs: chain(t.curbs).map(E.q),
       paint: t.paint.map((v, k) => (k % 6 < 2 ? Math.round((v - B[k % 6]) * Q) : k % 6 < 4 ? Math.round(v * 1000) : Math.round(v * 100))),
       bld: t.bld.map((o) => ({ ...o, p: E.q(o.p) })),
@@ -204,5 +214,6 @@ export { LEVELS } from './js/levels.ts';`,
     console.log(`tile ${i}_${j}: ${(s.length / 1024).toFixed(0)} KB, carriageways ${t.car.length}, buildings ${t.bld.length}, kerbs ${t.kerbs.length / 4}, paint ${t.paint.length / 6}, beds ${t.beds.length}, paths ${t.paths.length}`);
   }
   fs.writeFileSync(path.join(dir, 'index.json'), JSON.stringify(index));
+  fs.writeFileSync(path.join(dir, 'furniture.json'), JSON.stringify({ v: 1, q: Q, heads, items: fur }));
   console.log(`corridor: ${index.tiles.length} tiles, ${(total / 1024).toFixed(0)} KB, ${((Date.now() - t0) / 1000).toFixed(1)} s`);
 }

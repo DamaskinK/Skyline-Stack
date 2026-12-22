@@ -403,8 +403,7 @@ def build_magistrat():
             fb.box(23.6, 25.0, TERR, TERR + 0.6, w - 0.7, w + 0.7, 'conc'); shrub(24.3, w, TERR + 0.6, 0.6, 0.9, int(w) + 40, 'tree')
         for (u, w) in ((8.0, -10.0), (14.0, 10.0), (2.0, 12.0)):
             fb.cyl(u, w, 0.12, TERR, TERR + 2.2, 'plinth', 5); shrub(u, w, TERR + 1.8, 1.4, 2.4, int(u * w) + 7, 'tree')
-    # the paved square between the Magistrat and Trieda SNP (stops short of the lawn and the road)
-    slab([(37.8, -45.0), (52.0, -45.0), (52.0, 30.5), (48.0, 30.5), (36.2, 19.0), (38.3, 17.6), (38.4, -14.4), (37.8, -14.4)], 0.05, 'pave', skirt=1.5)
+    # (S0040: the paved square between the Magistrat and Trieda SNP is ground, so the game's street surface draws it: COURTS of js/core/landmark-sites.ts)
 
 # ------------------------------------------------------------------ textures
 def pave_texture(folder, name, px):

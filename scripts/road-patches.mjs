@@ -24,7 +24,7 @@ const dir = path.join(root, 'assets', 'levels', id, 'corridor'), tiles = fs.exis
 for (const p of plots) {
   const file = path.join(root, 'assets', 'levels', id, 'plots', `${p.id}.json`), osm = JSON.parse(fs.readFileSync(file, 'utf8')); delete osm.patches;
   const off = { x: (p.site.lon - c0.lon) * 111320 * Math.cos(c0.lat * Math.PI / 180), z: -(p.site.lat - c0.lat) * 111320 }, sites = K.nearRingSites(id, off);
-  const plan = K.planNearRing(osm, { towers: K.towerCircles(c0, plots, p.id, osm.half), landmarks: sites.landmarks, modelParks: K.modelParkRings(id, off), paved: K.pavedRings(id, off), trims: K.buildingTrims(id, off), woods: K.woodRings(id, off), lots: sites.lots, square: K.squareSpec(id, off) });
+  const plan = K.planNearRing(osm, { towers: K.towerCircles(c0, plots, p.id, osm.half), landmarks: sites.landmarks, modelParks: K.modelParkRings(id, off), paved: K.pavedRings(id, off), trims: K.buildingTrims(id, off), woods: K.woodRings(id, off), lots: sites.lots, ground: sites.ground, square: K.squareSpec(id, off) });
   osm.patches = K.surfacePatches(K.layersOfPlan(plan), { tile: K.patchesOfTiles(tiles, off), h: K.CITY_TILES.plotHalf - K.CITY_TILES.seam }).map((q) => ({ k: q.k, p: K.packRing(q.p, 10) }));
   const s = JSON.stringify(osm); fs.writeFileSync(file, s);
   console.log(`${p.id}: ${osm.patches.length} patches, ${(s.length / 1024).toFixed(0)} KB`);

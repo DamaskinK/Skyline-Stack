@@ -18,7 +18,7 @@ const planHash = (id: string, without = false): string => {
   const osm = JSON.parse(readFileSync(`assets/levels/kosice/plots/${id}.json`, 'utf8')) as OsmExtract, off = offsetOf(id), sites = nearRingSites('kosice', off);
   const plan = planNearRing(osm, {
     towers: towerCircles(city?.site, plots, id, osm.half), landmarks: sites.landmarks, modelParks: modelParkRings('kosice', off),
-    paved: pavedRings('kosice', off), trims: buildingTrims('kosice', off), woods: woodRings('kosice', off), lots: sites.lots, square: squareSpec('kosice', off),
+    paved: pavedRings('kosice', off), trims: buildingTrims('kosice', off), woods: woodRings('kosice', off), lots: sites.lots, ground: sites.ground, square: squareSpec('kosice', off),
   });
   if (without) { const p = plan as { surface?: unknown }, d = plan.detail as { kerbs?: unknown }, o = plan.osm as { patches?: unknown }; delete p.surface; delete d.kerbs; delete o.patches; }       // S0029
   // Maps, Sets and typed arrays are written out in full, so nothing of the plan escapes the hash
@@ -31,11 +31,12 @@ const planHash = (id: string, without = false): string => {
 // S0029: the drawn surface of the streets (`surface`), its kerbs and the baked patches. Without these three the plan is bit for bit the one before S0029 (`REST`, taken from the tree of S0028): no route, crossing or object moved.
 // S0033: the ends of the pavements (js/core/walk-ends.ts) changed both lists: sidewalks and footways are joined or left out, and what stands on the lawns beside them (trees, bushes, furniture) follows.
 // Streets, zebras, tram lines, stops and all routes are those of S0029; one crossing each on Kulturpark and Juzna has another width to wait on.
+// S0040: both lists again: one straight crossing per arm with its stop line (js/core/crossing-lines.ts), the courts of the landmarks as ground (js/core/courts.ts).
 const FROZEN: Record<string, string> = {
-  terasa: '6e7a5502c58b5f69', 'hlavna-south': '3e66a945e84e833f', kulturpark: '04d772ccf40d8734', juzna: 'fff822e3f4e0316a', cathedral: 'fe4b5d299bf0eac8',
+  terasa: '20d5358447837b23', 'hlavna-south': 'fa617765808c9b36', kulturpark: '764ad1ee667ab3dd', juzna: '7e7c59722e012ba2', cathedral: 'c85345018815b537',
 };
 const REST: Record<string, string> = {
-  terasa: '4d1139ab6298d228', 'hlavna-south': '10d5f7ad6ecbeae4', kulturpark: '11e346c059669928', juzna: '75d6c4defafdb4f6', cathedral: 'db267a282d71723d',
+  terasa: '9ec4e66596e1d0de', 'hlavna-south': '647de60ab85720f5', kulturpark: '5a67e36d7c868ac8', juzna: 'c77a6f2691631513', cathedral: 'd5e52fdf6d96371d',
 };
 
 describe('near-ring plan snapshot (S0015 05)', () => {

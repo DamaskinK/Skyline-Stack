@@ -402,7 +402,7 @@ export function applyLevelAssets(id: string, assets: LevelAssets, plot: Plot | n
     const off = plot && plotOsm ? plotOffset(id, plot) : { x: 0, z: 0 };
     // the finished towers of the other plots that stand inside this extract keep their site free (js/core/placement.ts)
     const city = cityById(id), towers = plot && plotOsm && city?.district ? towerCircles(city.site, city.district.plots, plot.id, osm.half) : [], sites = nearRingSites(id, off);      // (S0008 07: the Galeria car park is the plan's)
-    const near = buildNearRing(osm, assets, landmarkHide(id), towers, sites.landmarks, modelParkRings(id, off), { lots: sites.lots, paved: pavedRings(id, off), trims: buildingTrims(id, off), woods: woodRings(id, off), roofs: buildingRoofs(id, off), square: squareSpec(id, off), view: { yaw: plot?.camYaw, scale: plot?.camScale } });
+    const near = buildNearRing(osm, assets, landmarkHide(id), towers, sites.landmarks, modelParkRings(id, off), { lots: sites.lots, ground: sites.ground, paved: pavedRings(id, off), trims: buildingTrims(id, off), woods: woodRings(id, off), roofs: buildingRoofs(id, off), square: squareSpec(id, off), view: { yaw: plot?.camYaw, scale: plot?.camScale } });
     if (id === 'kosice' && plot && plotOsm) CityTiles.clipNear(near, osm.half);      // S0016: the city corridor draws the streets on beyond the plot's square
     if (assets.dem !== lastDem || assets.demMeta !== lastDemMeta || assets.dem2 !== lastDem2 || assets.dem2Meta !== lastDem2Meta) {
       setDem(assets.dem as ArrayBuffer | undefined, assets.demMeta as DemMeta | undefined, assets.dem2 as ArrayBuffer | undefined, assets.dem2Meta as Dem2Meta | undefined);
