@@ -86,10 +86,12 @@ export async function bakeCorridor(zone, { root, dir, trimJuzna }) {
       contents: `import './js/landmarks/sturova.ts';
 import './js/landmarks/galeria.ts';
 export { KOSICE_LANDMARKS } from './js/core/landmark-sites.ts';
-export { planNearRing, evenWidths, TOWER_R } from './js/core/placement.ts';
+export { planNearRing, evenWidths, TOWER_R, platformRing } from './js/core/placement.ts';
 export { nearRingSites, modelParkRings, pavedRings, buildingTrims, woodRings, buildingRoofs, squareSpec } from './js/core/landmark-sites.ts';
-export { roadLine, pointLine, pointInRing, ringArea, offsetLine } from './js/core/geometry2d.ts';
+export { roadLine, pointLine, pointInRing, ringArea, offsetLine, boxRing, packRing } from './js/core/geometry2d.ts';
 export { GRID, tileBox } from './js/core/city-tiles.ts';
+export { layersOfPlan } from './js/core/road-layers.ts';
+export { surfacePatches } from './js/core/surface-patches.ts';
 export { LEVELS } from './js/levels.ts';`,
       resolveDir: root, loader: 'ts',
     },
@@ -109,7 +111,7 @@ export { LEVELS } from './js/levels.ts';`,
   shift(zone, -jz.x, -jz.z); trimJuzna(zone); shift(zone, jz.x, jz.z);
   const base = K.evenWidths({ ...zone, half: 1e5 });
   fs.mkdirSync(dir, { recursive: true });
-  const index = { v: 2, q: Q, source: 'OpenStreetMap contributors, ODbL', frame: 'city frame: metres, x east, z south, origin = the city site', grid: K.GRID, plots: plots.map((p) => ({ id: p.id, x: r2(p.x), z: r2(p.z) })), plotHalf: PLOT_HALF, tiles: [] };
+  const index = { v: 3, q: Q, source: 'OpenStreetMap contributors, ODbL', frame: 'city frame: metres, x east, z south, origin = the city site', grid: K.GRID, plots: plots.map((p) => ({ id: p.id, x: r2(p.x), z: r2(p.z) })), plotHalf: PLOT_HALF, tiles: [] };
   const plotMask = (pts) => { let m = 0; plots.forEach((p, k) => { for (let i = 0; i < pts.length; i += 2) if (Math.abs(pts[i] - p.x) < PLOT_HALF && Math.abs(pts[i + 1] - p.z) < PLOT_HALF) { m |= 1 << k; break; } }); return m; };
   let total = 0; const t0 = Date.now();
   for (let j = 0; j < K.GRID.nz; j++) for (let i = 0; i < K.GRID.nx; i++) {
@@ -132,32 +134,20 @@ export { LEVELS } from './js/levels.ts';`,
       towers: plots.map((p) => ({ x: p.x - O.x, z: p.z - O.z, r: K.TOWER_R })), landmarks: sites.landmarks, lots: sites.lots, modelParks: K.modelParkRings('kosice', O),
       paved: K.pavedRings('kosice', O), trims: K.buildingTrims('kosice', O), woods: K.woodRings('kosice', O), square: K.squareSpec('kosice', O),
     });
-    const P = plan.osm, d = plan.detail, own = (x, z) => inBox(B, x + O.x, z + O.z), touches = (p) => hit(boxOf(p.map((v, k) => (k % 2 ? v + O.z : v + O.x))), B);
+    const P = plan.osm, d = plan.detail, own = (x, z) => inBox(B, x + O.x, z + O.z), touches = (p, m = 0) => hit(boxOf(p.map((v, k) => (k % 2 ? v + O.z : v + O.x))), [B[0] - m, B[1] - m, B[2] + m, B[3] + m]);       // m: how far the thing reaches to either side of its line (S0029: a street whose centre line runs just outside the tile was cut along the border)
     const t = { v: 1, i, j, box: B, source: zone.source };
-    // carriageways as the near ring draws them (js/near-ring.ts: ribbon of roadLine(r.p, r.w)), junction fills, sidewalks and footways
-    t.car = P.roads.filter((r) => (r.k === 'main' || r.k === 'street' || r.k === 'lane') && r.p.length >= 4).map((r) => ({ w: r.w, p: K.roadLine(r.p, r.w) })).filter((r) => touches(r.p)).map((r) => [r2(r.w), ...back(r.p)]);
-    t.fills = plan.fills.filter(touches).map(back);
-    t.paths = plan.paths.filter((q) => q.p.length >= 4 && touches(q.p)).map((q) => [r2(q.w), ...back(q.p)]);
+    // the ground of the streets as the near ring draws it (js/core/street-surface.ts, S0029): carriageways [width, 1 street / 0 service way], fills, corners, footways, the bits of them on grass beds
+    const S = plan.surface, L = K.layersOfPlan(plan), wide = 12;
+    L.box = [B[0] - O.x - wide, B[1] - O.z - wide, B[2] - O.x + wide, B[3] - O.z + wide];
+    t.patches = K.surfacePatches(L).filter((g) => touches(g.p)).map((g) => [['path', 'road', 'bed', 'top'].indexOf(g.k), ...back(g.p)]);
+    t.car = S.cars.filter((r) => touches(r.p, r.w / 2)).map((r) => [r2(r.w), r.street ? 1 : 0, ...back(r.p)]);
+    t.fills = S.fills.filter((p) => touches(p)).map(back); t.corners = S.corners.filter((p) => touches(p)).map(back);
+    t.paths = S.paths.filter((q) => touches(q.p, q.w / 2)).map((q) => [r2(q.w), ...back(q.p)]); t.over = S.over.filter((q) => touches(q.p, q.w / 2)).map((q) => [r2(q.w), ...back(q.p)]);
     const sq = plan.square?.ring;
     t.paved = (plan.site.paved ?? []).filter((g) => touches(g.r)).map((g) => [sq && g.r.length === sq.length && g.r.every((v, k) => v === sq[k]) ? 1 : 0, ...back(g.r)]);
-    t.lots = (P.parking || []).filter((g) => g.pk !== 'underground' && Math.abs(K.ringArea(g.p)) > 40 && touches(g.p)).map((g) => back(g.p));
-    // kerbs (none across a zebra, as js/street-detail.ts), park kerbs (as js/near-ring.ts), paint quads [cx, cz, tx, tz, half length, half width]
-    const zb = d.zebras.map((z) => ({ x: z.x, z: z.z, tx: Math.sin(z.rot), tz: Math.cos(z.rot), hw: z.w / 2 + 0.12, hd: 1.65 }));
-    const onZebra = (x, z) => zb.some((b) => { const dx = x - b.x, dz = z - b.z; return Math.abs(dx * b.tx + dz * b.tz) < b.hd && Math.abs(-dx * b.tz + dz * b.tx) < b.hw; });
-    t.kerbs = d.kerbs.filter(([x0, z0, x1, z1]) => own((x0 + x1) / 2, (z0 + z1) / 2) && !(zb.length && (onZebra((x0 + x1) / 2, (z0 + z1) / 2) || onZebra(x0 + (x1 - x0) * 0.25, z0 + (z1 - z0) * 0.25) || onZebra(x0 + (x1 - x0) * 0.75, z0 + (z1 - z0) * 0.75)))).flatMap(([x0, z0, x1, z1]) => back([x0, z0, x1, z1]));
-    const carLines = P.roads.filter((r) => r.k === 'main' || r.k === 'street').map((r) => ({ l: K.roadLine(r.p, r.w), h: r.w / 2 - 0.4 })), onRoad = (x, z) => carLines.some((c) => K.pointLine(x, z, c.l) < c.h);
-    const edgeOnRoad = (x0, z0, x1, z1) => [0.1, 0.3, 0.5, 0.7, 0.9].some((s) => onRoad(x0 + (x1 - x0) * s, z0 + (z1 - z0) * s));
-    t.curbs = [];
-    P.parks.forEach((g, gi) => {
-      if (Math.abs(K.ringArea(g.p)) < 30) return;
-      for (let a = 0, n = g.p.length / 2; a < n; a++) {
-        const b = (a + 1) % n, x0 = g.p[2 * a], z0 = g.p[2 * a + 1], x1 = g.p[2 * b], z1 = g.p[2 * b + 1];
-        if (!own((x0 + x1) / 2, (z0 + z1) / 2) || edgeOnRoad(x0, z0, x1, z1)) continue;
-        const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
-        if (P.parks.some((q, k) => k !== gi && Math.abs(K.ringArea(q.p)) >= 30 && K.pointInRing(q.p, mx, mz))) continue;
-        t.curbs.push(...back([x0, z0, x1, z1]));
-      }
-    });
+    t.lots = S.lots.filter((p) => touches(p)).map(back); t.bays = S.bays.filter((p) => touches(p)).map(back); t.lotCorners = S.lotCorners.filter((p) => touches(p)).map(back);
+    t.kerbs = S.kerbs.filter(([x0, z0, x1, z1]) => own((x0 + x1) / 2, (z0 + z1) / 2)).flatMap(back);
+    t.curbs = S.parkKerbs.flatMap(([x0, z0, x1, z1]) => { const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 3)), o = []; for (let k = 0; k < n; k++) { const c = [x0 + (x1 - x0) * k / n, z0 + (z1 - z0) * k / n, x0 + (x1 - x0) * (k + 1) / n, z0 + (z1 - z0) * (k + 1) / n]; if (own((c[0] + c[2]) / 2, (c[1] + c[3]) / 2)) o.push(...back(c)); } return o; });      // in 3 m pieces, each in the tile that holds its middle
     const paint = [], quad = (cx, cz, tx, tz, hl, hw) => { if (own(cx, cz)) paint.push(...back([cx, cz]), r2(tx * 1000) / 1000, r2(tz * 1000) / 1000, r2(hl), r2(hw)); };
     for (const z of d.zebras) { const tx = Math.sin(z.rot), tz = Math.cos(z.rot), nx = -tz, nz = tx, n = Math.floor(z.w / 1.0); for (let k = 0; k < n; k++) { const o = (k - (n - 1) / 2) * 1.0; quad(z.x + nx * o, z.z + nz * o, tx, tz, 1.5, 0.25); } }
     for (const s of d.stopLines) { const tx = Math.sin(s.rot), tz = Math.cos(s.rot); quad(s.x + tz * s.w / 2, s.z - tx * s.w / 2, -tz, tx, s.w / 2, 0.2); }
@@ -168,11 +158,13 @@ export { LEVELS } from './js/levels.ts';`,
     }
     t.paint = paint;
     // track beds (paved beside a road, grass elsewhere), bed aprons, rails at the real gauge, the old tracks of Hlavna, bike lanes
-    t.beds = plan.tramBeds.filter((b) => b.p.length >= 4 && touches(b.p)).map((b) => [b.paved ? 1 : 0, ...back(b.p)]);
-    t.bedFills = (plan.bedFills ?? []).filter(touches).map(back);
-    t.rails = plan.tramLines.flatMap((r) => [-1, 1].map((s) => K.offsetLine(r.p, s * 1.435 / 2))).filter(touches).map(back);
-    t.old = plan.oldTracks.filter((p) => p.length >= 4 && touches(p)).map(back);
-    t.bikes = plan.bikeLanes.filter((l) => l.p.length >= 4 && touches(l.p)).map((l) => [r2(l.w), l.cycleway ? (l.ow ? 2 : 1) : 0, ...back(l.p)]);
+    t.beds = S.beds.runs.filter((b) => b.p.length >= 4 && touches(b.p, 1.6)).map((b) => [b.paved ? 1 : 0, ...back(b.p)]);
+    t.bedFills = S.beds.pavedAprons.filter((p) => touches(p)).map(back); t.grassFills = S.beds.grassAprons.filter((p) => touches(p)).map(back);
+    t.zebras = d.zebras.map((z) => K.boxRing(z.x, z.z, z.w / 2 + 0.75, 1.75, z.rot)).filter((p) => touches(p)).map(back);
+    t.plats = plan.platforms.map((q) => K.platformRing(plan.tramLines[q.line], q.s, q.side, q.off ?? 2.75, q.w ?? 2.2, q.r || 7)).filter((p) => touches(p)).map(back);
+    t.rails = plan.tramLines.flatMap((r) => [-1, 1].map((s) => K.offsetLine(r.p, s * 1.435 / 2))).filter((p) => touches(p, 1)).map(back);
+    t.old = plan.oldTracks.filter((p) => p.length >= 4 && touches(p, 1.5)).map(back);
+    t.bikes = plan.bikeLanes.filter((l) => l.p.length >= 4 && touches(l.p, l.w / 2)).map((l) => [r2(l.w), l.cycleway ? (l.ow ? 2 : 1) : 0, ...back(l.p)]);
     t.parks = P.parks.filter((g) => touches(g.p)).map((g) => [g.k === 'pitch' ? 1 : g.k === 'wood' ? 2 : 0, ...back(g.p)]);
     t.water = P.water.filter((g) => touches(g.p)).map((g) => back(g.p));
     // the buildings that stand (centre in the tile), with the plots whose near ring draws them (any corner inside the plot's square)
@@ -189,9 +181,10 @@ export { LEVELS } from './js/levels.ts';`,
     t.lamps = plan.lamps.filter((l) => own(l[0], l[2])).flatMap((l) => { const [X, Z] = back([l[0], l[2]]); return [X, Z, r2(l[3]), plotMask([X, Z])]; });
     // encode: every coordinate relative to the tile corner in 1/Q m; lines cut to the tile (plus a margin) and thinned, rings cut to the tile
     const E = encoder(B), pairs = (list, head) => list.flatMap((row) => E.lines(row.slice(head)).map((c) => [...row.slice(0, head).map((v) => Math.round(v * Q)), ...c]));
-    const T = { v: 2, q: Q, i, j, box: B, source: zone.source,
-      car: pairs(t.car, 1), paths: pairs(t.paths, 1), beds: pairs(t.beds, 1), bikes: pairs(t.bikes, 2), rails: t.rails.flatMap((p) => E.lines(p, 0.02)), old: t.old.flatMap((p) => E.lines(p, 0.02)),
-      fills: t.fills.map(E.ring).filter(Boolean), lots: t.lots.map(E.ring).filter(Boolean), bedFills: t.bedFills.map(E.ring).filter(Boolean), water: t.water.map(E.ring).filter(Boolean),
+    const T = { v: 3, q: Q, i, j, box: B, source: zone.source,
+      car: pairs(t.car, 2), paths: pairs(t.paths, 1), over: pairs(t.over, 1), beds: pairs(t.beds, 1), bikes: pairs(t.bikes, 2), rails: t.rails.flatMap((p) => E.lines(p, 0.02)), old: t.old.flatMap((p) => E.lines(p, 0.02)),
+      fills: t.fills.map(E.ring).filter(Boolean), corners: t.corners.map(E.ring).filter(Boolean), lotCorners: t.lotCorners.map(E.ring).filter(Boolean), grassFills: t.grassFills.map(E.ring).filter(Boolean), zebras: t.zebras.map(E.ring).filter(Boolean), plats: t.plats.map(E.ring).filter(Boolean),
+      patches: t.patches.map((g) => { const r = E.ring(g.slice(1)); return r && [g[0], ...K.packRing(r, 1)]; }).filter((r) => r && r.length >= 7), lots: t.lots.map(E.ring).filter(Boolean), bays: t.bays.map(E.ring).filter(Boolean), bedFills: t.bedFills.map(E.ring).filter(Boolean), water: t.water.map(E.ring).filter(Boolean),
       paved: t.paved.map((g) => { const r = E.ring(g.slice(1)); return r && [g[0], ...r]; }).filter(Boolean), parks: t.parks.map((g) => { const r = E.ring(g.slice(1)); return r && [g[0], ...r]; }).filter(Boolean),
       kerbs: chain(t.kerbs).map((c) => E.q(simplify(c, 0.02))), curbs: chain(t.curbs).map(E.q),
       paint: t.paint.map((v, k) => (k % 6 < 2 ? Math.round((v - B[k % 6]) * Q) : k % 6 < 4 ? Math.round(v * 1000) : Math.round(v * 100))),

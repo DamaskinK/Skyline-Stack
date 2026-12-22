@@ -14,13 +14,14 @@
 // Pure and deterministic, no Three.js. Frame: metres, x east, z south.
 import { BoxGrid, pointInRing, pointLine, pointSeg, ringArea, ringBox, lineLength } from './geometry2d.js';
 import type { Box4, Line, Ring } from './geometry2d.js';
-import { CHAIN_TOL, ribbonQuads, ribbonShape, ringShape, outline, chainPieces, cornersOf, insideTester } from './street-outline.js';
+import { CHAIN_TOL, ribbonQuads, ribbonShape, ringShape, outline, chainPieces, cornersOf, insideTester, wayEnds } from './street-outline.js';
 import type { Shape } from './street-outline.js';
 
 export const GAP = 0.8, CRUMB = 3, CORNER_DEG = 50, STEP = 0.2, KERB_MIN = 1.5, CELL = 0.125;
 export const S = { none: 0, lawn: 1, water: 2, square: 3, path: 4, road: 5, lot: 6, bed: 7, grass: 8, bike: 9, solid: 10 } as const;
 export type Surface = keyof typeof S;
 const NAME = Object.keys(S) as Surface[];
+const UNDER_KERB = 0.15;       // m from the middle line of a kerb: half its width (0.09) and half a cell
 export type EvenKind = 'gap' | 'sliver' | 'crumb' | 'corner' | 'step' | 'stub' | 'kerb' | 'parkkerb' | 'lane' | 'lot' | 'seam';
 export interface EvenFinding { kind: EvenKind; x: number; z: number; size: number; note: string }
 
@@ -28,7 +29,7 @@ export interface EvenFinding { kind: EvenKind; x: number; z: number; size: numbe
 export interface StreetLayers {
   box: Box4;
   draw: { s: Surface; rings: Ring[] }[];
-  cars: { p: Line; w: number; street: boolean }[]; fills: Ring[]; corners: Ring[]; lots: Ring[]; beds: Ring[]; bikes: { p: Line; w: number }[];
+  cars: { p: Line; w: number; street: boolean }[]; fills: Ring[]; corners: Ring[]; lots: Ring[]; bays?: Ring[]; beds: Ring[]; bikes: { p: Line; w: number }[];
   kerbs: number[][]; parkKerbs: number[][];       // straight pieces [x0, z0, x1, z1]
   zebras: Ring[]; solids: Ring[];                  // solids: houses, landmarks, the site: nothing is measured there
 }
@@ -110,17 +111,20 @@ export function measureEven(L: StreetLayers, opts: { margin?: number; within?: (
   const bare = pick((v) => v === S.none || v === S.lawn), wide = opened(bare, nx, nz, r), thin = new Uint8Array(a.length);
   for (let i = 0; i < a.length; i++) thin[i] = bare[i] && !wide[i] ? 1 : 0;
   for (const b of blobs(thin, map, Math.ceil(0.3 / ca))) { if ([...b.next].some(([k, n]) => k === S.solid && n > 2)) continue; add('gap', b.x, b.z, b.cells.length * ca, `${names(b)}`); }
+  // what a kerb covers cannot be seen: only the cells beside it count for slivers and crumbs
+  const stones = new BoxGrid<number[]>(4); for (const k of [...L.kerbs, ...L.parkKerbs]) stones.add(k, ringBox(k), UNDER_KERB);
+  const seen = (b: Blob): number => { let n = 0; for (const c of b.cells) { const x = B[0] + (c % nx + 0.5) * cell, z = B[1] + (Math.floor(c / nx) + 0.5) * cell; if (!stones.some(x, z, x, z, (k) => pointSeg(x, z, k[0], k[1], k[2], k[3]) < UNDER_KERB)) n++; } return n * ca; };
   // slivers and crumbs of every surface
   const groups: [string, (v: number) => boolean][] = [['asphalt', (v) => v === S.road || v === S.lot], ['paving', (v) => v === S.path || v === S.square], ['bed', (v) => v === S.bed], ['grass bed', (v) => v === S.grass], ['cycleway', (v) => v === S.bike]];
   for (const [name, f] of groups) {
     const set = pick(f), op = opened(set, nx, nz, r), t = new Uint8Array(a.length);
     for (let i = 0; i < a.length; i++) t[i] = set[i] && !op[i] ? 1 : 0;
     const whole = blobs(set, map).filter((b) => b.cells.length * ca < CRUMB);
-    for (const b of whole) if (b.cells.length * ca > 0.05 && ![...b.next].some(([k, n]) => k === S.solid && n > 2)) add('crumb', b.x, b.z, b.cells.length * ca, `${name} in ${names(b)}`);
+    for (const b of whole) { const v = seen(b); if (v > 0.05 && ![...b.next].some(([k, n]) => k === S.solid && n > 2)) add('crumb', b.x, b.z, v, `${name} in ${names(b)}`); }
     for (const b of blobs(t, map, Math.ceil(0.45 / ca))) {
       if (whole.some((w) => b.x > w.box[0] && b.x < w.box[2] && b.z > w.box[1] && b.z < w.box[3])) continue;
       if ([...b.next].some(([k, n]) => k === S.solid && n > 2)) continue;
-      add('sliver', b.x, b.z, b.cells.length * ca, `${name} in ${names(b)}`);
+      const v = seen(b); if (v >= 0.45) add('sliver', b.x, b.z, v, `${name} in ${names(b)}`);
     }
   }
   measureLines(L, map, add);
@@ -133,6 +137,7 @@ function measureLines(L: StreetLayers, map: SurfaceMap, add: (kind: EvenKind, x:
   for (const f of L.fills) street.push(ringShape('fill', f));
   for (const f of L.corners) ghosts.push(ringShape('corner', f));
   for (const l of L.lots) ghosts.push(ringShape('lot', l));
+  for (const l of L.bays ?? []) ghosts.push(ringShape('bay', l));
   const bedS = L.beds.map((b) => ringShape('bed', b)), all = [...street, ...ghosts], solid = insideTester(L.solids.map((r) => ringShape('solid', r)));
   const onBed = insideTester(bedS), onZebra = insideTester(L.zebras.map((r) => ringShape('zebra', r))), onBike = insideTester(L.bikes.map((b) => ribbonShape('bike', b.p, b.w)));
   const covered = (x: number, z: number): boolean => onBed(x, z) || solid(x, z);
@@ -141,7 +146,7 @@ function measureLines(L: StreetLayers, map: SurfaceMap, add: (kind: EvenKind, x:
   for (const c of chainPieces(pieces)) {
     const n = c.length / 2, cum = [0]; for (let i = 1; i < n; i++) cum.push(cum[i - 1] + Math.hypot(c[2 * i] - c[2 * i - 2], c[2 * i + 1] - c[2 * i - 1]));
     const ends = Math.hypot(c[0] - c[2 * n - 2], c[1] - c[2 * n - 1]) < CHAIN_TOL; if (cum[n - 1] < 3) continue;
-    for (const q of cornersOf(c, cum, CORNER_DEG, ends)) {
+    for (const q of cornersOf(c, cum, CORNER_DEG, ends, 0.25)) {
       if (q.turn < 0 || (!ends && (q.a < 0.4 || cum[n - 1] - q.b < 0.4))) continue;
       const x = c[2 * q.i0], z = c[2 * q.i0 + 1]; let near = false;
       for (let k = 0; k < 8; k++) { const px = x + 0.5 * Math.cos(k * Math.PI / 4), pz = z + 0.5 * Math.sin(k * Math.PI / 4); if (solid(px, pz) || onBed(px, pz)) near = true; }
@@ -150,7 +155,7 @@ function measureLines(L: StreetLayers, map: SurfaceMap, add: (kind: EvenKind, x:
   }
   // steps and stubs at the ends of the carriageways
   const g = new BoxGrid<number>(12); L.cars.forEach((c, i) => g.add(i, ringBox(c.p), c.w / 2 + 1));
-  const lotIn = insideTester(L.lots.map((l) => ringShape('lot', l))), allIn = insideTester(all);
+  const lotIn = insideTester([...L.lots, ...(L.bays ?? [])].map((l) => ringShape('lot', l))), allIn = insideTester(all);
   L.cars.forEach((c, ci) => {
     const n = c.p.length; if (n < 4) return;
     for (const [e, f] of [[0, 2], [n - 2, n - 4]]) {
@@ -181,10 +186,11 @@ function measureLines(L: StreetLayers, map: SurfaceMap, add: (kind: EvenKind, x:
     }
   });
   function shapeOf(ci: number): Shape { if (!shapes) { shapes = []; let a = 0, b = street.length; L.cars.forEach((c) => shapes!.push(c.street ? all[a++] : all[b++])); } return shapes[ci]; }
-  // kerbs along the street edges
+  // kerbs along the edges of streets and service ways (not across the end of a service way)
+  const acrossEnd = wayEnds(L.cars.filter((c) => !c.street && c.p.length >= 4).flatMap((c) => [[0, 2], [c.p.length - 2, c.p.length - 4]].map(([e, f]) => { const l = Math.hypot(c.p[e] - c.p[f], c.p[e + 1] - c.p[f + 1]) || 1; return { x: c.p[e], z: c.p[e + 1], tx: (c.p[e] - c.p[f]) / l, tz: (c.p[e + 1] - c.p[f + 1]) / l, w: c.w }; })));
   const kg = new BoxGrid<number[]>(4); for (const k of L.kerbs) kg.add(k, [Math.min(k[0], k[2]), Math.min(k[1], k[3]), Math.max(k[0], k[2]), Math.max(k[1], k[3])], 0.4);
   const kerbNear = (x: number, z: number, d: number): boolean => { const l = kg.at(x, z); if (l) for (let k = 0; k < l.length; k++) { const q = kg.item(l[k]); if (pointSeg(x, z, q[0], q[1], q[2], q[3]) < d) return true; } return false; };
-  const edge = pieces.filter((p) => p.tag === 'street' || p.tag === 'fill'), bare: { x: number; z: number }[] = [];
+  const edge = pieces.filter((p) => p.tag !== 'lot'), bare: { x: number; z: number }[] = [];
   let run = 0, rx = 0, rz = 0;
   const flush = (): void => { if (run > 0.6) add('kerb', rx, rz, run, 'break in the kerb'); run = 0; };
   for (const c of chainPieces(edge)) {
@@ -193,14 +199,14 @@ function measureLines(L: StreetLayers, map: SurfaceMap, add: (kind: EvenKind, x:
       const n = Math.max(1, Math.round(l / 0.25));
       for (let k = 0; k < n; k++) {
         const t = (k + 0.5) / n, x = c[i] + dx * t, z = c[i + 1] + dz * t, ox = x - dz / l * 0.25, oz = z + dx / l * 0.25;
-        const free = !onZebra(x, z) && !onZebra(x + dz / l * 0.6, z - dx / l * 0.6) && !covered(ox, oz) && !onBed(x - dz / l * 0.8, z + dx / l * 0.8) && !onBike(ox, oz) && !allIn(ox, oz) && !solid(ox - dz / l * 0.4, oz + dx / l * 0.4);
+        const free = !acrossEnd(x, z, -dz / l, dx / l) && !onZebra(x, z) && !onZebra(x + dz / l * 0.6, z - dx / l * 0.6) && !covered(ox, oz) && !onBed(x - dz / l * 0.8, z + dx / l * 0.8) && !onBike(ox, oz) && !allIn(ox, oz) && !allIn(ox - dz / l * 0.12, oz + dx / l * 0.12) && !solid(ox - dz / l * 0.4, oz + dx / l * 0.4);
         if (free && !kerbNear(x, z, 0.3)) { if (!run) { rx = x; rz = z; } run += l / n; } else flush();
       }
     }
     flush();
   }
   void bare;
-  const edges = new BoxGrid<number[]>(4); for (const p of edge) edges.add([p.x0, p.z0, p.x1, p.z1], [Math.min(p.x0, p.x1), Math.min(p.z0, p.z1), Math.max(p.x0, p.x1), Math.max(p.z0, p.z1)], 0.5);
+  const edges = new BoxGrid<number[]>(4); for (const p of pieces) edges.add([p.x0, p.z0, p.x1, p.z1], [Math.min(p.x0, p.x1), Math.min(p.z0, p.z1), Math.max(p.x0, p.x1), Math.max(p.z0, p.z1)], 0.5);
   const offEdge = (x: number, z: number): boolean => !edges.some(x, z, x, z, (q) => pointSeg(x, z, q[0], q[1], q[2], q[3]) < 0.25);
   let off = 0, fx = 0, fz = 0;
   for (const k of L.kerbs) { const l = Math.hypot(k[2] - k[0], k[3] - k[1]), n = Math.max(1, Math.round(l / 0.5)); for (let i = 0; i < n; i++) { const t = (i + 0.5) / n, x = k[0] + (k[2] - k[0]) * t, z = k[1] + (k[3] - k[1]) * t; if (offEdge(x, z)) { if (!off) { fx = x; fz = z; } off += l / n; } else { if (off > 0.4) add('kerb', fx, fz, off, 'kerb off the street edge'); off = 0; } } }
@@ -231,37 +237,41 @@ function measureLines(L: StreetLayers, map: SurfaceMap, add: (kind: EvenKind, x:
     }
   });
   // car parks no carriageway reaches
-  const carIn = insideTester(all.filter((s) => s.tag !== 'lot'));
+  const carIn = insideTester(all.filter((s) => s.tag !== 'lot' && s.tag !== 'bay'));
   void lotIn;
-  for (const r of L.lots) {
+  const lots = [...L.lots, ...(L.bays ?? [])];
+  for (const r of lots) {
     if (Math.abs(ringArea(r)) < 12) continue; let hit = false;
     for (let i = 0, n = r.length / 2; i < n && !hit; i++) { const j = (i + 1) % n, l = Math.hypot(r[2 * j] - r[2 * i], r[2 * j + 1] - r[2 * i + 1]), k = Math.max(1, Math.ceil(l / 0.5)); for (let s = 0; s < k && !hit; s++) { const x = r[2 * i] + (r[2 * j] - r[2 * i]) * s / k, z = r[2 * i + 1] + (r[2 * j + 1] - r[2 * i + 1]) * s / k; for (const [u, v] of [[0.4, 0], [-0.4, 0], [0, 0.4], [0, -0.4], [0, 0]]) if (carIn(x + u, z + v)) hit = true; } }
-    if (!hit && !L.lots.some((o) => o !== r && touching(o, r))) { let cx = 0, cz = 0; for (let i = 0; i < r.length; i += 2) { cx += r[i]; cz += r[i + 1]; } add('lot', cx / (r.length / 2), cz / (r.length / 2), Math.abs(ringArea(r)), 'no carriageway reaches it'); }
+    if (!hit && !lots.some((o) => o !== r && touching(o, r))) { let cx = 0, cz = 0; for (let i = 0; i < r.length; i += 2) { cx += r[i]; cz += r[i + 1]; } add('lot', cx / (r.length / 2), cz / (r.length / 2), Math.abs(ringArea(r)), 'no carriageway reaches it'); }
   }
 }
 
 const touching = (a: Ring, b: Ring): boolean => { for (let i = 0; i < b.length; i += 2) if (pointInRing(a, b[i], b[i + 1]) || pointLine(b[i], b[i + 1], [...a, a[0], a[1]]) < 0.4) return true; return false; };
 /** Kerb pieces turned so that a chain can run through them (a piece may have been written either way round). */
 function joinable(k: number[][]): { x0: number; z0: number; x1: number; z1: number }[] { return k.map((q) => ({ x0: q[0], z0: q[1], x1: q[2], z1: q[3] })); }
-/** Where what runs across a border does not run on: both sides are read along the border line (`off` m to either side) and the edges of the surfaces compared. */
+/** Where what runs across a border does not run on: both sides are read along the border line (`off` m to either side) and the edges of the surfaces compared (`tol`: how far an edge may be off, m). */
 export function seams(a: StreetLayers, b: StreetLayers, line: [number, number, number, number], tol = 0.15): EvenFinding[] {
   const l = Math.hypot(line[2] - line[0], line[3] - line[1]), tx = (line[2] - line[0]) / l, tz = (line[3] - line[1]) / l, step = 0.05, n = Math.floor(l / step), out: EvenFinding[] = [];
-  const read = (L: StreetLayers): Uint8Array => {
-    const o = new Uint8Array(n), bx: Box4 = [Math.min(line[0], line[2]) - 0.1, Math.min(line[1], line[3]) - 0.1, Math.max(line[0], line[2]) + 0.1, Math.max(line[1], line[3]) + 0.1];
+  const read = (L: StreetLayers, off = 0): Uint8Array => {       // off: the line moved sideways
+    const o = new Uint8Array(n), bx: Box4 = [Math.min(line[0], line[2]) - 0.3, Math.min(line[1], line[3]) - 0.3, Math.max(line[0], line[2]) + 0.3, Math.max(line[1], line[3]) + 0.3];
     const put = (r: Ring, v: number): void => {
       const rb = ringBox(r); if (rb[0] > bx[2] || rb[2] < bx[0] || rb[1] > bx[3] || rb[3] < bx[1]) return;
-      const ts: number[] = []; for (let i = 0, k = r.length / 2 - 1; i < r.length / 2; k = i++) { const di = (r[2 * i] - line[0]) * -tz + (r[2 * i + 1] - line[1]) * tx, dk = (r[2 * k] - line[0]) * -tz + (r[2 * k + 1] - line[1]) * tx; if ((di > 0) !== (dk > 0)) { const f = di / (di - dk), x = r[2 * i] + (r[2 * k] - r[2 * i]) * f, z = r[2 * i + 1] + (r[2 * k + 1] - r[2 * i + 1]) * f; ts.push((x - line[0]) * tx + (z - line[1]) * tz); } }
+      const ts: number[] = []; for (let i = 0, k = r.length / 2 - 1; i < r.length / 2; k = i++) { const di = (r[2 * i] - line[0]) * -tz + (r[2 * i + 1] - line[1]) * tx - off, dk = (r[2 * k] - line[0]) * -tz + (r[2 * k + 1] - line[1]) * tx - off; if ((di > 0) !== (dk > 0)) { const f = di / (di - dk), x = r[2 * i] + (r[2 * k] - r[2 * i]) * f, z = r[2 * i + 1] + (r[2 * k + 1] - r[2 * i + 1]) * f; ts.push((x - line[0]) * tx + (z - line[1]) * tz); } }
       ts.sort((p, q) => p - q); for (let k = 0; k + 1 < ts.length; k += 2) o.fill(v, Math.max(0, Math.ceil(ts[k] / step - 0.5)), Math.max(0, Math.min(n, Math.ceil(ts[k + 1] / step - 0.5))));
     };
     for (const d of L.draw) for (const r of d.rings) put(r, S[d.s]);
     for (const r of L.solids) put(r, S.solid);
     return o;
   };
-  const A = read(a), B = read(b); const same = (p: number, q: number): boolean => p === q || (p <= 1 && q <= 1) || p === S.solid || q === S.solid || (p === S.lot && q === S.road) || (p === S.road && q === S.lot) || (p === S.none && q === S.square) || (p === S.square && q === S.none);
+  const A = read(a), B = read(b), Aside = [read(a, -tol), read(a, tol)], Bside = [read(b, -tol), read(b, tol)]; const same = (p: number, q: number): boolean => p === q || (p <= 1 && q <= 1) || p === S.solid || q === S.solid || (p === S.lot && q === S.road) || (p === S.road && q === S.lot) || (p === S.none && q === S.square) || (p === S.square && q === S.none);
   for (let i = 0; i < n;) {
     if (same(A[i], B[i])) { i++; continue; }
     let j = i; const p = A[i], q = B[i]; while (j < n && A[j] === p && B[j] === q) j++;
-    const len = (j - i) * step; if (len > tol) { const t = (i + j) / 2 * step; out.push({ kind: 'seam', x: Math.round((line[0] + tx * t) * 10) / 10, z: Math.round((line[1] + tz * t) * 10) / 10, size: Math.round(len * 100) / 100, note: `${NAME[p]} against ${NAME[q]}` }); }
+    const len = (j - i) * step, mid = (i + j) >> 1;
+    // an edge that crosses the border at a flat angle: off by less than `tol` sideways it still differs along metres of the border
+    const near = Aside.some((v) => same(v[mid], q)) && Bside.some((v) => same(v[mid], p));
+    if (len > tol && !near) { const t = (i + j) / 2 * step; out.push({ kind: 'seam', x: Math.round((line[0] + tx * t) * 10) / 10, z: Math.round((line[1] + tz * t) * 10) / 10, size: Math.round(len * 100) / 100, note: `${NAME[p]} against ${NAME[q]}` }); }
     i = j;
   }
   return out;

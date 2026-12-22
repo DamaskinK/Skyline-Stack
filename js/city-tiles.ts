@@ -30,10 +30,11 @@ import { cityById } from './levels.js';
 import { GRID, chunkAt, chunkBox, chunkCount, chunkTiles, boxDist, chunksNear, clipTris, gridSlice } from './core/city-tiles.js';
 import type { Tris } from './core/city-tiles.js';
 import type { Box4 } from './core/geometry2d.js';
-import { offsetLine, pointInRing, ringArea, ringBox } from './core/geometry2d.js';
+import { offsetLine, pointInRing, ringArea, ringBox, unpackRing } from './core/geometry2d.js';
 import {
   Builder, fillPoly, ribbon, stripe, layerMat, tile, pitchedRoof, rectAxis, hash, LAYER, BIAS,
   OLD_PALETTE, ROOF_COLORS, MID_PALETTE, BK_PALETTE, BK_ROOF, RS_PALETTE, RS_CLAD, OF_PALETTE, OF_FIN, groundTex, squareTex, settsTex,
+  FILL_GROW,
 } from './near-ring.js';
 import { keepRailWidth, trackRailHeight } from './rail-width.js';
 import { RAIL } from './core/rail-width.js';
@@ -45,6 +46,7 @@ import { membraneMaterial, tileMaterial } from './roof-props.js';
 import { lawnMaterial, earthMaterial } from './ground-life.js';
 import { surface } from './surfaces.js';
 import { sidewalkTex, STOREY_H } from './textures.js';
+import { BED_GRASS, BED_PAVED, BED_WALK } from './trams.js';
 import { beginCorridorFarCity } from './far-ring.js';
 import type { LevelAssets, Pt2 } from './types.js';
 
@@ -52,9 +54,9 @@ const BASE = 'assets/levels/kosice/corridor/';
 const UP = [0, 1, 0];
 const BED_W = 3.2, GAUGE = 1.435;
 const MARK = new THREE.Color(0xf2efe6), BAY_MARK = new THREE.Color(0xe6e3d8), KERB = new THREE.Color(0xa9a69e), KERB_TOP = new THREE.Color(0xb7b4ab), CURB = new THREE.Color(0xb9b4a8);
-const BED_PAVED = new THREE.Color(0x5d5c58), BED_GRASS = new THREE.Color(0x6f9a58), BIKE = new THREE.Color(0xa8483c), STEEL = new THREE.Color(0x8a8d92);
+const BIKE = new THREE.Color(0xa8483c), STEEL = new THREE.Color(0x8a8d92);
 // Low: flat colours of the street layers (the near ring's materials without their maps), the tints of lawn and water on the earth texture
-const ROAD_C = new THREE.Color(0x2b2d31), LOT_C = new THREE.Color(0x3d3f44), PATH_C = new THREE.Color(0x8f8a80), SQUARE_C = new THREE.Color(0xbdb9b0), SETTS_C = new THREE.Color(0x8e8b85);
+const ROAD_C = new THREE.Color(0x2b2d31), PATH_C = new THREE.Color(0x8f8a80), SQUARE_C = new THREE.Color(0xbdb9b0), SETTS_C = new THREE.Color(0x8e8b85);
 const LAWN_TINT = new THREE.Color(0.66, 1.08, 0.62), WATER_TINT = new THREE.Color(0.42, 0.92, 1.47);
 const SETTS = new THREE.Color(0x8a847a), OLD_STEEL = new THREE.Color(0x7d6652), WHITE = new THREE.Color(0xffffff), GARAGE = new THREE.Color(0xb3aea2), DARK_ROOF = new THREE.Color(0x5b5955);
 
@@ -62,8 +64,8 @@ const SETTS = new THREE.Color(0x8a847a), OLD_STEEL = new THREE.Color(0x7d6652), 
 interface Bld { p: number[]; m: number; h?: number; lv?: number; a?: boolean | number; k?: string; st?: string }
 interface TileData {
   v: number; q: number; i: number; j: number; box: Box4;
-  car: number[][]; paths: number[][]; beds: number[][]; bikes: number[][]; rails: number[][]; old: number[][];
-  fills: number[][]; lots: number[][]; bedFills: number[][]; water: number[][]; paved: number[][]; parks: number[][];
+  car: number[][]; paths: number[][]; over: number[][]; beds: number[][]; bikes: number[][]; rails: number[][]; old: number[][];
+  fills: number[][]; corners: number[][]; lots: number[][]; bays: number[][]; lotCorners: number[][]; bedFills: number[][]; grassFills: number[][]; patches: number[][]; water: number[][]; paved: number[][]; parks: number[][];
   kerbs: number[][]; curbs: number[][]; paint: number[]; bld: Bld[]; trees: number[]; lamps: number[];
 }
 interface Index { v: number; q: number; plots: { id: string; x: number; z: number }[]; plotHalf: number; tiles: { i: number; j: number; file: string }[] }
@@ -215,7 +217,7 @@ function makeMats(kit: LevelAssets): Mats {
     setts: drape(layerMat(settsTex(), 'square', { color: 0xffffff, roughness: 0.95 }), { ground: true, uv: 4, key: 'setts' }),
     water: drape(layerMat(null, 'water', { color: 0x3b79a8, roughness: 0.15, metalness: 0.1 }), { ground: true, key: 'water' }),
     road: drape(layerMat(null, 'road', { color: 0x2b2d31, ...surface('asphalt', 3, 0.9) }), { ground: true, uv: 9, key: 'road' }),
-    lot: drape(layerMat(null, 'lot', { color: 0x3d3f44, ...surface('asphalt', 3, 0.9) }), { ground: true, uv: 9, key: 'lot' }),
+    lot: drape(layerMat(null, 'lot', { color: 0x2b2d31, ...surface('asphalt', 3, 0.9) }), { ground: true, uv: 9, key: 'lot' }),
     path: drape(layerMat(tile(sidewalkTex), 'path', { color: 0x9b968c, ...surface('cobble', 1.5, 1.1) }), { ground: true, uv: 3, key: 'path' }),
     bed: drape(layerMat(null, 'bed', { vertexColors: true, roughness: 1 }), { ground: true, key: 'bed' }),
     mark: drape(keepRailWidth(layerMat(null, 'mark', { vertexColors: true, roughness: 0.85 })), { ground: true, key: 'mark' }),
@@ -452,12 +454,18 @@ function* buildChunk(c: number, list: TileData[]): Generator<void, Chunk | null>
     for (const r of t.water) { const p = P(r); if (low) waterRings.push({ r: p, b: ringBox(p) }); else fillPoly(water, p, LAYER.water, 8, UP, 0.05); }
     for (const r of t.paved) fillPoly(r[0] ? setts : square, P(r, 1), LAYER.square, 4);
     yield* pause();
-    for (const r of t.car) ribbon(road, P(r, 1), r[0] / q, LAYER.road, 9);
-    for (const r of t.fills) fillPoly(road, P(r), LAYER.road, 9);
+    for (const r of t.car) ribbon(road, P(r, 2), r[0] / q, LAYER.road, 9);
+    for (const r of t.fills) fillPoly(road, P(r), LAYER.road, 9, UP, FILL_GROW);
+    for (const r of t.corners) fillPoly(road, P(r), LAYER.road, 9);
+    for (const r of t.bays) fillPoly(road, P(r), LAYER.road, 9, UP, 0.04);
+    for (const r of t.patches) { const p = unpackRing(r.slice(1), q, X, Z); if (r[0] === 0) fillPoly(path, p, LAYER.path, 3); else if (r[0] === 1) fillPoly(lot, p, LAYER.lot, 9); else if (r[0] === 3) fillPoly(road, p, LAYER.road, 9); else fillPoly(bed, p, LAYER.bed + 0.004, 3, UP, 0, BED_PAVED); }       // S0029: the slits between the surfaces, closed
     for (const r of t.lots) fillPoly(lot, P(r), LAYER.lot, 9, UP, 0.04);
+    for (const r of t.lotCorners) fillPoly(lot, P(r), LAYER.lot, 9);
     yield* pause();
     for (const r of t.paths) ribbon(path, P(r, 1), r[0] / q, LAYER.path, 3);
-    for (const r of t.beds) { const p = P(r, 1), b0 = new Builder(); ribbon(b0, p, BED_W, r[0] ? LAYER.bed + 0.004 : LAYER.bed, 3); const cc = r[0] ? BED_PAVED : BED_GRASS; for (let k = 0; k < b0.pos.length; k++) bed.pos.push(b0.pos[k]); for (let k = 0; k < b0.nor.length; k++) bed.nor.push(b0.nor[k]); for (let k = 0; k < b0.uv.length; k++) bed.uv.push(b0.uv[k]); for (let k = 0; k < b0.pos.length / 3; k++) bed.col.push(cc.r, cc.g, cc.b); }
+    for (const r of t.beds) ribbon(bed, P(r, 1), BED_W, r[0] ? LAYER.bed + 0.004 : LAYER.bed, 3, r[0] ? BED_PAVED : BED_GRASS);
+    for (const r of t.grassFills) fillPoly(bed, P(r), LAYER.bed, 3, UP, 0, BED_GRASS);
+    for (const r of t.over) ribbon(bed, P(r, 1), r[0] / q, LAYER.bed + 0.007, 3, BED_WALK);
     for (const r of t.bedFills) fillPoly(bed, P(r), LAYER.bed + 0.004, 3, UP, 0, BED_PAVED);
     for (const r of t.bikes) {
       const p = P(r, 2), w = r[0] / q; strip(bed, p, w, LAYER.bike, BIKE);
@@ -497,7 +505,7 @@ function* buildChunk(c: number, list: TileData[]): Generator<void, Chunk | null>
     add(tris(earth), M.groundLow, 'ct-ground', base); yield* pause();
     const st: Tris = { pos: [], nor: [], uv: [], col: [] };
     const put = (b: Builder, c: THREE.Color | null): void => { if (b.empty) return; const t = sliced(b); for (let k = 0; k < t.pos.length; k++) st.pos.push(t.pos[k]); for (let k = 0; k < t.nor.length; k++) st.nor.push(t.nor[k]); for (let k = 0; k < t.uv.length; k++) st.uv.push(t.uv[k]); if (c) for (let k = 0; k < t.pos.length / 3; k++) st.col.push(c.r, c.g, c.b); else for (let k = 0; k < t.col.length; k++) st.col.push(t.col[k]); };
-    put(square, SQUARE_C); put(setts, SETTS_C); put(road, ROAD_C); put(lot, LOT_C); put(bed, null); put(path, PATH_C);
+    put(square, SQUARE_C); put(setts, SETTS_C); put(lot, ROAD_C); put(path, PATH_C); put(road, ROAD_C); put(bed, null);
     add(st, M.streetsLow, 'ct-streets', base); yield* pause();
     if (M.facade && !F.empty) {
       const fm = F.mesh(new THREE.Group(), true, 'ct-facades');
@@ -593,7 +601,7 @@ export const CityTiles = {
     off = { ...o.off };
     root.position.set(-off.x, 0, -off.z); root.updateMatrixWorld(true);
     U.uCtFlat.value.set(off.x, off.z, elevationAt(off.x, off.z));
-    U.uCtHalf.value = CITY_TILES.plotHalf;
+    U.uCtHalf.value = CITY_TILES.plotHalf - CITY_TILES.seam;
     const idx = cityById('kosice')?.district?.plots.findIndex((p) => p.id === o.plotId) ?? -1;      // the bit of the plot in a house's mask (scripts/corridor-bake.mjs: the order of the district)
     U.uCtBit.value = idx >= 0 ? 2 ** idx : 0;
     for (const m of Object.values(mats)) { const u = (m as THREE.Material | null)?.userData.ctUv as { uv: { value: THREE.Vector2 }; scale: number } | undefined; if (u?.scale) u.uv.value.set(-off.x / u.scale, -off.z / u.scale); }
@@ -616,29 +624,30 @@ export const CityTiles = {
     setMask();
     void loadIndex();
   },
-  /** The near ring's ground layers (roads, sidewalks, kerbs, paint, beds, rails) end at its square; the corridor draws on from there. */
-  clipNear(near: THREE.Object3D, half: number): void {
-    const B: Box4 = [-half, -half, half, half], hits: THREE.Mesh[] = [];
+  /** The near ring's ground layers (roads, sidewalks, kerbs, paint, beds, rails, lawn) end `CITY_TILES.seam` m inside its square, the rest at the square; the corridor draws on from there. */
+  clipNear(near: THREE.Object3D, square: number): void {
+    const hits: { m: THREE.Mesh; half: number }[] = [];
     near.traverse((o) => {
       const m = o as THREE.Mesh;
       if (!m.isMesh || (m as unknown as THREE.InstancedMesh).isInstancedMesh || (m as unknown as THREE.SkinnedMesh).isSkinnedMesh) return;
       const g = m.geometry; if (!g?.attributes?.position) return;
       if (!g.boundingBox) g.computeBoundingBox();
-      const bb = g.boundingBox as THREE.Box3;
+      const bb = g.boundingBox as THREE.Box3, half = (m.material as THREE.Material).polygonOffset || m.name === 'kerbs' ? square - CITY_TILES.seam : square;
       if (bb.max.y > 1.3 || (bb.min.x >= -half && bb.max.x <= half && bb.min.z >= -half && bb.max.z <= half)) return;
       const names = Object.keys(g.attributes);
-      if (names.some((k) => k !== 'position' && k !== 'normal' && k !== 'uv' && k !== 'color')) return;
+      if (names.some((k) => k !== 'position' && k !== 'normal' && k !== 'uv' && k !== 'color' && k !== 'aMow')) return;
       if (!m.matrix.equals(new THREE.Matrix4())) return;
-      hits.push(m);
+      hits.push({ m, half });
     });
-    for (const m of hits) {
+    for (const { m, half } of hits) {
+      const B: Box4 = [-half, -half, half, half];
       const g0 = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry, a = g0.attributes;
-      const t: Tris = { pos: Array.from(a.position.array as Float32Array), nor: a.normal ? Array.from(a.normal.array as Float32Array) : new Array(a.position.count * 3).fill(0).map((_, k) => (k % 3 === 1 ? 1 : 0)), uv: a.uv ? Array.from(a.uv.array as Float32Array) : new Array(a.position.count * 2).fill(0), col: a.color && a.color.itemSize === 3 ? Array.from(a.color.array as Float32Array) : [] };
+      const t: Tris = { pos: Array.from(a.position.array as Float32Array), nor: a.normal ? Array.from(a.normal.array as Float32Array) : new Array(a.position.count * 3).fill(0).map((_, k) => (k % 3 === 1 ? 1 : 0)), uv: a.uv ? Array.from(a.uv.array as Float32Array) : new Array(a.position.count * 2).fill(0), col: a.color && a.color.itemSize === 3 ? Array.from(a.color.array as Float32Array) : a.aMow ? Array.from(a.aMow.array as Float32Array).flatMap((v) => [v, 0, 0]) : [] };       // (the mown strips of the lawn ride in the colour's place)
       const out = clipTris(t, B), g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(out.pos, 3));
       if (a.normal) g.setAttribute('normal', new THREE.Float32BufferAttribute(out.nor, 3));
       if (a.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(out.uv, 2));
-      if (out.col.length) g.setAttribute('color', new THREE.Float32BufferAttribute(out.col, 3));
+      if (a.aMow) g.setAttribute('aMow', new THREE.Float32BufferAttribute(out.col.filter((_, k) => k % 3 === 0), 1)); else if (out.col.length) g.setAttribute('color', new THREE.Float32BufferAttribute(out.col, 3));
       if (g0 !== m.geometry) g0.dispose();
       m.geometry.dispose(); m.geometry = g;
     }

@@ -523,3 +523,9 @@ export function roadLine(p: Line, w: number, carriage = true): Line {
   if (!q) { q = smoothLine(p, carriage ? carriageDev(w) : Math.min(1.2, Math.max(0.5, w * 0.28))); roadLines.set(p, q); }
   return q;
 }
+
+/** A ring as short integers: the first point in units of 1/q m, then the steps from point to point (S0029: the patches of a plot extract and of a city tile). */
+export function packRing(p: Ring, q: number): number[] {
+  const o: number[] = []; let x = 0, z = 0; for (let i = 0; i < p.length; i += 2) { const a = Math.round(p[i] * q), b = Math.round(p[i + 1] * q); if (i && a === x && b === z) continue; o.push(a - x, b - z); x = a; z = b; } return o;
+}
+export function unpackRing(o: number[], q: number, x0 = 0, z0 = 0): Ring { const p: Ring = []; let x = 0, z = 0; for (let i = 0; i + 1 < o.length; i += 2) { x += o[i]; z += o[i + 1]; p.push(x0 + x / q, z0 + z / q); } return p; }

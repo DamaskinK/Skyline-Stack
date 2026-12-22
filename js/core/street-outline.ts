@@ -106,16 +106,34 @@ export function outline(shapes: Shape[], ghosts: Shape[] = []): OutlinePiece[] {
         const key = `${Math.round(p.x0 * 50)},${Math.round(p.z0 * 50)},${Math.round(p.x1 * 50)},${Math.round(p.z1 * 50)}`; if (seen.has(key)) return;       // the same edge of two shapes
         seen.add(key); out.push(p);
       };
+      const isOpen = (t: number): boolean => { for (const e of PROBE) if (inside(x0 + dx * t + nx * e, z0 + dz * t + nz * e)) return false; return true; };
       for (let k = 1; k < ts.length; k++) {
         if ((ts[k] - last) * l < MIN_BIT && k + 1 < ts.length) continue;
-        const m = (last + ts[k]) / 2, open = !PROBE.some((e) => inside(x0 + dx * m + nx * e, z0 + dz * m + nz * e));
-        if (open) { if (a < 0) a = last; } else flush(last);
+        // read about every metre: beside an edge that comes nearer slowly the slit between the two closes somewhere inside the piece
+        const n = Math.max(1, Math.round((ts[k] - last) * l)), step = (ts[k] - last) / n; let prev = last;
+        for (let i = 0; i < n; i++) {
+          const m = last + (i + 0.5) * step, open = isOpen(m);
+          if (i && open !== (a >= 0)) { let u = m - step, v = m; for (let c = 0; c < 6; c++) { const w = (u + v) / 2; if (isOpen(w) === open) v = w; else u = w; } prev = v; }
+          if (open) { if (a < 0) a = prev; } else flush(prev);
+        }
         last = ts[k];
       }
       flush(1);
     }
   });
+  meet(out);
   return out;
+}
+/** Two pieces that cross just before their ends (the inner side of a flat bend) are cut where they cross, so the outline never steps back on itself. */
+function meet(pieces: OutlinePiece[]): void {
+  for (const idx of chainIndex(pieces)) for (let k = 0; k + 1 < idx.length; k++) {
+    const p = pieces[idx[k]], q = pieces[idx[k + 1]], px = p.x1 - p.x0, pz = p.z1 - p.z0, qx = q.x1 - q.x0, qz = q.z1 - q.z0, lx = q.x0 - p.x1, lz = q.z0 - p.z1;
+    if (lx * px + lz * pz > -0.004 * Math.hypot(px, pz) && lx * qx + lz * qz > -0.004 * Math.hypot(qx, qz)) continue;
+    let x = (p.x1 + q.x0) / 2, z = (p.z1 + q.z0) / 2; const det = px * qz - pz * qx;
+    if (Math.abs(det) > 0.01 * Math.hypot(px, pz) * Math.hypot(qx, qz)) { const t = ((q.x0 - p.x0) * qz - (q.z0 - p.z0) * qx) / det, X = p.x0 + px * t, Z = p.z0 + pz * t; if (Math.hypot(X - x, Z - z) < CHAIN_TOL) { x = X; z = Z; } }
+    if ((x - p.x0) * px + (z - p.z0) * pz <= 0 || (q.x1 - x) * qx + (q.z1 - z) * qz <= 0) continue;       // (one of them is shorter than the overlap)
+    p.x1 = q.x0 = x; p.z1 = q.z0 = z;
+  }
 }
 
 /** Outline pieces joined end to end (ends within `tol`), as polylines that keep the asphalt on their left; closed ones repeat their first point. */
@@ -144,9 +162,9 @@ export function chainIndex(pieces: { x0: number; z0: number; x1: number; z1: num
 }
 
 export interface Corner { a: number; b: number; turn: number; i0: number; i1: number }       // a, b: arc lengths of the corner's first and last vertex, turn: degrees, to the right (round the ground) positive
-/** The corners of a polyline: places where it turns by more than `min` degrees to one side within CORNER_REACH m. A radius of a metre or more is no corner. `cum`: arc length of every vertex. */
+/** The corners of a polyline: places where it turns by more than `min` degrees to one side within `reach` m. A radius of a metre or more is no corner. `cum`: arc length of every vertex. */
 export const CORNER_REACH = 0.5;
-export function cornersOf(p: Line, cum: number[], min: number, closed = false): Corner[] {
+export function cornersOf(p: Line, cum: number[], min: number, closed = false, reach = CORNER_REACH): Corner[] {
   const n = cum.length, L = cum[n - 1], turn = new Array<number>(n).fill(0);
   const dir = (i: number): [number, number] | null => { const dx = p[2 * i + 2] - p[2 * i], dz = p[2 * i + 3] - p[2 * i + 1]; return Math.hypot(dx, dz) > 1e-6 ? [dx, dz] : null; };
   let last = closed ? dir(n - 2) : null;
@@ -154,11 +172,16 @@ export function cornersOf(p: Line, cum: number[], min: number, closed = false): 
   const out: Corner[] = [];
   for (const sg of [1, -1]) for (let i = 0; i < n - 1; i++) {
     if (turn[i] * sg < 4) continue;
-    let sum = 0, j = i, end = i; while (j < n - 1 && cum[j] - cum[i] <= CORNER_REACH) { sum += turn[j]; if (turn[j] * sg >= 4) end = j; j++; }
+    let sum = 0, j = i, end = i; while (j < n - 1 && cum[j] - cum[i] <= reach) { sum += turn[j]; if (turn[j] * sg >= 4) end = j; j++; }
     if (sum * sg <= min) continue;
     // a tighter start inside the window gives the same corner without the slack before it
     let i0 = i, best = sum; for (let k = i + 1, q = sum - turn[i]; k <= end; k++) { if (q * sg > min && q * sg >= best * sg - 6) { best = q; i0 = k; } q -= turn[k]; }
     out.push({ a: cum[i0], b: cum[end], turn: best, i0, i1: end }); i = end;
   }
   void L; return out.sort((x, y) => x.a - y.a);
+}
+/** Is a piece of the outline at (x, z), facing (ox, oz), the end of a service way (`ends`: end point, direction out of the way, width)? */
+export function wayEnds(ends: { x: number; z: number; tx: number; tz: number; w: number }[]): (x: number, z: number, ox: number, oz: number) => boolean {
+  const grid = new BoxGrid<(typeof ends)[number]>(8); for (const e of ends) grid.add(e, [e.x, e.z, e.x, e.z], e.w / 2 + 1.4);
+  return (x, z, ox, oz) => grid.some(x, z, x, z, (e) => { const along = (x - e.x) * e.tx + (z - e.z) * e.tz; return ox * e.tx + oz * e.tz > 0.7 && along > -0.6 && along < 1.4 && Math.abs(-(x - e.x) * e.tz + (z - e.z) * e.tx) < e.w / 2 + 0.3; });       // (a rounded end reaches up to 1.2 m past the last point of its shortened way)
 }

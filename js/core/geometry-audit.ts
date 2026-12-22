@@ -6,7 +6,7 @@
 //   z-fight                  two ground layers of different materials that share a plane (see `layerClash`)
 // Everything is measured against the lines as they are drawn (rounded corners of `roadLine`), not the raw OpenStreetMap lines.
 // Frame: metres, x east, z south, origin = the plot's site. Deterministic.
-import { boxHit, boxRing, lineLength, offsetLine, pointInRing, pointLine, pointSeg, ringBox, ringLine, ringRing, roadLine, segsCross } from './geometry2d.js';
+import { BoxGrid, boxHit, boxRing, lineLength, offsetLine, pointInRing, pointLine, pointSeg, ringBox, ringLine, ringRing, roadLine, segsCross } from './geometry2d.js';
 import type { Box4, Line, Ring } from './geometry2d.js';
 import { pointAt } from './tram-route.js';
 import { asphaltTester } from './path-clip.js';
@@ -14,6 +14,7 @@ import { junctionFills } from './junction-fill.js';
 import { onBikeLane } from './hlavna.js';
 import { continuations, footprint, padBox, platformRing, slabBox, slabRing, type Plan } from './placement.js';
 import { kerbEdge, kerbPieces, lotAisle } from './street-detail.js';
+import { insideTester, ribbonShape, ringShape } from './street-outline.js';
 import type { OsmRoad } from '../types.js';
 import { fitSiteOutline, outlineRing, type SiteOutline } from './site-outline.js';
 
@@ -47,9 +48,16 @@ export function zigzagsOf(e: Line): { x: number; z: number; why: string; amount?
   return out;
 }
 
+const KERB_AT = 0.45;       // m: the outline may stand a little outside the edge of this one street (a parking bay, a corner); asphalt that reaches further out is no edge of it (`shows`). The kerb on the outline itself: js/core/road-even.ts
 export function auditKerbs(plan: Plan): GeoFinding[] {
-  const out: GeoFinding[] = [], osm = plan.osm, have = new Set<string>(), key = (x: number, z: number): string => `${Math.round(x * 20)},${Math.round(z * 20)}`, aisle = lotAisle(osm);
-  for (const k of plan.detail.kerbs) have.add(key((k[0] + k[2]) / 2, (k[1] + k[3]) / 2));
+  const out: GeoFinding[] = [], osm = plan.osm, aisle = lotAisle(osm), kerbs = new BoxGrid<number[]>(4);
+  // S0029: the kerbs follow the outline of all the asphalt together (js/core/street-surface.ts), so a piece of a street's own edge has its kerb when one runs within KERB_AT m of its middle
+  for (const k of plan.detail.kerbs) kerbs.add(k, ringBox(k), KERB_AT);
+  const have = (x: number, z: number): boolean => kerbs.some(x, z, x, z, (k) => pointSeg(x, z, k[0], k[1], k[2], k[3]) < KERB_AT);
+  // no street edge that shows: asphalt or a track bed on its outer side as well (a car park, a join, a corner: js/core/street-surface.ts), asphalt right up to a wall, or inside a house (a street wider than the gap between two houses)
+  const S = plan.surface, hard = insideTester([...(S?.cars ?? []).map((c) => ribbonShape('c', c.p, c.w)), ...(S?.beds.runs ?? []).map((b) => ribbonShape('b', b.p, BED_W)), ...[...(S?.fills ?? []), ...(S?.corners ?? []), ...(S?.lots ?? []), ...(S?.bays ?? []), ...(S?.lotCorners ?? []), ...(S?.beds.pavedAprons ?? []), ...(S?.beds.grassAprons ?? [])].map((r) => ringShape('f', r))]);
+  const house = insideTester([...plan.site.buildings, ...plan.site.landmarks].map((b) => ringShape('w', b.r)));
+  const shows = (k: ReturnType<typeof kerbPieces>[number]): boolean => { const nx = -(k.z1 - k.z0) / k.len * k.side, nz = (k.x1 - k.x0) / k.len * k.side; const x = k.mx + nx * 0.35, z = k.mz + nz * 0.35; return !house(k.mx, k.mz) && !hard(x, z) && !(hard(k.mx, k.mz) && house(x, z)); };
   const zebras = plan.detail.zebras;
   osm.roads.forEach((r, ri) => {
     if (!isCar(r) || lineLength(r.p) < 4) return;
@@ -66,7 +74,7 @@ export function auditKerbs(plan: Plan): GeoFinding[] {
       run = [];
     };
     for (const k of kerbPieces(r)) {
-      if (have.has(key(k.mx, k.mz))) { flush(); continue; }
+      if (have(k.mx, k.mz) || !shows(k)) { flush(); continue; }
       if (Math.abs(k.mx) > osm.half - 4 || Math.abs(k.mz) > osm.half - 4) { flush(); continue; }        // the edge of the ring
       if (aisle(r, k.mx, k.mz)) { flush(); continue; }        // an aisle inside a car park has no kerb (S0007 06)
       const ring = boxRing(k.mx, k.mz, 0.09, k.len / 2, k.rot), by = new Map<string, number>(), box = ringBox(ring);

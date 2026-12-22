@@ -27,6 +27,8 @@ import { planParking } from './parking.js';
 import { asphaltTester, clipPath } from './path-clip.js';
 import { junctionFills, medianFills } from './junction-fill.js';
 import type { Detail, GivenCrossings } from './street-detail.js';
+import { streetSurface } from './street-surface.js';
+import type { StreetSurface } from './street-surface.js';
 import type { OsmBuilding, OsmExtract, OsmPoly, OsmRoad, Site as MapSite } from '../types.js';
 import { fitSiteOutline, PAD_MARGIN } from './site-outline.js';
 import { clearLandmarkPinch, clipOldTracks, clipRoutes, HLAVNA, onBikeLane, planHlavna, runsWhere } from './hlavna.js';
@@ -491,6 +493,7 @@ export const footprint = (kind: Kind, x: number, z: number, rot = 0): Ring => {
 export interface Finding { cat: string; kind: string; x: number; z: number; with?: string; amount?: number }
 // Everything that was placed, grouped by what it is; the renderers draw exactly these.
 export interface Plan {
+  surface?: StreetSurface;                            // S0029: what of the streets is drawn (js/core/street-surface.ts): the last step of the plan, for the near ring and the baked tiles alike
   source?: { roads: OsmRoad[]; rails: OsmPoly[] };    // the street network as extracted, before the pad was cut and the houses clipped it (the audit of the site, S0006 21)
   osm: OsmExtract;                                     // the network as drawn: trimmed at the pad and cut at houses
   site: Site;
@@ -718,6 +721,7 @@ export function planNearRing(osm000: OsmExtract, opts: { towers?: Circle[]; land
   planStreetLife(osm, plan, bbIn, clearPlaza, solidFree, opts.hide);
   planStreetTrees(osm, plan, bbIn, clearPlaza, solidFree);
   planRoutes(osm, plan);
+  plan.surface = streetSurface(plan); plan.detail.kerbs = plan.surface.kerbs;      // S0029: the kerbs follow the outline of the asphalt as it is drawn
   return plan;
 }
 
