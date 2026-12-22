@@ -75,11 +75,11 @@ their border instead of 12, and a slit on the hand-over line comes whole from th
 
 | `tests/even-limits.json`, before / after | Terasa | Hlavna south | Kulturpark | Juzna | Cathedral | tiles (not limited) |
 |---|---:|---:|---:|---:|---:|---:|
-| loose ends (new kind `walk`; before: main, same measure) | 137 / 2 | 78 / 3 | 175 / 4 | 113 / 5 | 73 / 8 | 2705 / 242 |
+| loose ends (new kind `walk`; before: main, same measure) | 137 / 2 | 78 / 3 | 175 / 4 | 113 / 5 | 73 / 8 | 2705 / 238 |
 | of them on lawn | | 1 after | | | | 727 / 74 |
 | gap | 7 / 3 | 3 / 3 | 2 / 2 | 13 / 5 | 0 / 0 | 150 / 78 |
 | crumb | 14 / 8 | 18 / 14 | 16 / 11 | 10 / 9 | 4 / 3 | 313 / 205 |
-| sliver | 23 / 22 | 33 / 33 | 25 / 20 | 25 / 21 | 16 / 12 | 501 / 452 |
+| sliver | 23 / 22 | 33 / 33 | 25 / 20 | 25 / 21 | 16 / 12 | 501 / 454 |
 | parkkerb | 13 / 5 | 14 / 12 | 27 / 27 | 14 / 7 | 7 / 7 | 645 / 361 |
 | seams to the tiles | 18 / 10 | 15 / 10 | 4 / 4 | 10 / 3 | 5 / 4 | tile to tile 32 / 23 |
 

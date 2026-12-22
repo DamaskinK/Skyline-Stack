@@ -74,7 +74,7 @@ export function joinPavements(ways0: Pavement[], g: Ground): { ways: (Pavement |
     for (let d = 0.1; d <= max; d += 0.1) {
       const x = e.x + e.tx * d, z = e.z + e.tz * d, to = (m: number, wall = false): { to: number[]; wall: boolean } => ({ to: [e.x + e.tx * (d + m), e.z + e.tz * (d + m)], wall });
       if (g.water(x, z) || g.bed(x, z) || kept(x, z)) return null;
-      if (g.wall(x, z)) return d <= AHEAD ? to(-0.05, true) : null;
+      if (g.wall(x, z)) return d <= AHEAD ? to(-0.1, true) : null;       // (up to the last point outside it)
       if (g.road(x, z)) {       // until the whole width is on the asphalt (which covers it), so that a slanting end leaves no corner open
         if (d > street) return null; const wide = (m: number): boolean => [1, -1].every((s) => g.road(x + e.tx * m - e.tz * w * 1.4 * s, z + e.tz * m + e.tx * w * 1.4 * s));
         let m = 0.2; while (m < 2 && !wide(m) && g.road(x + e.tx * (m + 0.2), z + e.tz * (m + 0.2))) m += 0.2; return to(m);

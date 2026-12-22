@@ -32,10 +32,10 @@ const planHash = (id: string, without = false): string => {
 // S0033: the ends of the pavements (js/core/walk-ends.ts) changed both lists: sidewalks and footways are joined or left out, and what stands on the lawns beside them (trees, bushes, furniture) follows.
 // Streets, zebras, tram lines, stops and all routes are those of S0029; one crossing each on Kulturpark and Juzna has another width to wait on.
 const FROZEN: Record<string, string> = {
-  terasa: 'c2524b8df9a595ea', 'hlavna-south': 'ddb9b8a826e718ae', kulturpark: 'f231f572edb37185', juzna: 'ede22eab5ab40f6c', cathedral: '84064781865c8bbc',
+  terasa: '6e7a5502c58b5f69', 'hlavna-south': '3e66a945e84e833f', kulturpark: '04d772ccf40d8734', juzna: 'fff822e3f4e0316a', cathedral: 'fe4b5d299bf0eac8',
 };
 const REST: Record<string, string> = {
-  terasa: 'e8791886cb5e4f6a', 'hlavna-south': 'e468c82729daaacf', kulturpark: 'e4e2d7615edf5c9e', juzna: '15041fe6e1c25be2', cathedral: 'dcb63ae7a86e6694',
+  terasa: '4d1139ab6298d228', 'hlavna-south': '10d5f7ad6ecbeae4', kulturpark: '11e346c059669928', juzna: '75d6c4defafdb4f6', cathedral: 'db267a282d71723d',
 };
 
 describe('near-ring plan snapshot (S0015 05)', () => {
