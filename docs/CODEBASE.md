@@ -721,6 +721,7 @@ Other scripts (by file header; one-off or topic checks, many named after tickets
 | `s26-burst.mjs`, `s26-attribute.mjs` | What flickers in the distance and which surface causes it. |
 | `s22-blizzard.mjs`, `s27-loaders.mjs` | The blizzard; the loading screens per season. |
 | `s24-pause-confirm.mjs` | The pause asks before Restart and Quit to menu throw a run away: mouse, keyboard, touch, Cancel, Esc, no block placed, pause opened again. |
+| `s35-hud-panel.mjs` | The Anchor and Steady buttons are as wide as the bars above them at five screen sizes, nothing cut, clear of the target line. |
 | `plot-run.mjs`, `newtown-run.mjs`, `district-life.mjs` | Scripted district runs, result screen, finished towers on the next plot. |
 | others (`s5-*`, `s6-*`, `*-shots.mjs`) | Screenshot and review tools for tickets. Not all are checks. |
 
