@@ -50,6 +50,7 @@ import { BED_GRASS, BED_PAVED, BED_WALK } from './trams.js';
 import { beginCorridorFarCity } from './far-ring.js';
 import type { LevelAssets, Pt2 } from './types.js';
 import { drawRange, setFinaleRanges } from './draw-ranges.js';
+import { setFinaleBatches } from './low-batch.js';
 import { CityFurniture } from './city-furniture.js';
 import type { FurnitureFile } from './city-furniture.js';
 
@@ -691,7 +692,7 @@ export const CityTiles = {
   /** Every frame: a few milliseconds of building in the background (not while a flight or the finale runs), and which chunks show. */
   update(cam: THREE.Vector3, m: 'play' | 'flight' | 'finale', sight = 0): void {
     if (!root || !active) return;
-    mode = m; setFinaleRanges(m === 'finale');
+    mode = m; setFinaleRanges(m === 'finale'); setFinaleBatches(m === 'finale');
     if ((m === 'finale') !== longShadows && settings.quality !== 'low') setLongShadows(m === 'finale');
     for (const w of warmed.splice(0)) { w.frustumCulled = true; w.visible = visibleNow(w); }
     if (m === 'play') step(CITY_TILES.budget);

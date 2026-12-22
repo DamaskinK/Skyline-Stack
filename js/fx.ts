@@ -154,7 +154,7 @@ const umbrellaMats = umbrellaTexs.map((t) => new THREE.MeshStandardMaterial({ ma
 const handleMat = new THREE.MeshStandardMaterial({ color: 0x333333 });
 
 // Low (S0033): everybody's bodies in one draw call, all umbrellas in a second; an umbrella's stripes and its handle are vertex colours there
-const bodies = new LiveBatch(makeFigureMaterial(), { name: 'people', keys: { position: 3, normal: 3, color: 3, aLimb: 1 }, limbs: true });
+const bodies = new LiveBatch(makeFigureMaterial(), { name: 'people', keys: { position: 3, normal: 3, color: 3, aLimb: 1 }, limbs: true, finale: true });
 const umbrellas = new LiveBatch(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.7 }), { name: 'umbrellas', keys: { position: 3, normal: 3, color: 3 } });
 const striped = UMBRELLA_COLS.map(([a, b]) => paint(umbrellaGeo, (u) => (Math.min(7, Math.floor(u * 8)) % 2 ? b : a))), handlePainted = paint(handleGeo, () => 0x333333);
 function paint(src: THREE.BufferGeometry, at: (u: number) => number): THREE.BufferGeometry {
@@ -264,7 +264,7 @@ function dog() {
     for (const x of [-0.07, 0.07]) for (const z of [-0.18, 0.18]) P.push([new THREE.BoxGeometry(0.06, 0.24, 0.06).translate(x, 0.12, z), c]);
     dogGeo = mergeCol(P);
   }
-  const m = new THREE.Mesh(dogGeo, bikeMat); m.castShadow = true; m.userData.smallShadow = true; m.scale.setScalar(1.3); drawTogether(m); scene.add(m); return m;
+  const m = new THREE.Mesh(dogGeo, bikeMat); m.castShadow = true; m.userData.smallShadow = true; m.scale.setScalar(1.3); drawTogether(m, true); scene.add(m); return m;
 }
 interface Blocker { p: number[]; x0: number; x1: number; z0: number; z1: number }
 interface Route { p: number[]; cum: number[]; len: number }
@@ -428,7 +428,7 @@ export const People = {
       g.add(...legs);
       const arms: THREE.Mesh[] = [];
       for (let k = 0; k < 4; k++) arms.push(new THREE.Mesh(armGeo(k % 2 ? 'fore' : 'upper', gd.sleeveCol, gd.skinCol, gd.longSleeves), bikeMat));
-      poseArms(arms, 1); g.add(...arms); for (const m of [bike, wf, wr, crank, ...legs, ...arms]) drawTogether(m);
+      poseArms(arms, 1); g.add(...arms); for (const m of [bike, wf, wr, crank, ...legs, ...arms]) drawTogether(m, true);
       g.scale.setScalar(1.2); scene.add(g);
       this.cyclists.push({ g, rider, r, s: nearestS(r, i), dir: 1, turn: 0, v: 3 + (i % 3) * 0.6, ph: Math.random() * 6, wf, wr, crank, legs, arms });
     }
