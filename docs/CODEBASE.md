@@ -727,7 +727,7 @@ Other scripts (by file header; one-off or topic checks, many named after tickets
 | `s22-blizzard.mjs`, `s27-loaders.mjs` | The blizzard; the loading screens per season. |
 | `s24-pause-confirm.mjs` | The pause asks before Restart and Quit to menu throw a run away: mouse, keyboard, touch, Cancel, Esc, no block placed, pause opened again. |
 | `s37-languages.mjs` | Every screen in the three languages at four window sizes: cut or overlapping text, leftover English, fonts, the switch in a paused run. `--lang`, `--size`, `--css`. |
-| `s35-hud-panel.mjs` | The Anchor and Steady buttons are as wide as the bars above them at five screen sizes, nothing cut, clear of the target line. |
+| `s35-hud-panel.mjs` | The Anchor and Steady buttons are as wide as the bars above them at five screen sizes, nothing cut, clear of the target line; `--lang en,sk,ru`. |
 | `plot-run.mjs`, `newtown-run.mjs`, `district-life.mjs` | Scripted district runs, result screen, finished towers on the next plot. |
 | others (`s5-*`, `s6-*`, `*-shots.mjs`) | Screenshot and review tools for tickets. Not all are checks. |
 

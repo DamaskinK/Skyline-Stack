@@ -800,6 +800,7 @@ body.casino-trip #c { cursor: default; }
 /* ── S0037: longer words of Slovak and Russian ── */
 html:not([lang="en"]) #hReq { line-height: 1.5; }   /* two lines: the accents of the lower one need room */
 html:not([lang="en"]) :is(.stats b, .pl-kicker, .intro-kicker, .intro-poi, #wxCardName, label.lbl) { line-height: 1.35; }   /* lines that fit in English and wrap here */
+#anchorBtn .count, #steadyBtn .count { word-spacing: -5px; }   /* "2,4 s": a narrow space, the button is only as wide as the bars */
 #hWind { white-space: nowrap; }   /* a browser breaks "м/с" after the stroke */
 @media (max-width: 400px) {
   html:not([lang="en"]) .row .seg button { padding: 9px 6px; }
