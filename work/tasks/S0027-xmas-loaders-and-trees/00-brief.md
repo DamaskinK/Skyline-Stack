@@ -21,3 +21,10 @@ Developer: "Why are there so many decorated trees? Most should be plain firs, th
 - Unit tests for both parts; `tests/browser/s27-loaders.mjs` (under a minute) switches the mode both ways and proves the loader's picture belongs to the current mode.
 - Before and after shots of all 5 plots at Christmas, day and night, with the count of decorated trees in view.
 - `npx tsc --noEmit`; `npx vitest run --maxWorkers=3 --minWorkers=1`; `check.mjs all` on High and Low; `s17-finale.mjs --quality high --xmas 1`.
+
+**Status:** done
+
+## Comments
+- Loaders: stills are keyed by season (`js/core/still-keys.ts`), old keys are dropped, the boot screen has its season before the modules load, the fallback picture is hidden at Christmas, a snowbound frame is never kept as a normal still.
+- Trees: `winterPick` (`js/core/winter-trees.ts`) - decorated trees in the play view per plot (before -> after): Terasa 9 -> 3, Business centre 3 -> 2, Kulturpark 13 -> 3, Juzna 16 -> 3, Cathedral 6 -> 2. Firs are drawn slimmer and on a longer trunk (`WINTER_TREES.fir*`).
+- Open: the few decorated trees along the flights were not checked in a flight shot; the counts hold for the floor-0 camera of mode 0 at 16:9.
