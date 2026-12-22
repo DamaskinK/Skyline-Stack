@@ -20,6 +20,7 @@ import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 import { TAAPass } from './taa.js';
 import { patchGtaoShader } from './core/gtao-shader.js';
+import { hazeU } from './haze.js';
 import { fadeStep } from './core/fade.js';
 import { stormU } from './storm-shader.js';
 import { renderer, scene, camera, atm, renderCsm } from './world.js';
@@ -109,9 +110,8 @@ function build(q: QualityId, aaMode: AaId): void {
     gtao.setGBuffer(composer.renderTarget1.depthTexture ?? undefined, undefined);
     // S0019 01: positions on depth texel centres, so flat surfaces do not shade themselves, and a fade with view distance (js/core/gtao-shader.ts)
     gtao.gtaoMaterial.fragmentShader = patchGtaoShader(gtao.gtaoMaterial.fragmentShader);
-    // S0022: in a blizzard the haze lies in front of the far houses; without this their creases were drawn on top of it as dark speckles
-    Object.assign(gtao.gtaoMaterial.uniforms, aoFog);
-    gtao.gtaoMaterial.fragmentShader = gtao.gtaoMaterial.fragmentShader.replace('void main() {', 'uniform vec3 uAoFog;\nvoid main() {').replace('gl_FragColor = FRAGMENT_OUTPUT;', 'ao = mix(ao, 1.0, uAoFog.z * smoothstep(uAoFog.x * 0.5, uAoFog.y * 0.75, -viewPos.z));\n      gl_FragColor = FRAGMENT_OUTPUT;');
+    // S0022, S0028 02: the AO fades with the fog the materials got, so it needs the fog of the frame and the finale haze
+    Object.assign(gtao.gtaoMaterial.uniforms, aoFog, { uHzLook: hazeU.uHzLook, uHzAir: hazeU.uHzAir });
     gtao.gtaoMaterial.needsUpdate = true;
     gtao.pdMaterial.needsUpdate = true;
     (gtao as GTAOPass & { normalRenderTarget?: THREE.WebGLRenderTarget }).normalRenderTarget?.setSize(1, 1);

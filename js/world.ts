@@ -39,6 +39,7 @@ import type { Placed, Kind } from './core/placement.js';
 import { flightShadowDist, type Gfx } from './core/gfx.js';
 import { CSM_MAP_SIZE, isCsmActive, csmCascades, snapShadowCamera, setCsmEnabled, aimCsm, renderCsmPasses, csmInfo } from './csm.js';
 import { hazeU, aimHaze, HAZE_WARM_GLSL } from './haze.js';
+import { hazeMurk } from './core/haze-amount.js';
 import type { SkyLook } from './finale-look.js';
 import type { District, Grade, GridXZ, Landmark, Plot, QualityId, Weather } from './types.js';
 import { stormU, STORM_GLSL } from './storm-shader.js';
@@ -95,13 +96,13 @@ const skyMat = new THREE.ShaderMaterial({
     top: { value: new THREE.Color(PHASES[0].top) }, bot: { value: new THREE.Color(PHASES[0].bot) },
     cloudCol: { value: new THREE.Color(0xffffff) }, sunCol: { value: new THREE.Color(0xfff3dc) },
     sunDir: { value: new THREE.Vector3(...PHASES[0].sunDir).normalize() },
-    cover: { value: 0.35 }, drift: { value: new THREE.Vector2() }, night: { value: 0 }, ...stormU,
+    cover: { value: 0.35 }, drift: { value: new THREE.Vector2() }, night: { value: 0 }, murk: { value: 0 }, ...stormU,
     look: hazeU.uHzLook, hzWarmC: hazeU.uHzWarm, hzCoolC: hazeU.uHzCool, mid: { value: new THREE.Color(0xffffff) },   // S0021: the finale sky (js/finale-look.ts)
   },
   vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
   fragmentShader: `
     uniform vec3 top; uniform vec3 bot; uniform vec3 cloudCol; uniform vec3 sunCol; uniform vec3 sunDir;
-    uniform float cover; uniform vec2 drift; uniform float night; uniform float look; uniform vec3 hzWarmC; uniform vec3 hzCoolC; uniform vec3 mid;
+    uniform float cover; uniform vec2 drift; uniform float night; uniform float murk; uniform float look; uniform vec3 hzWarmC; uniform vec3 hzCoolC; uniform vec3 mid;
     ${HAZE_WARM_GLSL}   // drift: the sky offset, summed over time (js/core/cloud-drift.ts)
     varying vec3 vP;
     ${STORM_GLSL}
@@ -128,6 +129,7 @@ const skyMat = new THREE.ShaderMaterial({
         vec3 cc = mix(cloudCol, cloudCol * 0.7, smoothstep(0.55, 1.0, n)) + sunCol * pow(sd, 8.0) * 0.35;
         col = mix(col, cc, c * 0.9);
       }
+      col = mix(col, bot, murk * (1.0 - look) * (1.0 - smoothstep(0.0, 0.12, d.y)));   // S0028 02: where the fog closes, the sky at the horizon is the haze the land fades into
       if (uBz.x > 0.001) {   // S0022: a blizzard has no sky: the haze goes up into a flat lid, and the driven snow crosses it as it crosses the houses
         vec3 lid = mix(bot, top * 0.9, 0.6 * smoothstep(0.0, 0.6, d.y)) * 0.97;
         col = mix(col, lid, uBz.x * (0.8 + 0.2 * uBz.y)); col = mix(col, bot * 1.13, bzCurtain(cameraPosition, d, 1000.0));
@@ -833,6 +835,7 @@ export function updateWorld(dt: number, ph: Weather, wind: { x: number; z: numbe
   const bz = stormU.uBz.value, F = SNOWFALL.fog;   // S0022: in a blizzard the haze thickens with every gust and opens in the lulls
   const up = Math.min(1, Math.max(0, (camera.position.y - 80) / 240)), high = 1 + 3.2 * bz.x * up * up * (3 - 2 * up);   // from high over the city (flights, the finale) one still looks down through it
   fog.near = high * atm.fogNear * (1 + bz.x * (F.lull[0] + (F.gust[0] - F.lull[0]) * bz.y - 1)); fog.far = high * atm.fogFar * (1 + bz.x * (F.lull[1] + (F.gust[1] - F.lull[1]) * bz.y - 1));
+  u.murk.value = hazeMurk(fog.far);
   // warmer, more contrasted sun and a bluer fill: shadows pick up the sky colour instead of just going grey
   sun.color.copy(atm.sunCol).multiply(WARM_SUN); sun.intensity = atm.sunI * 1.15; hemi.intensity = (atm.hemiI + flash * 2.5) * (scene.environment ? 0.5 : 0.9);
   hemi.color.copy(atm.top).lerp(WHITE, 0.65).lerp(lk.sky, lookMix); hemi.groundColor.copy(HEMI_GROUND).lerp(lk.ground, lookMix);

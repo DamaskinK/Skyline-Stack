@@ -2,6 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { AO_FADE, aoKeep, patchGtaoShader } from '../../js/core/gtao-shader.js';
+import { HAZE_AMOUNT_GLSL } from '../../js/core/haze-amount.js';
 
 const src = readFileSync(new URL('../../vendor/addons/shaders/GTAOShader.js', import.meta.url), 'utf8');
 const frag = /fragmentShader:\s*\/\*\s*glsl\s*\*\/`([\s\S]*?)`/.exec(src)?.[1] ?? '';
@@ -35,5 +36,14 @@ describe('GTAO shader correction', () => {
   });
   it('refuses a shader it does not know, so a three.js update cannot drop the fade silently', () => {
     expect(() => patchGtaoShader('void main() {}')).toThrow();
+  });
+});
+
+describe('GTAO fades with the haze (S0028 02)', () => {
+  it('declares the fog uniforms and uses the materials\' haze rule on the finished AO', () => {
+    const out = patchGtaoShader(frag);
+    expect(out).toContain('uniform vec3 uAoFog; uniform float uHzLook; uniform vec3 uHzAir;');
+    expect(out).toContain(HAZE_AMOUNT_GLSL);
+    expect(out).toMatch(/ao = mix\(ao, 1\.0, max\(hzAmount\(-viewPos\.z, uAoFog\.x, uAoFog\.y\), [^;]*;\s*gl_FragColor = FRAGMENT_OUTPUT;/);
   });
 });
