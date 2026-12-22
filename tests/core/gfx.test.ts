@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { PRESETS, effectiveGfx, sanitizeGfx, flightShadowDist, texelSize } from '../../js/core/gfx.js';
+import { PRESETS, effectiveGfx, sanitizeGfx, flightShadowDist, texelSize, SHADOW_DISTS } from '../../js/core/gfx.js';
 
 describe('graphics settings', () => {
   it('a preset gives its own fields; Custom gives the stored ones', () => {
@@ -18,5 +18,11 @@ describe('graphics settings', () => {
   it('the flight box is wider than the play box and capped', () => {
     for (const p of Object.values(PRESETS)) expect(flightShadowDist(p)).toBeGreaterThan(p.shadowDist);
     expect(flightShadowDist({ ...PRESETS.high, shadowDist: 96 })).toBe(220);
+  });
+  it('offers every shadow distance as a button in the settings, the High preset\'s among them (S0032 04)', async () => {
+    const nodeFs = 'node:fs', fs = (await import(/* @vite-ignore */ nodeFs)) as { readFileSync(p: string, e: string): string };
+    const row = fs.readFileSync('index.html', 'utf8').match(/data-gfx="shadowDist">(.*?)<\/div>/)?.[1] ?? '';
+    expect([...row.matchAll(/data-v="(\d+)"/g)].map((m) => +m[1])).toEqual([...SHADOW_DISTS]);
+    expect(SHADOW_DISTS).toContain(PRESETS.high.shadowDist);
   });
 });
