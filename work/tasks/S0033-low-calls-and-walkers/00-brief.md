@@ -1,6 +1,6 @@
 # S0033: draw calls on phones, the walker on Juzna, loose ends of pavements
 
-**Status:** claimed
+**Status:** done
 
 - [x] 1. Low at 265 draw calls or fewer everywhere
 - [x] 2. The walker of Juzna stays off the asphalt
