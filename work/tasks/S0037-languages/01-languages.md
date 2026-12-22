@@ -13,3 +13,14 @@
 - [ ] Every screen fits at 1280x720, 1440x900, 360x740 and phone landscape in both languages, the HUD power buttons of S0035 included.
 - [ ] Unit tests (keys, empty texts, numbers, plurals, characters) and a browser check (switch in the menu and in a paused run, overflow, leftover English, fonts).
 - [ ] The English game passes its checks as before; the comment above `S.xmas` notes the developer's approval of 2026-12-22.
+
+## Comments
+- **Structure.** `js/lang/en.ts` holds the English texts and their type `Texts`; `sk.ts` and `ru.ts` are typed with it, so a missing key does not compile. `js/strings.ts` still exports `S` and `UI`
+  (importers did not change) and swaps them in `useLanguage()`; what is written once is written again by `onLanguage` listeners. Names of cities, plots, weather, blocks and buildings are looked up by id in `S.names`.
+  Default player names of all languages count as "no name" and show in the chosen language. The first line of the loader is translated by a small script in `index.html`, before the modules load.
+- **Fonts.** Press Start 2P has every letter of both languages. VT323 has the Slovak ones and no Cyrillic, so Russian reads in Handjet (Rosetta, David Brezina, OFL 1.1). The browser loads it only for Russian letters.
+- **Layout.** Only styles for `html:not([lang="en"])`, except two for all languages: the foreman's bubble on a phone on its side is wider with smaller letters (long English lines grew out of the window there too),
+  and the wind speed does not break before "m/s".
+- **English texts** are unchanged. Four landmark names that were made from their ids are now written out with the same wording.
+- **Stays English:** lettering on the models of the city, `manifest.webmanifest` (one static file, cannot follow a setting), names, titles and licences in the credits.
+

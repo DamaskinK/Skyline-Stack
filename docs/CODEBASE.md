@@ -212,8 +212,10 @@ What `applyLevelAssets` (`js/level-scene.ts`) adds to the scene, in order:
   `DIFFICULTY` (Easy, Normal, Hard), `PHASES` and `WEATHER` (all weather kinds), `WEATHER_PROFILES` (per plot),
   `BTYPES` (heavy, light, bouncy, golden), `CAM_OFFSETS`, `GROUND`, `FLIGHT`, `FREECAM`, `TUTORIAL`, `CHRISTMAS`, `STORY`,
   `PLOT_CARS`, `ROAD_TRAMS`, and more. Plot targets and star requirements are data in `js/levels.ts`.
-- All UI text: `js/strings.ts` (`S`, `UI`, `SHOP_NAMES`). Static texts in `index.html` carry `data-t="key"`; `applyStrings()` fills them.
-  So Slovak or Russian can be added later in one place.
+- All UI text: `js/lang/en.ts`, `sk.ts` and `ru.ts`, one file per language. English gives the shape (`Texts`), so a missing key in another language is a type error.
+  `js/strings.ts` hands out the texts of the chosen language as `S` and `UI`; `useLanguage()` swaps them and calls the `onLanguage` listeners, which write again what was
+  written once. Static texts in `index.html` carry `data-t="key"` (or `data-t-aria`); `applyStrings()` fills them. Names of places, weather, blocks and buildings are
+  looked up by id in `S.names`; a shown text is never compared or saved. Lettering on models of the city is not translated.
 
 ---
 
@@ -237,7 +239,9 @@ Paths are relative to `js/`.
 | `levels.ts` | Level data: Kosice (five plots, targets 12/14/16/20/22, building types, weather, camera yaw) and Newtown. | `LEVELS`, `levelById`, `nextLevel`, `NEWTOWN`, `DISTRICT_CITIES`, `cityById` | game, ui, settings, level-scene, tests |
 | `building-types.ts` | Building types as data: a facade plus trait multipliers (perfect window, mass, slide, wind). | `BUILDING_TYPES`, `PLAIN_TRAIT`, `buildingTypeById`, `applyTrait` | core/run, game, entities, ui |
 | `settings.ts` | Settings and progress in `localStorage`, graphics preset logic, listeners. | `settings`, `onSettings`, `setSetting`, `gfx`, `pickPreset`, `saveDistrictResult`, `loadDistrictProgress`, `loadStorySeen`, `loadScores` ... | about 30 files |
-| `strings.ts` | Every UI text in one place. | `UI`, `S`, `SHOP_NAMES`, `applyStrings` | ui, game, story-ui, tutorial-ui, district-map, shopfronts |
+| `strings.ts` | The texts of the chosen language, and the switch (S0037). | `UI`, `S`, `LANGS`, `useLanguage`, `onLanguage`, `language`, `SHOP_NAMES`, `applyStrings` | ui, game, settings, story-ui, tutorial-ui, district-map, shopfronts |
+| `lang/en.ts`, `lang/sk.ts`, `lang/ru.ts` | Every UI text in English, Slovak and Russian; `en.ts` defines the shape. | `en`, `sk`, `ru`, `Texts` | strings |
+| `lang/plural.ts`, `lang/credits.ts` | Plural forms and number format of Slovak and Russian; the credit lines that are the same in all languages. | `skForm`, `ruForm`, `comma`, `group`, `capital`, `MUSIC`, `SOUNDS`, `FONTS` | lang |
 | `assets.ts` | Loads a level's assets from its manifest (GLB with Draco, HDRI, textures, audio, JSON), with caching and progress. | `loadLevelAssets`, `loadPlotExtract`, `loadGltf`, `loadFreshGltf`, `loadManifest` | game, ui, menu-world, audio, birds, christmas |
 | `level-scene.ts` | Builds the scene of a loaded plot (section 3.3). | `applyLevelAssets`, `plotOffset`, `landmarkSpots`, `levelKit`, `level` | game, ui, menu-world, story-ui, district-towers |
 | `menu-world.ts` | The live 3D menu: plots take turns behind the menu, fade swaps, shader warm-up, boot. | `menuWorld` | main, ui |
@@ -681,6 +685,7 @@ The two fonts of the UI, Press Start 2P (headings, numbers) and VT323 (text), ar
 | `district.test.ts`, `district-progress.test.ts`, `levels.test.ts` | Plot requirements, stars, residents, saved progress, level data (plot order, targets). |
 | `road-plan.test.ts`, `road-traffic.test.ts`, `road-transit.test.ts`, `lane-coverage.test.ts`, `parking.test.ts` | Road plan from real plot data; traffic stepped with a fixed step; buses and trams; every reachable lane gets traffic; parking bays never touch a lane. |
 | `crossings.test.ts`, `signals.test.ts`, `signal-heads.test.ts` | Zebra rules, walk lamps, signal heads agree with the cars. |
+| `lang.test.ts` | The three languages: same keys, no empty text, same numbers and names, plurals, letters the fonts have, the switch. |
 | `placement.test.ts`, `geometry-audit.test.ts`, `bed-gaps.test.ts`, `smooth-streets.test.ts` | Nothing stands where it cannot; kerbs, layers, overlaps; no gaps in beds. |
 | `even-roads.test.ts` | Rules of the street surface, and unevenness per plot, tile and seam against `tests/even-limits.json` (numbers may only go down). After a change of the street rules run `node scripts/road-patches.mjs kosice`, then `node scripts/build-osm-level.mjs kosice corridor`. |
 | `flight-path.test.ts`, `intro-path.test.ts`, `menu-path.test.ts`, `freecam.test.ts`, `corridor.test.ts` | Camera paths are smooth, clear of buildings, and the same every time. |
@@ -721,6 +726,7 @@ Other scripts (by file header; one-off or topic checks, many named after tickets
 | `s26-burst.mjs`, `s26-attribute.mjs` | What flickers in the distance and which surface causes it. |
 | `s22-blizzard.mjs`, `s27-loaders.mjs` | The blizzard; the loading screens per season. |
 | `s24-pause-confirm.mjs` | The pause asks before Restart and Quit to menu throw a run away: mouse, keyboard, touch, Cancel, Esc, no block placed, pause opened again. |
+| `s37-languages.mjs` | Every screen in the three languages at four window sizes: cut or overlapping text, leftover English, fonts, the switch in a paused run. `--lang`, `--size`, `--css`. |
 | `plot-run.mjs`, `newtown-run.mjs`, `district-life.mjs` | Scripted district runs, result screen, finished towers on the next plot. |
 | others (`s5-*`, `s6-*`, `*-shots.mjs`) | Screenshot and review tools for tickets. Not all are checks. |
 
@@ -783,6 +789,7 @@ have no ticket folder, their record is the commits. Everything below is merged i
 | S0029 | Even streets: one street surface for the plots and the city tiles, measured by tests. |
 | S0030 | Crane cables on High; texts of the plot loader. |
 | S0031 | Course documentation and this guide after S0026 to S0030. |
+| S0037 | Slovak and Russian in the settings and in the whole game. |
 
 ---
 
