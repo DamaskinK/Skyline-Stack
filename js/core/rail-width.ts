@@ -3,6 +3,7 @@ export const RAIL = {
   w: 0.11,          // m: the real rail head
   minPx: 1.4,       // the least width on screen, in pixels of the render target
   maxScale: 5,      // never wider than 5 x (0.55 m), so the two rails of a track (1.435 m apart) stay two
+  lift: 0.6,        // a rail that had to be widened twice or more is drawn this much brighter, to stand out from the bed far away
   minFore: 0.2,     // the least foreshortening that is made up for (a rail seen across the view, at a flat angle)
 } as const;
 

@@ -13,7 +13,11 @@ const VS = `#include <begin_vertex>
     vec3 rwView = cameraPosition - (modelMatrix * vec4(transformed - rwSide, 1.0)).xyz;
     float rwDist = max(length(rwView), 0.5), rwCos = dot(normalize(rwSide), rwView / rwDist);
     float rwPx = ${RAIL.w.toFixed(3)} * max(sqrt(max(1.0 - rwCos * rwCos, 0.0)), ${RAIL.minFore.toFixed(2)}) * projectionMatrix[1][1] * 0.5 * uRailH / rwDist;
-    transformed += rwSide * (clamp(${RAIL.minPx.toFixed(2)} / rwPx, 1.0, ${RAIL.maxScale.toFixed(1)}) - 1.0);
+    float rwK = clamp(${RAIL.minPx.toFixed(2)} / rwPx, 1.0, ${RAIL.maxScale.toFixed(1)});
+    transformed += rwSide * (rwK - 1.0);
+    #ifdef USE_COLOR
+      vColor.rgb *= 1.0 + ${RAIL.lift.toFixed(2)} * min(rwK - 1.0, 1.0);
+    #endif
   }`;
 
 export function keepRailWidth<M extends THREE.Material>(m: M): M {
