@@ -56,9 +56,16 @@ for (const btn of ['btnRestart', 'btnQuit']) {
   await page.keyboard.press('Enter'); await page.waitForTimeout(80); await page.keyboard.down('Escape'); await page.keyboard.down('Escape'); await page.keyboard.down('Escape'); await page.keyboard.up('Escape'); s = await look();
   ok(!s.ask && s.pause && s.paused && s.same && s.focus === btn, `keyboard: ${btn}: Esc, also held, closes the question and stays in the pause`, JSON.stringify(s));
 }
-await page.hover('#btnResume'); s = await look(); ok(s.focus === 'btnResume', 'mouse: moving onto a button still gives it the focus', s.focus); await page.hover('#btnQuit');
+// S0039: the mouse only highlights; the focus stays, and Enter presses what is under the cursor
+const paint = () => page.evaluate(() => { const c = getComputedStyle(document.getElementById('btnResume')); return `${c.color}|${c.outlineStyle}`; });
+await page.mouse.move(2, 2); const was = (await look()).focus, rest = await paint();
+await page.hover('#btnResume'); s = await look(); const over = await paint();
+ok(was === 'btnQuit' && s.focus === was && over !== rest && over.endsWith('|none'), 'mouse: moving onto a button highlights it and leaves the focus where it was', `${was} ${s.focus} ${rest} ${over}`);
+await page.mouse.move(2, 2); ok(await paint() === rest, 'mouse: the highlight goes with the cursor');
+await page.hover('#btnRestart');
 // a pause opened again shows its menu
-await page.keyboard.press('Enter'); await page.waitForTimeout(80); await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); s = await look();
+await page.keyboard.press('Enter'); await page.waitForTimeout(80); s = await look(); ok(s.ask && s.yes === 'Restart' && s.focus === 'no', 'keyboard after mouse: Enter presses the hovered button, not the focused one', JSON.stringify(s));
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); s = await look();
 ok(!s.pause && !s.paused && s.same, 'a second Esc resumes the run', JSON.stringify(s));
 await pause(); s = await look(); ok(s.menu && !s.ask && s.focus === 'btnResume', 'the pause opened again shows no old question', JSON.stringify(s));
 await page.click('#btnQuit'); await page.evaluate(() => { document.getElementById('btnResume').click(); }); await page.waitForTimeout(80); await pause(); s = await look();
