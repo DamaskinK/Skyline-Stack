@@ -41,6 +41,7 @@ import { CSM_MAP_SIZE, isCsmActive, csmCascades, snapShadowCamera, setCsmEnabled
 import { hazeU, aimHaze, HAZE_WARM_GLSL } from './haze.js';
 import { hazeMurk } from './core/haze-amount.js';
 import { FAR_SIGHT } from './core/far-sight.js';
+import { airU, AIR_GLSL } from './air-shader.js';
 import type { SkyLook } from './finale-look.js';
 import type { District, Grade, GridXZ, Landmark, Plot, QualityId, Weather } from './types.js';
 import { stormU, STORM_GLSL } from './storm-shader.js';
@@ -97,22 +98,35 @@ const skyMat = new THREE.ShaderMaterial({
     top: { value: new THREE.Color(PHASES[0].top) }, bot: { value: new THREE.Color(PHASES[0].bot) },
     cloudCol: { value: new THREE.Color(0xffffff) }, sunCol: { value: new THREE.Color(0xfff3dc) },
     sunDir: { value: new THREE.Vector3(...PHASES[0].sunDir).normalize() },
-    cover: { value: 0.35 }, drift: { value: new THREE.Vector2() }, night: { value: 0 }, murk: { value: 0 }, ...stormU,
+    cover: { value: 0.35 }, drift: { value: new THREE.Vector2() }, night: { value: 0 }, murk: { value: 0 }, shut: { value: 0 }, ...stormU, ...airU,   // shut: how closed the cloud deck is (S0036)
     look: hazeU.uHzLook, hzWarmC: hazeU.uHzWarm, hzCoolC: hazeU.uHzCool, mid: { value: new THREE.Color(0xffffff) },   // S0021: the finale sky (js/finale-look.ts)
   },
   vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
   fragmentShader: `
     uniform vec3 top; uniform vec3 bot; uniform vec3 cloudCol; uniform vec3 sunCol; uniform vec3 sunDir;
-    uniform float cover; uniform vec2 drift; uniform float night; uniform float murk; uniform float look; uniform vec3 hzWarmC; uniform vec3 hzCoolC; uniform vec3 mid;
+    uniform float cover; uniform vec2 drift; uniform float night; uniform float murk; uniform float shut; uniform float look; uniform vec3 hzWarmC; uniform vec3 hzCoolC; uniform vec3 mid;
     ${HAZE_WARM_GLSL}   // drift: the sky offset, summed over time (js/core/cloud-drift.ts)
     varying vec3 vP;
     ${STORM_GLSL}
+    ${AIR_GLSL}
+    // S0036: a strike of lightning in the sky: how near this direction is to its crooked path and to a side branch, and the light in the clouds round it
+    uniform vec4 uAirBolt;
+    float boltLine(float x, float y, float seed){ return abs(x - (bzN(vec2(y * 26.0, seed)) - 0.5) * 0.1 - (bzN(vec2(y * 90.0, seed + 5.0)) - 0.5) * 0.03 - (bzN(vec2(y * 260.0, seed + 9.0)) - 0.5) * 0.008); }
+    vec3 boltSky(vec3 d, float n){
+      vec2 h = normalize(d.xz + vec2(1e-5)); float seed = floor(uAirBolt.w), near = fract(uAirBolt.w), x = h.x * uAirBolt.y - h.y * uAirBolt.x, ahead = smoothstep(0.0, 0.3, dot(h, uAirBolt.xy));
+      float w = mix(0.0009, 0.0034, near), dist = boltLine(x, d.y, seed), top = 0.12 + 0.24 * near, on = smoothstep(-0.02, 0.0, d.y) * (1.0 - smoothstep(top * 0.7, top, d.y));
+      float fork = top * (0.35 + 0.4 * bzH(vec2(seed, 3.0))), side = bzH(vec2(seed, 8.0)) < 0.5 ? -1.0 : 1.0, below = max(0.0, fork - d.y);
+      float branch = boltLine(x - side * below * 0.6, d.y, seed + 31.0 * step(0.004, below)) + step(fork, d.y) + smoothstep(fork * 0.55, fork * 0.75, below);
+      float core = (1.0 - smoothstep(w * 0.4, w, dist)) + 0.6 * (1.0 - smoothstep(w * 0.25, w * 0.6, branch)), glow = 0.3 * exp(-dist * mix(55.0, 24.0, near)) + 0.12 * exp(-dist * 7.0);
+      float sheet = exp(-x * x * 5.0) * smoothstep(0.0, 0.16, d.y) * (0.25 + 0.95 * smoothstep(0.3, 0.75, n)) * (0.35 + 0.4 * near);
+      return ahead * uAirBolt.z * (vec3(1.0, 1.02, 1.15) * core * on * 3.2 + vec3(0.62, 0.7, 1.0) * (glow * on + sheet));
+    }
     float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
     float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
       return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y); }
     float fbm(vec2 p){ float v = 0.0, a = 0.5; for (int i = 0; i < 5; i++){ v += a * noise(p); p *= 2.03; a *= 0.5; } return v; }
     void main(){
-      vec3 d = normalize(vP);
+      vec3 d = normalize(vP); float cloudN = 0.5;
       float h = clamp(d.y * 1.6 + 0.08, 0.0, 1.0);
       vec3 col = mix(bot, top, pow(h, 0.7));
       if (look > 0.001) {   // the finale: the haze colour of the land at the horizon (warm towards the sun, cool away from it), a pale band over it, deep blue above
@@ -121,16 +135,23 @@ const skyMat = new THREE.ShaderMaterial({
         col = mix(col, mix(g, top, smoothstep(0.02, 0.26, d.y)), look);
       }
       float sd = max(dot(d, normalize(sunDir)), 0.0);
-      col += sunCol * (pow(sd, 600.0) * 4.0 + pow(sd, 14.0) * 0.3) * (1.0 - night * 0.8) * (1.0 - uBz.x);
+      col += sunCol * (pow(sd, 600.0) * 4.0 + pow(sd, 14.0) * 0.3) * (1.0 - night * 0.8) * (1.0 - uBz.x) * (1.0 - shut);   // no sun shines through a closed deck (S0036)
       if (night > 0.5) { float st = step(0.997, hash(floor(d.xz / (d.y + 0.2) * 300.0))); col += vec3(st) * (night - 0.5) * 1.6 * step(0.1, d.y); }
       if (d.y > 0.0) {
         vec2 uv = d.xz / (d.y + 0.12) * 0.9 + drift;
         float n = fbm(uv * 1.6);
         float c = smoothstep(1.0 - cover, 1.0 - cover + 0.3, n) * smoothstep(0.0, 0.2, d.y);
-        vec3 cc = mix(cloudCol, cloudCol * 0.7, smoothstep(0.55, 1.0, n)) + sunCol * pow(sd, 8.0) * 0.35;
+        vec3 cc = mix(cloudCol, cloudCol * 0.7, smoothstep(0.55, 1.0, n)) + sunCol * pow(sd, 8.0) * 0.35 * (1.0 - 0.94 * shut);
+        if (shut > 0.003) {   // S0036: a closed deck has long, soft folds that move with the wind; never darker than the haze under it, so they are no blobs
+          float f = bzN(uv * vec2(0.9, 1.3) + drift * 0.8) * 0.6 + bzN(uv * vec2(2.3, 3.4) + drift * 1.7 + 4.0) * 0.4;
+          cc = mix(cc, mix(mix(cloudCol, bot, 0.35) * 0.68, mix(cloudCol, bot, 0.35) * 1.22, smoothstep(0.25, 0.72, f)), shut); c = mix(c, smoothstep(0.02, 0.2, d.y), shut);
+        }
         col = mix(col, cc, c * 0.9);
+        cloudN = n;
       }
       col = mix(col, bot, murk * (1.0 - look) * (1.0 - smoothstep(0.0, 0.12, d.y)));   // S0028 02: where the fog closes, the sky at the horizon is the haze the land fades into
+      if (uAir.x + uAir.y + uAir.z > 0.003) col = mix(col, airTint(bot), airVeil(cameraPosition, d, 1000.0) * (1.0 - smoothstep(0.12, 0.5, d.y)));   // S0036: the sheets that cross the houses cross the sky behind them
+      if (uAirBolt.z > 0.003) col += boltSky(d, cloudN);
       if (uBz.x > 0.001) {   // S0022: a blizzard has no sky: the haze goes up into a flat lid, and the driven snow crosses it as it crosses the houses
         vec3 lid = mix(bot, top * 0.9, 0.6 * smoothstep(0.0, 0.6, d.y)) * 0.97;
         col = mix(col, lid, uBz.x * (0.8 + 0.2 * uBz.y)); col = mix(col, bot * 1.13, bzCurtain(cameraPosition, d, 1000.0));
@@ -770,7 +791,7 @@ let farVis = 1;
 // S0021: the finale look (js/finale-look.ts), blended in and out over the weather and the hour
 let lookMix = 0, lookEnv = 1, lookExp = 1;
 const lk = { sky: new THREE.Color(), ground: new THREE.Color(), mid: new THREE.Color(), sun: new THREE.Vector3(), buf: new THREE.Vector2() };
-const HEMI_GROUND = new THREE.Color(0x4a5a3a);
+const HEMI_GROUND = new THREE.Color(0x4a5a3a), MOONLIT = new THREE.Color(0x8ea2d8);
 const lerpLog = (cur: number, goal: number, k: number): number => {
   if (k >= 1) return goal;
   const a = Math.log(Math.max(1, cur)), b = Math.log(Math.max(1, goal));
@@ -791,10 +812,11 @@ export function updateWorld(dt: number, ph: Weather, wind: { x: number; z: numbe
   tgt.bot.copy(tk.bot).lerp(grey(tc, wx.bot, tk.bot, 0.35 + 0.65 * bright), 0.85 * o);
   tgt.cloud.copy(tk.cloud).lerp(grey(tc, wx.cloud, tk.cloud, 0.3 + 0.7 * bright), 0.9 * o);
   tgt.sunCol.copy(tk.sunCol); if (ph.sunCol !== undefined) tgt.sunCol.lerp(tc.setHex(ph.sunCol), 0.35 * o);
-  tgt.sunI = base.sun * Math.min(1.2, Math.max(0.15, ph.sun / 1.7)) * (1 - 0.8 * o) * (1 - Math.min(1, Math.max(0, (ph.cover - 0.35) / 0.3)) * (1 - o) * (0.15 + 0.4 * (0.5 + 0.5 * Math.sin(clock * 0.45))));   // overcast, rain, storm and fog hide the sun; partly cloudy dims it a little
+  tgt.sunI = base.sun * Math.min(1.2, Math.max(0.15, ph.sun / 1.7)) * (1 - 0.8 * o * (ph.kind === 'partly' ? 0.4 : 1)) * (1 - Math.min(1, Math.max(0, (ph.cover - 0.35) / 0.3)) * (1 - o) * (ph.kind === 'partly' ? 0 : 0.35));   // overcast, rain, storm and fog hide the sun; under a partly cloudy sky the sun stays and cloud shadows pass over the city (S0036, js/air-shader.ts; until then the light of the whole city went up and down every 14 s)
   tgt.hemiI = base.hemi * ph.hemi;
   tgt.night = Math.max(base.night, ph.night); tgt.dusk = base.dusk * (1 - 0.5 * o);
-  if (ph.kind === 'fog') { const fl = 0.6 + 0.4 * bright; tgt.top.setHex(ph.top).multiplyScalar(fl); tgt.bot.setHex(ph.bot).multiplyScalar(fl); tgt.cloud.setHex(ph.cloud).multiplyScalar(fl); }   // fog is always grey-white, whatever the hour
+  if (ph.kind === 'fog') { const fl = 0.12 + 0.88 * bright; tgt.top.setHex(ph.top).multiplyScalar(fl); tgt.bot.setHex(ph.bot).multiplyScalar(fl); tgt.cloud.setHex(ph.cloud).multiplyScalar(fl); }   // fog is grey-white by day and a dim grey at night, lit by the lamps in it (S0036: it glowed like day at 22 h)
+  if (ph.kind === 'sandstorm') { const fl = 0.3 + 0.7 * bright; tgt.top.lerp(tc.setHex(ph.top).multiplyScalar(fl), 0.8); tgt.bot.lerp(tc.setHex(ph.bot).multiplyScalar(0.8 * fl), 0.85); tgt.cloud.lerp(tc.setHex(ph.cloud).multiplyScalar(0.75 * fl), 0.85); }   // S0036: the sand has its own colour at every hour
   if (ph.kind === 'snow') {   // S0022: a blizzard shuts the sunset out: a cold, dim dusk with the lamps on, and a night the snow keeps a little brighter
     const fl = (1 - 0.78 * base.night) * (1 - 0.38 * base.dusk);
     tgt.top.lerp(tc.setHex(ph.top).multiplyScalar(fl), 0.82); tgt.bot.lerp(tc.setHex(ph.bot).multiplyScalar(fl), 0.82); tgt.cloud.lerp(tc.setHex(ph.cloud).multiplyScalar(fl), 0.82); tgt.sunCol.lerp(tc.setHex(ph.sunCol), 0.7);
@@ -841,12 +863,13 @@ export function updateWorld(dt: number, ph: Weather, wind: { x: number; z: numbe
   const up = Math.min(1, Math.max(0, (camera.position.y - 80) / 240)), high = 1 + 3.2 * bz.x * up * up * (3 - 2 * up);   // from high over the city (flights, the finale) one still looks down through it
   fog.near = high * atm.fogNear * (1 + bz.x * (F.lull[0] + (F.gust[0] - F.lull[0]) * bz.y - 1)); fog.far = high * atm.fogFar * (1 + bz.x * (F.lull[1] + (F.gust[1] - F.lull[1]) * bz.y - 1));
   u.murk.value = hazeMurk(fog.far);
+  const shut = Math.min(1, Math.max(0, (atm.cover - 0.7) / 0.13)); u.shut.value = shut * shut * (3 - 2 * shut) * (1 - bz.x) * (1 - lookMix);   // S0036: overcast, drizzle, rain, storm and fog close the deck (the blizzard has its own lid)
   // warmer, more contrasted sun and a bluer fill: shadows pick up the sky colour instead of just going grey
   sun.color.copy(atm.sunCol).multiply(WARM_SUN); sun.intensity = atm.sunI * 1.15; hemi.intensity = (atm.hemiI + flash * 2.5) * (scene.environment ? 0.5 : 0.9);
   hemi.color.copy(atm.top).lerp(WHITE, 0.65).lerp(lk.sky, lookMix); hemi.groundColor.copy(HEMI_GROUND).lerp(lk.ground, lookMix);
   updateEnvIntensity((1 - 0.85 * atm.night) * 0.35 * (1 - lookMix) + lookEnv * lookMix);
   aimSun(focus);
-  cloudMat.color.copy(atm.cloud).lerp(WHITE, 0.8 * (1 - atm.night)); cloudMat.emissive.copy(atm.cloud).lerp(WHITE, 0.5 * (1 - atm.night)).multiplyScalar(0.5 - 0.28 * atm.night);   // self-lit so dusk and rain do not turn the puffs into black blobs
+  cloudMat.color.copy(atm.cloud).lerp(WHITE, 0.8 * (1 - atm.night)); cloudMat.emissive.copy(atm.cloud).lerp(WHITE, 0.5 * (1 - atm.night)).multiplyScalar(0.5 - 0.28 * atm.night).lerp(tc.copy(atm.bot).lerp(MOONLIT, 0.12).multiplyScalar(1.12), Math.min(1, atm.night * 1.2));   // self-lit so dusk and rain do not turn the puffs into black blobs; at night a little brighter than the sky behind them (S0036: they were black)
   // hills ignore fog, so fade them into the horizon colour at night and in fog instead of letting them turn into black cut-outs
   hillMat.color.setHex(0x5f8f6e).lerp(atm.bot, Math.min(0.94, 0.5 + 0.42 * atm.night + 0.45 * Math.max(0, 1 - atm.fogFar / 220)));
   const tgtFarVis = Math.min(1, Math.max(0, (baseFogFar - 150) / 100));   // S0010 02: rain, snow, storm and fog swallow the horizon and the far towers
@@ -870,7 +893,7 @@ export function updateWorld(dt: number, ph: Weather, wind: { x: number; z: numbe
     const v = puffVelocity(drift, c.sp); c.p.x = wrapCoord(c.p.x + v.x * dt); c.p.z = wrapCoord(c.p.z + v.z * dt);
   }
   // Under a closed cloud deck (overcast, rain, storm: cover over about 0.8) the sky shader is the cloud; single puffs below it read as dark blobs, so they shrink away.
-  const deckFade = 1 - Math.min(1, Math.max(0, (atm.cover - 0.78) / 0.12));
+  const deckFade = 1 - Math.min(1, Math.max(0, (atm.cover - 0.7) / 0.1));   // S0036: gone at 0.8 (they stayed as small dark blobs under drizzle and rain, cover 0.85)
   cloudMesh.visible = deckFade > 0.001 && atm.cover > 0.1;   // every puff is shrunk to nothing: skip the 240 matrices and the draw
   if (cloudMesh.visible) clouds.forEach((c, i) => c.puffs.forEach((p, j) => {
     o3.position.set(c.p.x + p.x, c.p.y + p.y, c.p.z + p.z); o3.rotation.set(0, 0, 0); const cv = Math.min(1, Math.max(0, (atm.cover - 0.1) * 1.3 * clouds.length - i)) * edgeFade(c.p.x, c.p.z) * deckFade; o3.scale.set(p.s * cv, p.s * 0.72 * cv, p.s * cv); o3.updateMatrix();   // more cover, more clouds (S0006 13); (the call was inside this comment from S0006 13 on, so the puffs sat at a stale matrix: S0013 04)

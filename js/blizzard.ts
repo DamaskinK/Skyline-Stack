@@ -5,11 +5,11 @@
 import * as THREE from 'three';
 import { SNOWFALL } from './config.js';
 import { settings } from './settings.js';
-import { scene, camera, atm, traffic, nearProc } from './world.js';
+import { scene, camera, atm } from './world.js';
+import { carSpots, lampSpots } from './night-lights.js';
 import { stormU, STORM_GLSL } from './storm-shader.js';
 import { BOXES, newStorm, roofEdges, snowGoal, stepStorm } from './core/blizzard.js';
 import { freeObstacles } from './core/freecam.js';
-import { newtownFurniture } from './core/placement.js';
 import { gustAt } from './physics.js';
 import type { Plan } from './core/placement.js';
 import type { WeatherKind } from './types.js';
@@ -127,7 +127,6 @@ let gustT = 0;
 let mesh: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial> | null = null, builtFor = '';
 let fixed = 0, flakes = 0, roofsAt = 0, roofsN = 0, eachN = 0, lampAt = 0, lampN = 0, carAt = 0, carN = 0;
 let kindA: THREE.InstancedBufferAttribute, posA: THREE.InstancedBufferAttribute;
-const LAMP_Y = 5.6;
 
 function build(): void {
   if (mesh) { mesh.removeFromParent(); mesh.geometry.dispose(); mesh.material.dispose(); }
@@ -166,28 +165,27 @@ function build(): void {
 
 // Where the plot's roof edges and street lamps are: read once per plot from the plan of its streets.
 let placedFor: THREE.Object3D | null | undefined, lookAgain = 0;
-function place(): void {
-  const near = scene.getObjectByName('near-ring') ?? null; if (near === placedFor) return; placedFor = near;
+function place(): boolean {
+  const near = scene.getObjectByName('near-ring') ?? null; if (near === placedFor) return false; placedFor = near;
   const plan = near?.userData.plan as (Plan & { osm?: { buildings: { h?: number; lv?: number }[] } }) | undefined, ox = near?.position.x ?? 0, oz = near?.position.z ?? 0;
   const edges = plan?.osm ? roofEdges(freeObstacles(plan.site.buildings, plan.osm.buildings, []).map((o) => ({ r: o.r, h: o.h })), roofsN) : [];
   for (let i = 0; i < roofsN; i++) for (let j = 0; j < eachN; j++) {
     const at = roofsAt + i * eachN + j, e = edges[i];
     kindA.setZ(at, e ? Math.atan2(e.nz, e.nx) : 0); posA.setXYZW(at, e ? e.x + ox : 0, e ? e.y : -900, e ? e.z + oz : 0, e ? e.half : 1);
   }
-  const lamps: number[][] = plan ? plan.lamps.map(([x, y, z, rot]) => [x + ox, y, z + oz, rot]) : near ? [] : newtownFurniture().lamps.map(([x, z, rot]) => [x + nearProc.position.x, 0.06, z + nearProc.position.z, rot]);
-  lamps.sort((a, b) => Math.hypot(a[0], a[2]) - Math.hypot(b[0], b[2]));
+  const lamps = lampSpots();
   for (let i = 0; i < lampN; i++) {
-    const l = lamps[i], x = l ? l[0] - Math.cos(l[3]) * 1.3 : 0, z = l ? l[2] + Math.sin(l[3]) * 1.3 : 0;      // the arm of the street lamp model
-    posA.setXYZW(lampAt + 2 * i, x, l ? l[1] + LAMP_Y : 0, z, l ? 6 : 0); posA.setXYZW(lampAt + 2 * i + 1, x, l ? l[1] + 0.1 : 0, z, l ? 7.5 : 0);
+    const l = lamps[i];
+    posA.setXYZW(lampAt + 2 * i, l?.x ?? 0, l?.y ?? 0, l?.z ?? 0, l ? 6 : 0); posA.setXYZW(lampAt + 2 * i + 1, l?.x ?? 0, l ? l.foot + 0.1 : 0, l?.z ?? 0, l ? 7.5 : 0);
   }
-  kindA.needsUpdate = posA.needsUpdate = true;
+  for (const a of [kindA, posA]) { a.clearUpdateRanges(); a.needsUpdate = true; }
+  return true;
 }
 /** Head and tail lights of the nearest cars, moved with them every frame while they glow. */
 function placeCars(): void {
-  const c = camera.position, near = traffic.spots().map((s) => ({ ...s, d: Math.hypot(s.x - c.x, s.z - c.z) })).filter((s) => s.d < 190).sort((a, b) => a.d - b.d);
+  const near = carSpots(carN);
   for (let i = 0; i < carN; i++) {
-    const s = near[i], h = carAt + 2 * i, k = s ? ((c.x - s.x) * s.hx + (c.z - s.z) * s.hz) / Math.max(s.d, 1) : 0;       // +1: it comes towards the camera
-    const show = s ? Math.min(1, (190 - s.d) / 50) : 0, L = s?.bus ? 0.4 : 2.0;
+    const s = near[i], h = carAt + 2 * i, k = s?.to ?? 0, show = s?.show ?? 0, L = s?.bus ? 0.4 : 2.0;
     if (s) { posA.setXYZW(h, s.x + s.hx * L, 0.75, s.z + s.hz * L, 3.1); posA.setXYZW(h + 1, s.x - s.hx * L, 0.85, s.z - s.hz * L, 1.7); } else { posA.setW(h, 0); posA.setW(h + 1, 0); }
     kindA.setW(h, show * Math.max(0, k) * 0.9); kindA.setW(h + 1, show * Math.max(0, -k) * 0.8);
   }
@@ -220,5 +218,5 @@ export function updateSnowfall(dt: number, kind: WeatherKind, xmas: boolean, win
   u.uSnowCol.value.lerpVectors(DAY, NIGHT, Math.min(1, Math.max(0, (atm.night - 0.35) / 0.6)) * (0.45 + 0.55 * S));
   const night = Math.min(1, Math.max(0, (atm.night - 0.12) / 0.75)); u.uHalo.value = night;
   if (view) { stormU.uBzTop.value.set(view.x, view.y, view.z, 1); u.uClear.value.set(view.x, view.y + 3.2, view.z, 6.5); u.uTop.value.set(view.x, view.y + 0.1, view.z, view.tower ? 1 : 0); } else { stormU.uBzTop.value.w = 0; u.uClear.value.w = 0; u.uTop.value.w = 0; }
-  if (S > 0.01) { if (lookAgain-- <= 0 || placedFor === undefined) { lookAgain = 45; place(); } if (night > 0.01) placeCars(); }
+  if (S > 0.01) { if (lookAgain-- <= 0 || placedFor === undefined) { lookAgain = 45; if (place()) return; } if (night > 0.01) placeCars(); }   // S0036: a frame that uploads the lamps uploads them alone, else the cars' range hid a new plot's lamps
 }
