@@ -38,6 +38,10 @@ export const TAA_CUT_DIST = 12;
 export const TAA_CUT_DOT = 0.85;
 export const TAA_CUT_FOV = 3;
 
+/** View distance (m) from which the shimmer memory sets in, and where it is in full force. */
+export const TAA_CALM_NEAR = 55;
+export const TAA_CALM_FAR = 75;
+
 export interface Vec3Like {
   readonly x: number;
   readonly y: number;
@@ -80,6 +84,8 @@ uniform mat4 uCurrToPrev;
 uniform vec2 uResolution;
 uniform vec2 uInvResolution;
 uniform float uFirst;
+uniform vec2 uNearFar;
+uniform vec2 uCalmDist;
 
 varying vec2 vUv;
 
@@ -148,7 +154,7 @@ vec3 clipAABB(vec3 aabbMin, vec3 aabbMax, vec3 q) {
 void main() {
   vec4 currSample = texture2D(tCurrent, vUv);
   if (uFirst > 0.5) {
-    gl_FragColor = currSample;
+    gl_FragColor = vec4(currSample.rgb, 0.0);
     return;
   }
 
@@ -170,7 +176,7 @@ void main() {
     && (prevUv.x >= 0.0 && prevUv.x <= 1.0)
     && (prevUv.y >= 0.0 && prevUv.y <= 1.0);
   if (!valid) {
-    gl_FragColor = currSample;
+    gl_FragColor = vec4(currSample.rgb, 0.0);
     return;
   }
 
@@ -203,16 +209,37 @@ void main() {
   // Catmull-Rom history lookup + tight YCoCg AABB clip
   vec3 historyRgb = sampleCatmullRom(tHistory, prevUv, uResolution, uInvResolution);
   vec3 historyYcc = rgbToYCoCg(historyRgb);
-  vec3 clippedYcc = clipAABB(boxMin, boxMax, historyYcc);
+  // S0026: shimmer memory. A detail thinner than a pixel (a mullion, a kerb, paint, a wire far away) is hit by some of the 8 jittered frames and missed by the others:
+  // every miss clipped it out of the history and every hit put it back, so a still picture shimmered. The history's alpha keeps how much this pixel alternates, with the
+  // side of the last frame as its sign; the clip box opens by that much. It grows slowly and only when the frame lands on the other side of the history than the last one
+  // (shimmer changes sides all the time, a car that passes mostly stays on one), fades fast, and goes at once when something new comes into the pixel (a clip far
+  // beyond the open box), so moving things leave no trail. Near the camera (block, cables, parachutes, site machines) it is off: there a railing that swings alternates too.
+  // It is off as well while the picture itself moves (a flight): the eye does not see shimmer there, and an open box would soften the picture.
+  float mem = texelFetch(tHistory, ivec2(clamp(prevUv, uvMin, uvMax) * uResolution), 0).a;
+  float side = rgbToYCoCg(currSample.rgb).x - historyYcc.x;
+  float viewZ = uNearFar.x * uNearFar.y / max(uNearFar.y - d * (uNearFar.y - uNearFar.x), 1e-4);
+  float speedPx = length((prevUv - vUv) * uResolution);
+  // alpha below -1: something near the camera (a crane cable, the hanging block) is in this pixel or left it less than REST frames ago. The memory rests until the plain
+  // clip has cleaned the history, else the background would keep a faint copy of every place the cable has been.
+  const float REST = 40.0;
+  bool nearNow = viewZ < uCalmDist.x;
+  float rest = nearNow ? 1.0 : mem < -1.0 ? max(-1.0 - mem - 1.0 / REST, 0.0) : 0.0;
+  float shimmer = rest > 0.0 || mem < -1.0 ? 0.0 : abs(mem) * smoothstep(uCalmDist.x, uCalmDist.y, viewZ) * (1.0 - smoothstep(0.25, 1.0, speedPx));
+  vec3 slack = vec3(min(2.5 * shimmer, 0.3));
+  vec3 clippedYcc = clipAABB(boxMin - slack, boxMax + slack, historyYcc);
   float clipDist = length(historyYcc - clippedYcc);
   vec3 clampedHistory = yCoCgToRgb(clippedYcc);
 
-  // Base alpha = 0.14 (~7-frame accumulation); ramp up under fast camera motion or disocclusion/dynamic movement
-  float speedPx = length((prevUv - vUv) * uResolution);
-  float alpha = mix(0.14, 0.45, smoothstep(0.5, 16.0, speedPx));
+  // Base alpha = 0.14 (~7-frame accumulation), 0.04 where the pixel shimmers (the average then spans the whole jitter cycle); ramp up under fast camera motion
+  // or disocclusion/dynamic movement
+  float alpha = mix(mix(0.14, 0.04, smoothstep(0.004, 0.03, shimmer)), 0.45, smoothstep(0.5, 16.0, speedPx));
   alpha = max(alpha, smoothstep(0.05, 0.28, clipDist) * 0.55);
 
-  gl_FragColor = vec4(mix(clampedHistory, currSample.rgb, alpha), currSample.a);
+  float turn = mem > -1.0 && side * mem < 0.0 ? min(abs(side), 0.5) : 0.0;
+  shimmer = turn > shimmer ? mix(shimmer, turn, 0.03) : shimmer * 0.94;
+  shimmer *= 1.0 - smoothstep(0.1, 0.3, clipDist);
+  float sgn = abs(side) > 0.01 ? sign(side) : (mem < 0.0 ? -1.0 : 1.0);
+  gl_FragColor = vec4(mix(clampedHistory, currSample.rgb, alpha), rest > 0.0 ? -1.0 - rest : sgn * max(shimmer, 0.0005));
 }`;
 
 // Gentle RCAS-style contrast-adaptive unsharp pass applied only on output (never fed back into history)
@@ -244,7 +271,7 @@ void main() {
   vec3 sharp = (c + weight * (n + s + e + w)) / (1.0 + 4.0 * weight);
   sharp = clamp(sharp, max(vec3(0.0), mn - 0.04), min(vec3(1.0), mx + 0.04));
 
-  gl_FragColor = vec4(sharp, c4.a);
+  gl_FragColor = vec4(sharp, 1.0);
 }`;
 
 export class TAAPass extends Pass {
@@ -297,6 +324,8 @@ export class TAAPass extends Pass {
         uResolution: { value: new THREE.Vector2(this.width, this.height) },
         uInvResolution: { value: new THREE.Vector2(1 / this.width, 1 / this.height) },
         uFirst: { value: 1 },
+        uNearFar: { value: new THREE.Vector2(0.5, 6000) },
+        uCalmDist: { value: new THREE.Vector2(TAA_CALM_NEAR, TAA_CALM_FAR) },
       },
       vertexShader: FULLSCREEN_VERT,
       fragmentShader: TAA_RESOLVE_FRAG,
@@ -358,6 +387,7 @@ export class TAAPass extends Pass {
     this.resolveMaterial.uniforms.uCurrToPrev.value.copy(this.currToPrev);
     this.resolveMaterial.uniforms.tDepth.value = depthTexture;
     this.resolveMaterial.uniforms.uFirst.value = this.first ? 1 : 0;
+    this.resolveMaterial.uniforms.uNearFar.value.set(camera.near, camera.far);
 
     // Store current unjittered state for next frame's reprojection
     this.prevVP.copy(this.currVP);
