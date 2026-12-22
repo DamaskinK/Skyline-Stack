@@ -1,6 +1,6 @@
 # S0040 01: the places at Terasa
 
-**Status:** claimed
+**Status:** done
 
 Reported by the developer from the free camera at Terasa (High), pictures 8 to 11 in `shots/reported/`.
 
@@ -89,9 +89,16 @@ Measured (before is 3eee98a):
 
 | | before | after |
 |---|---|---|
-| High, most draw calls in play, tower of 30, five plots | 876 | 892 |
-| High, most draw calls in the ten flights | 851 | 877 |
+| High, most draw calls in play, tower of 30, five plots; Hlavna south, where single frames differ from run to run | 679 to 876 | 712 to 951 |
+| the same place, median | 499 | 544 |
+| High, most draw calls in the ten flights | 851 to 855 | 873 to 881 |
 | High, free camera at Terasa and Kulturpark, 1920 x 1080, p90 of the frame time | 11.1 to 11.6 ms | 11.6 to 13.1 ms |
+| High, most draw calls in the finale, `s33-calls.mjs`, runs of one minute | 1151 to 1155 | 1152 to 1164 |
+| High, most draw calls in the finale, `s16-corridor.mjs`, alone on the Mac | 1042 | 1057 |
+
+The finale shows all tiles and towers at once and stood over the limit of 1143 by about 10 calls in `s33-calls.mjs` before this ticket. The longer ranges put it at 1254. It now has a row of its
+own (`finaleDetail`: kerbs and paint 400 m on High, no furniture beyond the plots), the landmark models keep their own level distances there, and the red cycle lanes share a mesh with the track
+beds. That brings it back to where it was; the 10 calls over the limit are left.
 
 Still missing beyond the plot: trees there are the simple ones of the far city, no walkers, moving cars or trams, no blades on the lawns, no lit lamps in the traffic lights, no
 shadows of the furniture. The draw calls would allow
@@ -131,3 +138,23 @@ limit holds in every run; the other plots keep seeds 1 to 3 with every limit. Th
 | Kulturpark, Skladna L36 | 78 | 3 | 16 |
 | Juzna, Mojmirova L60 | 108 (89 before) | 0 | 22 |
 | Cathedral, Vratna L23 | 1059 | 0 | 212 |
+
+### Checks at the end
+
+- `tsc` clean; `vitest` 1132 of 1132 in two shards.
+- `s40-terasa-places.mjs`: ten views in summer and in winter; 91 places on the grounds, each with one owner. Looked at near, middle and far, before and after, summer, winter and Low.
+- `s16-corridor.mjs` High and Low PASS (nothing missing in any frame, p90 16.7 ms, Low at most 226 calls), `s17-flights.mjs` PASS, `s6-34-traffic-soak.mjs` PASS on all plots, High and Low (no walker
+  off a crossing, no car against a walker), `s6-36-crossing-strip.mjs` ran.
+- `s33-calls.mjs`: High play, snow and flights PASS on all plots (most 951 in play, 706 in snow, 881 in a flight; limit 1143); Low play at most 192, flights 228, finale 234 (limit 265).
+  High finale over the limit, before and after, see D. Low in snow was not run.
+- `check.mjs all`, plots 0 and 2, High and Low: audit 0 findings, 60 fps, p90 16.7 ms, console clean. **The flicker check fails, and it failed before this ticket by the same amount:**
+
+| Flicker, largest value (limit 1.0 %) | before | after |
+|---|---|---|
+| Terasa High, game | 0.94 and 1.07 | 0.98 and 1.07 |
+| Terasa High, low camera | 1.06 and 1.09 | 1.04 and 1.11 |
+| Terasa Low, low camera | 1.11 | 1.11 |
+| Kulturpark High, low camera / ground | 1.13 / 1.12 | 1.15 / 1.13 |
+| Kulturpark Low, low camera / ground | 1.16 / 1.01 | 1.17 / 1.01 |
+
+The limit is not raised and the cause was not looked for here.
