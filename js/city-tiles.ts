@@ -43,7 +43,8 @@ import { FacadeBuilder, addFacadeWall, facadesReady } from './baked-facades.js';
 import type { FacadeStyle } from './baked-facades.js';
 import { roofWings } from './core/roof-wings.js';
 import { membraneMaterial, tileMaterial } from './roof-props.js';
-import { lawnMaterial, earthMaterial } from './ground-life.js';
+import { lawnMaterial, earthMaterial, lawnOnEarth } from './ground-life.js';
+import { MOW } from './core/ground-plan.js';
 import { surface } from './surfaces.js';
 import { sidewalkTex, STOREY_H } from './textures.js';
 import { BED_GRASS, BED_PAVED, BED_WALK } from './trams.js';
@@ -61,6 +62,8 @@ const MARK = new THREE.Color(0xf2efe6), BAY_MARK = new THREE.Color(0xe6e3d8), KE
 const BIKE = new THREE.Color(0xa8483c), STEEL = new THREE.Color(0x8a8d92);
 // Low: flat colours of the street layers (the near ring's materials without their maps), the tints of lawn and water on the earth texture
 const ROAD_C = new THREE.Color(0x2b2d31), PATH_C = new THREE.Color(0x8f8a80), SQUARE_C = new THREE.Color(0xbdb9b0), SETTS_C = new THREE.Color(0x8e8b85), COURT_C = new THREE.Color(0xbfbcb2), LAWN_C = new THREE.Color(0x6a8a45);
+// how short the lawns of the tiles are kept, by their kind in the tile (0 park, 1 pitch, 2 wood; scripts/corridor-bake.mjs), as a colour until the mesh is cut: the mown strips of the near ring go on
+const MOWN = [MOW.park, MOW.pitch, MOW.wood].map((v) => new THREE.Color(v, v, v));
 const LAWN_TINT = new THREE.Color(0.66, 1.08, 0.62), WATER_TINT = new THREE.Color(0.42, 0.92, 1.47);
 const SETTS = new THREE.Color(0x8a847a), OLD_STEEL = new THREE.Color(0x7d6652), WHITE = new THREE.Color(0xffffff), GARAGE = new THREE.Color(0xb3aea2), DARK_ROOF = new THREE.Color(0x5b5955);
 
@@ -98,8 +101,9 @@ float ctDem(vec2 p) {
 }
 `;
 /** A corridor material: the relief from the elevation map laid on every vertex; `ground` layers leave the plot square to its near ring, houses (`plot` mask attribute)
- *  fold away when the near ring draws them; `uv`: metres per uv unit of the material, so its pattern lines up with the near ring's (plot frame) in every scene. */
-function drape<M extends THREE.Material>(m: M, o: { ground: boolean; uv?: number; key: string; fold?: boolean }): M {
+ *  fold away when the near ring draws them; `skirt`: the skirts of the ground fold away where the chunk beside them shows (seen from above they lie on the border itself, and the
+ *  depth bias, which grows with the slope, drew them over it as a thin dark line, S0041); `uv`: metres per uv unit of the material, so its pattern lines up with the near ring's (plot frame) in every scene. */
+function drape<M extends THREE.Material>(m: M, o: { ground: boolean; uv?: number; key: string; fold?: boolean; skirt?: boolean }): M {
   const prev = m.onBeforeCompile, uv = { value: new THREE.Vector2() };
   m.userData.ctUv = { uv, scale: o.uv ?? 0 };
   m.onBeforeCompile = (sh, r) => {
@@ -107,11 +111,15 @@ function drape<M extends THREE.Material>(m: M, o: { ground: boolean; uv?: number
     Object.assign(sh.uniforms, U, { uCtUv: uv });
     // fold: the far city's fold (foldFar) may already have declared uCtShown in a material this one was copied from (the baked facades)
     const fold = o.fold ? `\nattribute float aCtGrp;${sh.vertexShader.includes('uniform float uCtShown[32]') ? '' : ' uniform float uCtShown[32];'}` : '';
-    let vs = sh.vertexShader.replace('#include <common>', `#include <common>\n${DRAPE_VS}${o.ground ? '' : 'attribute float aCtPlot;'}${fold}\nuniform vec2 uCtUv;`)
+    let vs = sh.vertexShader.replace('#include <common>', `#include <common>\n${DRAPE_VS}${o.ground ? '' : 'attribute float aCtPlot;'}${fold}${o.skirt ? '\nuniform sampler2D uCtMask; uniform vec4 uCtGrid; uniform float uCtGridN;' : ''}\nuniform vec2 uCtUv;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vCtCity = position.xz;
         ${o.fold ? 'bool ctGone = aCtGrp > 0.5 && uCtShown[int(aCtGrp - 0.5)] < 0.5;\n        if (!ctGone)' : ''} transformed.y += (ctDem(position.xz) - uCtFlat.z) * smoothstep(330.0, 1100.0, distance(position.xz, uCtFlat.xy));
         ${o.ground ? '' : 'if (uCtBit > 0.5 && mod(floor(aCtPlot / uCtBit), 2.0) > 0.5) transformed = vec3(uCtFlat.x, -9999.0, uCtFlat.y);'}
+        ${o.skirt ? `if (normal.y < 0.5) {
+          ivec2 t = ivec2(floor((position.xz + normal.xz - uCtGrid.xy) / uCtGrid.z));
+          if (t.x >= 0 && t.y >= 0 && float(t.x) < uCtGrid.w && float(t.y) < uCtGridN && texelFetch(uCtMask, t, 0).r > 0.5) transformed = vec3(uCtFlat.x, -9999.0, uCtFlat.y);
+        }` : ''}
         ${o.fold ? 'if (ctGone) transformed = vec3(uCtFlat.x, -9999.0, uCtFlat.y);' : ''}`);
     if (o.uv) vs = vs.replace('#include <uv_vertex>', THREE.ShaderChunk.uv_vertex.replace(/vec3\( (\w+_UV), 1 \)/g, 'vec3( $1 + uCtUv, 1 )'));
     sh.vertexShader = vs;
@@ -230,7 +238,7 @@ let mats: Mats | null = null;
 function makeMats(kit: LevelAssets): Mats {
   const facade = facadeMaterial();
   return {
-    earth: drape(earthMaterial(layerMat(tile(groundTex), 'urban', { color: 0xffffff, roughness: 1, ...surface('cobble', 6, 1.1) })), { ground: true, uv: 12, key: 'earth' }),
+    earth: drape(earthMaterial(layerMat(tile(groundTex), 'urban', { color: 0xffffff, roughness: 1, ...surface('cobble', 6, 1.1) })), { ground: true, uv: 12, key: 'earth', skirt: true }),
     lawn: drape(lawnMaterial(BIAS.park), { ground: true, uv: 2.6, key: 'lawn' }),
     court: drape(courtMat(), { ground: true, uv: COURT_TILE, key: 'court' }),
     square: drape(layerMat(squareTex(), 'square', { color: 0xffffff, ...surface('plaster', 4, 0.35) }), { ground: true, uv: 4, key: 'square' }),
@@ -244,7 +252,7 @@ function makeMats(kit: LevelAssets): Mats {
     facade: facade && drape(facade, { ground: false, key: 'facade', fold: settings.quality === 'low' }),
     tiles: drape(tileMaterial(kit) ?? new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, color: 0xb4573c }), { ground: false, key: 'tiles' }),
     flats: drape(membraneMaterial(kit) ?? new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, color: 0xd8d6d0 }), { ground: false, key: 'flats' }),
-    groundLow: drape(earthMaterial(layerMat(tile(groundTex), 'urban', { color: 0xffffff, vertexColors: true, roughness: 1 })), { ground: true, uv: 12, key: 'ground-low', fold: true }),
+    groundLow: drape(lawnOnEarth(earthMaterial(layerMat(tile(groundTex), 'urban', { color: 0xffffff, vertexColors: true, roughness: 1 })), LAWN_TINT, MOW.park), { ground: true, uv: 12, key: 'ground-low', fold: true, skirt: true }),
     streetsLow: drape(layerMat(null, 'road', { vertexColors: true, roughness: 0.95 }), { ground: true, key: 'streets-low', fold: true }),
     roofsLow: drape(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), { ground: false, key: 'roofs-low', fold: true }),
   };
@@ -472,7 +480,8 @@ function* buildChunk(c: number, list: TileData[]): Generator<void, Chunk | null>
     const edge = (xa: number, za: number, xb: number, zb: number, nx: number, nz: number): void => {
       const l = Math.hypot(xb - xa, zb - za), k = Math.ceil(l / S);
       for (let s = 0; s < k; s++) {
-        const ax = xa + (xb - xa) * s / k, az = za + (zb - za) * s / k, bx = xa + (xb - xa) * (s + 1) / k, bz = za + (zb - za) * (s + 1) / k;
+        const s0 = s ? s / k : 0.02 / l, s1 = s < k - 1 ? (s + 1) / k : 1 - 0.02 / l;      // 2 cm short of the corners, so both ends of a piece have the same chunk beside them (`skirt` of `drape`)
+        const ax = xa + (xb - xa) * s0, az = za + (zb - za) * s0, bx = xa + (xb - xa) * s1, bz = za + (zb - za) * s1;
         const A = [ax, LAYER.urban, az], B = [bx, LAYER.urban, bz], C = [bx, -3, bz], D = [ax, -3, az];
         tv(A, B, C, [nx, 0, nz], uvf); tv(A, C, D, [nx, 0, nz], uvf);
       }
@@ -482,7 +491,7 @@ function* buildChunk(c: number, list: TileData[]): Generator<void, Chunk | null>
   for (const t of list) {
     const q = t.q, X = t.box[0], Z = t.box[1];
     const P = (a: number[], from = 0): number[] => { const o: number[] = new Array(a.length - from); for (let k = from; k < a.length; k++) o[k - from] = (k - from) % 2 ? Z + a[k] / q : X + a[k] / q; return o; };
-    for (const r of t.parks) { if (r.length < 7) continue; const p = P(r, 1); if (low) parkRings.push({ r: p, b: ringBox(p) }); else fillPoly(lawn, p, LAYER.park, 2.6, UP, 0.05); }
+    for (const r of t.parks) { if (r.length < 7) continue; const p = P(r, 1); if (low) parkRings.push({ r: p, b: ringBox(p) }); else fillPoly(lawn, p, LAYER.park, 2.6, UP, 0.05, MOWN[r[0]]); }
     for (const r of t.water) { const p = P(r); if (low) waterRings.push({ r: p, b: ringBox(p) }); else fillPoly(water, p, LAYER.water, 8, UP, 0.05); }
     for (const r of t.courts ?? []) fillPoly(court, P(r), low ? LAYER.park : LAYER.court, COURT_TILE);
     if (low && t.courts?.length) for (const r of t.parks) { const p = P(r, 1), b = ringBox(p); if (r.length >= 7 && t.courts.some((c) => { const q = ringBox(P(c)); return b[0] < q[2] && b[2] > q[0] && b[1] < q[3] && b[3] > q[1]; })) fillPoly(courtLawn, p, LAYER.square, 4); }      // (on Low the lawns are tints of the ground, under the court)
@@ -554,7 +563,7 @@ function* buildChunk(c: number, list: TileData[]): Generator<void, Chunk | null>
     return { c, group: g, base, detail, shown: false, detailOn: false, tris: nt, ms: Math.round(spent) || Math.round(performance.now() - t0) };
   }
   add(tris(earth), M.earth, 'ct-earth', base); yield* pause();
-  if (!lawn.empty) { const t = sliced(lawn); add(t, M.lawn, 'ct-lawn', base, { aMow: { a: new Float32Array(t.pos.length / 3), n: 1 } }); } yield* pause();
+  if (!lawn.empty) { const t = sliced(lawn), a = Float32Array.from({ length: t.pos.length / 3 }, (_, k) => t.col[3 * k]); add({ ...t, col: [] }, M.lawn, 'ct-lawn', base, { aMow: { a, n: 1 } }); } yield* pause();
   add(sliced(court), M.court, 'ct-court', base); add(sliced(square), M.square, 'ct-square', base); add(sliced(setts), M.setts, 'ct-setts', base); add(sliced(water), M.water, 'ct-water', base); yield* pause();
   add(sliced(road), M.road, 'ct-road', base); yield* pause();
   add(sliced(lot), M.lot, 'ct-lot', base); add(sliced(path), M.path, 'ct-path', base); yield* pause();
