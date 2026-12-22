@@ -30,6 +30,7 @@ import { S } from './strings.js';
 import { installDebug } from './debug.js';
 import { DISTRICT_CITIES } from './levels.js';
 import { menuWorld } from './menu-world.js';
+import { nearPlane } from './core/near-plane.js';
 import { CityTiles } from './city-tiles.js';
 import { FINALE_LOOKS } from './finale-look.js';
 import { menuCrane, IDLE_Y, IDLE_SWING, IDLE_HOOK } from './core/menu-crane.js';
@@ -186,6 +187,7 @@ function render(rdt: number) {
   camera.updateMatrixWorld();
   CityTiles.update(camera.position, game.intro ? 'flight' : game.finale ? 'finale' : 'play');      // S0016: the city corridor builds in the background and shows round the camera
   FreeCam.update(rdt); FreeCam.apply(camera, rdt, camLook);   // the free camera (S0006 30) replaces the game pose, or blends back to it
+  { const near = nearPlane(camera.position.y, FreeCam.active); if (camera.near !== near) { camera.near = near; camera.updateProjectionMatrix(); } }   // S0026: finer depth from high up
   CasinoTrip.syncButton(game);
   const focus = FreeCam.active ? FreeCam.focus : camLook;
 
