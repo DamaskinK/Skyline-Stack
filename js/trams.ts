@@ -174,7 +174,7 @@ export function buildTramLine(osm: OsmExtract, { group, plan, model }: TramHost)
       for (let i = 0; i + 3 < q.length; i += 2) stripe(steel, q[i], q[i + 1], q[i + 2], q[i + 3], RAIL.w, RAIL_Y0, RAIL_Y1, STEEL, true);
     }
   }
-  mesh(bedB, layerMat(null, 'bed', { vertexColors: true, roughness: 1 }), group);
+  const bedM = mesh(bedB, layerMat(null, 'bed', { vertexColors: true, roughness: 1 }), group); if (bedM) bedM.userData.groundLayer = LAYER.bed;       // (paving and footways lie 4 and 7 mm above the grass: still one flat layer for the audit)
   // S0028 01: the rails need their own depth bias (the bed's bias pulled it over them from some 25 m on) and a minimum width on screen (11 cm is under a pixel from 85 m)
   const rails = mesh(steel, keepRailWidth(layerMat(null, 'rail', { vertexColors: true, roughness: 0.45, metalness: 0.5 })), group);
   if (rails) { rails.name = 'tram-rails'; trackRailHeight(rails); }

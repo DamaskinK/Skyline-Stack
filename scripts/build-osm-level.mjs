@@ -298,6 +298,7 @@ if (corridorMode) {
     console.log(`${pl.id}: ${(s.length / 1024).toFixed(0)} KB, roads ${out.roads.length}, buildings ${out.buildings.length} (apartments ${out.buildings.filter((b) => b.a).length}, height ${out.buildings.filter((b) => b.h).length}), parks ${out.parks.length}, water ${out.water.length}, rails ${out.rails.length}, tram stops ${out.stops.length}, car parks ${out.parking.length}, crossings ${out.crossings.length}, signals ${out.signals.length}, routes ${out.routes.length}; landmarks ${out.landmarks.map((l) => `${l.id} ${l.dist} m @${l.bearing}`).join(', ')}`);
   }
   console.log(`total ${(total / 1024).toFixed(0)} KB`);
+  await import('./road-patches.mjs');       // S0029: the slits between the street surfaces, closed (reads the same process.argv[2])
 } else {
   const { out, toXZ } = extract(L.site, L.keep, id);
   fs.mkdirSync(levelDir, { recursive: true });

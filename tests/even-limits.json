@@ -1,0 +1,65 @@
+{
+  "order": [
+    "terasa",
+    "hlavna-south",
+    "kulturpark",
+    "juzna",
+    "cathedral"
+  ],
+  "built": 0,
+  "plots": {
+    "terasa": {
+      "gap": 9,
+      "crumb": 15,
+      "sliver": 26,
+      "corner": 41,
+      "kerb": 18,
+      "parkkerb": 11,
+      "lane": 4
+    },
+    "hlavna-south": {
+      "gap": 3,
+      "crumb": 17,
+      "sliver": 32,
+      "corner": 69,
+      "stub": 8,
+      "kerb": 36,
+      "parkkerb": 9
+    },
+    "kulturpark": {
+      "gap": 4,
+      "crumb": 17,
+      "sliver": 24,
+      "corner": 77,
+      "stub": 8,
+      "kerb": 21,
+      "parkkerb": 7,
+      "lot": 2
+    },
+    "juzna": {
+      "gap": 13,
+      "crumb": 14,
+      "sliver": 27,
+      "corner": 65,
+      "stub": 7,
+      "kerb": 24,
+      "parkkerb": 7
+    },
+    "cathedral": {
+      "crumb": 4,
+      "sliver": 16,
+      "corner": 15,
+      "stub": 15,
+      "kerb": 12,
+      "lot": 1
+    }
+  },
+  "seams": {
+    "terasa": 17,
+    "hlavna-south": 15,
+    "kulturpark": 4,
+    "juzna": 11,
+    "cathedral": 6
+  },
+  "tileSeams": 35
+}

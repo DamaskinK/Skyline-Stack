@@ -8,6 +8,10 @@ import { boxHit, ringRing } from './core/geometry2d.js';
 import type { Box4 } from './core/geometry2d.js';
 import { auditLayers, geometryAudit, layerClash, countGeo } from './core/geometry-audit.js';
 import type { GeoFinding, Layer } from './core/geometry-audit.js';
+import { S, SurfaceMap, measureEven, opened, paint } from './core/road-even.js';
+import { layersOfPlan } from './core/road-layers.js';
+import { LAYER_Y as LAYER } from './core/layers.js';
+import { CITY_TILES } from './config.js';
 
 const KIND_OF: Record<string, Kind> = {
   'furniture-bin': 'bin', 'furniture-bollard': 'bollard', 'furniture-rack': 'rack', 'furniture-planter': 'planter', 'furniture-kiosk': 'kiosk', 'furniture-stop': 'stop', 'furniture-sign': 'sign',
@@ -67,6 +71,30 @@ const boxOf = (x: number, z: number, hx: number, hz: number, rot: number): numbe
 // Ground layers (flat meshes of the near ring) are rasterised on a 1 m grid; two layers of different materials that share a plane over some cells z-fight (core: layerClash),
 // every instanced object's origin (its foot) is compared with the layer under it (floating or sunk by more than 5 cm), and the hand-built landmark models' ground faces
 // (up-facing triangles near the ground) are compared with the layers of the near ring (a model's own paving in the plane of a street).
+// ── even streets (S0029) ──
+// The measurement of js/core/road-even.ts on the plan of the near ring (findings per kind), and the meshes that were really built against that plan: the triangles of the
+// asphalt, footway and track bed layers are painted into the same grid; `built` is the area (m2) where another layer lies on top than the plan says, thinner than 40 cm left out.
+export function auditStreets(near: THREE.Object3D): { kinds: Record<string, number>; built: number; at: number[] } {
+  const plan = near.userData.plan as Plan, L = layersOfPlan(plan), kinds: Record<string, number> = {};
+  for (const f of measureEven(L)) kinds[f.kind] = (kinds[f.kind] ?? 0) + 1;
+  const want = paint(L), got = new SurfaceMap(L.box, want.cell), order: [number, number][] = [[LAYER.lot, S.lot], [LAYER.path, S.path], [LAYER.road, S.road], [LAYER.bed, S.bed]];
+  for (const [y, v] of order) near.traverse((o) => {
+    const m = o as THREE.Mesh; if (!m.isMesh || (m as THREE.InstancedMesh).isInstancedMesh) return;
+    const g = m.geometry, p = g.attributes.position; if (!p) return; if (!g.boundingBox) g.computeBoundingBox();
+    const b = g.boundingBox as THREE.Box3; if (b.min.y < y - 1e-4 || b.min.y > y + 0.0045 || b.max.y > y + 0.0075) return;       // (the paving and the footways of a track bed lie up to 7 mm above its grass)
+    const n = g.index ? g.index.count : p.count, at = (k: number): number => (g.index ? g.index.getX(k) : k);
+    for (let k = 0; k < n; k += 3) got.ring([p.getX(at(k)), p.getZ(at(k)), p.getX(at(k + 1)), p.getZ(at(k + 1)), p.getX(at(k + 2)), p.getZ(at(k + 2))], v);
+  });
+  const kind = (v: number): number => (v === S.road || v === S.lot ? 1 : v === S.path ? 2 : v === S.bed || v === S.grass ? 3 : 0), H = plan.osm.half - CITY_TILES.seam - 1, bad = new Uint8Array(want.a.length);
+  for (let i = 0; i < bad.length; i++) {
+    const w = want.a[i], x = L.box[0] + (i % want.nx + 0.5) * want.cell, z = L.box[1] + (Math.floor(i / want.nx) + 0.5) * want.cell;
+    if (w === S.solid || w === S.bike || Math.abs(x) > H || Math.abs(z) > H) continue;
+    const a = kind(w), c = kind(got.a[i]); if (a !== c && !(a === 2 && c === 3)) bad[i] = 1;       // (a footway across a grass bed is drawn with the bed)
+  }
+  const wide = opened(bad, want.nx, want.nz, 0.2 / want.cell); let n = 0, first = -1; for (let i = 0; i < wide.length; i++) if (wide[i]) { n++; if (first < 0) first = i; }
+  return { kinds, built: Math.round(n * want.cell * want.cell * 10) / 10, at: first < 0 ? [] : [L.box[0] + (first % want.nx) * want.cell, L.box[1] + Math.floor(first / want.nx) * want.cell] };
+}
+
 interface Flat { name: string; y: number; bias: number; cells: Set<number> | null; mesh: THREE.Mesh }
 const CELL = 1, cellKey = (i: number, j: number): number => (i + 4096) * 8192 + (j + 4096);
 function rasterise(mesh: THREE.Mesh, into: Set<number>, ok: (nx: number, ny: number, nz: number) => boolean = () => true, yMax = Infinity): number {
