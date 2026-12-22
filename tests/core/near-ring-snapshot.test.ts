@@ -30,7 +30,7 @@ const planHash = (id: string, without = false): string => {
 // S0023: the csob-view keep-clear strip; without it the hashes are still those of S0020. On Juzna it takes away the two trees in front of the leasing building's portal; on the other plots only the list of landmarks grew.
 // S0029: the drawn surface of the streets (`surface`), its kerbs and the baked patches. Without these three the plan is bit for bit the one before S0029 (`REST`, taken from the tree of S0028): no route, crossing or object moved.
 const FROZEN: Record<string, string> = {
-  terasa: '5806878e92b465aa', 'hlavna-south': 'c67fa545cb763631', kulturpark: '1bd5b3c5d308d24d', juzna: '493d0e83858cce03', cathedral: '5ea2e8a4cb44c4f0',
+  terasa: 'f059f8e75883cb7c', 'hlavna-south': '01ff780c82d0a9f6', kulturpark: '4b67e19b87242380', juzna: 'd03c50442e233c35', cathedral: '3b8de8f1749a0557',
 };
 const REST: Record<string, string> = {
   terasa: '03eae513f9369f95', 'hlavna-south': '01ccf9ab931bb3d9', kulturpark: '7545b61ad83e2814', juzna: '1a9b2787717b3dff', cathedral: 'b3e74352d0ea32cb',

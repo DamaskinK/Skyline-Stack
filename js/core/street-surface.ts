@@ -8,7 +8,7 @@
 //  - Footways and sidewalks lie UNDER the asphalt (js/core/layers.ts), so they meet every street exactly at its edge; only where one crosses a grass track bed is it laid on top.
 //  - A service way that stops on open ground ends with rounded corners.
 // Pure and deterministic. Frame: metres, x east, z south.
-import { BoxGrid, boxRing, lineLength, offsetLine, offsetMitre, pointInRing, pointLine, pointSeg, ringArea, ringBox, roadLine, unpackRing } from './geometry2d.js';
+import { BoxGrid, boxHit, boxRing, lineLength, offsetLine, offsetMitre, pointInRing, pointLine, pointSeg, ringArea, ringBox, ringRing, roadLine, unpackRing } from './geometry2d.js';
 import type { Line, Ring } from './geometry2d.js';
 import { CHAIN_TOL, chainIndex, cornersOf, insideTester, outline, ribbonShape, ribbonQuads, ringShape, wayEnds } from './street-outline.js';
 import type { OutlinePiece, Shape } from './street-outline.js';
@@ -29,6 +29,8 @@ export const KERB_SHORT = 1.2;        // m: a kerb shorter than this between two
 export const ZEBRA_CLEAR = 0.12;      // m: a kerb is dropped along a crossing and this much beside its stripes
 export const HOLE_MAX = 4;            // m2: a hole in the asphalt smaller than this is closed
 export const LOT_GAP = 8;             // m: a car park this close to a carriageway is joined to it
+export const BAY_GAP = 0.7;           // m: a row of parking bays this close to a carriageway opens to it without a slit
+export const STUB_MAX = 20;           // m: a bit of service way up to this long that no street, car park or other way touches is not drawn
 export const TAPER = 3;               // a carriageway narrows over this many times the difference in width
 const BED_HALF = 1.6;
 
@@ -191,6 +193,35 @@ function tapers(cars: Carriage[], walls: (x: number, z: number) => boolean): Rin
   return out.filter((r) => Math.abs(ringArea(r)) > 0.1);
 }
 
+/** The ring of a row of bays with every long edge that lies up to BAY_GAP m short of a carriageway moved onto it. */
+export function openTo(r: Ring, road: (x: number, z: number) => boolean): Ring {
+  const n = r.length / 2, sg = ringArea(r) > 0 ? 1 : -1, out = r.slice();
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n, x0 = r[2 * i], z0 = r[2 * i + 1], dx = r[2 * j] - x0, dz = r[2 * j + 1] - z0, l = Math.hypot(dx, dz); if (l < 1.5) continue;
+    const nx = dz / l * sg * BAY_GAP, nz = -dx / l * sg * BAY_GAP;       // out of the ring
+    if (![0.1, 0.3, 0.5, 0.7, 0.9].every((t) => road(x0 + dx * t + nx, z0 + dz * t + nz))) continue;
+    for (const k of [i, j]) { out[2 * k] = r[2 * k] + nx; out[2 * k + 1] = r[2 * k + 1] + nz; }
+  }
+  return out;
+}
+
+/** Takes out the loose bits of service way: groups of up to STUB_MAX m that touch nothing else (what is left of a way that runs on through a house or a square). A way that leaves the plot stays, and one with a crossing painted on it. */
+export function dropStubs(cars: Carriage[], lots: Ring[], edgeOf: (x: number, z: number) => number, zebras: { x: number; z: number }[] = []): void {
+  const parts = [...cars.map((c) => ribbonQuads(c.p, c.w)), ...lots.map((l) => [l])], box = parts.map((q) => ringBox(q.flat())), grid = new BoxGrid<number>(8), root = parts.map((_, i) => i);
+  const find = (i: number): number => { while (root[i] !== i) i = root[i] = root[root[i]]; return i; };
+  parts.forEach((q, i) => {
+    if (!q.length) return;
+    grid.some(box[i][0], box[i][1], box[i][2], box[i][3], (j) => { if (find(i) !== find(j) && boxHit(box[i], box[j], 0.1) && q.some((a) => parts[j].some((b) => ringRing(a, b) < 0.1))) root[find(i)] = find(j); return false; });
+    grid.add(i, box[i], 0.1);
+  });
+  const keep = new Set<number>(), len = new Map<number, number>();
+  parts.forEach((_, i) => {
+    const r = find(i), c = cars[i]; if (!c || c.street || c.p.some((_v, k) => k % 2 === 0 && edgeOf(c.p[k], c.p[k + 1]) < 3) || zebras.some((q) => pointLine(q.x, q.z, c.p) < c.w / 2)) { keep.add(r); return; }
+    len.set(r, (len.get(r) ?? 0) + lineLength(c.p));
+  });
+  for (let i = cars.length - 1; i >= 0; i--) { const r = find(i); if (!keep.has(r) && (len.get(r) ?? 0) <= STUB_MAX) cars.splice(i, 1); }
+}
+
 /** Everything drawn on the ground of the streets, from a finished plan. */
 export function streetSurface(plan: Plan): StreetSurface {
   const osm = plan.osm, H = osm.half, site = fitSiteOutline(plan), gate = site.gate, edgeOf = (x: number, z: number): number => H - Math.max(Math.abs(x), Math.abs(z));
@@ -203,10 +234,15 @@ export function streetSurface(plan: Plan): StreetSurface {
   for (const j of laneJoins(osm.roads, (x, z) => inSite(site, x, z, 4) || edgeOf(x, z) < 2)) cars.push({ p: j.p, w: j.w, street: false });
   const drawn = (osm.parking ?? []).filter((g) => g.pk !== 'underground' && Math.abs(ringArea(g.p)) > LOT_MIN), parks = drawn.filter((g) => g.pk === 'surface').map((g) => g.p), lots = [...parks, ...drawn.filter((g) => g.pk !== 'surface').map((g) => g.p)];       // the car parks first, then the bays
   for (const row of stallRows(plan.roads?.bays ?? [])) if (!lots.some((g) => row.stalls.every((s) => s.every((_, i) => i % 2 || pointInRing(g, s[i], s[i + 1]))))) lots.push(row.ring);       // S0007 06: a row of stalls that no drawn car park holds whole gets its own asphalt
+  {       // the bays run right up to the carriageway they open to
+    const road = insideTester(cars.map((c) => ribbonShape('c', c.p, c.w)));
+    for (let i = parks.length; i < lots.length; i++) lots[i] = openTo(lots[i], road);
+  }
   const beds = buildTramBeds(osm, plan), bedRings = [...beds.runs.flatMap((b) => ribbonQuads(b.p, 2 * BED_HALF)), ...beds.pavedAprons, ...beds.grassAprons];
   const walls = insideTester([...plan.site.buildings, ...plan.site.landmarks].map((b) => ringShape('wall', b.r))), onBed = insideTester(bedRings.map((r) => ringShape('bed', r)));
   const bare = insideTester(cars.map((c) => ribbonShape('c', c.p, c.w))), hints: { x: number; z: number; t: number }[] = [], fills = plan.fills.filter((f) => { const t = strays(f, bare); if (t > 0) hints.push({ x: f[0], z: f[1], t }); return t <= 0; }), corners: Ring[] = [], lotCorners: Ring[] = [];
   joinLots(cars, lots, fills, (x, z) => walls(x, z) || onBed(x, z) || inSite(site, x, z, 0.5));
+  dropStubs(cars, lots, edgeOf, plan.detail.zebras);
   corners.push(...tapers(cars, walls));
   // ── service ways that stop on open ground ──
   const ends: { x: number; z: number; tx: number; tz: number; w: number }[] = [];       // where a service way ends: a kerb runs along it, not across its end

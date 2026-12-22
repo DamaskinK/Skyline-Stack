@@ -7,7 +7,7 @@ import type { Plan } from '../../js/core/placement.js';
 import { KOSICE_LANDMARKS, nearRingSites, modelParkRings, pavedRings, buildingTrims, woodRings, squareSpec } from '../../js/core/landmark-sites.js';
 import { lineLength, packRing, pointLine, ringArea, unpackRing } from '../../js/core/geometry2d.js';
 import { chainPieces, cornersOf, outline, ribbonShape, ringShape, wayEnds } from '../../js/core/street-outline.js';
-import { roundCorners, stallRows } from '../../js/core/street-surface.js';
+import { dropStubs, openTo, roundCorners, stallRows } from '../../js/core/street-surface.js';
 import { measureEven, seams } from '../../js/core/road-even.js';
 import type { StreetLayers } from '../../js/core/road-even.js';
 import { layersOfPlan, layersOfTile } from '../../js/core/road-layers.js';
@@ -77,6 +77,23 @@ describe('corners and rows of stalls', () => {
   it('stalls side by side are one ring with straight edges', () => {
     const rows = stallRows(Array.from({ length: 5 }, (_, i) => ({ x: 2.5 * i, z: 0, rot: 0, w: 2.5, l: 5 })));
     expect(rows).toHaveLength(1); expect(rows[0].ring).toHaveLength(8); expect(Math.abs(ringArea(rows[0].ring))).toBeCloseTo(62.5, 3);
+  });
+});
+
+describe('parking bays', () => {
+  it('run up to the carriageway they open to, and only there', () => {
+    const r = openTo([0, 0, 10, 0, 10, 5, 0, 5], (_x, z) => z > 5.3); expect(Math.max(...r.filter((_, i) => i % 2))).toBeCloseTo(5.7, 6); expect(Math.min(...r.filter((_, i) => i % 2))).toBe(0);
+    expect(openTo([0, 0, 10, 0, 10, 5, 0, 5], (_x, z) => z > 6)).toEqual([0, 0, 10, 0, 10, 5, 0, 5]);
+  });
+});
+
+describe('loose bits of service way', () => {
+  it('are left out up to 20 m, and stay when they touch a street, a car park or the edge of the plot', () => {
+    const lane = (p: number[]): { p: number[]; w: number; street: boolean } => ({ p, w: 4, street: false }), edge = (x: number, z: number): number => 100 - Math.max(Math.abs(x), Math.abs(z));
+    const cars = [{ p: [-50, 0, 50, 0], w: 6, street: true }, lane([0, 3, 0, 15]), lane([30, 40, 30, 48]), lane([-30, 40, -30, 70]), lane([60, 60, 60, 70]), lane([90, 0, 99, 0])];
+    dropStubs(cars, [[50, 70, 70, 70, 70, 80, 50, 80]], edge);
+    expect(cars.map((c) => c.p[0])).toEqual([-50, 0, -30, 60, 90]);
+    const crossed = [lane([30, 40, 30, 48])]; dropStubs(crossed, [], edge, [{ x: 30, z: 44 }]); expect(crossed).toHaveLength(1);
   });
 });
 

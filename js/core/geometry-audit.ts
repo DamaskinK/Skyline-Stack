@@ -54,10 +54,10 @@ export function auditKerbs(plan: Plan): GeoFinding[] {
   // S0029: the kerbs follow the outline of all the asphalt together (js/core/street-surface.ts), so a piece of a street's own edge has its kerb when one runs within KERB_AT m of its middle
   for (const k of plan.detail.kerbs) kerbs.add(k, ringBox(k), KERB_AT);
   const have = (x: number, z: number): boolean => kerbs.some(x, z, x, z, (k) => pointSeg(x, z, k[0], k[1], k[2], k[3]) < KERB_AT);
-  // no street edge that shows: asphalt or a track bed on its outer side as well (a car park, a join, a corner: js/core/street-surface.ts), asphalt right up to a wall, or inside a house (a street wider than the gap between two houses)
+  // no street edge that shows: a loose bit of service way that is not drawn (`dropStubs`), asphalt or a track bed on its outer side as well (a car park, a join, a corner: js/core/street-surface.ts), asphalt right up to a wall, or inside a house (a street wider than the gap between two houses)
   const S = plan.surface, hard = insideTester([...(S?.cars ?? []).map((c) => ribbonShape('c', c.p, c.w)), ...(S?.beds.runs ?? []).map((b) => ribbonShape('b', b.p, BED_W)), ...[...(S?.fills ?? []), ...(S?.corners ?? []), ...(S?.lots ?? []), ...(S?.bays ?? []), ...(S?.lotCorners ?? []), ...(S?.beds.pavedAprons ?? []), ...(S?.beds.grassAprons ?? [])].map((r) => ringShape('f', r))]);
   const house = insideTester([...plan.site.buildings, ...plan.site.landmarks].map((b) => ringShape('w', b.r)));
-  const shows = (k: ReturnType<typeof kerbPieces>[number]): boolean => { const nx = -(k.z1 - k.z0) / k.len * k.side, nz = (k.x1 - k.x0) / k.len * k.side; const x = k.mx + nx * 0.35, z = k.mz + nz * 0.35; return !house(k.mx, k.mz) && !hard(x, z) && !(hard(k.mx, k.mz) && house(x, z)); };
+  const shows = (k: ReturnType<typeof kerbPieces>[number]): boolean => { const nx = -(k.z1 - k.z0) / k.len * k.side, nz = (k.x1 - k.x0) / k.len * k.side; const x = k.mx + nx * 0.35, z = k.mz + nz * 0.35; return !house(k.mx, k.mz) && hard(k.mx - nx * 0.35, k.mz - nz * 0.35) && !hard(x, z) && !(hard(k.mx, k.mz) && house(x, z)); };
   const zebras = plan.detail.zebras;
   osm.roads.forEach((r, ri) => {
     if (!isCar(r) || lineLength(r.p) < 4) return;
