@@ -7,7 +7,7 @@ import { scene } from './world.js';
 import { FreeCam } from './freecam.js';
 import { DOOR, DOOR_CLIP, ORIGIN } from './landmarks/casinohotel.js';
 import { APPROACH, EYE, WALK_S, bezier, bezierLength, canEnterCasino, doorOpen, glideSeconds, planGlide, smooth, smoother, walkDepth, type V3 } from './core/casino-trip.js';
-import { UI } from './strings.js';
+import { en } from './lang/en.js';
 import type { Game } from './game.js';
 
 export type TripState = 'off' | 'in' | 'inside' | 'out';
@@ -73,7 +73,7 @@ function backWall(g: CanvasRenderingContext2D): void {
   g.fillStyle = '#ffe27a'; g.strokeStyle = '#fff'; g.lineWidth = 3;
   g.beginPath(); g.moveTo(cx + 8, 40); g.lineTo(cx - 26, 140); g.lineTo(cx - 4, 140); g.lineTo(cx - 16, 220); g.lineTo(cx + 30, 110); g.lineTo(cx + 8, 110); g.lineTo(cx + 22, 40); g.closePath(); g.fill(); g.stroke();
   g.font = 'bold 30px Georgia, serif'; g.textAlign = 'center'; g.fillStyle = '#fbeec6'; g.shadowColor = '#ffb04a'; g.shadowBlur = 14;
-  g.fillText(UI['zeus.title'].toUpperCase(), cx, 250 - 14);
+  g.fillText(en.UI['zeus.title'].toUpperCase(), cx, 250 - 14);
 }
 function screen(g: CanvasRenderingContext2D, k: number): void {
   const gr = g.createLinearGradient(0, 0, 0, 128); gr.addColorStop(0, '#2f74b0'); gr.addColorStop(1, '#0b1f3a'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128);

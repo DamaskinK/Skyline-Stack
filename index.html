@@ -16,13 +16,13 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <!-- non-blocking: a slow or blocked font host must not hold the game back (a blocking stylesheet stalled the boot for 30 s) -->
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" media="print" onload="this.media='all'">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&family=Handjet:wght@500&display=swap" media="print" onload="this.media='all'">
 <link rel="stylesheet" href="css/style.css">
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.js", "three/addons/": "./vendor/addons/" } }</script>
 </head>
 <body>
 <!--BODY-->
-<canvas id="c" aria-label="Skyline Stack game scene"></canvas>
+<canvas id="c" data-t-aria="aria.scene"></canvas>
 <div id="vignette"></div>
 <div id="flash"></div>
 <div id="veil"></div>
@@ -35,6 +35,7 @@
     <h1 class="logo" aria-label="Skyline Stack"><span class="logo-row" aria-hidden="true"><div class="lt" style="background:#4f7cff;animation-delay:0.0s, 0.0s">S</div><div class="lt" style="background:#e86f4f;animation-delay:0.07s, 0.15s">K</div><div class="lt" style="background:#3fd07a;animation-delay:0.14s, 0.3s">Y</div><div class="lt" style="background:#ffc531;animation-delay:0.21000000000000002s, 0.44999999999999996s">L</div><div class="lt" style="background:#ff5fa2;animation-delay:0.28s, 0.6s">I</div><div class="lt" style="background:#4f7cff;animation-delay:0.35000000000000003s, 0.75s">N</div><div class="lt" style="background:#e86f4f;animation-delay:0.42000000000000004s, 0.8999999999999999s">E</div></span><span class="logo-row" aria-hidden="true"><div class="lt" style="background:#3fd07a;animation-delay:0.0s, 0.0s">S</div><div class="lt" style="background:#ffc531;animation-delay:0.07s, 0.15s">T</div><div class="lt" style="background:#ff5fa2;animation-delay:0.14s, 0.3s">A</div><div class="lt" style="background:#4f7cff;animation-delay:0.21000000000000002s, 0.44999999999999996s">C</div><div class="lt" style="background:#e86f4f;animation-delay:0.28s, 0.6s">K</div></span></h1>
     <div class="bar load" role="progressbar" data-t-aria="boot.title" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i style="width:4%"></i></div>
     <p class="note" id="bootHint">Building the city...</p>
+    <script id="bootLang">/* S0037: the stored language is known before the game's modules load; the texts are `boot.first` of js/lang/ (tests/core/lang.test.ts keeps them equal) */(function(){try{var l=JSON.parse(localStorage.getItem("skyline_settings_v2")).lang,t={sk:"Staviam mesto...",ru:"Строим город..."}[l];if(t){document.documentElement.lang=l;document.getElementById("bootHint").textContent=t}}catch(e){}})()</script>
   </div>
 </div>
 
@@ -50,7 +51,7 @@
   </div>
 </div>
 
-<!-- ── in-game HUD ── (all visible text comes from js/strings.ts: data-t = text, data-t-aria = aria-label) -->
+<!-- ── in-game HUD ── (all visible text comes from js/lang/ through js/strings.ts: data-t = text, data-t-aria = aria-label) -->
 <div id="hud" hidden>
   <div class="hud tl">
     <div class="box chip">
@@ -147,7 +148,7 @@
       <span class="logo-row" id="logoBot" aria-hidden="true"></span>
     </h1>
     <p class="tagline" data-t="title.tagline"></p>
-    <nav class="menu" aria-label="Main menu">
+    <nav class="menu" data-t-aria="aria.menu">
       <button type="button" class="mi" data-go="sNew" data-t="menu.play"></button>
       <button type="button" class="mi" data-go="sScores" data-t="menu.scores"></button>
       <button type="button" class="mi" data-go="sSettings" data-t="menu.settings"></button>
@@ -224,6 +225,7 @@
   <div class="panel">
     <header><button type="button" class="back" data-back data-t-aria="common.back"></button><h2 data-t="set.title"></h2></header>
     <div class="rows">
+      <div class="row"><span class="rl" data-t="set.lang"></span><div class="seg" data-set="lang"><button type="button" data-v="en" lang="en">English</button><button type="button" data-v="sk" lang="sk">Slovenčina</button><button type="button" data-v="ru" lang="ru">Русский</button></div></div>
       <div class="row"><span class="rl" data-t="set.difficulty"></span><div class="seg" data-set="difficulty"><button type="button" data-v="easy" data-t="diff.easy"></button><button type="button" data-v="normal" data-t="diff.normal"></button><button type="button" data-v="hard" data-t="diff.hard"></button></div></div>
       <div class="row"><label class="rl" for="volMusic" data-t="set.music"></label><input type="range" id="volMusic" min="0" max="100" step="5"><output id="volMusicV"></output></div>
       <div class="row"><label class="rl" for="volSfx" data-t="set.sfx"></label><input type="range" id="volSfx" min="0" max="100" step="5"><output id="volSfxV"></output></div>

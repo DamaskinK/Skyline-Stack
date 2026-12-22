@@ -128,7 +128,10 @@ export interface DistrictTotals { stars: number; maxStars: number; residents: nu
 
 import type { Gfx } from './core/gfx.js';
 export type QualityId = 'low' | 'medium' | 'high';
+/** The languages of the texts (js/lang/, S0037). */
+export type LangId = 'en' | 'sk' | 'ru';
 export interface Settings {
+  lang: LangId;
   /** `quality` is the preset the content follows (crowds, models, effects); `custom` says the detailed fields in `gfx` replace the preset's own (js/core/gfx.ts). */
   difficulty: DifficultyId; sfx: number; music: number; quality: QualityId; custom: boolean; gfx: Gfx;
   shake: boolean; hints: boolean; muted: boolean; camera: number;
