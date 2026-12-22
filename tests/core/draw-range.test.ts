@@ -8,7 +8,7 @@ const kinds = Object.keys(RANGES) as RangeKind[];
 describe('draw distances', () => {
   it('High sees farther than Medium, Medium farther than Low, and Low is what it was', () => {
     for (const k of kinds) { expect(RANGES[k].high, k).toBeGreaterThan(RANGES[k].medium); expect(RANGES[k].medium, k).toBeGreaterThan(RANGES[k].low); }
-    expect(Object.fromEntries(kinds.map((k) => [k, RANGES[k].low]))).toEqual({ view: 650, detail: 0, flightView: 650, flightDetail: 0, tall: 0, small: 0, props: 340, shoppers: 300, kids: 170, lamps: 100 });
+    expect(Object.fromEntries(kinds.map((k) => [k, RANGES[k].low]))).toEqual({ view: 650, detail: 0, flightView: 650, flightDetail: 0, finaleDetail: 0, tall: 0, small: 0, props: 340, shoppers: 300, kids: 170, lamps: 100 });
     expect(LOD_STRETCH.low).toBe(1);
   });
   it('from the building site of Terasa the plaza of Galeria is complete: furniture, shoppers and the fine model', () => {

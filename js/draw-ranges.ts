@@ -10,7 +10,10 @@ export const drawRange = (kind: RangeKind): number => rangeOf(kind, drawLevel())
 const live = new Set<WeakRef<{ apply(l: RangeLevel): void }>>(), owner = new WeakMap<object, { apply(l: RangeLevel): void }>();
 function follow(host: object, apply: (l: RangeLevel) => void): void { const f = { apply }; owner.set(host, f); live.add(new WeakRef(f)); apply(drawLevel()); }
 /** The levels of a model change at the distances they were added with, times the stretch in force. */
-export function stretchLevels(lod: THREE.LOD): THREE.LOD { const dist = lod.levels.map((v) => v.distance); follow(lod, (l) => lod.levels.forEach((v, i) => { v.distance = dist[i] * LOD_STRETCH[l]; })); return lod; }
+export function stretchLevels(lod: THREE.LOD): THREE.LOD { const dist = lod.levels.map((v) => v.distance); follow(lod, (l) => lod.levels.forEach((v, i) => { v.distance = dist[i] * (finale ? 1 : LOD_STRETCH[l]); })); return lod; }
+let finale = false;
+/** The finale shows the whole district at once with shadows to the horizon, and the first two levels of a model cast them (js/landmarks/kosice.ts): there the levels keep their own distances. */
+export function setFinaleRanges(on: boolean): void { if (on !== finale) { finale = on; applyAll(); } }
 /** A thing that is drawn up to a range and not beyond it. */
 export function goesAt(mesh: THREE.Object3D, kind: RangeKind): THREE.LOD {
   const lod = new THREE.LOD(); lod.addLevel(mesh, 0); lod.addLevel(new THREE.Object3D(), 1e4);
@@ -18,4 +21,5 @@ export function goesAt(mesh: THREE.Object3D, kind: RangeKind): THREE.LOD {
 }
 /** A uniform that holds a range, or `base` metres times the stretch of the lawns' growth. */
 export function rangeUniform(kind: RangeKind | number): { value: number } { const u = { value: 0 }; follow(u, (l) => { u.value = typeof kind === 'number' ? kind * GROWTH_STRETCH[l] : rangeOf(kind, l); }); return u; }
-onSettings((k) => { if (k === 'quality' || k === 'custom' || k === 'gfx') for (const r of live) { const f = r.deref(); if (f) f.apply(drawLevel()); else live.delete(r); } });
+function applyAll(): void { for (const r of live) { const f = r.deref(); if (f) f.apply(drawLevel()); else live.delete(r); } }
+onSettings((k) => { if (k === 'quality' || k === 'custom' || k === 'gfx') applyAll(); });

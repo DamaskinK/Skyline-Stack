@@ -49,7 +49,7 @@ import { sidewalkTex, STOREY_H } from './textures.js';
 import { BED_GRASS, BED_PAVED, BED_WALK } from './trams.js';
 import { beginCorridorFarCity } from './far-ring.js';
 import type { LevelAssets, Pt2 } from './types.js';
-import { drawRange } from './draw-ranges.js';
+import { drawRange, setFinaleRanges } from './draw-ranges.js';
 import { CityFurniture } from './city-furniture.js';
 import type { FurnitureFile } from './city-furniture.js';
 
@@ -120,6 +120,21 @@ function drape<M extends THREE.Material>(m: M, o: { ground: boolean; uv?: number
   if (o.fold) (m as unknown as { defaultAttributeValues: Record<string, number[]> }).defaultAttributeValues = { ...((m as unknown as { defaultAttributeValues?: Record<string, number[]> }).defaultAttributeValues ?? {}), aCtGrp: [0] };
   const key = m.customProgramCacheKey.bind(m);
   m.customProgramCacheKey = () => `${key()}|ct-${o.key}${o.fold ? '-fold' : ''}`;
+  return m;
+}
+/** S0040: the red cycle lanes lie in the mesh of the track beds (one draw call less for every chunk than a mesh of their own); under snow they are ploughed as the streets are (js/weather-look.ts,
+ *  mode `road`: wet and dark, a few slush patches), and the beds beside them stay white. */
+function ploughRed<M extends THREE.Material>(m: M): M {
+  const prev = m.onBeforeCompile;
+  m.onBeforeCompile = (sh, r) => {
+    prev?.call(m, sh, r);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <alphamap_fragment>', `#include <alphamap_fragment>
+      if (uSnow > 0.001 && vColor.r > 2.0 * vColor.g) {
+        vec2 ctQ = (uInvView * vec4(-vViewPosition, 1.0)).xz; float ctS = clamp(uSnow, 0.0, 1.0);
+        wxCov = ctS * 0.5 * smoothstep(0.72, 0.95, wxN(ctQ * 0.09) * 0.55 + wxN(ctQ * 0.35) * 0.45);
+        diffuseColor.rgb = mix(diffuse * vColor.rgb * (1.0 - 0.2 * uWet - 0.3 * ctS), vec3(0.68, 0.72, 0.79), wxCov);
+      }`);
+  };
   return m;
 }
 /** The far terrain and the river under a shown chunk are hidden (the chunk has its own ground and water); inside the plot square they stay. */
@@ -207,7 +222,7 @@ function setLongShadows(on: boolean): void {
 // ── materials: the near ring's, with the drape ──
 interface Mats {
   earth: THREE.Material; lawn: THREE.Material; court: THREE.Material; square: THREE.Material; setts: THREE.Material; water: THREE.Material; road: THREE.Material; lot: THREE.Material;
-  path: THREE.Material; bed: THREE.Material; bike: THREE.Material; mark: THREE.Material; facade: THREE.Material | null; tiles: THREE.Material; flats: THREE.Material;
+  path: THREE.Material; bed: THREE.Material; mark: THREE.Material; facade: THREE.Material | null; tiles: THREE.Material; flats: THREE.Material;
   groundLow: THREE.Material; streetsLow: THREE.Material; roofsLow: THREE.Material;
 }
 let mats: Mats | null = null;
@@ -223,8 +238,7 @@ function makeMats(kit: LevelAssets): Mats {
     road: drape(layerMat(null, 'road', { color: 0x2b2d31, ...surface('asphalt', 3, 0.9) }), { ground: true, uv: 9, key: 'road' }),
     lot: drape(layerMat(null, 'lot', { color: 0x2b2d31, ...surface('asphalt', 3, 0.9) }), { ground: true, uv: 9, key: 'lot' }),
     path: drape(layerMat(tile(sidewalkTex), 'path', { color: 0x9b968c, ...surface('cobble', 1.5, 1.1) }), { ground: true, uv: 3, key: 'path' }),
-    bed: drape(layerMat(null, 'bed', { vertexColors: true, roughness: 1 }), { ground: true, key: 'bed' }),
-    bike: drape(layerMat(null, 'bike', { vertexColors: true, roughness: 0.95 }), { ground: true, key: 'bike' }),       // S0040: a mesh of its own, ploughed under snow like the lanes of the near ring
+    bed: drape(ploughRed(layerMat(null, 'bed', { vertexColors: true, roughness: 1 })), { ground: true, key: 'bed' }),
     mark: drape(keepRailWidth(layerMat(null, 'mark', { vertexColors: true, roughness: 0.85 })), { ground: true, key: 'mark' }),
     facade: facade && drape(facade, { ground: false, key: 'facade', fold: settings.quality === 'low' }),
     tiles: drape(tileMaterial(kit) ?? new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, color: 0xb4573c }), { ground: false, key: 'tiles' }),
@@ -428,7 +442,7 @@ function* buildChunk(c: number, list: TileData[]): Generator<void, Chunk | null>
   let spent = 0, mark = performance.now();
   const pause = function* (): Generator<void> { if (over()) { spent += performance.now() - mark; yield; mark = performance.now(); } };
   const box = chunkBox(c), low = settings.quality === 'low';
-  const bike = new Builder(), court = new Builder(), courtLawn = new Builder(), earth = new Builder(), lawn = new Builder(), square = new Builder(), setts = new Builder(), water = new Builder(), road = new Builder(), lot = new Builder(), path = new Builder();
+  const court = new Builder(), courtLawn = new Builder(), earth = new Builder(), lawn = new Builder(), square = new Builder(), setts = new Builder(), water = new Builder(), road = new Builder(), lot = new Builder(), path = new Builder();
   const bed = new Builder(), mk = new Builder(), T = new Builder(), R = new Builder(), F = new FacadeBuilder();
   const plotOfF: number[] = [], plotOfT: number[] = [], plotOfR: number[] = [];       // [vertex start, end, mask] per house
   // the ground: a lattice on the slicing grid over the chunk, with a skirt 3 m down round its edge (the far terrain beside a hidden chunk never shows a slit);
@@ -488,7 +502,7 @@ function* buildChunk(c: number, list: TileData[]): Generator<void, Chunk | null>
     for (const r of t.over) ribbon(bed, P(r, 1), r[0] / q, LAYER.bed + 0.007, 3, BED_WALK);
     for (const r of t.bedFills) fillPoly(bed, P(r), LAYER.bed + 0.004, 3, UP, 0, BED_PAVED);
     for (const r of t.bikes) {
-      const p = P(r, 2), w = r[0] / q; strip(low ? bed : bike, p, w, LAYER.bike, BIKE);
+      const p = P(r, 2), w = r[0] / q; strip(bed, p, w, LAYER.bike, BIKE);
       if (!low && r[1] === 0) strip(mk, offsetLine(p, 0.8), 0.1, LAYER.mark, MARK);
     }
     yield* pause();
@@ -543,7 +557,7 @@ function* buildChunk(c: number, list: TileData[]): Generator<void, Chunk | null>
   add(sliced(court), M.court, 'ct-court', base); add(sliced(square), M.square, 'ct-square', base); add(sliced(setts), M.setts, 'ct-setts', base); add(sliced(water), M.water, 'ct-water', base); yield* pause();
   add(sliced(road), M.road, 'ct-road', base); yield* pause();
   add(sliced(lot), M.lot, 'ct-lot', base); add(sliced(path), M.path, 'ct-path', base); yield* pause();
-  add(sliced(bed), M.bed, 'ct-bed', base); add(sliced(bike), M.bike, 'ct-bike', base); yield* pause();
+  add(sliced(bed), M.bed, 'ct-bed', base); yield* pause();
   add(sliced(mk), M.mark, 'ct-mark', detail);
   { const last = detail[detail.length - 1]; if (last?.name === 'ct-mark') trackRailHeight(last); }
   yield* pause();
@@ -591,7 +605,7 @@ function setMask(): void {
 // new materials (the kit of the level changed): the built meshes take them by name
 function restyle(base: THREE.Mesh[], detail: THREE.Mesh[]): void {
   if (!mats) return;
-  const by: Record<string, THREE.Material | null> = { 'ct-ground': mats.groundLow, 'ct-streets': mats.streetsLow, 'ct-roofs': mats.roofsLow, 'ct-earth': mats.earth, 'ct-lawn': mats.lawn, 'ct-court': mats.court, 'ct-bike': mats.bike, 'ct-square': mats.square, 'ct-setts': mats.setts, 'ct-water': mats.water, 'ct-road': mats.road, 'ct-lot': mats.lot, 'ct-path': mats.path, 'ct-bed': mats.bed, 'ct-mark': mats.mark, 'ct-facades': mats.facade, 'ct-tiles': mats.tiles, 'ct-flats': mats.flats };
+  const by: Record<string, THREE.Material | null> = { 'ct-ground': mats.groundLow, 'ct-streets': mats.streetsLow, 'ct-roofs': mats.roofsLow, 'ct-earth': mats.earth, 'ct-lawn': mats.lawn, 'ct-court': mats.court, 'ct-square': mats.square, 'ct-setts': mats.setts, 'ct-water': mats.water, 'ct-road': mats.road, 'ct-lot': mats.lot, 'ct-path': mats.path, 'ct-bed': mats.bed, 'ct-mark': mats.mark, 'ct-facades': mats.facade, 'ct-tiles': mats.tiles, 'ct-flats': mats.flats };
   for (const m of [...base, ...detail]) { const x = by[m.name]; if (x) m.material = x; }
 }
 function disposeChunk(ch: Chunk): void {
@@ -677,12 +691,12 @@ export const CityTiles = {
   /** Every frame: a few milliseconds of building in the background (not while a flight or the finale runs), and which chunks show. */
   update(cam: THREE.Vector3, m: 'play' | 'flight' | 'finale', sight = 0): void {
     if (!root || !active) return;
-    mode = m;
+    mode = m; setFinaleRanges(m === 'finale');
     if ((m === 'finale') !== longShadows && settings.quality !== 'low') setLongShadows(m === 'finale');
     for (const w of warmed.splice(0)) { w.frustumCulled = true; w.visible = visibleNow(w); }
     if (m === 'play') step(CITY_TILES.budget);
     camCity.set(cam.x + off.x, cam.y, cam.z + off.z);
-    const R = farReach(drawRange('view'), drawRange('flightView'), sight), D = farReach(drawRange('detail'), drawRange('flightDetail'), sight);       // S0040: js/core/draw-range.ts
+    const R = farReach(drawRange('view'), drawRange('flightView'), sight), D = m === 'finale' ? drawRange('finaleDetail') : farReach(drawRange('detail'), drawRange('flightDetail'), sight);       // S0040: js/core/draw-range.ts
     let changed = false;
     for (const ch of chunks.values()) {
       const d = boxDist(chunkBox(ch.c), camCity.x, camCity.z), show = m === 'finale' || d < R, det = show && d < D;
@@ -690,7 +704,7 @@ export const CityTiles = {
       if (det !== ch.detailOn) { ch.detailOn = det; for (const x of ch.detail) x.visible = det; }
     }
     if (changed) { setMask(); for (const g of groups.values()) { const on = groupShown(g); setSpans(g); for (const x of g.meshes) if (!warmed.includes(x)) x.visible = on; } }
-    furniture?.update(camCity, (c) => !!chunks.get(c)?.shown, changed);
+    if (furniture) { const on = m !== 'finale'; if (furniture.group.visible !== on) { furniture.group.visible = on; changed = true; } if (on) furniture.update(camCity, (c) => !!chunks.get(c)?.shown, changed); }
     // upload: one mesh a frame drawn once wherever it is, so a chunk never uploads all its buffers in the frame it first shows
     if (m === 'play') for (let k = 0; k < 2 && warmQueue.length; k++) { const w = warmQueue.shift() as THREE.Mesh; if (!w.parent) continue; w.frustumCulled = false; w.visible = true; warmed.push(w); }
   },

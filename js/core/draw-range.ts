@@ -5,12 +5,13 @@ import type { PresetId } from './gfx.js';
 
 /** The rows of the table: the three presets, and `short`, the shortest draw distance of Custom graphics. */
 export type RangeLevel = PresetId | 'short';
-export type RangeKind = 'view' | 'detail' | 'flightView' | 'flightDetail' | 'tall' | 'small' | 'props' | 'shoppers' | 'kids' | 'lamps';
+export type RangeKind = 'view' | 'detail' | 'flightView' | 'flightDetail' | 'finaleDetail' | 'tall' | 'small' | 'props' | 'shoppers' | 'kids' | 'lamps';
 export const RANGES: Record<RangeKind, Record<RangeLevel, number>> = {
   view: { high: 1200, medium: 900, low: 650, short: 650 },               // the city tiles round the plot (streets, lawns, houses); beyond them the plain far city
   detail: { high: 1000, medium: 650, low: 0, short: 400 },               // their kerbs and paint
   flightView: { high: 1250, medium: 1050, low: 650, short: 800 },        // the same two in a flight between plots (S0028)
   flightDetail: { high: 1050, medium: 750, low: 0, short: 500 },
+  finaleDetail: { high: 400, medium: 380, low: 0, short: 380 },          // kerbs and paint in the finale: it shows every tile and every tower at once and stands at the limit of draw calls, so no furniture there either
   tall: { high: 1200, medium: 700, low: 0, short: 400 },                 // lamps, signals, shelters, kiosks, poles of the tiles
   small: { high: 700, medium: 400, low: 0, short: 220 },                 // benches, bins, bollards, bikes, planters, bushes of the tiles
   props: { high: 6000, medium: 2500, low: 340, short: 600 },             // benches, flower boxes, flags, bikes, bins on the plaza of Galeria: one draw call
