@@ -130,10 +130,10 @@ The frame loop is `frame()` in `js/main.ts`. It runs on `requestAnimationFrame`.
    5. Free camera on top (`FreeCam.update`, `FreeCam.apply`), then the near plane by the camera's height (`nearPlane`) and the city tiles
       in sight (`CityTiles.update`).
    6. `updateWorld(...)` in `world.ts`: sky colours, sun, fog, clouds, then `traffic.update(dt)` (cars, buses, trams, signals).
-   7. Lightning bolt, weather look (`updateLook`), music storm mix, `updateWeather` (rain), `updateSnowfall` (snow).
+   7. Lightning bolt, weather look (`updateLook`), music storm mix, lightning over the city (`updateLightning`), `updateAir` (rain, mist, sand, leaves, cloud shadows), `updateSnowfall` (snow).
    8. Weakest floor blinks red when stability is low. Vignette.
    9. `FX.update`, `People.update`, `Trams.update`, `StopLife.update`, `SiteLife.update` (life of the city).
-   10. `Sfx.ambience`, `Music.update`.
+   10. `Sfx.weather` (the sound of the weather), `Sfx.blizzard`, `Music.update`.
    11. `renderFrame()` (post-processing chain, `js/post.ts`), then `Stills.grab` and `game.ui.update`.
 
 Two more fixed clocks live inside the world:
@@ -391,7 +391,7 @@ Since S0009 02 every plot has the same distance, height and pitch; only the yaw 
 
 | File | What it does | Main exports | Used by |
 | --- | --- | --- | --- |
-| `fx.ts` | Particles (`FX`), weather particles, lightning, people who move into each new floor, and `People`: walkers, cyclists, dogs, crossing walkers, parked cars. | `FX`, `People`, `updateWeather`, `strikeBolt`, `makePerson`, `lifeCount` | main, game, level-scene, ui |
+| `fx.ts` | Particles (`FX`), the lightning that hits the tower, people who move into each new floor, and `People`: walkers, cyclists, dogs, crossing walkers, parked cars. | `FX`, `People`, `strikeBolt`, `makePerson`, `lifeCount` | main, game, level-scene, ui |
 | `people/figure.ts` | A low-poly person as one merged mesh; limbs swing in the vertex shader. | `buildFigure`, `makeFigureMaterial` | fx, passengers, landmarks/kulturpark |
 | `people/styles.ts` | Clothing styles per city (pure data). | `STYLES`, `styleFor`, `skinFor`, `dressForCold` | fx, passengers, figure |
 | `core/walker-steer.ts` | Steering of walkers: keep right, overtake, personal space. | `SteerNeighbor`, `SteerResult`, `LANE_OFFSET` | fx |
@@ -417,6 +417,11 @@ Since S0009 02 every plot has the same distance, height and pitch; only the yaw 
 | `storm-shader.ts` | Shared uniforms of the blizzard and the haze curtains added to every lit material and the sky. | `stormU`, `STORM_GLSL`, `patchStorm` | blizzard, weather-look, world, post, vegetation |
 | `core/cable-screen.ts` | Places a crane cable in pixels for High's anti-aliasing (`js/taa.ts`), which draws the cables over its accumulated picture; the hook and the carried block get their own motion there (`setMovers`). | `screenSegment` | taa |
 | `core/blizzard.ts` | Pure rules: how much snow falls per weather and mode (`SNOWFALL` in `config.ts`), the gust level, the state of the storm. | `snowGoal`, `gustLevel`, `stepStorm`, `roofEdges` | blizzard |
+| `weather-air.ts` | Everything the weather has in the air but snow, in one draw call moved on the GPU: rain near and far, splash rings on ground, tower and hanging block, sand, leaves, lines of the wind, halos and reflections of lamps and cars. A look only. Look per kind: `AIR` in `config.ts`. | `updateAir`, `airNow` | main, post |
+| `core/weather-air.ts` | Pure rules of it: how one weather blends into the next, how far the wind carried the drops, what shows at which wind and light. | `stepAir`, `airWind`, `airShows` | weather-air |
+| `air-shader.ts` | Added to every lit material and the sky: sheets of rain, banks of mist, drifting sand, cloud shadows on the city, rings and spray on wet ground, trees that bend. | `airU`, `AIR_GLSL`, `patchAir` | weather-air, weather-look, world, vegetation, lightning |
+| `lightning.ts`, `core/lightning.ts` | Strikes in the sky of a storm, their light on the scene, their thunder after the time the sound needs; the pure rules. | `updateLightning`; `nextStrike`, `boltLight`, `thunderDelay` | main |
+| `night-lights.ts` | The lamps and car lights near the camera, for halos. | `lampSpots`, `carSpots` | blizzard, weather-air |
 | `core/cloud-drift.ts` | How the clouds move with the wind without a jump. | `newDrift`, `stepDrift`, `edgeFade` | world |
 | `core/dayarc.ts` | Time of day as data: from start hour to end hour over the floors of a level. | `dayAt`, `arcProgress`, `DEFAULT_ARC` | main |
 | (inside `world.ts`) | Sky shader, sun, fog, clouds, night glow, hills; eases towards the weather's values. | `updateWorld`, `aimSun` | main |
@@ -450,7 +455,10 @@ Sky stars are not a separate file (the sky shader draws them). Do not confuse wi
 
 | File | What it does | Main exports | Used by |
 | --- | --- | --- | --- |
-| `audio.ts` | Sound effects: recorded files first, synthesised fallback; ambience (wind, rain, city loops). | `Sfx` | game, main, music, ui, story-ui |
+| `audio.ts` | Sound effects: recorded files first, synthesised fallback; the howl of the blizzard; hands the sound of the weather to `weather-sound.ts`. | `Sfx` | game, main, music, ui, story-ui |
+| `weather-sound.ts` | The sound of every weather: one source, filter and gain per layer into the sound-effects bus, made when first heard, asleep in silence; thunder near and far. Levels: `SOUND` in `config.ts`. | `WeatherSound` | audio |
+| `core/weather-sound.ts` | Pure rules: which layers a kind has, their loudness and filter from wind, gust, night and snow, the fade between kinds. | `stepSound`, `LAYERS`, `thunderFrom` | weather-sound, main |
+| `core/sound-bake.ts` | Computed loops without a seam (patter, drops, grains, drips, birds, cicadas, horn, noise), seeded; joins the ends of a recording. | `bake`, `BAKE`, `crossSeam` | weather-sound |
 | `music.ts` | Music director: menu, calm, streak, danger, dropout, win states; gap-free loops, storm low-pass, finale. | `Music`, `STATES` | game, main, story-ui |
 | `core/music-tracks.ts` | Tempo and key of each track (pure data). | `TRACKS`, `OWN_TRACKS`, `FALLBACK_TRACK` | music |
 
@@ -561,7 +569,7 @@ exact test content: not verified line by line). The state the walkers get at plo
    so lightning and earthquakes are in the code but do not happen in the game today).
 4. **Skin.** `Game.handle`: `weatherAhead` shows a warning card (`ui.weather(..., true)`), `weather` shows the change card and plays `Sfx.whoosh`.
 5. **Visuals each frame.** In `main.ts`: `ph = shownWeather(game.run.wx)`. `updateWorld` eases sky, sun, fog and cloud cover toward the new values
-   (`k = min(1, dt * 1.2)`). `updateLook` blends snow and wet looks. `updateWeather` (`fx.ts`) drives the rain, `updateSnowfall` (`blizzard.ts`) the snow.
+   (`k = min(1, dt * 1.2)`). `updateLook` blends snow and wet looks. `updateAir` (`weather-air.ts`) drives rain, mist, sand and cloud shadows, `updateSnowfall` (`blizzard.ts`) the snow, `Sfx.weather` the sound.
    `Music.setStorm` closes the music low-pass in storms. `CROWD_SHARE` lowers how many walkers stay out.
 6. **Debug.** `window.__weather.set(kind)` forces a weather for screenshots (`installWeatherPicker`).
 
@@ -720,6 +728,7 @@ Other scripts (by file header; one-off or topic checks, many named after tickets
 | `s16-corridor.mjs`, `s28-far.mjs`, `s28-rails.mjs` | City tiles on flights and in the finale; draw distance; rails that stay visible far away. |
 | `s26-burst.mjs`, `s26-attribute.mjs` | What flickers in the distance and which surface causes it. |
 | `s22-blizzard.mjs`, `s27-loaders.mjs` | The blizzard; the loading screens per season. |
+| `s36-weather.mjs`, `s36-sound.mjs` | Shots and frame times of every weather, day and night, game and free camera; the sound of every weather measured (loudness, spectrum, seams, fades, live game). |
 | `s24-pause-confirm.mjs` | The pause asks before Restart and Quit to menu throw a run away: mouse, keyboard, touch, Cancel, Esc, no block placed, pause opened again. |
 | `plot-run.mjs`, `newtown-run.mjs`, `district-life.mjs` | Scripted district runs, result screen, finished towers on the next plot. |
 | others (`s5-*`, `s6-*`, `*-shots.mjs`) | Screenshot and review tools for tickets. Not all are checks. |
@@ -783,6 +792,7 @@ have no ticket folder, their record is the commits. Everything below is merged i
 | S0029 | Even streets: one street surface for the plots and the city tiles, measured by tests. |
 | S0030 | Crane cables on High; texts of the plot loader. |
 | S0031 | Course documentation and this guide after S0026 to S0030. |
+| S0036 | Every weather reviewed: air, ground and light answer to the wind; a sound for every weather. |
 
 ---
 
