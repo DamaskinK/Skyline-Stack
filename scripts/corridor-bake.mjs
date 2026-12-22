@@ -155,7 +155,7 @@ export { LEVELS } from './js/levels.ts';`,
     t.kerbs = S.kerbs.filter(([x0, z0, x1, z1]) => own((x0 + x1) / 2, (z0 + z1) / 2)).flatMap(back);
     t.curbs = S.parkKerbs.flatMap(([x0, z0, x1, z1]) => { const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 3)), o = []; for (let k = 0; k < n; k++) { const c = [x0 + (x1 - x0) * k / n, z0 + (z1 - z0) * k / n, x0 + (x1 - x0) * (k + 1) / n, z0 + (z1 - z0) * (k + 1) / n]; if (own((c[0] + c[2]) / 2, (c[1] + c[3]) / 2)) o.push(...back(c)); } return o; });      // in 3 m pieces, each in the tile that holds its middle
     const paint = [], quad = (cx, cz, tx, tz, hl, hw) => { if (own(cx, cz)) paint.push(...back([cx, cz]), r2(tx * 1000) / 1000, r2(tz * 1000) / 1000, r2(hl), r2(hw)); };
-    for (const z of d.zebras) { const tx = Math.sin(z.rot), tz = Math.cos(z.rot), nx = -tz, nz = tx, n = Math.floor(z.w / 1.0); for (let k = 0; k < n; k++) { const o = (k - (n - 1) / 2) * 1.0; quad(z.x + nx * o, z.z + nz * o, tx, tz, 1.5, 0.25); } }
+    for (const z of d.zebras) { const tx = Math.sin(z.rot), tz = Math.cos(z.rot), nx = -tz, nz = tx, n = Math.floor(z.w + 1e-3); for (let k = 0; k < n; k++) { const o = (k - (n - 1) / 2) * 1.0; quad(z.x + nx * o, z.z + nz * o, tx, tz, 1.5, 0.25); } }
     for (const s of d.stopLines) { const tx = Math.sin(s.rot), tz = Math.cos(s.rot); quad(s.x + tz * s.w / 2, s.z - tx * s.w / 2, -tz, tx, s.w / 2, 0.2); }
     for (const [x0, z0, x1, z1] of d.dashes) { const l = Math.hypot(x1 - x0, z1 - z0) || 1; quad((x0 + x1) / 2, (z0 + z1) / 2, (x1 - x0) / l, (z1 - z0) / l, l / 2, 0.07); }
     for (const b of plan.roads?.bays ?? []) {      // the white lines of the parking bays (js/near-ring.ts)

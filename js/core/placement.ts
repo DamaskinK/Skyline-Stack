@@ -610,7 +610,7 @@ export function planNearRing(osm000: OsmExtract, opts: { towers?: Circle[]; land
   };
   const zebras = roads ? roads.crossings.filter((c) => c.kind === 'zebra') : [];
   for (const zb of zebras) {       // the plan's zebras stand where OSM has them: nothing is planned on them (they are not moved for a lamp or a lane)
-    const ring = boxRing(zb.x, zb.z, zb.w / 2, ZEBRA_DEPTH / 2, zb.rot);
+    const ring = boxRing(zb.x, zb.z, zb.w / 2 - (zb.line !== undefined ? 0.26 : 0), ZEBRA_DEPTH / 2, zb.rot);      // (a piece of a crossing line: its stripes, the next piece goes on after one gap)
     // the zebra lies on its own carriageway; where OSM puts the crossing at the corner of another carriageway its stripes may reach onto that one too (`reach` of the plan)
     const owns = [...roads!.carriageways[zb.cw].roads, ...(zb.reach ?? [])];
     plan.placed.push({ kind: 'zebra', x: zb.x, z: zb.z, rot: zb.rot, own: zb.road, owns, ring }); zebraRings.push(ring);
@@ -1412,19 +1412,31 @@ function planCrossWalkways(plan: Plan): void {
   };
   plan.crossings = planCrossWalks([...plan.detail.zebras, ...zebraPairs(plan.roads)].map(toKerb), (x, z) => ok(x, z) && !bed(x, z), bed, 160, 24, { over });
   // S0007 08: the walk lamps of a pair are timed for the whole way across, not for the one zebra of their arm
-  for (const c of plan.crossings) for (const l of plan.detail.lights) for (const a of l.arms) if (a.zx !== undefined && a.zz !== undefined && a.zw !== undefined && c.half > a.zw + 1 && onZebra(c, a.zx, a.zz)) a.walk = c.half;
+  // (S0040: the stripes of a crossing line are cut to whole ones, so the way over is a little longer than they are and the lamp must know it)
+  const lined = (x: number, z: number): boolean => !!plan.roads?.crossings.some((c) => c.line !== undefined && Math.hypot(c.x - x, c.z - z) < 0.3);
+  for (const c of plan.crossings) for (const l of plan.detail.lights) for (const a of l.arms) if (a.zx !== undefined && a.zz !== undefined && a.zw !== undefined && c.half > a.zw + (lined(a.zx, a.zz) ? 0.05 : 1) && onZebra(c, a.zx, a.zz)) a.walk = c.half;
 }
 /** Two zebras of a road plan that cross the two halves of a divided road in line (parallel streets, the near ends within a few metres of each other, side by side by less
  *  than their depth plus a metre, so that a line between them along the street runs over the stripes of both) as one zebra from the outer end of one to the outer end of the other; `ax, az`: the first zebra (its signal rules the crossing). */
 export function zebraPairs(roads: RoadPlan): { x: number; z: number; rot: number; w: number; ax: number; az: number }[] {
   const zs = roads.crossings.filter((c) => c.kind === 'zebra'), out: { x: number; z: number; rot: number; w: number; ax: number; az: number }[] = [];
   for (let i = 0; i < zs.length; i++) for (let k = i + 1; k < zs.length; k++) {
-    const A = zs[i], B = zs[k]; if (A.cw === B.cw || Math.abs(A.tx * B.tx + A.tz * B.tz) < 0.9) continue;
+    const A = zs[i], B = zs[k]; if (A.cw === B.cw || (A.line !== undefined && A.line === B.line) || Math.abs(A.tx * B.tx + A.tz * B.tz) < 0.9) continue;
     const ux = -A.tz, uz = A.tx, dx = B.x - A.x, dz = B.z - A.z, du = dx * ux + dz * uz, dt = dx * A.tx + dz * A.tz, reach = (A.w + B.w) / 2;
     if (Math.abs(du) < reach - 1.5 || Math.abs(du) > reach + 2.5 || Math.abs(dt) > ZEBRA_DEPTH - 0.4) continue;
     // the walkers' line runs straight across both, between the two zebras along the street (inside the stripes of each), from the outer end of one to the outer end of the other
     const sg = Math.sign(du), m = dt / 2, u0 = -sg * A.w / 2, u1 = du + sg * B.w / 2, uc = (u0 + u1) / 2;
     out.push({ x: A.x + A.tx * m + ux * uc, z: A.z + A.tz * m + uz * uc, rot: A.rot, w: Math.abs(u1 - u0), ax: A.x, az: A.z });
+  }
+  // S0040: the pieces of one crossing line are walked as one from kerb to kerb, up to an island wide enough to wait on
+  const lines = new Map<number, typeof zs>(); for (const c of zs) if (c.line !== undefined) lines.set(c.line, [...(lines.get(c.line) ?? []), c]);
+  for (const g of lines.values()) {
+    const A = g[0], ux = A.tz, uz = -A.tx, at = (c: { x: number; z: number }): number => (c.x - A.x) * ux + (c.z - A.z) * uz, run = g.slice().sort((p, q) => at(p) - at(q));
+    for (let i = 0; i < run.length;) {
+      let n = i; while (n + 1 < run.length && at(run[n + 1]) - run[n + 1].w / 2 - at(run[n]) - run[n].w / 2 <= 2.5) n++;
+      if (n > i) { const u0 = at(run[i]) - run[i].w / 2, u1 = at(run[n]) + run[n].w / 2, uc = (u0 + u1) / 2; out.push({ x: A.x + ux * uc, z: A.z + uz * uc, rot: A.rot, w: u1 - u0, ax: run[i].x, az: run[i].z }); }
+      i = n + 1;
+    }
   }
   return out;
 }

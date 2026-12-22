@@ -12,6 +12,7 @@ import type { Detail, Light } from './core/street-detail.js';
 import { platformRing } from './core/placement.js';
 import type { Plan } from './core/placement.js';
 import { pointInRing, pointLine } from './core/geometry2d.js';
+import { stripesOf } from './core/crossing-lines.js';
 import { aniso } from './aniso.js';
 import { xmasOn } from './christmas.js';
 
@@ -98,8 +99,8 @@ export function buildStreetDetail(plan: Plan, group: THREE.Group): DetailHandle 
   // paint
   const mark = new Builder();
   for (const z of d.zebras) {
-    const tx = Math.sin(z.rot), tz = Math.cos(z.rot), nx = -tz, nz = tx, n = Math.floor(z.w / 1.0);
-    for (let i = 0; i < n; i++) { const o = (i - (n - 1) / 2) * 1.0; paint(mark, z.x + nx * o, z.z + nz * o, tx, tz, 1.5, 0.25, LAYER.mark); }
+    const tx = Math.sin(z.rot), tz = Math.cos(z.rot), nx = -tz, nz = tx;
+    for (const o of stripesOf(z.w)) { paint(mark, z.x + nx * o, z.z + nz * o, tx, tz, 1.5, 0.25, LAYER.mark); }
   }
   // Continue zebra stripes cleanly across flush-adjacent paved tram tracks where OSM marks rail crossings in line with the road zebra (e.g. Aupark <-> Casino bus road).
   const osmCrossings = plan.osm.crossings ?? [];
@@ -112,15 +113,15 @@ export function buildStreetDetail(plan: Plan, group: THREE.Group): DetailHandle 
     const onPlat = (x: number, z: number): boolean => platRings.some((r) => pointInRing(r, x, z));
     const extPainted: [number, number][] = [];
     for (const z of d.zebras) {
-      const tx = Math.sin(z.rot), tz = Math.cos(z.rot), nx = -tz, nz = tx, n = Math.floor(z.w / 1.0);
+      const tx = Math.sin(z.rot), tz = Math.cos(z.rot), nx = -tz, nz = tx, n = stripesOf(z.w).length;
       const oStart = ((n - 1) / 2) * 1.0 + 1.0;
       for (const sg of [-1, 1] as const) {
         const hits = osmCrossings.map((c) => {
           const dx = c.p[0] - z.x, dz = c.p[1] - z.z;
           return { p: c.p, along: dx * tx + dz * tz, across: (dx * nx + dz * nz) * sg };
-        }).filter((h) => Math.abs(h.along) < 1.5 && h.across > z.w / 2 + 0.5 && h.across < z.w / 2 + 7.5 && plan.tramLines.some((r) => pointLine(h.p[0], h.p[1], r.p) < 1.2))
+        }).filter((h) => Math.abs(h.along) < 3 && h.across > z.w / 2 + 0.5 && h.across < z.w / 2 + 7.5 && plan.tramLines.some((r) => pointLine(h.p[0], h.p[1], r.p) < 1.2))
           .sort((a, b) => a.across - b.across);
-        if (!hits.length || hits[0].across - z.w / 2 > 2.4 || !nearPaved(hits[0].p[0], hits[0].p[1])) continue;
+        if (!hits.length || hits[0].across - z.w / 2 > 3 || !nearPaved(hits[0].p[0], hits[0].p[1])) continue;
         // Skip if a raised kerb sits between the carriageway edge and the first tram track (a curbed median, not a flush transit mall).
         const gapMidX = z.x + nx * sg * (z.w / 2 + 0.5), gapMidZ = z.z + nz * sg * (z.w / 2 + 0.5);
         if (kerbPts.some(([kx, kz]) => Math.hypot(kx - gapMidX, kz - gapMidZ) < 1.0)) continue;
