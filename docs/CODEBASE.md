@@ -162,7 +162,7 @@ When the player presses Play on a plot, `startGame()` in `js/ui.ts` does:
 
 1. `menuWorld.hold(true)` stops the menu cycling. `menuWorld.takeScene(...)` reuses the scene if the menu already built that plot.
 2. Shows the plot loader (`plotLoaderOn`), for story plots only: plot name, goal in floors, a blurred still of the plot in the season
-   about to load (`js/plot-stills.ts`; without one the plain card, in the Christmas season the drawn `loader-xmas.svg`), progress bar, hint.
+   about to load (`js/plot-stills.ts`; a plot not seen yet in this season has a shipped picture in `assets/ui/stills`; if that fails the plain card, in the Christmas season the drawn `loader-xmas.svg`), progress bar, hint.
    A custom run loads behind a plain fade and starts without a flight.
 3. `Game.loadPlot(cityId, plotId, onProgress, beforeApply)`:
    - `loadLevelAssets(cityId)` from `js/assets.ts` reads `assets/levels/<city>/manifest.json` and loads the files (GLB, HDRI, binary data).
@@ -245,7 +245,7 @@ Paths are relative to `js/`.
 | `assets.ts` | Loads a level's assets from its manifest (GLB with Draco, HDRI, textures, audio, JSON), with caching and progress. | `loadLevelAssets`, `loadPlotExtract`, `loadGltf`, `loadFreshGltf`, `loadManifest` | game, ui, menu-world, audio, birds, christmas |
 | `level-scene.ts` | Builds the scene of a loaded plot (section 3.3). | `applyLevelAssets`, `plotOffset`, `landmarkSpots`, `levelKit`, `level` | game, ui, menu-world, story-ui, district-towers |
 | `menu-world.ts` | The live 3D menu: plots take turns behind the menu, fade swaps, shader warm-up, boot. | `menuWorld` | main, ui |
-| `plot-stills.ts` | Small pictures of each plot for the plot loader, one per season (memory and localStorage). | `Stills` | main, ui, menu-world |
+| `plot-stills.ts` | Small pictures of each plot for the plot loader, one per season (memory and localStorage), else the shipped one (`scripts/plot-stills.mjs` makes them). | `Stills` | main, ui, menu-world |
 | `core/stars.ts` | Star rating of a run (1 reached, +1 at most one life lost, +1 at least 50 % perfect). NOT the stars in the sky. | `starsFor`, `PERFECT_SHARE`, `recordLevel`, `sanitize` | core/run, core/district, settings |
 | `core/district.ts` | District rules: plot requirements, residents per floor, view and skyline bonuses, totals, goal. | `resultCounts`, `plotStars`, `towerResidents`, `towerBonuses`, `districtTotals`, `nextPlot`, `goalReached` | game, district-map, district-towers, core/bot |
 | `core/district-progress.ts` | Saved progress per city and plot as pure functions. | `sanitizeDistrict`, `recordCityPlot`, `cityProgress`, `migrateFromLevels` | settings, game, ui, story-ui |
@@ -253,7 +253,7 @@ Paths are relative to `js/`.
 | `core/confirm.ts` | When the menus ask before something is lost: a run with floors, an unsaved Endless score, Custom graphics values. | `runAtStake`, `scoreAtStake`, `customAtStake` | ui |
 | `campaign.ts` | Which campaign this page runs: the normal one or Christmas Kosice. A switch is kept in `sessionStorage` and reloads the page. | `campaign`, `inXmasCampaign`, `switchCampaign`, `takeGo` | levels, settings, christmas, ui, story-ui, tutorial-ui |
 | `core/xmas-campaign.ts` | Rules of the Christmas campaign: targets 18/20/24/28/32, stricter stars, own storage keys, unlock after the epilogue. | `XMAS_TARGETS`, `UNLOCK_KEY`, `CampaignId` | levels, settings, campaign, ui |
-| `core/still-keys.ts` | Storage keys of the plot stills, one set per season. | `stillKey`, `staleStillKeys`, `stillAllowed` | plot-stills |
+| `core/still-keys.ts` | Storage keys of the plot stills, one set per season. | `stillKey`, `shippedStill`, `staleStillKeys`, `stillAllowed` | plot-stills |
 | `core/tower-shape.ts` | The tower a plot keeps: what the player really built in the best run, for the finished towers. | `shapeOf`, `sanitizeShape`, `floorLook` | game, district-towers, core/district-progress |
 | `core/bot.ts` | A seeded balance bot that plays a run through public input only. Tests only. | `playPlot`, `playDistrict`, `mulberry32` | balance tests |
 
@@ -669,7 +669,7 @@ used as a visual check (`docs/BRIEF.md`, S0007), never as data.
 - `assets/audio/music/*.mp3`: one track per plot plus menu, finale and Newtown (CC0), and four Christmas tracks (`xmas-*.mp3`; sources and licences in `CREDITS.md`).
   Two CC-BY tracks by Kevin MacLeod (`prague.mp3`, `tokyo.mp3`) lie there unused.
   `assets/audio/sfx/*.mp3`: drop, land, thunder, wind, rain, city loop. `assets/audio/SOURCES.md` lists sources.
-- `assets/kits/kaykit-city/`: bench, bush, streetlight (KayKit, CC0). `assets/ui/`: foreman portrait, menu picture and the winter loading picture.
+- `assets/kits/kaykit-city/`: bench, bush, streetlight (KayKit, CC0). `assets/ui/`: foreman portrait, menu picture, the winter loading picture and `stills/`, the pictures of all plots for the plot loader.
 
 ### 6.4 `CREDITS.md`
 

@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { stillKey, staleStillKeys, stillAllowed } from '../../js/core/still-keys.js';
+import { existsSync, readFileSync } from 'node:fs';
+import { LEVELS, NEWTOWN } from '../../js/levels.js';
+import { shippedStill, stillKey, staleStillKeys, stillAllowed } from '../../js/core/still-keys.js';
 import { parseFlag, xmasActive, sanitizeMode } from '../../js/core/christmas.js';
 import { campaignOf, CAMPAIGN_KEY } from '../../js/core/xmas-campaign.js';
 
@@ -11,6 +12,13 @@ describe('plot stills', () => {
   });
   it('keeps no snowbound picture as the normal one (a snow weather outside Christmas)', () => {
     expect(stillAllowed(false, 0.6)).toBe(false); expect(stillAllowed(false, 0)).toBe(true); expect(stillAllowed(true, 0.85)).toBe(true);
+  });
+});
+
+describe('shipped pictures (S0042)', () => {
+  it('has one of every plot for both seasons, so no plot loads without its place behind the text', () => {
+    const plots = [...LEVELS, NEWTOWN].flatMap((l) => l.district?.plots.map((p) => p.id) ?? []); expect(plots.length).toBe(10);
+    for (const id of plots) for (const xmas of [true, false]) expect(existsSync(shippedStill(id, xmas)), shippedStill(id, xmas)).toBe(true);
   });
 });
 

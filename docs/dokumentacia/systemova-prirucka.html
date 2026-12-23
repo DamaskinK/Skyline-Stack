@@ -350,29 +350,29 @@ vypočíta raz <code>js/core/sound-bake.ts</code> generátorom s pevným semenom
 a slučka nemá počuteľný šev. Zdroj beží, iba kým je vrstva počuteľná. Hlasitosti a filtre sa prepočítavajú 15-krát za sekundu z rýchlosti vetra <i>v</i> na ukazovateli hry. Sila vetra <i>s</i>, hlasitosť vrstvy <i>L</i>
 a frekvencia jej filtra <i>f</i><sub>L</sub> sú:</p>
 <div class="formula">x = v / (3,5 · (v<sub>0</sub> + v<sub>g</sub>)); &nbsp;&nbsp; s = x pre x ≤ 1, &nbsp; inak &nbsp; s = 1 + 0,35 · (1 − exp(−(x − 1)/0,8))<span class="n">(23)</span><br>
-L = L<sub>0</sub> + (L<sub>1</sub> − L<sub>0</sub>) · s<sup>p</sup><span class="n">(24)</span><br>
+L = g · (L<sub>0</sub> + (L<sub>1</sub> − L<sub>0</sub>) · s<sup>p</sup>)<span class="n">(24)</span><br>
 f<sub>L</sub> = f<sub>0</sub> + k<sub>L</sub> · min(45; v)<span class="n">(25)</span></div>
-<p>kde <i>v</i><sub>0</sub> a <i>v</i><sub>g</sub> sú základný vietor a nárazy daného počasia (rovnica&nbsp;3), 3,5 je prevod na m/s zobrazené v hre, <i>L</i><sub>0</sub> a <i>L</i><sub>1</sub> hlasitosť vrstvy v bezvetrí a pri plnom náraze
-a <i>p</i> = 1; pri hvizde a zrnkách piesku <i>p</i> = 2, takže zaznejú až pri náraze. Napríklad filter hvizdu má <i>f</i><sub>0</sub> = 430 Hz a <i>k</i><sub>L</sub> = 34 Hz na m/s, takže tón s vetrom stúpa.
+<p>kde <i>v</i><sub>0</sub> a <i>v</i><sub>g</sub> sú základný vietor a nárazy daného počasia (rovnica&nbsp;3), 3,5 je prevod na m/s zobrazené v hre, <i>L</i><sub>0</sub> a <i>L</i><sub>1</sub> hlasitosť vrstvy v bezvetrí a pri plnom náraze,
+<i>g</i> zosilnenie celého počasia (<code>SOUND.loud</code>, napr. 3,8 pre dážď a 1 pre snehovú búrku) a <i>p</i> = 1; pri hvizde a zrnkách piesku <i>p</i> = 2, takže zaznejú až pri náraze. Napríklad filter hvizdu má <i>f</i><sub>0</sub> = 430 Hz a <i>k</i><sub>L</sub> = 34 Hz na m/s, takže tón s vetrom stúpa.
 Vtáky spievajú iba cez deň a ruch mesta v noci zoslabne. Jedno počasie prejde do druhého za 4 s, pauza zvuk stíši za 0,6 s.
 Snehová búrka má navyše kvílenie syntetizované zo šumu troma pásmovými priepusťami (hlboký tón, hvizd a šum zŕn), ktorých frekvencia aj hlasitosť rastie s nárazom.
 Hrom je nahrávka: vzdialený hrom je tichší, nabieha pomalšie a dolná priepusť mu uberie výšky (od 6500 Hz nad vežou po 260 Hz na okraji mesta).</p>
 <p>Hlasitosť sa merala skriptom <code>tests/browser/s36-sound.mjs</code> cez <code>OfflineAudioContext</code>: 22 s každého počasia cez deň, na zbernici efektov pred nastavením hlasitosti (tab.&nbsp;3).
-Pri predvolených hlasitostiach vychádza pokojná hudba na −54 dBA, väčšina druhov počasia na −53 až −58 dBA, búrka na −47,5 dBA a snehová búrka na −37 dBA.</p>
+Pri predvolených hlasitostiach vychádza pokojná hudba na −54 dBA, pri sérii dopadov Perfect na −48 dBA, pokojné druhy počasia na −47 až −51 dBA, dážď na −42 dBA, búrka na −38 dBA a snehová búrka na −37 dBA.</p>
 <table>
   <caption>Tab.&nbsp;3 Vrstvy zvuku počasia a nameraná hlasitosť</caption>
   <tr><th style="width:17%">Počasie</th><th>Vrstvy</th><th style="width:13%">RMS [dB]</th><th style="width:13%">[dBA]</th></tr>
-  <tr><td>Clear</td><td>mesto, vtáky, vánok</td><td>−46,0</td><td>−48,9</td></tr>
-  <tr><td>Partly cloudy</td><td>vánok, mesto, vtáky</td><td>−48,9</td><td>−51,7</td></tr>
-  <tr><td>Overcast</td><td>hlboký vietor, vietor, tlmené mesto</td><td>−42,7</td><td>−53,3</td></tr>
-  <tr><td>Drizzle</td><td>jemné kvapky, hlboký vietor, tlmené mesto</td><td>−49,8</td><td>−49,9</td></tr>
-  <tr><td>Rain</td><td>dážď, údery kvapiek, hlboký vietor</td><td>−48,8</td><td>−49,2</td></tr>
-  <tr><td>Storm</td><td>dážď, údery kvapiek, hlboký vietor, hvizd, vietor, hrom</td><td>−37,6</td><td>−43,0</td></tr>
-  <tr><td>Fog</td><td>tlmené mesto, kvapkanie, vzdialená lokomotíva, hlboký vietor</td><td>−45,6</td><td>−49,6</td></tr>
-  <tr><td>Snow</td><td>kvílenie búrky, tichý šum snehu, vietor</td><td>−30,9</td><td>−32,2</td></tr>
-  <tr><td>Typhoon</td><td>hlboký vietor, hvizd, dážď, sykot</td><td>−34,5</td><td>−39,8</td></tr>
-  <tr><td>Heat haze</td><td>cikády, mesto, vánok</td><td>−50,6</td><td>−50,6</td></tr>
-  <tr><td>Sandstorm</td><td>sykot, zrnká piesku, hlboký vietor, hvizd</td><td>−43,3</td><td>−44,3</td></tr>
+  <tr><td>Clear</td><td>mesto, vtáky, vánok</td><td>−42,0</td><td>−44,8</td></tr>
+  <tr><td>Partly cloudy</td><td>vánok, mesto, vtáky</td><td>−42,9</td><td>−45,7</td></tr>
+  <tr><td>Overcast</td><td>hlboký vietor, vietor, tlmené mesto</td><td>−35,9</td><td>−46,5</td></tr>
+  <tr><td>Drizzle</td><td>jemné kvapky, hlboký vietor, tlmené mesto</td><td>−42,9</td><td>−43,0</td></tr>
+  <tr><td>Rain</td><td>dážď, údery kvapiek, hlboký vietor</td><td>−37,2</td><td>−37,6</td></tr>
+  <tr><td>Storm</td><td>dážď, údery kvapiek, hlboký vietor, hvizd, vietor, hrom</td><td>−28,1</td><td>−33,5</td></tr>
+  <tr><td>Fog</td><td>tlmené mesto, kvapkanie, vzdialená lokomotíva, hlboký vietor</td><td>−38,7</td><td>−42,7</td></tr>
+  <tr><td>Snow</td><td>kvílenie búrky, tichý šum snehu, vietor</td><td>−30,8</td><td>−32,1</td></tr>
+  <tr><td>Typhoon</td><td>hlboký vietor, hvizd, dážď, sykot</td><td>−27,7</td><td>−32,9</td></tr>
+  <tr><td>Heat haze</td><td>cikády, mesto, vánok</td><td>−45,5</td><td>−45,5</td></tr>
+  <tr><td>Sandstorm</td><td>sykot, zrnká piesku, hlboký vietor, hvizd</td><td>−34,3</td><td>−35,3</td></tr>
 </table>
 
 <h3>3.1.11. Jazyky rozhrania</h3>
@@ -592,7 +592,7 @@ Opis usporiadania a výpis kľúčových modulov obsahuje tretia časť dokument
   <tr><td><code>js/landmarks/</code></td><td>umiestnenie modelov pamiatok a budov</td></tr>
   <tr><td><code>vendor/</code></td><td>Three.js r160, doplnky a dekodér Draco (nemenené cudzie zdroje)</td></tr>
   <tr><td><code>scripts/</code></td><td>príprava údajov mesta, vývojový server, nasadenie, dokumentácia; <code>scripts/blender/</code> modely (Python)</td></tr>
-  <tr><td><code>tests/core/</code></td><td>97 súborov testov jadra (Vitest), spolu 1133 testov</td></tr>
+  <tr><td><code>tests/core/</code></td><td>97 súborov testov jadra (Vitest), spolu 1134 testov</td></tr>
   <tr><td><code>tests/browser/</code></td><td>kontroly hry v prehliadači (Playwright), hlavná je <code>check.mjs</code></td></tr>
   <tr><td><code>build.mjs</code>, <code>tsconfig.json</code>, <code>vitest.config.mjs</code></td><td>zostavenie, nastavenie prekladača a testov</td></tr>
 </table>
@@ -675,7 +675,7 @@ V kontrole dopravy (<code>s6-34-traffic-soak.mjs</code>) sa na kvalite High ani 
       a započítava aj obyčajné obrysy predmetov (v preverených pohľadoch 60 až 88 % nájdených pixelov). Limit sa nezvýšil a kontrola zostáva neúspešná.</li>
   <li>Doprava sa na rušných parcelách občas zdrží: na parcelách Business centre a Južná trieda stálo v 8 a v 5 zo 120 desaťminútových simulácií niektoré vozidlo 120 s alebo dlhšie.
       Test <code>tests/core/road-transit.test.ts</code> preto beží s pevnými semenami 1 až 10 a dovolí to najviac v dvoch z nich.</li>
-  <li>Zvuky počasia boli overené meraním (hlasitosť, spektrum, švy slučiek), nikto ich však zatiaľ neposúdil sluchom.</li>
+  <li>Zvuky počasia boli overené meraním (hlasitosť, spektrum, švy slučiek), sluchom ich hodnotil iba autor.</li>
   <li>Slovenské a ruské texty kontrolujú automatické testy (úplnosť, čísla, znaky, miesto na obrazovke); jazykovú korektúru zatiaľ nikto neurobil.</li>
   <li>Nápisy na modeloch v meste a manifest webovej aplikácie sú iba po anglicky.</li>
   <li>Program nemá vlastné hlásenie pre prehliadač bez WebGL 2.</li>

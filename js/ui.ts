@@ -347,7 +347,7 @@ export function createUI(game: Game): GameUi {
   async function plMessage(text: string, ms: number): Promise<void> { window.clearInterval(plTimer); plHint(text); await new Promise((r) => setTimeout(r, ms)); plTips(); }
   async function plotLoaderOn(cityId: string, plot: Plot): Promise<void> {
     const city = cityById(cityId) as Level, plots = (city.district as District).plots;
-    const xmas = xmasWouldBe(settings.xmas), still = Stills.get(plot.id, xmas);   // S0027: the season of the scene about to load
+    const xmas = xmasWouldBe(settings.xmas), still = await Stills.picture(plot.id, xmas);   // S0027: the season of the scene about to load
     document.body.classList.toggle('xmas', xmas);
     $('#plKicker').textContent = `${cityName(city)} · ${S.introPlot(city.fictional ? S.madeUpCity : countryName(city), plots.indexOf(plot) + 1, plots.length)}`;
     $('#plName').textContent = plotName(plot); $('#plGoal').textContent = S.plotLoadGoal(plot.target);
@@ -389,7 +389,8 @@ export function createUI(game: Game): GameUi {
     if (real && flight.path.length) await CityTiles.ensure(CityTiles.need(flight.path.map((q) => ({ x: q[0], z: q[2] }))), (p) => plProgress(0.88 + 0.1 * p));
     return new Promise((resolve) => {
       const subHook = story.beginFlight(cityId, plot.id, flight.shots);
-      const done = (): void => { if (!game.intro) return; game.intro = null; $('#introPoi').classList.remove('on'); story.endFlight(); Stills.request(plot.id); resolve(); };   // the last frame of the flight is the still of the plot for the next loader
+      // the last frame of the flight is the still of the plot for the next loader; a skipped flight ends somewhere over the city, so it leaves none (S0042)
+      const done = (): void => { if (!game.intro) return; const whole = game.intro.t >= game.intro.dur - 0.2; game.intro = null; $('#introPoi').classList.remove('on'); story.endFlight(); if (whole) Stills.request(plot.id); resolve(); };
       const poiBar = $('#introPoi');
       // the lower bar names the street or point of interest the camera is passing (the same hook carries the story lines of ticket 08)
       const onShot = (shot: ShotInfo, index: number): void => {
