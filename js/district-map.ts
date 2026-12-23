@@ -3,11 +3,13 @@
 // Plot positions come from the plot data (lat/lon, or x/z metres for Newtown); nothing is placed by hand.
 import { S } from './strings.js';
 import { cityById } from './levels.js';
-import { loadDistrictProgress } from './settings.js';
+import { loadDistrictProgress, settings } from './settings.js';
 import { cityProgress } from './core/district-progress.js';
 import { isPlotOpen, nextPlot, plotOf, plotBonuses, plotResidents, districtTotals, RESIDENTS_PER_FLOOR, DEFAULT_RESIDENTS_PER_FLOOR,
   VIEW_BONUS, VIEW_MIN_FLOORS, SKYLINE_BONUS, SKYLINE_MIN_DIFF, SKYLINE_RADIUS_M } from './core/district.js';
 import { pixelIcon, starIcon } from './pixel-icons.js';
+import { Stills } from './plot-stills.js';
+import { xmasWouldBe } from './christmas.js';
 import type { District, GridXZ, Level, Plot, PlotStates, PlotState } from './types.js';
 
 const esc = (s: unknown): string => String(s).replace(/[<>&"]/g, '');
@@ -62,6 +64,7 @@ export function createDistrictMap({ onPlay, onBack }: DistrictMapHandlers): Dist
     const city = cityById(id) as Level, d = city.district as District;
     const progress = cityProgress(loadDistrictProgress(), id), plots = progress.plots;
     const tot = districtTotals(d, plots), next = nextPlot(d, plots);
+    Stills.warm(d.plots.filter((p) => isPlotOpen(d, plots, p.id)).map((p) => p.id), xmasWouldBe(settings.xmas));   // S0044: ready before Play is pressed
     if (focusNext && next) selected = next.id;
     if (!selected || !d.plots.some((p) => p.id === selected)) selected = (next || d.plots[d.plots.length - 1]).id;
     const playable = !!city.built;

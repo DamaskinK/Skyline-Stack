@@ -339,7 +339,7 @@ export function createUI(game: Game): GameUi {
   // The plot loader (S0006 22): between "Next plot" or the map's Play and the flight, instead of the plain dark veil. Plot name, city, plot number, goal, a blurred still of the plot
   // (js/plot-stills.ts), a progress bar and a hint, in the style of the boot loader (#plotLoader in index.html, css/style.css).
   const $pl = $('#plotLoader'), $plStill = $('#plStill'), $plFill = ($pl.querySelector('.bar i') as HTMLElement), $plBar = $pl.querySelector('.bar') as HTMLElement, $plHint = $('#plHint');
-  let plTimer = 0, plShown = 0, plHideAt = 0, plTip = 0;
+  let plTimer = 0, plShown = 0, plHideAt = 0, plTip = 0, plOpened = 0;
   const plProgress = (p: number): void => { plShown = Math.max(plShown, p); $plFill.style.width = `${(plShown * 100).toFixed(0)}%`; $plBar.setAttribute('aria-valuenow', String(Math.round(plShown * 100))); };
   const plHint = (text: string): void => { $plHint.textContent = text; };
   const plTips = (): void => { window.clearInterval(plTimer); plTimer = window.setInterval(() => { plTip = (plTip + 1) % S.bootHints.length; plHint(S.bootHints[plTip]); }, 2600); };
@@ -351,7 +351,9 @@ export function createUI(game: Game): GameUi {
     document.body.classList.toggle('xmas', xmas);
     $('#plKicker').textContent = `${cityName(city)} · ${S.introPlot(city.fictional ? S.madeUpCity : countryName(city), plots.indexOf(plot) + 1, plots.length)}`;
     $('#plName').textContent = plotName(plot); $('#plGoal').textContent = S.plotLoadGoal(plot.target);
-    $plStill.style.backgroundImage = still ? `url(${still})` : ''; $plStill.classList.toggle('has', !!still);
+    const show = (url: string | null, late: boolean): void => { $plStill.style.backgroundImage = url ? `url(${url})` : ''; $plStill.classList.toggle('has', !!url); $plStill.classList.toggle('late', late); };
+    const opened = ++plOpened; show(still, false);
+    if (!still) void Stills.shipped(plot.id, xmas).then((url) => { if (url && opened === plOpened && !$pl.hidden) show(url, true); });   // S0044: a slow network: the picture fades in when it comes
     plShown = 0; plProgress(0); plHint(S.plotLoadSteps[0]);
     plTip = Math.floor(Math.random() * S.bootHints.length); plTips();
     window.clearTimeout(plHideAt); $pl.hidden = false; $pl.classList.remove('off'); void $pl.offsetWidth; $pl.classList.add('on');
