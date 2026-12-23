@@ -1,5 +1,5 @@
 /* Print style of the semester-project documentation (S0018). A4, one title page without a number, then numbered pages.
-   Rendered to PDF by scripts/build-docs.mjs (Chrome, CSS page-margin boxes). */
+   Preview of the texts in a browser; scripts/build-docs.mjs measures pictures and columns with it and has its own styles for Word. */
 @page {
   size: A4;
   margin: 24mm 22mm 22mm 25mm;
@@ -19,7 +19,7 @@ body { margin: 0; }
 .doctitle { string-set: doctitle content(); display: none; }
 
 /* ── title page in the form of the instructions' sample ── */
-.title-page { height: 257mm; box-sizing: border-box; border: 0.6pt solid #222; padding: 14mm 16mm 12mm; display: flex; flex-direction: column; text-align: center; break-after: page; }
+.title-page { height: 257mm; box-sizing: border-box; padding: 8mm 5mm; display: flex; flex-direction: column; text-align: center; break-after: page; }
 .title-page .school { font-size: 11pt; line-height: 1.5; }
 .title-page p { text-align: center; hyphens: none; }
 .title-page .middle { flex: 1; display: flex; flex-direction: column; justify-content: center; }

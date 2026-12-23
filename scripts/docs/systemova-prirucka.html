@@ -15,8 +15,8 @@
     <p class="kind">Systémová príručka</p>
   </div>
   <div class="foot">
-    <span>Šk. rok: 2026/2027</span><span></span><span class="k">Autor:</span><span>Kostiantyn Damaskin</span>
-    <span>Meno učiteľa: [doplniť meno vyučujúceho]</span><span></span><span></span><span></span>
+    <span>Šk. rok: 2026/2027</span><span></span><span class="k">Autor:</span><span>Bc. Kostiantyn Damaskin</span>
+    <span>Meno učiteľa: Ing. Damian Chmura</span><span></span><span></span><span></span>
   </div>
 </section>
 
@@ -609,8 +609,9 @@ Opis usporiadania a výpis kľúčových modulov obsahuje tretia časť dokument
   <tr><td>TypeScript [22]</td><td>^7.0.2</td><td>typová kontrola (<code>tsc --noEmit</code>, prísny režim)</td></tr>
   <tr><td>esbuild [23]</td><td>^0.24.0</td><td>preklad TypeScriptu a zostavenie jedného súboru <code>game.js</code></td></tr>
   <tr><td>Vitest [24]</td><td>^2.1.9</td><td>testy jadra</td></tr>
-  <tr><td>Playwright [25]</td><td>^1.65.1</td><td>kontroly v prehliadači, tvorba PDF dokumentácie</td></tr>
-  <tr><td>Google Chrome</td><td>overené so 159</td><td>prehliadač pre kontroly a PDF</td></tr>
+  <tr><td>Playwright [25]</td><td>^1.65.1</td><td>kontroly v prehliadači, tvorba dokumentácie</td></tr>
+  <tr><td>Google Chrome</td><td>overené so 159</td><td>prehliadač pre kontroly</td></tr>
+  <tr><td>Microsoft Word</td><td>overené so 16.118</td><td>iba pri tvorbe tejto dokumentácie (obsah, PDF)</td></tr>
   <tr><td>Blender [26]</td><td style="white-space:nowrap">5.3 (ADR 0003)</td><td>iba pri zmene 3D modelov; hotové modely sú súčasťou repozitára</td></tr>
 </table>
 
@@ -624,7 +625,7 @@ npm run build          zostavenie do adresára dist/
 npm run preview        server nad dist/ na http://localhost:8001
 npm run check          kontroly v prehliadači (vyžadujú bežiaci server)
 npm run deploy         zostavenie a nasadenie na Vercel (po jednorazovom npx vercel login)
-npm run docs:pdf       vytvorenie PDF tejto dokumentácie</pre>
+npm run docs           vytvorenie tejto dokumentácie (Word, PDF)</pre>
 <p>Pri zostavení (<code>build.mjs</code>) esbuild zviaže <code>js/main.ts</code> so všetkými modulmi a knižnicou Three.js do jedného minifikovaného
 súboru <code>dist/game.js</code> (formát ES modul, cieľ ES2020), skopíruje štýl, údaje a dekodér Draco, upraví <code>index.html</code> a zapíše
 service worker s číslom zostavenia. Adresár <code>dist/</code> je statická stránka, ktorú môže poskytovať ľubovoľný webový server.</p>
@@ -729,8 +730,8 @@ V kontrole dopravy (<code>s6-34-traffic-soak.mjs</code>) sa na kvalite High ani 
 <!-- ═══════════════════════════════ 8 ═══════════════════════════════ -->
 <h1>8. Zoznam príloh</h1>
 <ul>
-  <li>Príloha A – Používateľská príručka (<code>docs/dokumentacia/pouzivatelska-prirucka.pdf</code>)</li>
-  <li>Príloha B – Zdrojové texty (<code>docs/dokumentacia/zdrojove-texty.pdf</code>)</li>
+  <li>Príloha A – Používateľská príručka (<code>docs/dokumentacia/pouzivatelska-prirucka.docx</code>, <code>.pdf</code>)</li>
+  <li>Príloha B – Zdrojové texty (<code>docs/dokumentacia/zdrojove-texty.docx</code>, <code>.pdf</code>)</li>
   <li>Príloha C – elektronická verzia projektu: repozitár so zdrojovými textami, údajmi, testami a dokumentáciou</li>
   <li>Príloha D – zverejnená verzia hry: https://skyline-stack-mocha.vercel.app</li>
 </ul>

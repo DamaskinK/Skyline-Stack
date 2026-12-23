@@ -1,4 +1,4 @@
-// S0018 01: screenshots for the semester-project documentation (docs/dokumentacia/img/), taken from the running game.
+// S0018 01: screenshots for the semester-project documentation (scripts/docs/img/), taken from the running game.
 // Each scene starts a fresh page with its own saved state, so the scenes can be run one at a time.
 //   node tests/browser/s18-doc-shots.mjs [menus|languages|xmas|story|play|result|weather|custom|finale|errors|quality|all] [--app URL] [--out dir]
 // Needs the game served (node scripts/serve.mjs . 8056). Uses the system Chrome with the Metal ANGLE backend (real GPU), High quality, 1280x720.
@@ -8,7 +8,7 @@ import { join } from 'node:path';
 
 const args = process.argv.slice(2), opt = (k, d) => { const i = args.indexOf(`--${k}`); return i >= 0 ? args[i + 1] : d; };
 const scene = args[0] && !args[0].startsWith('--') ? args[0] : 'all';
-const app = opt('app', 'http://localhost:8056'), out = opt('out', 'docs/dokumentacia/img');
+const app = opt('app', 'http://localhost:8056'), out = opt('out', 'scripts/docs/img');
 mkdirSync(out, { recursive: true });
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-gl=angle', '--use-angle=metal', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required', '--mute-audio'] });
 const fails = [];
