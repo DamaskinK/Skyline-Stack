@@ -98,8 +98,8 @@ ${rest.map(node).join('\n')}
   const m = (id, x, y, t, kind, w = 140, h = 44) => ({ id, x, y, w, h, t, kind, size: 12 });
   diagram('d-modules.svg', 960, 640, [
     { shape: 'lane', x: 480, y: 80, w: 940, h: 104, t: 'Vstup a rozhranie (DOM)', fill: '#fbf8ff' },
-    { shape: 'lane', x: 480, y: 250, w: 940, h: 222, t: 'Adaptér a vykresľovanie (Three.js)', fill: '#f7f9ff' },
-    { shape: 'lane', x: 480, y: 432, w: 940, h: 124, t: 'Čisté jadro (bez Three.js a DOM, testované vo Vitest)', fill: '#eef5ff' },
+    { shape: 'lane', x: 480, y: 250, w: 940, h: 222, t: 'Adaptér a vykresľovanie', fill: '#f7f9ff' },
+    { shape: 'lane', x: 480, y: 432, w: 940, h: 124, t: 'Čisté jadro', fill: '#eef5ff' },
     { shape: 'lane', x: 480, y: 573, w: 940, h: 120, t: 'Údaje, knižnice a testy', fill: '#f5fbf7' },
     m('index', 100, 90, 'index.html\n(obrazovky, HUD)', 'skin'), m('main', 300, 90, 'main.ts\nslučka snímok', 'skin'),
     m('ui', 500, 90, 'ui.ts\nmenu, vstup', 'skin'), m('story', 700, 90, 'story-ui.ts,\ntutorial-ui.ts', 'skin'), m('strings', 880, 90, 'strings.ts, lang/*\ntexty v 3 jazykoch', 'skin', 126),
@@ -141,28 +141,28 @@ diagram('d-loop.svg', 760, 760, [
 ]);
 
 // ─── 4. one physics step of the run ───
-diagram('d-physics.svg', 760, 900, [
-  { id: 's', shape: 'round', x: 260, y: 36, w: 200, t: 'Run.step(dt)' },
-  { id: 'w', x: 260, y: 105, w: 330, t: 'počasie poschodia: weatherAt(n);\nvietor windAt(t, n) = rýchlosť·(cos a, sin a)' },
-  { id: 'hk', x: 260, y: 180, w: 330, t: 'hák: hookAt(t, n) – kyvadlo + náklon vetra\n(obmedzený capLean, Steady tlmí)' },
-  { id: 'b', shape: 'diamond', x: 260, y: 262, w: 200, h: 64, t: 'stav bloku?' },
-  { id: 'hang', x: 590, y: 262, w: 200, t: 'hang: blok visí na háku' },
-  { id: 'fly', x: 260, y: 350, w: 330, t: 'fall: Tower.fly – gravitácia G = 30,\nunášanie vetrom, test dopadu' },
-  { id: 'res', shape: 'diamond', x: 260, y: 440, w: 220, h: 70, t: 'výsledok letu?' },
-  { id: 'miss', x: 600, y: 440, w: 210, t: 'miss → strata života' },
-  { id: 'j', x: 260, y: 530, w: 340, t: 'offset = max(|dx|, |dz|) / W → Perfect ≤ 8 %,\nGood ≤ 25 %, Risky ≤ 50 %, inak skĺznutie' },
-  { id: 'pl', x: 260, y: 610, w: 340, t: 'Tower.place: nové poschodie, impulz kývania\n(Perfect: vycentrovanie, tlmenie 0,85)' },
-  { id: 'sw', x: 260, y: 690, w: 340, t: 'Tower.step: tlmený oscilátor (polo-implicitný\nEuler), zemetrasenie, kotva' },
-  { id: 'cc', shape: 'diamond', x: 260, y: 780, w: 260, h: 74, t: 'r > 1 dlhšie\nako 0,3 s?' },
-  { id: 'col', x: 600, y: 780, w: 210, t: 'collapse: horné poschodia\npadajú, settle(), −1 život' },
-  { id: 'e', shape: 'round', x: 260, y: 870, w: 200, h: 34, t: 'udalosti → drain()' },
+diagram('d-physics.svg', 950, 550, [
+  { id: 's', shape: 'round', x: 215, y: 24, w: 200, h: 34, t: 'Run.step(dt)' },
+  { id: 'w', x: 215, y: 82, w: 330, t: 'počasie poschodia: weatherAt(n);\nvietor windAt(t, n) = rýchlosť·(cos a, sin a)' },
+  { id: 'hk', x: 215, y: 144, w: 330, t: 'hák: hookAt(t, n) – kyvadlo + náklon vetra\n(obmedzený capLean, Steady tlmí)' },
+  { id: 'b', shape: 'diamond', x: 215, y: 215, w: 200, h: 60, t: 'stav bloku?' },
+  { id: 'hang', x: 482, y: 215, w: 160, t: 'hang: blok visí\nna háku' },
+  { id: 'fly', x: 215, y: 290, w: 330, t: 'fall: Tower.fly – gravitácia G = 30,\nunášanie vetrom, test dopadu' },
+  { id: 'res', shape: 'diamond', x: 215, y: 367, w: 200, h: 66, t: 'výsledok letu?' },
+  { id: 'miss', x: 482, y: 367, w: 160, t: 'miss → strata života' },
+  { id: 'j', x: 215, y: 445, w: 340, t: 'offset = max(|dx|, |dz|) / W → Perfect ≤ 8 %,\nGood ≤ 25 %, Risky ≤ 50 %, inak skĺznutie' },
+  { id: 'pl', x: 215, y: 507, w: 340, t: 'Tower.place: nové poschodie, impulz kývania\n(Perfect: vycentrovanie, tlmenie 0,85)' },
+  { id: 'sw', x: 775, y: 215, w: 320, t: 'Tower.step: tlmený oscilátor (polo-implicitný\nEuler), zemetrasenie, kotva' },
+  { id: 'cc', shape: 'diamond', x: 775, y: 305, w: 250, h: 72, t: 'r > 1 dlhšie\nako 0,3 s?' },
+  { id: 'col', x: 775, y: 397, w: 210, t: 'collapse: horné poschodia\npadajú, settle(), −1 život' },
+  { id: 'e', shape: 'round', x: 775, y: 470, w: 200, h: 34, t: 'udalosti → drain()' },
 ], [
-  { from: 's', to: 'w' }, { from: 'w', to: 'hk' }, { from: 'hk', to: 'b' }, { from: 'b', to: 'hang', label: 'hang' }, { from: 'b', to: 'fly', label: 'fall' },
-  { from: 'hang', to: 'sw', via: [[700, 262], [700, 690]] },
-  { from: 'fly', to: 'res' }, { from: 'res', to: 'miss', label: 'miss' }, { from: 'res', to: 'j', label: 'land' },
-  { from: 'res', to: 'sw', label: 'žiadny\n(letí)', via: [[60, 440], [60, 690]], at: [60, 560] },
-  { from: 'j', to: 'pl' }, { from: 'pl', to: 'sw' }, { from: 'miss', to: 'sw', via: [[600, 690]] }, { from: 'sw', to: 'cc' },
-  { from: 'cc', to: 'col', label: 'áno' }, { from: 'cc', to: 'e', label: 'nie' }, { from: 'col', to: 'e', via: [[600, 870]] },
+  { from: 's', to: 'w' }, { from: 'w', to: 'hk' }, { from: 'hk', to: 'b' }, { from: 'b', to: 'hang', label: 'hang', at: [355, 215] }, { from: 'b', to: 'fly', label: 'fall' },
+  { from: 'hang', to: 'sw' },
+  { from: 'fly', to: 'res' }, { from: 'res', to: 'miss', label: 'miss', at: [355, 367] }, { from: 'res', to: 'j', label: 'land' },
+  { from: 'res', to: 'sw', label: 'žiadny\n(letí)', via: [[22, 367], [22, 540], [585, 540], [585, 215]], at: [70, 367] },
+  { from: 'j', to: 'pl' }, { from: 'pl', to: 'sw', via: [[585, 507], [585, 215]] }, { from: 'miss', to: 'sw', via: [[585, 367], [585, 215]] }, { from: 'sw', to: 'cc' },
+  { from: 'cc', to: 'col', label: 'áno' }, { from: 'cc', to: 'e', label: 'nie', via: [[930, 305], [930, 470]], at: [930, 390] }, { from: 'col', to: 'e' },
 ]);
 
 // ─── 5. one traffic step ───
@@ -215,7 +215,7 @@ diagram('d-turn.svg', 760, 940, [
   const nodes = cols.map(([id, x, t]) => ({ id, x, y: 40, w: 150, h: 44, t, kind: 'box' }));
   const life = cols.map(([id, x]) => ({ shape: 'lane', x, y: 395, w: 2, h: 690, t: '', fill: '#999' }));
   const msgs = [
-    ['ui', 'ct', 100, 'need(dráha letu)'], ['ct', 'core', 135, 'chunksNear(body dráhy, flightView)'], ['core', 'ct', 170, 'zoznam chunkov (2×2 dlaždice po 250 m)', true],
+    ['ui', 'ct', 100, 'need(dráha letu)'], ['ct', 'core', 135, 'chunksNear(body dráhy, flightView)'], ['core', 'ct', 170, 'zoznam chunkov (2×2 dlaždice)', true],
     ['ui', 'ct', 215, 'ensure(chunky) za loaderom'], ['ct', 'net', 255, 'fetch <i>_<j>.json (najbližší prvý)'], ['net', 'ct', 290, 'trojuholníky, budovy, cesty', true],
     ['ct', 'gpu', 330, 'meshe chunku (pár na materiál),\nupload textúr, kompilácia shaderov'], ['ct', 'ui', 380, 'Promise splnený → let začína', true],
     ['ui', 'ct', 440, 'každý snímok: update(kamera, mód, dosah)'], ['ct', 'gpu', 480, 'zobraziť chunky v dosahu (view, počas letu flightView),\ndetail (obrubníky, koľajnice) do detail / flightDetail m'],

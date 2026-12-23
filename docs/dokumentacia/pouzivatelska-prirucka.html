@@ -36,7 +36,7 @@ Každé poschodie zvyšuje výšku veže, jej kývanie a vplyv vetra; nepresne p
 <i>Settings</i> (nastavenia) a <i>How to play</i> (návod a informácie o projekte). Druhou súčasťou je samotná 3D herná scéna: parcela
 v meste s okolitými budovami, ulicami, autami, električkami, chodcami, počasím a dennou dobou.</p>
 <p>Rozhranie hry je dostupné v troch jazykoch: v angličtine, slovenčine a ruštine. Po prvom spustení je v angličtine a jazyk sa prepína v nastaveniach
-(kap. 4.1.5). Táto príručka preto uvádza názvy tlačidiel a obrazoviek v anglickom znení a v angličtine sú aj snímky obrazovky.</p>
+(kap.&nbsp;4.1.5). Táto príručka preto uvádza názvy tlačidiel a obrazoviek v anglickom znení a v angličtine sú aj snímky obrazovky.</p>
 <p>Hra ponúka tri spôsoby hrania:</p>
 <ul>
   <li><b>Príbeh (Story / Districts)</b> – kampaň v štvrti Košice s piatimi parcelami (Terasa, Business centre, Kulturpark, Južná trieda,
@@ -101,12 +101,12 @@ npm run serve</pre>
 <h2>3.5. Spustenie DEMO verzie</h2>
 <p>Hra nemá samostatnú DEMO verziu; ako ukážka slúži verzia zverejnená online. Najrýchlejšou ukážkou je <i>Play → Custom Run → Start game</i>,
 ktorá bez príbehu a bez letu kamery ihneď spustí hru na zvolenom mieste. Vianočná téma mesta (sneh, sneženie, trh a výzdoba pri Dóme, vianočná hudba)
-sa dá vyskúšať aj bez dohrania príbehu, ak sa k adrese pridá parameter <code>?xmas=1</code> (napr. <code>http://localhost:8000/?xmas=1</code>);
-parameter <code>?xmas=0</code> ju naopak vypne. Samotná vianočná kampaň s vlastnými parcelami sa sprístupní až po dohraní príbehu (kap. 4.1.4).</p>
+sa dá vyskúšať aj bez dohrania príbehu, ak sa k adrese pridá parameter <code style="white-space:nowrap">?xmas=1</code> (napr. <code>http://localhost:8000/?xmas=1</code>);
+parameter <code style="white-space:nowrap">?xmas=0</code> ju naopak vypne. Samotná vianočná kampaň s vlastnými parcelami sa sprístupní až po dohraní príbehu (kap.&nbsp;4.1.4).</p>
 
 <!-- ═══════════════════════════════ 4 ═══════════════════════════════ -->
 <h1>4. Použitie programu</h1>
-<p>Po otvorení stránky sa zobrazí načítavacia obrazovka <i>Building Kosice</i> s priebehom načítania a tipmi k hre (<span data-fig="f-boot"></span>).
+<p>Po otvorení stránky sa zobrazí načítavacia obrazovka s priebehom načítania a tipmi k hre (<span data-fig="f-boot"></span>).
 Počas nej sa načítajú modely, údaje mesta a hudba a pripraví sa scéna pre hlavnú ponuku. Celý program sa ovláda myšou (alebo dotykom)
 aj klávesnicou: v ponukách sa medzi položkami prechádza šípkami, výber sa potvrdí klávesom <kbd>Enter</kbd> a kláves <kbd>Esc</kbd> vracia o obrazovku späť.
 Položka pod kurzorom myši je zvýraznená, iba kým je na nej kurzor; rámik okolo zvolenej položky sa zobrazí až pri použití klávesnice.
@@ -118,10 +118,10 @@ Hodnota posuvníka sa mení šípkami vľavo a vpravo, šípky hore a dole z neh
 <p>Hlavná ponuka (<span data-fig="f-title"></span>) sa zobrazí nad živou 3D scénou: kamera pomaly preletúva nad Košicami,
 pričom sa postupne vystrieda všetkých päť parciel, a v uliciach jazdia autá a električky. Na dokončených parcelách stoja veže, ktoré hráč postavil. Ponuka obsahuje štyri tlačidlá:</p>
 <ul>
-  <li><b>Play</b> – otvorí obrazovku <i>New Game</i> s výberom spôsobu hry (kap. 4.1.2),</li>
-  <li><b>High scores</b> – tabuľka najlepších výsledkov vlastných hier (kap. 4.1.6),</li>
-  <li><b>Settings</b> – nastavenia jazyka, zvuku, grafiky, kamery a ďalších volieb (kap. 4.1.5),</li>
-  <li><b>How to play</b> – stručný návod na ovládanie a informácie o projekte (kap. 4.1.7).</li>
+  <li><b>Play</b> – otvorí obrazovku <i>New Game</i> s výberom spôsobu hry (kap.&nbsp;4.1.2),</li>
+  <li><b>High scores</b> – tabuľka najlepších výsledkov vlastných hier (kap.&nbsp;4.1.6),</li>
+  <li><b>Settings</b> – nastavenia jazyka, zvuku, grafiky, kamery a ďalších volieb (kap.&nbsp;4.1.5),</li>
+  <li><b>How to play</b> – stručný návod na ovládanie a informácie o projekte (kap.&nbsp;4.1.7).</li>
 </ul>
 <p>V spodnej časti obrazovky je pripomienka ovládania ponuky klávesnicou. Ak sa živú scénu ponuky nepodarí vytvoriť, zobrazí sa namiesto nej
 statický obrázok mesta (pri vianočnej téme iba tmavé pozadie) a ponuka funguje ďalej.</p>
@@ -136,13 +136,13 @@ statický obrázok mesta (pri vianočnej téme iba tmavé pozadie) a ponuka fung
 </ul>
 <p>Druhá časť, <b>Districts</b>, spúšťa príbeh: karta <i>Kosice</i> (5 parciel, cieľ 740 obyvateľov) a karta <i>Newtown</i> (5 parciel, cieľ 800 obyvateľov)
 otvoria mapu štvrte. Karta <i>Christmas Kosice</i> je zamknutá, kým hráč nedokončí príbeh Košíc. Tretia časť, <b>Difficulty</b>, určuje obťažnosť
-(tab. 1). Tlačidlo <b>Start game</b> spustí vlastnú hru s vybraným miestom, počasím, počtom poschodí a obťažnosťou.</p>
+(tab.&nbsp;1). Tlačidlo <b>Start game</b> spustí vlastnú hru s vybraným miestom, počasím, počtom poschodí a obťažnosťou.</p>
 <p>Na úzkej obrazovke (do 720 pixelov, typicky telefón) je výber rozdelený na dva kroky. Hráč si najprv zvolí spôsob hry,
 <i>Story / Districts</i> alebo <i>Custom Run</i>, a až potom sa zobrazia príslušné voľby spolu s obťažnosťou. Pri voľbe
 <i>Story / Districts</i> tlačidlo <i>Start game</i> otvorí mapu štvrte.</p>
-<figure id="f-new"><img src="img/u03-new.jpg" alt=""><figcaption>Obrazovka New Game: vlastná hra, štvrte a obťažnosť</figcaption></figure>
+<figure id="f-new"><img src="img/u03-new.jpg" alt="" style="max-height:64mm"><figcaption>Obrazovka New Game: vlastná hra, štvrte a obťažnosť</figcaption></figure>
 <table>
-  <caption>Tab. 1 Obťažnosti hry (hodnoty z <code>js/config.ts</code>, objekt <code>DIFFICULTY</code>)</caption>
+  <caption>Tab.&nbsp;1 Obťažnosti hry (hodnoty z <code>js/config.ts</code>, objekt <code>DIFFICULTY</code>)</caption>
   <tr><th>Obťažnosť</th><th>Životy</th><th>Okno Perfect</th><th>Okno Good</th><th>Rýchlosť žeriava</th><th>Vietor</th><th>Násobok skóre</th></tr>
   <tr><td>Easy</td><td>5</td><td>13 % šírky</td><td>30 %</td><td>0,64×</td><td>0,38×</td><td>0,75×</td></tr>
   <tr><td>Normal</td><td>3</td><td>8 %</td><td>25 %</td><td>1×</td><td>1×</td><td>1×</td></tr>
@@ -156,7 +156,7 @@ cieľový počet poschodí, počet obyvateľov na poschodie a podmienku, za ktor
 Bonus <b>View +20 %</b> pridá obyvateľov, ak z veže od určitej výšky vidno pamiatku mesta, bonus <b>Skyline +15 %</b>, ak sa veža do 1000 m
 od inej postavenej veže výrazne líši výškou. Tlačidlo <b>Play</b> spustí otvorenú parcelu, <b>Replay</b> zopakuje už postavenú.
 Parcely sa otvárajú postupne; po dosiahnutí cieľa obyvateľov štvrte sa otvorí ďalšie mesto.</p>
-<figure id="f-map"><img src="img/u04-map.jpg" alt=""><figcaption>Mapa štvrte Košice s kartami parciel</figcaption></figure>
+<figure id="f-map"><img src="img/u04-map.jpg" alt="" style="max-height:64mm"><figcaption>Mapa štvrte Košice s kartami parciel</figcaption></figure>
 <p>Parcela sa hodnotí jednou až troma hviezdami: prvú hviezdu dáva dosiahnutie cieľa poschodí, druhú beh s nanajvýš jedným strateným
 životom a tretiu aspoň polovica dopadov s hodnotením <i>Perfect</i>.</p>
 
@@ -166,14 +166,14 @@ Vianočná kampaň používa tých istých päť parciel, mesto je však zasnež
 s klziskom a hrá vianočná hudba. Ciele sú vyššie (18, 20, 24, 28 a 32 poschodí), druhá hviezda vyžaduje beh bez straty života
 a tretia aspoň 60 % dopadov <i>Perfect</i>. Cieľ štvrte je 1300 obyvateľov. Vianočná kampaň má vlastný postup a vlastné rozhovory,
 takže neprepíše výsledky bežného príbehu. Po dokončení poslednej parcely nasleduje vianočné finále s ohňostrojom.</p>
-<figure id="f-xmas"><img src="img/u05-xmas-card.jpg" alt=""><figcaption>Odomknutá karta Christmas Kosice na obrazovke New Game</figcaption></figure>
+<figure id="f-xmas"><img src="img/u05-xmas-card.jpg" alt="" style="max-height:60mm"><figcaption>Odomknutá karta Christmas Kosice na obrazovke New Game</figcaption></figure>
 <p>Počas vianočnej kampane má aj hlavná ponuka vianočný vzhľad s vlastným podnadpisom (<span data-fig="f-xmas-title"></span>) a herná scéna
 ukazuje zasnežené ulice, zimné stromy (zasnežené smreky, holé listnaté stromy a niekoľko ozdobených stromčekov) a pokojne padajúci sneh (<span data-fig="f-xmas-play"></span>); v daždi a búrke tento sneh prestane padať a pri počasí
-<i>Snow</i> sa zmení na snehovú búrku (kap. 4.1.13). Cieľ parcely Terasa je tu 18 poschodí.</p>
-<figure id="f-xmas-title"><img src="img/u05c-xmas-title.jpg" alt=""><figcaption>Hlavná ponuka vo vianočnej kampani</figcaption></figure>
+<i>Snow</i> sa zmení na snehovú búrku (kap.&nbsp;4.1.13). Cieľ parcely Terasa je tu 18 poschodí.</p>
+<figure id="f-xmas-title"><img src="img/u05c-xmas-title.jpg" alt="" style="max-height:60mm"><figcaption>Hlavná ponuka vo vianočnej kampani</figcaption></figure>
 <figure id="f-xmas-play"><img src="img/u05d-xmas-play.jpg" alt=""><figcaption>Herná scéna vo vianočnej kampani na parcele Terasa</figcaption></figure>
-<p>Nezávisle od kampane je možné vianočnú tému mesta zapnúť v nastaveniach (voľba <i>Christmas Kosice</i>, kap. 4.1.5). Po zmene mimo hry
-sa stránka hneď znova načíta s novou témou; ak sa voľba zmení počas hry, program sa najprv opýta, či má parcelu reštartovať (kap. 4.2.2).</p>
+<p>Nezávisle od kampane je možné vianočnú tému mesta zapnúť v nastaveniach (voľba <i>Christmas Kosice</i>, kap.&nbsp;4.1.5). Po zmene mimo hry
+sa stránka hneď znova načíta s novou témou; ak sa voľba zmení počas hry, program sa najprv opýta, či má parcelu reštartovať (kap.&nbsp;4.2.2).</p>
 
 <h3>4.1.5. Nastavenia (Settings)</h3>
 <p>Obrazovka nastavení (<span data-fig="f-set"></span>) obsahuje tieto voľby; všetky sa ukladajú hneď po zmene:</p>
@@ -192,9 +192,9 @@ sa stránka hneď znova načíta s novou témou; ak sa voľba zmení počas hry,
   <tr><td>Screen shake</td><td>On / Off – otrasy obrazu pri náraze vetra, riskantnom dopade, zrútení a zemetrasení</td></tr>
   <tr><td>Tips and hints</td><td>On / Off – nápovedy počas hry</td></tr>
   <tr><td>Christmas Kosice</td><td>On / Off – vianočná téma mesta (predvolene Off)</td></tr>
-  <tr><td>Tutorial with the foreman</td><td>Replay – spustí parcelu Terasa s tutoriálom majstra Fera; ak je rozohraný beh, v ktorom už stojí aspoň jeden blok, hra sa najprv opýta (kap. 4.2.3)</td></tr>
-  <tr><td>Story of the crew</td><td>Replay – rozhovory príbehu sa budú zobrazovať znova od začiatku (tlačidlo na 2 s ukáže <i>Done</i>); ak už hráč niektorý videl, hra sa najprv opýta (kap. 4.2.5)</td></tr>
-  <tr><td>High scores</td><td>Reset – vymaže tabuľku najlepších výsledkov (s potvrdením, kap. 4.2.1)</td></tr>
+  <tr><td>Tutorial with the foreman</td><td>Replay – spustí parcelu Terasa s tutoriálom majstra Fera; ak je rozohraný beh, v ktorom už stojí aspoň jeden blok, hra sa najprv opýta (kap.&nbsp;4.2.3)</td></tr>
+  <tr><td>Story of the crew</td><td>Replay – rozhovory príbehu sa budú zobrazovať znova od začiatku (tlačidlo na 2 s ukáže <i>Done</i>); ak už hráč niektorý videl, hra sa najprv opýta (kap.&nbsp;4.2.5)</td></tr>
+  <tr><td>High scores</td><td>Reset – vymaže tabuľku najlepších výsledkov (s potvrdením, kap.&nbsp;4.2.1)</td></tr>
 </table>
 <figure id="f-set"><img src="img/u06-settings.jpg" alt=""><figcaption>Obrazovka nastavení (kvalita High)</figcaption></figure>
 <p>Predvoľby kvality sa líšia takto: <b>Low</b> – bez tieňov a ambientnej oklúzie, vyhladzovanie FXAA, rozlíšenie 100 %, najmenej áut a chodcov
@@ -214,14 +214,14 @@ a názvy skladieb a licencií v titulkoch.</p>
 poradie, meno hráča, obťažnosť, počet postavených poschodí a skóre. Najlepší výsledok sa zobrazuje aj v hlavnej ponuke. Výsledky príbehu
 a vlastných hier s konečným počtom poschodí sa do tabuľky nezapisujú; tie sa hodnotia hviezdami. Hry v meste Newtown majú vlastnú tabuľku,
 ktorá sa zobrazí na konci takej hry.</p>
-<figure id="f-scores"><img src="img/u07-scores.jpg" alt=""><figcaption>Tabuľka najlepších výsledkov (ukážkové údaje)</figcaption></figure>
+<figure id="f-scores"><img src="img/u07-scores.jpg" alt="" style="max-height:87mm"><figcaption>Tabuľka najlepších výsledkov (ukážkové údaje)</figcaption></figure>
 
 <h3>4.1.7. Návod a informácie o projekte (How to play, About)</h3>
 <p>Obrazovka <i>How to play</i> (<span data-fig="f-help"></span>) zhŕňa ovládanie, hodnotenie dopadov, druhy blokov, typy budov a počasie.
 V spodnej časti je blok <b>About</b> (<span data-fig="f-about"></span>) s menom autora, predmetom, školským rokom, katedrou, fakultou a univerzitou.
-Tie isté údaje sa zobrazujú aj v záverečných titulkoch po dohraní príbehu (kap. 4.1.16).</p>
-<figure id="f-help"><img src="img/u08-help.jpg" alt=""><figcaption>Obrazovka How to play</figcaption></figure>
-<figure id="f-about"><img src="img/u09-about.jpg" alt=""><figcaption>Blok About s informáciami o semestrálnom projekte</figcaption></figure>
+Tie isté údaje sa zobrazujú aj v záverečných titulkoch po dohraní príbehu (kap.&nbsp;4.1.16).</p>
+<figure id="f-help"><img src="img/u08-help.jpg" alt="" style="max-height:87mm"><figcaption>Obrazovka How to play</figcaption></figure>
+<figure id="f-about"><img src="img/u09-about.jpg" alt="" style="max-height:81mm"><figcaption>Blok About s informáciami o semestrálnom projekte</figcaption></figure>
 
 <h3>4.1.8. Načítanie parcely a let kamery</h3>
 <p>Po stlačení <i>Play</i> na mape štvrte sa zobrazí načítavač parcely (<span data-fig="f-load"></span>)
@@ -232,15 +232,16 @@ Potom kamera preletí nad mestom k parcele (<span data-fig="f-fly"></span>); tit
 Let je možné preskočiť klávesom <kbd>Space</kbd>, <kbd>Enter</kbd> alebo <kbd>Esc</kbd>, prípadne kliknutím.
 Na konci letu sa kamera ustáli pri žeriave a začne hra. Vlastná hra (<i>Custom run</i>) sa začne bez letu, hneď pri žeriave;
 pred ňou sa podľa potreby ukáže iba priebeh načítania.</p>
-<figure id="f-load"><img src="img/u10-plot-loader.jpg" alt=""><figcaption>Načítavač parcely Terasa</figcaption></figure>
-<figure id="f-fly"><img src="img/u11-flight.jpg" alt=""><figcaption>Let kamery nad mestom k parcele so štítkom miesta</figcaption></figure>
+<figure id="f-load"><img src="img/u10-plot-loader.jpg" alt="" style="max-height:81mm"><figcaption>Načítavač parcely Terasa</figcaption></figure>
+<figure id="f-fly"><img src="img/u11-flight.jpg" alt="" style="max-height:86mm"><figcaption>Let kamery nad mestom k parcele so štítkom miesta</figcaption></figure>
 
 <h3>4.1.9. Príbeh a tutoriál s majstrom Ferom</h3>
 <p>Príbeh rozpráva majster Fero, vedúci stavebnej partie. Pri prvom spustení príbehu sa predstaví v prológu (<span data-fig="f-brief"></span>),
 pred každou parcelou ju krátko opíše a po jej dokončení zhodnotí. Rozhovor sa zobrazuje v okne s portrétom Fera v spodnej časti obrazovky.
 Text sa vypisuje postupne; prvé stlačenie <kbd>Space</kbd>, <kbd>Enter</kbd> alebo tlačidla <b>Next</b> dopíše riadok, ďalšie prejde na nasledujúci.
-Tlačidlo <b>Skip story</b> preskočí zvyšok rozhovoru. Každý rozhovor sa zobrazí iba raz; znova ich sprístupní voľba <i>Story of the crew → Replay</i>.</p>
-<figure id="f-brief"><img src="img/u13-briefing.jpg" alt=""><figcaption>Majster Fero sa predstavuje v prológu príbehu</figcaption></figure>
+Tlačidlo <b>Skip</b> (v úvode pred tutoriálom a v epilógu) preskočí iba tento rozhovor, tlačidlo <b>Skip story</b> pred ďalšími
+parcelami vypne rozhovory pri všetkých parcelách. Každý rozhovor sa zobrazí iba raz; znova ich sprístupní voľba <i>Story of the crew → Replay</i>.</p>
+<figure id="f-brief"><img src="img/u13-briefing.jpg" alt="" style="max-height:86mm"><figcaption>Majster Fero sa predstavuje v prológu príbehu</figcaption></figure>
 <p>Pri prvej hre na parcele Terasa prevedie Fero hráča <b>tutoriálom</b> (<span data-fig="f-tut"></span>): krok za krokom vysvetlí pustenie bloku,
 hodnotenie dopadu, ukazovatele na obrazovke a schopnosti. Svetelný kruh ukazuje prvok, o ktorom sa práve hovorí, a počítadlo ukazuje
 poradie kroku. Tutoriál sa dá preskočiť tlačidlom <b>Skip tutorial</b>.</p>
@@ -263,7 +264,7 @@ a počasím. Blok sa kýve ako kyvadlo; s výškou veže sa kyvadlo zrýchľuje 
 a hráč príde o život. Život sa stráca aj vtedy, keď blok vežu minie, alebo keď sa naklonená horná časť veže zrúti. Skóre za dopad je
 10 bodov (Perfect 25 bodov), násobené kombom po sebe idúcich dopadov Perfect (až 5×), zlatým blokom (2×) a obťažnosťou.</p>
 <table>
-  <caption>Tab. 2 Ovládanie hry</caption>
+  <caption>Tab.&nbsp;2 Ovládanie hry</caption>
   <tr><th style="width:30%">Kláves / dotyk</th><th>Činnosť</th></tr>
   <tr><td><kbd>Space</kbd>, kliknutie, ťuknutie</td><td>pustí blok z háku</td></tr>
   <tr><td>držanie <kbd>Shift</kbd> (tlačidlo <i>Slow-mo</i>)</td><td>spomalenie času na 40 %; zásoba sa míňa a sama dopĺňa</td></tr>
@@ -292,8 +293,8 @@ ukazuje údaj <i>Next</i> s malým obrázkom poschodia v tých istých farbách;
 <h3>4.1.12. Kamery a voľná kamera</h3>
 <p>Kláves <kbd>C</kbd> (alebo tlačidlo kamery v HUD) prepína tri pohľady na vežu: spredu, zboku (<span data-fig="f-side"></span>) a zhora
 (<span data-fig="f-top"></span>). Pohľad zhora pomáha odhadnúť posun bloku v oboch osiach, keď sa hák kýve aj do hĺbky.</p>
-<figure id="f-side"><img src="img/u18-camera-side.jpg" alt=""><figcaption>Pohľad kamery zboku</figcaption></figure>
-<figure id="f-top"><img src="img/u18b-camera-top.jpg" alt=""><figcaption>Pohľad kamery zhora</figcaption></figure>
+<figure id="f-side"><img src="img/u18-camera-side.jpg" alt="" style="max-height:84mm"><figcaption>Pohľad kamery zboku</figcaption></figure>
+<figure id="f-top"><img src="img/u18b-camera-top.jpg" alt="" style="max-height:84mm"><figcaption>Pohľad kamery zhora</figcaption></figure>
 <p><b>Voľná kamera</b> (<kbd>F</kbd>) hru pozastaví a dovolí preletieť nad mestom (<span data-fig="f-free"></span>). Pohľad sa otáča ťahaním myši,
 klávesy <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> posúvajú kameru, <kbd>Q</kbd> a <kbd>E</kbd> ju spúšťajú a dvíhajú a <kbd>Shift</kbd> zrýchľuje.
 Na dotykovej obrazovke sa jedným prstom otáča pohľad a dvoma prstami sa kamera posúva. Tlačidlo <i>Back to the game</i>, kláves <kbd>F</kbd>
@@ -304,9 +305,9 @@ alebo <kbd>Esc</kbd> vráti kameru k veži.</p>
 <p>Počasie sa mení s výškou veže. Prvých desať poschodí je vždy jasno, potom sa každé 3 až 5 poschodí určí nové počasie podľa profilu parcely;
 parcely bližšie k centru majú častejšie dážď a búrku. Poschodie pred zmenou ohlási predpoveď v HUD a pri zmene sa zobrazí karta počasia.
 Počasie mení silu vetra a nárazov a trenie strechy veže: na mokrej alebo zasneženej streche blok po dopade ďalej kĺže. Každé počasie má vlastný vzhľad
-(<span data-fig="f-wx1"></span> až <span data-fig="f-wx4"></span>) a vlastný zvuk (tab. 3).</p>
+(<span data-fig="f-wx1"></span> až <span data-fig="f-wx4"></span>) a vlastný zvuk (tab.&nbsp;3).</p>
 <table>
-  <caption>Tab. 3 Druhy počasia v hre</caption>
+  <caption>Tab.&nbsp;3 Druhy počasia v hre</caption>
   <tr><th style="width:15%">Počasie</th><th>Čo hráč vidí</th><th style="width:36%">Čo hráč počuje</th></tr>
   <tr><td>Clear</td><td>jasná obloha, po meste prechádzajú slabé tiene oblakov</td><td>ruch mesta, cez deň spev vtákov, ľahký vánok</td></tr>
   <tr><td>Partly cloudy</td><td>slnko svieti ďalej a po meste sa s vetrom posúvajú výrazné tiene oblakov</td><td>vánok, menej vtákov, vzdialenejšie mesto</td></tr>
@@ -335,21 +336,21 @@ závisia iba od druhu počasia, nie od toho, ako husto dážď alebo sneh vyzer�
 <p>Kláves <kbd>P</kbd> alebo <kbd>Esc</kbd> (prípadne tlačidlo pauzy v HUD) hru pozastaví (<span data-fig="f-pause"></span>). Simulácia sa zastaví;
 keď je karta prehliadača skrytá, hra sa nesimuluje ani nevykresľuje a po návrate pokračuje bez dobiehania zmeškaného času. Ponuka pauzy obsahuje tlačidlá <b>Resume</b> (pokračovať),
 <b>Restart</b> (začať parcelu odznova), <b>Settings</b> (nastavenia) a <b>Quit to menu</b> (návrat do hlavnej ponuky). Ak už na veži stojí aspoň jeden blok,
-<i>Restart</i> a <i>Quit to menu</i> sa pred stratou behu najprv opýtajú (<span data-fig="f-ask"></span>, kap. 4.2.3).</p>
-<figure id="f-pause"><img src="img/u20-pause.jpg" alt=""><figcaption>Pozastavená hra s ponukou pauzy</figcaption></figure>
+<i>Restart</i> a <i>Quit to menu</i> sa pred stratou behu najprv opýtajú (<span data-fig="f-ask"></span>, kap.&nbsp;4.2.3).</p>
+<figure id="f-pause"><img src="img/u20-pause.jpg" alt="" style="max-height:76mm"><figcaption>Pozastavená hra s ponukou pauzy</figcaption></figure>
 
 <h3>4.1.15. Výsledok parcely a koniec hry</h3>
-<p>Po dosiahnutí cieľa poschodí sa v príbehu zobrazí <b>výsledok parcely</b> (<span data-fig="f-result2"></span> v kap. 8): názov parcely, získané hviezdy,
+<p>Po dosiahnutí cieľa poschodí sa v príbehu zobrazí <b>výsledok parcely</b> (<span data-fig="f-result2"></span> v kap.&nbsp;8): názov parcely, získané hviezdy,
 štatistika behu (výška, počet dopadov Perfect, stratené životy, obyvatelia a bonusy, najhoršie počasie), krátka poznámka majstra Fera a stav štvrte. Tlačidlá
 <b>Next plot</b> (preletieť na ďalšiu parcelu), <b>Back to district map</b> a <b>Retry</b> (zopakovať parcelu). Výsledok sa zobrazí aj vtedy, keď
 hráč stratí všetky životy alebo nesplní podmienku parcely; vtedy má nadpis <i>not counted</i> a uvádza, čo chýbalo (<span data-fig="f-result"></span>).</p>
-<figure id="f-result"><img src="img/u21b-plot-failed.jpg" alt=""><figcaption>Výsledok parcely Terasa, ktorá sa nezapočítala (nedosiahnutý cieľ)</figcaption></figure>
+<figure id="f-result"><img src="img/u21b-plot-failed.jpg" alt="" style="max-height:68mm"><figcaption>Výsledok parcely Terasa, ktorá sa nezapočítala (nedosiahnutý cieľ)</figcaption></figure>
 <p>Vlastná hra s cieľovým počtom poschodí končí obrazovkou s nápisom <i>complete</i> alebo <i>failed</i> za názvom miesta, so skóre, výškou, hviezdami a obyvateľmi;
 meno sa tu nezadáva. Vlastná hra <i>Infinite</i> končí stratou posledného života obrazovkou <b>Game Over</b> (<span data-fig="f-over"></span>) so skóre, výškou,
 počtom obyvateľov a najhorším počasím behu. Hráč zadá meno do poľa <i>Your name for the high scores</i> (najviac 12 znakov, prázdne meno
 sa uloží ako <i>Player</i>) a uloží ho tlačidlom <b>Save</b>; pri novom rekorde sa zobrazí nápis <i>New record</i>. Tlačidlo <b>Play again</b>
 spustí rovnakú hru znova, <b>Menu</b> vráti hráča do hlavnej ponuky.</p>
-<figure id="f-over"><img src="img/u23-game-over.jpg" alt=""><figcaption>Koniec vlastnej hry (Game Over) s uložením mena</figcaption></figure>
+<figure id="f-over"><img src="img/u23-game-over.jpg" alt="" style="max-height:68mm"><figcaption>Koniec vlastnej hry (Game Over) s uložením mena</figcaption></figure>
 
 <h3>4.1.16. Finále a záverečné titulky</h3>
 <p>Keď hráč prvýkrát započíta poslednú parcelu príbehu (Cathedral square), Fero sa rozlúči v epilógu a nasleduje <b>finále</b>
@@ -357,9 +358,9 @@ spustí rovnakú hru znova, <b>Menu</b> vráti hráča do hlavnej ponuky.</p>
 Finále sa dá preskočiť tlačidlom <b>Skip</b>. Finále príbehu sa odohráva v zlatom svetle nízkeho slnka; pri kvalite <i>Medium</i> a <i>High</i>
 vrhajú domy dlhé tiene cez celé mesto. Vianočné finále má modré svetlo zimného súmraku, nad mestom vybuchuje ohňostroj a hrá pieseň <i>Jingle Bells</i>
 (<span data-fig="f-finx"></span>).</p>
-<figure id="f-fin"><img src="img/u24-finale.jpg" alt=""><figcaption>Finále príbehu: let nad mestom so záverečnými titulkami</figcaption></figure>
-<figure id="f-cred"><img src="img/u24b-credits.jpg" alt=""><figcaption>Záverečné titulky s údajmi o projekte</figcaption></figure>
-<figure id="f-finx"><img src="img/u25-finale-xmas.jpg" alt=""><figcaption>Finále vianočnej kampane</figcaption></figure>
+<figure id="f-fin"><img src="img/u24-finale.jpg" alt="" style="max-height:87mm"><figcaption>Finále príbehu: let nad mestom so záverečnými titulkami</figcaption></figure>
+<figure id="f-cred"><img src="img/u24b-credits.jpg" alt="" style="max-height:87mm"><figcaption>Záverečné titulky s údajmi o projekte</figcaption></figure>
+<figure id="f-finx"><img src="img/u25-finale-xmas.jpg" alt="" style="max-height:62mm"><figcaption>Finále vianočnej kampane</figcaption></figure>
 
 <h2>4.2. Popis dialógu s používateľom</h2>
 <p>Prechody medzi obrazovkami programu zobrazuje strom dialógov (<span data-fig="f-tree"></span>). Z hlavnej ponuky vedú štyri vetvy;
@@ -372,13 +373,13 @@ vlastná hra hneď pri žeriave; hra sa končí výsledkom parcely, obrazovkou G
 <p>Tlačidlo <b>Reset</b> v nastaveniach tabuľku nevymaže hneď. Po prvom kliknutí sa jeho text zmení na <i>Sure? Click again</i>
 (<span data-fig="f-reset"></span>); až druhé kliknutie do 3 sekúnd tabuľku vymaže a tlačidlo ukáže <i>Done</i>. Ak hráč do 3 sekúnd neklikne,
 tlačidlo sa vráti do pôvodného stavu a nič sa nevymaže.</p>
-<figure id="f-reset"><img src="img/u26-reset-confirm.jpg" alt=""><figcaption>Potvrdenie vynulovania tabuľky najlepších výsledkov</figcaption></figure>
+<figure id="f-reset"><img src="img/u26-reset-confirm.jpg" alt="" style="max-height:81mm"><figcaption>Potvrdenie vynulovania tabuľky najlepších výsledkov</figcaption></figure>
 
 <h3>4.2.2. Zmena vianočnej témy počas hry</h3>
 <p>Ak hráč počas rozohranej parcely otvorí nastavenia (cez pauzu) a zmení voľbu <i>Christmas Kosice</i>, zobrazí sa otázka
 <i>Restart this level to apply? Progress of this run is lost.</i> s tlačidlami <b>Restart level</b> a <b>Cancel</b> (<span data-fig="f-xwarn"></span>).
 Voľba <i>Restart level</i> uloží nastavenie, znova načíta stránku a spustí tú istú parcelu odznova; <i>Cancel</i> ponechá pôvodné nastavenie a rozohraný beh.</p>
-<figure id="f-xwarn"><img src="img/u27-xmas-warn.jpg" alt=""><figcaption>Otázka pri zmene vianočnej témy počas hry</figcaption></figure>
+<figure id="f-xwarn"><img src="img/u27-xmas-warn.jpg" alt="" style="max-height:81mm"><figcaption>Otázka pri zmene vianočnej témy počas hry</figcaption></figure>
 
 <h3>4.2.3. Opustenie rozohraného behu</h3>
 <p>Nedokončený beh sa neukladá. Ak už na veži stojí aspoň jeden blok, hra sa preto opýta skôr, ako ho zahodí. Otázka sa zobrazí v troch prípadoch:</p>
@@ -419,7 +420,7 @@ Text a vzhľad tejto otázky určuje prehliadač; niektoré mobilné prehliadač
 (iba počas otvorenej karty). Vymazaním údajov stránky v prehliadači sa hra vráti do počiatočného stavu.</p>
 <h2>5.1. Zoznam použitých formátov pracovných súborov</h2>
 <table>
-  <caption>Tab. 4 Údaje ukladané v prehliadači (výstupné a pracovné súbory)</caption>
+  <caption>Tab.&nbsp;4 Údaje ukladané v prehliadači (výstupné a pracovné súbory)</caption>
   <tr><th style="width:36%">Kľúč</th><th>Obsah (formát JSON, ak nie je uvedené inak)</th></tr>
   <tr><td><code>skyline_settings_v2</code></td><td>nastavenia: jazyk rozhrania, obťažnosť, hlasitosť, kvalita a podvoľby grafiky, kamera, otrasy, nápovedy, vianočná téma</td></tr>
   <tr><td><code>skyline_progress_v3</code></td><td>tabuľky najlepších výsledkov (10 záznamov na mesto: meno, skóre, poschodia, obťažnosť, dátum)</td></tr>
@@ -435,7 +436,7 @@ Text a vzhľad tejto otázky určuje prehliadač; niektoré mobilné prehliadač
 <p>Kľúče zo starších verzií hry (<code>tb3d_*</code>) sa pri prvom spustení raz skopírujú do nových kľúčov, aby sa nestratil postup.
 Vstupné údaje hry na serveri majú tieto formáty:</p>
 <table>
-  <caption>Tab. 5 Formáty vstupných súborov v adresári <code>assets/</code></caption>
+  <caption>Tab.&nbsp;5 Formáty vstupných súborov v adresári <code>assets/</code></caption>
   <tr><th style="width:27%">Formát</th><th>Použitie</th></tr>
   <tr><td>GLB (glTF 2.0), časť s kompresiou Draco</td><td>3D modely: žeriav, bloky veže, pamiatky, stavebnica domov, vozidlá, Fero, vianočná výzdoba</td></tr>
   <tr><td>JSON</td><td>zoznamy súborov, výrezy OpenStreetMap parciel, dlaždice koridoru mesta</td></tr>

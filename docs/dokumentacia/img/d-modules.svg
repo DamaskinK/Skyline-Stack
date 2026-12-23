@@ -3,8 +3,8 @@
 <rect width="960" height="640" fill="#fff"/>
 
 <rect x="10" y="28" width="940" height="104" rx="8" fill="#fbf8ff" stroke="#9aa6c4" stroke-dasharray="5 4"/><text x="20" y="42.0" font-size="12" text-anchor="start" dominant-baseline="central" font-weight="600" fill="#33416b">Vstup a rozhranie (DOM)</text>
-<rect x="10" y="139" width="940" height="222" rx="8" fill="#f7f9ff" stroke="#9aa6c4" stroke-dasharray="5 4"/><text x="20" y="153.0" font-size="12" text-anchor="start" dominant-baseline="central" font-weight="600" fill="#33416b">Adaptér a vykresľovanie (Three.js)</text>
-<rect x="10" y="370" width="940" height="124" rx="8" fill="#eef5ff" stroke="#9aa6c4" stroke-dasharray="5 4"/><text x="20" y="384.0" font-size="12" text-anchor="start" dominant-baseline="central" font-weight="600" fill="#33416b">Čisté jadro (bez Three.js a DOM, testované vo Vitest)</text>
+<rect x="10" y="139" width="940" height="222" rx="8" fill="#f7f9ff" stroke="#9aa6c4" stroke-dasharray="5 4"/><text x="20" y="153.0" font-size="12" text-anchor="start" dominant-baseline="central" font-weight="600" fill="#33416b">Adaptér a vykresľovanie</text>
+<rect x="10" y="370" width="940" height="124" rx="8" fill="#eef5ff" stroke="#9aa6c4" stroke-dasharray="5 4"/><text x="20" y="384.0" font-size="12" text-anchor="start" dominant-baseline="central" font-weight="600" fill="#33416b">Čisté jadro</text>
 <rect x="10" y="513" width="940" height="120" rx="8" fill="#f5fbf7" stroke="#9aa6c4" stroke-dasharray="5 4"/><text x="20" y="527.0" font-size="12" text-anchor="start" dominant-baseline="central" font-weight="600" fill="#33416b">Údaje, knižnice a testy</text>
 <path d="M170.0,90.0 L230.0,90.0" fill="none" stroke="#333" stroke-width="1.2" stroke-dasharray="5 4" marker-end="url(#arr)"/>
 <path d="M370.0,90.0 L430.0,90.0" fill="none" stroke="#333" stroke-width="1.2" marker-end="url(#arr)"/>
