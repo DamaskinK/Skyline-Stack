@@ -40,7 +40,7 @@ Names in `code style` are real file, function or class names.
 | `npm run typecheck` | `tsc --noEmit` | type check only |
 | `npm test` | `tsc --noEmit && vitest run` | type check, then unit tests |
 | `npm run check` | `node tests/browser/check.mjs` | browser checks (needs the game served) |
-| `npm run docs:pdf` | `node scripts/docs-listings.mjs && node scripts/build-docs.mjs` | refresh the listings and build the three course PDFs |
+| `npm run docs` | `node scripts/docs-listings.mjs && node scripts/build-docs.mjs` | refresh the listings and build the three course documents, `.docx` and `.pdf` (Word for Mac fills the contents and saves the PDF); the texts are in `scripts/docs/` |
 | `npm run deploy` | `node scripts/deploy.mjs` | build and upload `dist/` to Vercel |
 
 Notes:
@@ -72,7 +72,7 @@ The perfect windows and all other balance numbers are in `js/config.ts` (`DIFFIC
 | `scripts/blender/` | Python scripts that build 3D models in headless Blender (ADR 0003). One script per model plus shared `lib.py` and `pipeline.py`. |
 | `tests/core/` | Vitest unit tests of the core (88 test files, plus `helpers.ts`). |
 | `tests/browser/` | Playwright scripts that drive the real game in Chrome: checks, soaks, screenshot tools. Output goes to `tests/browser/out*` (git-ignored). |
-| `docs/` | `BRIEF.md` (goals and every decision), `adr/` (hard decisions), `agents/model-routing.md`, `research/music-and-sfx.md`, and `dokumentacia/`: the Slovak course documentation (HTML, PDF, diagrams). |
+| `docs/` | `BRIEF.md` (goals and every decision), `adr/` (hard decisions), `agents/model-routing.md`, `research/music-and-sfx.md`, and `dokumentacia/`: the Slovak course documentation (Word and PDF; its texts, pictures and diagrams are in `scripts/docs/`). |
 | `work/` | Process files: `plans/` (specs), `tasks/<ID>-<topic>/NN-*.md` (tickets), plus `STATUS.md`, `HANDOFF*.md`, `instructions/`. |
 | `.claude/` | Agent definitions (`agents/skyline-*.md`) and `launch.json`. Tooling for the AI helpers, not part of the game. |
 | `dist/` | Build output of `npm run build`. Git-ignored. Can be put on any static host. |

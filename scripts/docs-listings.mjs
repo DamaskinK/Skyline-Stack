@@ -1,11 +1,11 @@
-// S0018: writes the listings of the key modules into docs/dokumentacia/zdrojove-texty.html, so the printed source is the source that runs.
+// S0018: writes the listings of the key modules into scripts/docs/zdrojove-texty.html, so the printed source is the source that runs.
 //   node scripts/docs-listings.mjs
 // Every <pre class="listing" data-src="file" [data-from="regex" [data-to="regex"]]> of the page is filled with that file, or with the part that
 // starts at the first line matching data-from and ends at the first later line matching data-to (default: a line that is "}" or "  }", the end of the block).
 // Line numbers are those of the file.
 import { readFileSync, writeFileSync } from 'node:fs';
 
-const PAGE = 'docs/dokumentacia/zdrojove-texty.html';
+const PAGE = 'scripts/docs/zdrojove-texty.html';
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const unesc = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
 let n = 0;

@@ -1,6 +1,5 @@
 // S0018: fills the contents (#toc) and the list of figures (#lof) of a documentation page from its headings and figure captions.
-// Every h1-h3 with a number ("2.1 ...") and every figure gets an id and a link; scripts/build-docs.mjs writes the page numbers
-// into the `.pg[data-page]` cells after a first PDF pass. Figures are numbered "Obr. N" in document order.
+// Every h1-h3 with a number ("2.1 ...") and every figure gets an id and a link; the page numbers are filled by Word (scripts/build-docs.mjs). Figures are numbered "Obr. N" in document order.
 (() => {
   const toc = document.getElementById('toc'), lof = document.getElementById('lof');
   const row = (cls, id, label) => {

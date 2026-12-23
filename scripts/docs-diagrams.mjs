@@ -1,4 +1,4 @@
-// S0018: draws the diagrams of the documentation as SVG files in docs/dokumentacia/img/ (d-*.svg).
+// S0018: draws the diagrams of the documentation as SVG files in scripts/docs/img/ (d-*.svg).
 //   node scripts/docs-diagrams.mjs
 // A diagram is a list of nodes (box, round = start/end, diamond = decision, actor, ellipse = use case, lane = background frame, note)
 // with centre x, y and size w, h, and edges between them. An edge runs straight between two node borders, or through the given
@@ -6,7 +6,7 @@
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 
-const OUT = 'docs/dokumentacia/img';
+const OUT = 'scripts/docs/img';
 mkdirSync(OUT, { recursive: true });
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const FILL = { box: '#eef2fb', round: '#dff3e6', diamond: '#fff4d6', ellipse: '#eef2fb', note: '#fffbe9', core: '#e3f0ff', skin: '#f4ecff', data: '#eaf7f0', ext: '#f3f3f3' };

@@ -16,7 +16,7 @@ npm test            # typecheck (tsc) + simulation core tests (Vitest)
 npm run build       # static site in dist/ (bundled code, page, styles, assets)
 npm run preview     # serve dist/ at http://localhost:8001
 npm run check       # browser checks with Chrome (the game must be served)
-npm run docs:pdf    # rebuild the PDFs of the course documentation
+npm run docs        # rebuild the course documentation (Word and PDF; needs Microsoft Word for Mac)
 ```
 
 `dist/` can be put on any static host (for example GitHub Pages).
