@@ -58,6 +58,8 @@ try {
   const wn = await white(n), wx = await white(x);
   ok('the Christmas still is the snowy one', wx > wn + 0.15, `white share normal ${wn.toFixed(2)}, xmas ${wx.toFixed(2)}`);
   let l = await loader(other, 'xmas-no-still');
+  const arrives = (name) => page.waitForFunction((n) => { const e = document.getElementById('plStill'); return e.style.backgroundImage.includes(n) && e.classList.contains('has'); }, name, { timeout: 5000 }).then(() => true, () => false);
+  if (!l.bg) { await arrives(`xmas-${other}.jpg`); l = { ...l, bg: await page.evaluate(() => document.getElementById('plStill').style.backgroundImage.replace(/^url\("?|"?\)$/g, '')) }; }   // over a real network it may come a moment later (S0044)
   ok('Christmas, plot with only a normal still: the shipped Christmas picture (S0042)', l.bg.endsWith(`assets/ui/stills/xmas-${other}.jpg`) && l.xmas, JSON.stringify({ bg: l.bg.slice(0, 30), xmas: l.xmas }));
   await page.reload({ waitUntil: 'load' }); await booted();
   l = await loader(plot, 'xmas');
@@ -77,6 +79,14 @@ try {
   ok('a skipped flight leaves the picture alone', (await flown(true)) === 'mark');
   await page.evaluate((k) => localStorage.removeItem(k), `skyline_still_v2_normal_${plot}`); await page.goto(`${app}/?story=0&tutorial=0&xmas=0`, { waitUntil: 'load' }); await booted(); await loader(plot, 'again');
   ok('a whole flight stores its last frame', (await flown(false)).startsWith('data:image/jpeg'));
+  // S0044: a slow network: the loader opens without the picture and takes it when it comes
+  await page.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.startsWith('skyline_still')) localStorage.removeItem(k); });
+  await page.reload({ waitUntil: 'load' }); await booted();
+  await page.evaluate((k) => localStorage.removeItem(k), `skyline_still_v2_normal_${other}`);
+  await page.route('**/assets/ui/stills/*', async (r) => { await new Promise((f) => setTimeout(f, 1500)); await r.continue(); });
+  l = await loader(other, 'slow');
+  ok('slow network: the loader opens at once, the picture follows', !l.bg && await arrives(`normal-${other}.jpg`), JSON.stringify(l.bg.slice(0, 40)));
+  await page.unroute('**/assets/ui/stills/*');
   // the boot screen before the modules load
   await page.route('**/js/main.js*', (r) => r.abort());
   for (const [q, want] of [['?xmas=1', true], ['?xmas=0', false], ['?campaign=xmas', true], ['', false]]) {

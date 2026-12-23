@@ -7,6 +7,7 @@ import { shippedStill, stillKey, staleStillKeys, stillAllowed } from './core/sti
 const W = 480, H = 270;
 const cache = new Map<string, string>();
 let pending: string | null = null;
+const shipped = new Map<string, Promise<string | null>>();   // the shipped pictures asked for so far; a failed one may be asked for again
 try { for (const k of staleStillKeys(Object.keys(localStorage))) localStorage.removeItem(k); } catch { /* no storage */ }
 
 export const Stills = {
@@ -34,10 +35,16 @@ export const Stills = {
     try { const s = localStorage.getItem(key); if (s) { cache.set(key, s); return s; } } catch { /* no storage */ }
     return null;
   },
-  /** The picture the loader shows: the own still, else the shipped one once it is loaded; null when that takes longer than `ms` or the file is missing. */
-  async picture(id: string, xmas: boolean, ms = 500): Promise<string | null> {
-    const own = this.get(id, xmas); if (own) return own;
-    const url = shippedStill(id, xmas), im = new Image(); im.src = url;
-    return Promise.race([im.decode().then(() => url, () => null), new Promise<null>((r) => setTimeout(() => r(null), ms))]);
+  /** The shipped picture, once it is loaded and decoded; null when it is missing. */
+  shipped(id: string, xmas: boolean): Promise<string | null> {
+    const url = shippedStill(id, xmas); let p = shipped.get(url);
+    if (!p) { const im = new Image(); im.src = url; p = im.decode().then(() => url, () => { shipped.delete(url); return null; }); shipped.set(url, p); }
+    return p;
+  },
+  /** S0044: the map asks for the pictures of its plots early, so the loader has them at once over a real network too. */
+  warm(ids: readonly string[], xmas: boolean): void { for (const id of ids) if (!this.get(id, xmas)) void this.shipped(id, xmas); },
+  /** The picture the loader opens with: the own still, else the shipped one; null when that takes longer than `ms` (the loader then takes `shipped` when it comes) or the file is missing. */
+  async picture(id: string, xmas: boolean, ms = 250): Promise<string | null> {
+    return this.get(id, xmas) ?? Promise.race([this.shipped(id, xmas), new Promise<null>((r) => setTimeout(() => r(null), ms))]);
   },
 };
