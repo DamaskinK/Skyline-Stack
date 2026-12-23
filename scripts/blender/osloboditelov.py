@@ -6,7 +6,7 @@ writes <out_dir>/osloboditelov.glb. Footprint: OpenStreetMap way 48286996 (histo
 contributors, ODbL): a strip 8.8 x 39.4 m whose long axis runs NNW-SSE, crossed in the middle by a footway (way 48286998). Origin ORIGIN in the city frame of
 js/landmarks (x east, z south, metres from the Kosice site 48.72100 N, 21.25755 E), no rotation; y = 0 is the lawn at the origin.
 The strip is designed in a local frame (t, s): s along the axis from the NNW end (-19.7) to the SSE end (+19.7), t across it toward the ENE (+4.4).
-References (Wikimedia Commons, looked at, not stored; list in the ticket's Comments): "Namestie osloboditelov - pamatnik - panoramio.jpg" (from the lawn on the
+References (Wikimedia Commons, looked at, not stored): "Namestie osloboditelov - pamatnik - panoramio.jpg" (from the lawn on the
 WSW side: the stepped travertine terrace, two pylons on the axis, the row of grave stones along the far side behind a flower bed, lantern pedestals),
 "Soviet soldiers monument in Kosice 01.jpeg" and "WW II monument - panoramio.jpg" (along the axis from the NNW end: flower bed, then the two pylons one behind
 the other), "Soviet soldiers monument in Kosice 2011 01-04.jpg" (a pylon: rough grey base, a die with two black inscription plaques, a cornice, a tapering

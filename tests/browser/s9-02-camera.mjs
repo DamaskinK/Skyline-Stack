@@ -8,7 +8,7 @@ import { chromium } from 'playwright';
 import { mkdirSync, existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 const args = process.argv.slice(2), opt = (k, d) => { const i = args.indexOf(`--${k}`); return i >= 0 ? args[i + 1] : d; };
-const app = opt('app', 'http://localhost:8073'), out = opt('out', 'work/tasks/S0009-plots-camera-story/shots/02'), quality = opt('quality', 'low'), floors = Number(opt('floors', 8)), shots = opt('shots', '1') === '1';
+const app = opt('app', 'http://localhost:8073'), out = opt('out', 'tests/browser/out'), quality = opt('quality', 'low'), floors = Number(opt('floors', 8)), shots = opt('shots', '1') === '1';
 const story = ['terasa', 'hlavna-south', 'kulturpark', 'juzna', 'cathedral'];
 const hops = opt('hops', story.slice(1).map((p, i) => `${story[i]}:${p}`).join(',')).split(',').map((h) => h.split(':'));
 mkdirSync(out, { recursive: true });

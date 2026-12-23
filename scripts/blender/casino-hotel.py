@@ -6,7 +6,7 @@ writes <out_dir>/casinohotel.glb. Footprints: OpenStreetMap way 27037739 (the lo
 (the tower, 17.5 x 47.6 m, 10 levels, height 46) and way 722982064 (the entrance canopy on the north side); data (c) OpenStreetMap contributors, ODbL.
 Origin ORIGIN in the city frame of js/landmarks (x east, z south, metres from the Kosice site 48.72100 N, 21.25755 E), no rotation; y = 0 is the ground there.
 Each part is designed in its own frame turned with FB.at: x along the south facade toward the east, z along the long side toward the south.
-References (looked at, not stored; list in the ticket's Comments): street views of the south side (tram stop), of the narrow end and of the Hlavna side, and the
+References (looked at, not stored): street views of the south side (tram stop), of the narrow end and of the Hlavna side, and the
 photos of Wikimedia Commons "Category:Hotel Doubletree by Hilton Kosice":
   low part: dark glass band on top with light joints every 1.54 m, under it blue glass 4.3 m tall (a low row, a row with opening sashes in light frames, two of
       every four bays, a tall row), a second dark band, a pale line and a soffit; the shops stand back under it, on the south side three steps up;

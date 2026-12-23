@@ -1,6 +1,6 @@
 # Audio sources
 
-One line per downloaded file. Licence values are copied from docs/research/music-and-sfx.md. Size is the byte count of the file as saved.
+One line per downloaded file. Size is the byte count of the file as saved.
 Kevin MacLeod tracks (CC-BY 4.0; prague and tokyo, not wired) need the credit line from the research file. The Freesound CC-BY 4.0 sound needs its credit line too.
 
 - music/menu.mp3 | Calm Ambient 1 (Synthwave 4k) | cynicmusic | https://opengameart.org/node/97098 | CC0 (author asks for credit, not required) | 2527398 bytes

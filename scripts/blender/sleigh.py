@@ -3,7 +3,7 @@
 Run headless via Blender 5.3:
     /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup \
         -P scripts/blender/sleigh.py -- assets/models/sleigh.glb \
-        [--previews work/tasks/S0012-christmas-kosice/shots/04] [--size 512]
+        [--previews DIR] [--size 512]
 
 Original stylized low-poly design matching Kosice landmarks & winter kits (zero brand marks).
 Coordinate frame (GAME / Three.js coordinates, 1 unit = 1 m):

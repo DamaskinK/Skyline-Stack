@@ -9,7 +9,7 @@ import { join } from 'node:path';
 const args = process.argv.slice(2);
 const opt = (k, d) => { const i = args.indexOf(`--${k}`); return i >= 0 ? args[i + 1] : d; };
 const app = opt('app', 'http://localhost:8025');
-const out = opt('out', 'work/tasks/S0006-living-kosice-and-story/shots/57');
+const out = opt('out', 'tests/browser/out');
 mkdirSync(out, { recursive: true });
 
 const chrome = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';

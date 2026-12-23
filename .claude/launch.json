@@ -1,7 +1,0 @@
-{
-  "version": "0.0.1",
-  "configurations": [
-    { "name": "game", "runtimeExecutable": "npm", "runtimeArgs": ["run", "serve"], "port": 8000 },
-    { "name": "dist", "runtimeExecutable": "npm", "runtimeArgs": ["run", "preview"], "port": 8001 }
-  ]
-}

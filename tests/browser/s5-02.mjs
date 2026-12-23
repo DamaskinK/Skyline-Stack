@@ -59,7 +59,7 @@ for (let n = 0; n < plotsOrder.length; n++) {
   const prevPlot = await page.evaluate(() => window.__game.loadedPlotId), camBefore = await page.evaluate(() => window.__cam());
   await page.evaluate((p) => document.querySelector(`[data-play="${p}"]`).click(), id);
   await page.waitForFunction(() => window.__game.intro, null, { timeout: 60000 });
-  const shots = [0.03, 0.12, 0.22, 0.32, 0.42, 0.52, 0.62, 0.72, 0.82, 0.93]; let si = 0;   // ten frames per flight (contact sheets: tests/browser/_montage.mjs)
+  const shots = [0.03, 0.12, 0.22, 0.32, 0.42, 0.52, 0.62, 0.72, 0.82, 0.93]; let si = 0;   // ten frames per flight
   while (await page.evaluate(() => !!window.__game.intro)) {
     const u = await page.evaluate(() => window.__game.intro ? window.__game.intro.t / window.__game.intro.dur : 1);
     if (si < shots.length && u >= shots[si]) { await page.screenshot({ path: join(out, `${quality}-${n}-${id}-${si}.png`) }); si++; }

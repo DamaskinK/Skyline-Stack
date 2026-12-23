@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 const args = process.argv.slice(2), opt = (k, d) => { const i = args.indexOf(`--${k}`); return i >= 0 ? args[i + 1] : d; };
-const app = opt('app', 'http://localhost:8059'), quality = opt('quality', 'high'), xmas = opt('xmas', '0') === '1', tag = opt('tag', 'run'), out = opt('out', 'work/tasks/S0021-menu-crane-and-finale/shots');
+const app = opt('app', 'http://localhost:8059'), quality = opt('quality', 'high'), xmas = opt('xmas', '0') === '1', tag = opt('tag', 'run'), out = opt('out', 'tests/browser/out');
 mkdirSync(out, { recursive: true });
 const shape = (n, f) => { const s = { k: [], x: [], z: [], crown: true }; for (let i = 0; i < n; i++) { const [x, z] = f(i); s.k.push('normal'); s.x.push(+x.toFixed(2)); s.z.push(+z.toFixed(2)); } return s; };
 const CASES = { low: shape(6, () => [0, 0]), tall50: shape(50, (i) => [Math.sin(i * 1.3) * 0.5, Math.cos(i * 0.9) * 0.4]), lean: shape(26, (i) => [-i * 0.12, -i * 0.05]), endless140: shape(140, (i) => [Math.sin(i * 0.2) * 1.2, Math.cos(i * 0.13)]) };

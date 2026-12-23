@@ -6,7 +6,7 @@ writes <out_dir>/urban-mall.glb (asset id `urban-mall`: `urban` is St. Urban's t
 5 levels, start_date 2021), data (c) OpenStreetMap contributors, ODbL. Origin ORIGIN in the city frame of js/landmarks (x east, z south, metres from the Kosice
 site 48.72100 N, 21.25755 E), no rotation; y = 0 is the ground there. Designed in its own frame turned 22.2 degrees (FB.at): x along the long sides toward the
 east-north-east, z toward the south.
-References (looked at, not stored; list in the ticket's Comments), Wikimedia Commons "Category:Obchodny dom Urban" and "File:OD Urban.jpg":
+References (looked at, not stored), Wikimedia Commons "Category:Obchodny dom Urban" and "File:OD Urban.jpg":
   the box: white precast panels, each a low pyramid about 0.72 m square, 22 rows over a ground floor of glass; a thin dark edge on top; behind it a lower
       light attic, a railing and two masts of antennas at the Hlavna end;
   the long north side on the pedestrian street: a tall glass strip about a third of the way from the east end, dark fins in its upper half;

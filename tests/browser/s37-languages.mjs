@@ -6,7 +6,7 @@ import { chromium } from 'playwright';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 const args = process.argv.slice(2), opt = (k, d) => { const i = args.indexOf(`--${k}`); return i >= 0 ? args[i + 1] : d; };
-const app = opt('app', 'http://localhost:8000'), out = opt('out', 'work/tasks/S0037-languages/shots'), quality = opt('quality', 'low'), css = opt('css', '');
+const app = opt('app', 'http://localhost:8000'), out = opt('out', 'tests/browser/out'), quality = opt('quality', 'low'), css = opt('css', '');
 const langs = opt('lang', 'sk,ru').split(','), sizes = opt('size', '1280x720,1440x900,360x740,844x390').split(',').map((s) => s.split('x').map(Number));
 mkdirSync(out, { recursive: true });
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--ignore-gpu-blocklist', '--enable-gpu-rasterization'] });

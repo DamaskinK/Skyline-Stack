@@ -11,7 +11,7 @@ import { join } from 'node:path';
 
 const args = process.argv.slice(2), opt = (k, d) => { const i = args.indexOf(`--${k}`); return i >= 0 ? args[i + 1] : d; };
 const app = opt('app', 'http://localhost:8016'), quality = opt('quality', 'high'), phone = opt('phone', '0') === '1';
-const out = opt('out', 'work/tasks/S0006-living-kosice-and-story/shots/08');
+const out = opt('out', 'tests/browser/out');
 const tag = phone ? 'phone' : 'desktop';
 mkdirSync(out, { recursive: true });
 

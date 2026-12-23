@@ -10,7 +10,7 @@ Classes (no badges, brand names or logos; plates are blank EU plates with the bl
   suv        Sportage / Tucson / Karoq   4.52 x 1.86 x 1.65 m (roof rails), wheelbase 2.68, black arch cladding
   saloon     Corolla / A4 class          4.63 x 1.78 x 1.44 m, wheelbase 2.70
   van        Transporter class panel van 4.90 x 1.90 x 1.99 m, wheelbase 3.00
-References (Wikimedia Commons, see the ticket's Comments): side, front and rear photos of the Skoda Octavia IV liftback and Combi, Fabia IV,
+References (Wikimedia Commons): side, front and rear photos of the Skoda Octavia IV liftback and Combi, Fabia IV,
 Kia Ceed (2018), Kia Sportage (NQ5), Toyota Corolla saloon (E210) and VW Transporter T6; sizes from the makers' data sheets.
 
 Node contract (game frame: x across, y up, z forward; 1 unit = 1 m). For every body B in the list above and LOD L in 0 (near) and 1 (far):

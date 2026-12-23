@@ -1,11 +1,11 @@
 // S0006 30: free camera. Loads Terasa, enters the free camera with F and with the HUD button, flies (keys, Shift, mouse drag, touch), checks the limits (floor, ceiling, city
 // radius, a building wall), leaves with F / Esc / the button and checks that the run is exactly where it stopped. Screenshots go to <out> (default
-// work/tasks/S0006-living-kosice-and-story/shots/30). Usage: node tests/browser/s6-30-freecam.mjs [--app URL] [--quality low|medium|high] [--phone 1] [--out dir]
+// tests/browser/out). Usage: node tests/browser/s6-30-freecam.mjs [--app URL] [--quality low|medium|high] [--phone 1] [--out dir]
 import { chromium } from 'playwright';
 import { mkdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 const args = process.argv.slice(2), opt = (k, d) => { const i = args.indexOf(`--${k}`); return i >= 0 ? args[i + 1] : d; };
-const app = opt('app', 'http://localhost:8005'), quality = opt('quality', 'high'), phone = opt('phone', '0') === '1', out = opt('out', 'work/tasks/S0006-living-kosice-and-story/shots/30');
+const app = opt('app', 'http://localhost:8005'), quality = opt('quality', 'high'), phone = opt('phone', '0') === '1', out = opt('out', 'tests/browser/out');
 const tag = phone ? 'phone' : 'desktop'; mkdirSync(out, { recursive: true });
 const chrome = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const browser = await chromium.launch({ headless: true, executablePath: existsSync(chrome) ? chrome : undefined, args: ['--ignore-gpu-blocklist', '--enable-gpu-rasterization'] });

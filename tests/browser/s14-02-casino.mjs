@@ -2,7 +2,7 @@
 // original slot polish (drops, shimmer, sparks, floats, multiplier lightning & orb flight,
 // big/mega/epic win banners with coin shower & tap-skip, free spins intro/counter/summary,
 // clear result display, fast spin toggle) and Web Audio volume/mute obedience.
-//   node tests/browser/s14-02-casino.mjs [--app http://localhost:8032] [--quality high|low] [--out work/tasks/S0014-zeus-slot/shots/02] [--quick]
+//   node tests/browser/s14-02-casino.mjs [--app http://localhost:8032] [--quality high|low] [--out tests/browser/out] [--quick]
 import { chromium } from 'playwright';
 import { mkdirSync, existsSync } from 'node:fs';
 
@@ -11,7 +11,7 @@ const opt = (k, d) => { const i = args.indexOf(`--${k}`); return i >= 0 ? args[i
 const has = (k) => args.includes(`--${k}`);
 const app = opt('app', 'http://localhost:8032');
 const quality = opt('quality', 'high');
-const out = opt('out', 'work/tasks/S0014-zeus-slot/shots/02');
+const out = opt('out', 'tests/browser/out');
 const quick = has('quick');
 mkdirSync(out, { recursive: true });
 

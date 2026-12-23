@@ -7,7 +7,7 @@ writes <out_dir>/aupark.glb. Footprints: OpenStreetMap way 123269482 (shop=mall,
 Kosice site 48.72100 N, 21.25755 E), no rotation; y = 0 is the ground at the origin.
 The mall is a long block (277 x 70 m) whose long SE facade runs ENE; everything is designed in a frame (u, w): u along that facade from the S corner
 S0 (city 299.42, 456.57), w across it toward the NW. FB works in (u, v = -w) turned with FB.at.
-References (Wikimedia Commons, looked at, not stored; list in the ticket's Comments):
+References (Wikimedia Commons, looked at, not stored):
   "Aupark Kosice 2012.JPG", "Aupark-Kosice.jpg", "Namestie osloboditelov KE.jpg", "... - zapad slnka.jpg", "Aupark Kosice (za tmy).JPG": the SW end on the
       square: a full-height glass entrance hall under a huge white cantilevered canopy that rises toward the square, a rectangular opening in it near the
       front edge with a dark beam, two raking steel struts in a V from one footing; right of the hall a two-storey glass box (clear shop windows below,

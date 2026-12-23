@@ -133,7 +133,6 @@ const S = {
 
   // Christmas Kosice (S0006 14, S0012 02): festive variants for theme-on normal play and the Christmas Kosice campaign.
   // The developer approved Fero's Christmas lines on 2026-12-22 (written in S0012 02).
-  // Facts and source URLs are recorded in work/tasks/S0012-christmas-kosice/02-christmas-stories.md.
   xmas: {
     tagline: 'Merry Christmas and a happy New Year from Kosice!',   // S0017 03: the title tagline while Christmas Kosice is on
     tutorialWelcome: "Ho ho ho, I'm Fero, your foreman, and yes, that is a Santa hat. Welcome to Terasa! I'll show you how to stack a tower. It won't take long.",

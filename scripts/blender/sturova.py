@@ -4,7 +4,7 @@
 
 writes <out_dir>/<which>.glb. Models stand on their OpenStreetMap footprints (data (c) OpenStreetMap contributors, ODbL), written here in the city frame of
 js/landmarks (x east, z south, metres from the Kosice site 48.72100 N, 21.25755 E); each model's origin is ORIGIN[which], so the game places it at that
-point with no rotation. References (Wikimedia Commons, looked at, not stored; list in the ticket's Comments):
+point with no rotation. References (Wikimedia Commons, looked at, not stored):
   bck    the developer's photo ref/photo-business-centre-kosice.webp; "Business Centre Kosice.jpg", "Business Centre Kosice (1).JPG", "(2).JPG":
          two green reflective-glass office blocks whose facing sides are convex sails (a taller drum on each), a dense grid of 1.6 m bays with a
          transom at 1 m in every 3.6 m storey; the 13-storey grey granite block behind with big blue-green glass panels between stone corner piers;

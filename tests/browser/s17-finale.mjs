@@ -7,7 +7,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 const args = process.argv.slice(2), opt = (k, d) => { const i = args.indexOf(`--${k}`); return i >= 0 ? args[i + 1] : d; };
 const app = opt('app', 'http://localhost:8054'), quality = opt('quality', 'high'), xmas = opt('xmas', '1') === '1', tag = opt('tag', 'run');
-const out = opt('out', 'work/tasks/S0017-terasa-tower-and-xmas/shots'), strict = opt('strict', '1') === '1';
+const out = opt('out', 'tests/browser/out'), strict = opt('strict', '1') === '1';
 const callsCap = { high: 1143, medium: 1143, low: 265 }[quality];
 mkdirSync(out, { recursive: true });
 const name = (s) => join(out, `${tag}-${quality}-${xmas ? 'xmas' : 'normal'}-finale-${s}.png`);

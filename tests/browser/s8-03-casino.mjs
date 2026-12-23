@@ -1,10 +1,10 @@
 // S0008 03: the casino building and the hotel tower from the street, the game camera of Juzna trieda (plot 1) and above, by day and night; also the ground clearance report.
-// Usage: node tests/browser/s8-03-casino.mjs [--app http://localhost:8321] [--out work/tasks/S0008-buildings-and-places/shots/03] [--quality high] [--hours 13,23] [--only name,name]
+// Usage: node tests/browser/s8-03-casino.mjs [--app http://localhost:8321] [--out tests/browser/out] [--quality high] [--hours 13,23] [--only name,name]
 import { chromium } from 'playwright';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 const args = process.argv.slice(2), opt = (k, d) => { const i = args.indexOf(`--${k}`); return i >= 0 ? args[i + 1] : d; };
-const out = opt('out', 'work/tasks/S0008-buildings-and-places/shots/03'), quality = opt('quality', 'high'), only = opt('only', null)?.split(',');
+const out = opt('out', 'tests/browser/out'), quality = opt('quality', 'high'), only = opt('only', null)?.split(',');
 const hours = opt('hours', '13,23').split(',').map(Number), PLOT = 1, [W, H] = [1280, 720];
 mkdirSync(out, { recursive: true });
 const browser = await chromium.launch({ headless: true, executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', args: ['--ignore-gpu-blocklist', '--enable-gpu-rasterization'] });
