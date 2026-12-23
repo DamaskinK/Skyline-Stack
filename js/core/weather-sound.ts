@@ -18,7 +18,7 @@ export function force(kind: WeatherKind, speed: number): number { const w = WEAT
 /** Loudness (RMS at the sound-effects bus) of one layer of one weather at that force. Whistles and grains come with the gusts, not before. */
 export function layerLevel(kind: WeatherKind, layer: SoundLayer, f: number): number {
   const m = SOUND.mix[kind][layer]; if (!m) return 0;
-  const g = layer === 'whistle' || layer === 'grains' ? f * f : f; return Math.max(0, m[0] + (m[1] - m[0]) * g) / 1000;
+  const g = layer === 'whistle' || layer === 'grains' ? f * f : f; return Math.max(0, m[0] + (m[1] - m[0]) * g) * SOUND.loud[kind] / 1000;
 }
 const GATE: Record<SoundPlace, number> = { play: 1, soft: 0.35, menu: 1, off: 0 };
 

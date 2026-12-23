@@ -58,7 +58,7 @@ try {
   const wn = await white(n), wx = await white(x);
   ok('the Christmas still is the snowy one', wx > wn + 0.15, `white share normal ${wn.toFixed(2)}, xmas ${wx.toFixed(2)}`);
   let l = await loader(other, 'xmas-no-still');
-  ok('Christmas, plot with only a normal still: no picture', l.bg === '' && l.xmas, JSON.stringify({ bg: l.bg.slice(0, 30), xmas: l.xmas }));
+  ok('Christmas, plot with only a normal still: the shipped Christmas picture (S0042)', l.bg.endsWith(`assets/ui/stills/xmas-${other}.jpg`) && l.xmas, JSON.stringify({ bg: l.bg.slice(0, 30), xmas: l.xmas }));
   await page.reload({ waitUntil: 'load' }); await booted();
   l = await loader(plot, 'xmas');
   ok('Christmas: the loader shows the Christmas still', l.bg === x || l.bg === (await stills())[`skyline_still_v2_xmas_${plot}`], plot);
@@ -67,6 +67,16 @@ try {
   l = await loader(plot, 'normal');
   const now = (await stills())[`skyline_still_v2_normal_${plot}`];
   ok('back to normal: the loader shows the normal still', l.bg === now && !l.xmas && (await white(l.bg)) < wx - 0.15, plot);
+  // S0042: a skipped flight leaves no picture (it ends somewhere over the city), a whole one does
+  const flown = async (skip) => {
+    await page.waitForFunction(() => window.__game.intro, null, { timeout: 60000 }); await page.waitForTimeout(800);
+    await page.evaluate((k) => localStorage.setItem(k, 'mark'), `skyline_still_v2_normal_${plot}`);
+    if (skip) await page.keyboard.press('Space'); await page.waitForFunction(() => !window.__game.intro && window.__game.state === 'play', null, { timeout: 60000 }); await page.waitForTimeout(700);
+    return page.evaluate((k) => localStorage.getItem(k), `skyline_still_v2_normal_${plot}`);
+  };
+  ok('a skipped flight leaves the picture alone', (await flown(true)) === 'mark');
+  await page.evaluate((k) => localStorage.removeItem(k), `skyline_still_v2_normal_${plot}`); await page.goto(`${app}/?story=0&tutorial=0&xmas=0`, { waitUntil: 'load' }); await booted(); await loader(plot, 'again');
+  ok('a whole flight stores its last frame', (await flown(false)).startsWith('data:image/jpeg'));
   // the boot screen before the modules load
   await page.route('**/js/main.js*', (r) => r.abort());
   for (const [q, want] of [['?xmas=1', true], ['?xmas=0', false], ['?campaign=xmas', true], ['', false]]) {

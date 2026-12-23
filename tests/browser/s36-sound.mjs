@@ -125,6 +125,10 @@ const music = await page.evaluate(async () => {
   return out;
 });
 const atOut = 20 * Math.log10(0.595), used = kinds.filter((r) => !['typhoon', 'sandstorm', 'heatHaze', 'snow'].includes(r.name)); console.log(`music at the output: ${JSON.stringify(music)}; weather there (dBA): ${kinds.map((r) => `${r.name} ${(r.dBA + atOut).toFixed(1)}`).join(', ')}`);
-check(used.filter((r) => r.name !== 'storm').every((r) => r.dBA + atOut < music.calm.dBA + 1.5 && r.dBA + atOut < music.streak.dBA - 4), 'every weather but the storms stays level with or under the calm music and well under the lively one');
+check(used.filter((r) => !['storm', 'rain'].includes(r.name)).every((r) => r.dBA + atOut < music.streak.dBA + 2), 'fair and grey weather stays level with or under the lively music');
+// S0042: beside the blizzard the other bad weathers were hardly heard (rain 17 dB, a storm 11 dB below it)
+const under = (k) => by.snow.dBA - by[k].dBA;
+check(under('rain') < 8 && under('storm') < 4 && under('typhoon') < 4 && under('sandstorm') < 5, `rain and the storms hold their own beside the blizzard (below it by, dB: rain ${under('rain').toFixed(1)}, storm ${under('storm').toFixed(1)}, typhoon ${under('typhoon').toFixed(1)}, sandstorm ${under('sandstorm').toFixed(1)})`);
+check(kinds.every((r) => under(r.name) > -1), 'no weather is louder than the blizzard');
 check(errors.length === 0, `no errors on the page ${errors.slice(0, 3).join(' | ')}`);
 await browser.close(); console.log(fails.length ? `${fails.length} failed` : 'all passed'); process.exit(fails.length ? 1 : 0);

@@ -282,6 +282,8 @@ export const SOUND = {
     heatHaze:  { cicada: [2.8, 2.8], city: [0.7, 0.7], air: [0.4, 1] },
     sandstorm: { hiss: [2.5, 6.5], grains: [2, 7.5], low: [1.5, 4.5], whistle: [0.1, 1.4] },
   } as Record<WeatherKind, Partial<Record<SoundLayer, [number, number]>>>,
+  /** S0042: how much louder a whole weather is than its row above (the developer: rain and storm were lost beside the blizzard). The layers of a row keep their balance. */
+  loud: { clear: 1.6, partly: 2, overcast: 2.2, drizzle: 2.2, rain: 3.8, storm: 3, typhoon: 2.2, fog: 2.2, snow: 1, heatHaze: 1.8, sandstorm: 2.8 } as Record<WeatherKind, number>,
   menuCity: 3, festiveHush: 1.5,                                          // the town in the menu; the hush of the festive snow of Christmas Kosice in any other weather
   cityCut: { clear: 9000, partly: 6000, overcast: 1800, drizzle: 1500, rain: 1200, storm: 900, fog: 480, snow: 700, heatHaze: 3000 } as Partial<Record<WeatherKind, number>>,     // Hz: how much of the town the air lets through
   /** Filter of a layer: Hz in calm air, Hz more per m/s of wind, type, Q. */
@@ -292,7 +294,7 @@ export const SOUND = {
   /** Brings every layer, after its filter, to loudness 1 (measured by tests/browser/s36-sound.mjs --norm): then the table above is what is heard. `...Rec`: the recording, which is far quieter than the computed stand-in. */
   norm: { cityRec: 24.8, birds: 10.1, air: 25.6, windRec: 162, wind: 11.2, low: 12.1, whistle: 105, fine: 15.1, rainRec: 993, rain: 12.2, drops: 9.97, hiss: 18.1, grains: 11.1, hush: 20.9, drip: 16.3, horn: 10.4, cicada: 10.5 } as Record<string, number>,
   fade: { kind: 4, gate: 0.6 },                                           // s: one weather into the next; pausing and going on
-  thunder: [0.95, 0.42] as [number, number],                                // gain of the recording overhead and at the edge of town
+  thunder: [1.25, 0.6] as [number, number],                                // gain of the recording overhead and at the edge of town
 };
 
 // Christmas Kosice (S0006 14): market, tree, rink, garlands, Santa hat, fireworks. Rules in js/core/christmas.ts, scene in js/christmas.ts.
