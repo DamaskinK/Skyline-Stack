@@ -57,7 +57,7 @@ Hru je možné kedykoľvek pozastaviť; simulácia sa počas pauzy zastaví a po
 <table>
   <tr><th style="width:32%">Súbor / adresár</th><th>Obsah</th></tr>
   <tr><td><code>index.html</code>, <code>css/style.css</code></td><td>stránka hry so všetkými obrazovkami ponuky a herným rozhraním (HUD), štýly</td></tr>
-  <tr><td><code>js/</code></td><td>zdrojové texty hry v jazyku TypeScript (174 súborov), v podadresári <code>js/core/</code> čisté jadro bez grafiky</td></tr>
+  <tr><td><code>js/</code></td><td>zdrojové texty hry v jazyku TypeScript (196 súborov), v podadresári <code>js/core/</code> čisté jadro bez grafiky</td></tr>
   <tr><td><code>vendor/</code></td><td>knižnica Three.js r160 a jej doplnky (načítanie GLB, Draco, post-processing)</td></tr>
   <tr><td><code>assets/</code></td><td>údaje hry (asi 80 MB): 3D modely GLB, údaje mesta z OpenStreetMap, textúry, hudba a zvuky</td></tr>
   <tr><td><code>scripts/</code></td><td>pomocné skripty: vývojový server, príprava údajov mesta, modely v Blenderi, nasadenie, tvorba tejto dokumentácie</td></tr>
@@ -250,7 +250,7 @@ poradie kroku. Tutoriál sa dá preskočiť tlačidlom <b>Skip tutorial</b>.</p>
 <p>Herná scéna (<span data-fig="f-hud"></span>) ukazuje žeriav s blokom na lane, rozostavanú vežu a okolité mesto s premávkou, chodcami
 a počasím. Blok sa kýve ako kyvadlo; s výškou veže sa kyvadlo zrýchľuje a od 15. poschodia sa kýve aj do hĺbky. Herné rozhranie (HUD) obsahuje:</p>
 <ul>
-  <li>vľavo hore <b>Score</b> (skóre) a <b>Residents</b> (počet obyvateľov veže),</li>
+  <li>vľavo hore <b>Score</b> (skóre) a <b>Residents</b> (obyvatelia; počas stavby pribúdajú rovnako ako body, do štvrte sa po dokončení započítajú podľa počtu poschodí),</li>
   <li>v strede hore číslo poschodia <b>Floor</b>, výšku veže v metroch a pás ukazujúci postup k cieľu,</li>
   <li>vpravo hore tlačidlá zvuku, kamery, voľnej kamery a pauzy, životy (srdcia), obťažnosť, cieľ parcely (napr. <i>Target 6 / 12</i>) a jej doplnkovú podmienku,</li>
   <li>vľavo dole rýchlosť a smer vetra, nárazy vetra, aktuálne počasie a predpoveď (napr. <i>Overcast in 4 fl</i> – zatiahnuté o 4 poschodia),</li>
@@ -326,7 +326,7 @@ V súmraku a v noci svietia v snehu lampy a svetlá áut.</p>
 <p>Pred vrchom veže a zaveseným blokom sú dážď aj sneh redšie, aby hráč videl, kam blok púšťa. Ak má hráč v operačnom systéme zapnuté obmedzenie pohybu
 (<i>reduce motion</i>), sneh, dážď a lístie sa pohybujú pomalšie a bez nárazov a blesk sa namiesto blikania iba raz mäkko rozsvieti. Vietor a kĺzanie blokov
 závisia iba od druhu počasia, nie od toho, ako husto dážď alebo sneh vyzerá. Pri kvalite <i>Low</i> je kvapiek a vločiek menej.</p>
-<figure id="f-wx1"><img class="half" src="img/u22-weather-partly.jpg" alt=""> <img class="half" src="img/u22-weather-overcast.jpg" alt=""><figcaption>Počasie: čiastočne oblačno s tieňmi oblakov (vľavo) a zamračené (vpravo)</figcaption></figure>
+<figure id="f-wx1"><img class="half" src="img/u22-weather-partly.jpg" alt=""> <img class="half" src="img/u22-weather-overcast.jpg" alt=""><figcaption>Počasie: čiastočne oblačno (vľavo) a zamračené (vpravo)</figcaption></figure>
 <figure id="f-wx2"><img class="half" src="img/u22-weather-drizzle.jpg" alt=""> <img class="half" src="img/u22-weather-rain.jpg" alt=""><figcaption>Počasie: mrholenie (vľavo) a dážď pri náraze vetra (vpravo)</figcaption></figure>
 <figure id="f-wx3"><img class="half" src="img/u22-weather-storm.jpg" alt=""> <img class="half" src="img/u22-weather-snow.jpg" alt=""><figcaption>Počasie: búrka v okamihu blesku (vľavo) a snehová búrka pri náraze vetra (vpravo)</figcaption></figure>
 <figure id="f-wx4"><img class="half" src="img/u22-weather-fog.jpg" alt=""> <img class="half" src="img/u22b-weather-rain-night.jpg" alt=""><figcaption>Počasie: hmla (vľavo) a nočný dážď s odrazmi svetiel (vpravo)</figcaption></figure>

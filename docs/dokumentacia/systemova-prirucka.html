@@ -203,7 +203,8 @@ najviac 3,2 m pred ním; ak to nejde, naplánovaný chodník sa skráti po posle
 <p><b>Jeden vlastník plochy.</b> Vrstvy zeme ležia iba milimetre nad sebou, preto ich poradie zabezpečuje aj posun hĺbky (<i>polygon offset</i>), pre každú vrstvu iný. Dlažba, ktorú by priniesol model pamiatky,
 by tento posun nemala: zblízka by vyhrala ona, z diaľky plocha hry, a námestie by pri pohybe kamery menilo povrch. Modely preto vlastnú zem nemajú. Pamiatka iba určí mnohouholníky svojho námestia
 (<code>KOSICE_COURTS</code> v <code>js/core/landmark-sites.ts</code>, námestie pri Galerii a pri Magistráte) a hra ich nakreslí ako samostatnú vrstvu, rovnako na parcele aj v dlaždiciach koridoru.
-<code>js/core/courts.ts</code> od nich odreže chodníky a z parkoviska vyreže ostrovčeky so zeleňou: mnohouholník sa postupne delí priamkami hrán konvexného výrezu a ponechajú sa časti mimo neho.</p>
+<code>js/core/courts.ts</code> od nich odreže chodníky a z parkoviska vyreže ostrovčeky so zeleňou: mnohouholník sa postupne delí priamkami hrán konvexného výrezu a ponechajú sa časti mimo neho.
+Do dvora pamiatky (<code>KOSICE_YARDS</code>) sa nepostaví ani dom vytvorený z údajov OSM, ktoré tam majú iba nízku časť tej istej budovy.</p>
 <p><b>Stredný a vzdialený prstenec</b> (<code>js/far-ring.ts</code>, <code>js/far-city.ts</code>) tvorí skutočný reliéf Košickej kotliny z výškových máp
 (14 km podrobne, 40 km zhruba, zo služby AWS Terrain Tiles [16], skript <code>scripts/build-dem.mjs</code>), rieka Hornád a všetky budovy z OSM
 do vzdialenosti 6 km od mesta. Pôdorysy vzdialených budov sa zjednodušia algoritmom Douglas-Peucker [15] na najviac 8 vrcholov (tolerancia začína
@@ -224,6 +225,7 @@ iba skladá siete (<code>js/city-tiles.ts</code>, čisté výpočty v <code>js/c
   <li>Chunky sa zobrazujú do vzdialenosti dohľadu, drobné detaily (obrubníky, značenie, koľajnice) iba do vzdialenosti detailu (tab. 2). Počas letov a pri voľnej kamere je dohľad väčší;
       na začiatku a na konci letu sa medzi oboma dosahmi prechádza 3 s (<code>js/core/far-sight.ts</code>). Vo finále, ktoré ukazuje celé mesto naraz, sú detaily iba do 400 m (High). Postavené siete zostávajú v pamäti do konca relácie a používajú ich všetky parcely.</li>
   <li>Reliéf sa na siete koridoru nanáša až vo vertex shaderi z výškovej mapy, preto sa pri zmene parcely iba posunie koreň scény.
+      Okraj chunku má lem siahajúci 3 m nadol, ktorý zakrýva škáru pri nezobrazenom susedovi; vedľa zobrazeného chunku sa lem zloží, inak by na hranici dlaždíc vznikla tmavá čiara.
       Kde je chunk zobrazený, vertex shader vzdialeného mesta „zloží“ jeho domy pod zem a skryje terén pod ním, takže sa budovy neprekrývajú.</li>
   <li>Koľajnica má šírku 0,11 m a zďaleka by bola tenšia než pixel. Vertex shader ju preto rozšíri aspoň na 1,4 pixela, najviac však päťnásobne
       (<code>js/core/rail-width.ts</code>), takže koľaje pri pohľade z výšky neblikajú a nestrácajú sa.</li>
@@ -251,11 +253,12 @@ a vianočná výzdoba sú objekty <code>InstancedMesh</code> – jedna sieť na 
 <b>Úrovne detailov</b> (LOD): auto sa do 80 m (High) alebo 55 m (Medium) kreslí plným modelom, ďalej obalom s 300 trojuholníkmi; vianočné girlandy
 majú zjednodušené siete <code>_lod</code>; vzdialené mesto má jednoduché kvádre. Počet chodcov a áut závisí od kvality (napr. na High až 36 chodcov,
 90 idúcich a 560 zaparkovaných áut, na Low 14 chodcov a 24 áut) a rastie s počtom dokončených parciel.</p>
-<p><b>Spoločné kreslenie na kvalite Low.</b> Chodci, bicykle, psy, dáždniky, poschodia veží a pohyblivé stroje sú rôzne siete, ktoré sa hýbu samostatne, takže ich nemožno inštancovať a na Medium a High má každá vlastné volanie.
+<p><b>Spoločné kreslenie na kvalite Low.</b> Chodci, bicykle, psy, dáždniky, poschodia veží a pohyblivé stroje sú rôzne siete, ktoré sa hýbu samostatne, takže ich nemožno inštancovať a na Medium a High má každá počas hry vlastné volanie.
 Na telefóne je to priveľa, preto ich predvoľba Low kreslí spolu (<code>js/low-batch.ts</code>). Trieda <code>LiveBatch</code> skopíruje vrcholy sietí s rovnakým materiálom do jedného zásobníka a každému vrcholu pridá číslo jeho siete.
 Matice sietí sa v každej snímke zapíšu do malej textúry s plávajúcou rádovou čiarkou: štyri texely na sieť, tri riadky matice a štvrtý texel s krokom, pohybom rúk a priehľadnosťou chodca. Vertex shader si podľa čísla prečíta maticu
 funkciou <code>texelFetch</code> a vrchol posunie na miesto. Do indexu sa zapíšu iba siete v zornom poli kamery. Častice s rovnakým obrázkom kreslí jedna inštancovaná sieť (<code>SpriteBatch</code>).
-Skript <code>tests/browser/s33-calls.mjs</code> nameral na Low v hre, pri letoch aj vo finále najviac 261 volaní (cieľ je 265); pred touto úpravou ich bolo až 396.</p>
+Skript <code>tests/browser/s33-calls.mjs</code> nameral na Low v hre, pri letoch aj vo finále najviac 262 volaní (cieľ je 265); pred touto úpravou ich bolo až 396.
+Vo finále, ktoré ukazuje celú štvrť s ľuďmi naraz, sa chodci, psy a bicykle kreslia spolu aj na Medium a High vrátane tieňov; na High to znížilo najvyšší počet volaní z 1154 na 858 (cieľ je 1143).</p>
 <figure id="f-q"><img class="half" src="img/s-quality-low.jpg" alt=""> <img class="half" src="img/s-quality-high.jpg" alt=""><figcaption>Rovnaký pohľad na kvalite Low (vľavo) a High (vpravo)</figcaption></figure>
 
 <h3>3.1.8. Doprava a chodci</h3>
@@ -578,7 +581,7 @@ nikdy nevolajú moduly vykresľovania; smerom von komunikujú iba návratovými 
 <!-- ═══════════════════════════════ 4 ═══════════════════════════════ -->
 <h1>4. Preklad programu</h1>
 <h2>4.1. Zoznam zdrojových textov</h2>
-<p>Zdrojové texty hry tvorí 174 súborov TypeScript (asi 36 tisíc riadkov), stránka <code>index.html</code> a štýl <code>css/style.css</code>.
+<p>Zdrojové texty hry tvorí 196 súborov TypeScript (asi 39 tisíc riadkov), stránka <code>index.html</code> a štýl <code>css/style.css</code>.
 Opis usporiadania a výpis kľúčových modulov obsahuje tretia časť dokumentácie (Zdrojové texty).</p>
 <table>
   <tr><th style="width:32%">Adresár / súbor</th><th>Obsah</th></tr>
@@ -588,7 +591,7 @@ Opis usporiadania a výpis kľúčových modulov obsahuje tretia časť dokument
   <tr><td><code>js/landmarks/</code></td><td>umiestnenie modelov pamiatok a budov</td></tr>
   <tr><td><code>vendor/</code></td><td>Three.js r160, doplnky a dekodér Draco (nemenené cudzie zdroje)</td></tr>
   <tr><td><code>scripts/</code></td><td>príprava údajov mesta, vývojový server, nasadenie, dokumentácia; <code>scripts/blender/</code> modely (Python)</td></tr>
-  <tr><td><code>tests/core/</code></td><td>88 súborov testov jadra (Vitest)</td></tr>
+  <tr><td><code>tests/core/</code></td><td>97 súborov testov jadra (Vitest), spolu 1133 testov</td></tr>
   <tr><td><code>tests/browser/</code></td><td>kontroly hry v prehliadači (Playwright), hlavná je <code>check.mjs</code></td></tr>
   <tr><td><code>build.mjs</code>, <code>tsconfig.json</code>, <code>vitest.config.mjs</code></td><td>zostavenie, nastavenie prekladača a testov</td></tr>
 </table>
@@ -652,13 +655,22 @@ node scripts/road-patches.mjs kosice               záplaty ulíc na parcelách<
 <p>Výsledkom je hrateľná hra s príbehom, vlastnou hrou, vianočnou kampaňou a otvoreným mestom, ktoré vychádza zo skutočných údajov Košíc.
 Za najdôležitejší prínos riešenia sa považuje oddelenie deterministického jadra od vykresľovania: pravidlá, fyzika, doprava aj plán mesta
 sú overené automatickými testami bez prehliadača a vykresľovanie sa dalo meniť bez vplyvu na hru.</p>
+<p>Výslednú verziu merali automatické kontroly v prehliadači Chrome na počítači Mac s čipom Apple M5 Pro, v okne 1280 × 720 (tab. 8). Čas snímky je 90. percentil z 360 snímok na každej z piatich parciel.
+V kontrole dopravy (<code>s6-34-traffic-soak.mjs</code>) sa na kvalite High ani Low nevyskytlo otáčanie do protismeru, jazda na červenú, prekrytie vozidiel, zápcha ani chodec na vozovke mimo priechodu.</p>
+<table>
+  <caption>Tab. 8 Namerané hodnoty výslednej verzie</caption>
+  <tr><th>Kvalita</th><th>Čas snímky (p90)</th><th>Snímky za sekundu</th><th>Vykresľovacie volania na začiatku hry</th><th>Najviac volaní vo finále (bežné / vianočné)</th></tr>
+  <tr><td>High</td><td>16,7 ms</td><td>60</td><td>661 – 681</td><td>858 / 948</td></tr>
+  <tr><td>Medium</td><td>16,7 ms</td><td>60</td><td>591 – 597</td><td>nemerané</td></tr>
+  <tr><td>Low</td><td>16,7 ms</td><td>60</td><td>185 – 187</td><td>234 / 262</td></tr>
+</table>
 <h2>6.1. Nedoriešené časti a známe nedostatky</h2>
 <ul>
   <li>Fyzika veže je zjednodušený model s jedným stupňom voľnosti kývania na os; bloky sa počas stavby neotáčajú a navzájom nedeformujú.</li>
   <li>Úder blesku do veže, zemetrasenie a nárazy piesočnej búrky sú v jadre hotové, žiadna súčasná úroveň ich však nezapína.</li>
   <li>Rozohraný beh sa neukladá: po zatvorení karty prehliadača sa stratí. Hra sa vopred opýta cez prehliadač (udalosť <code>beforeunload</code>), niektoré mobilné prehliadače však otázku nezobrazia.</li>
   <li>Výkon na telefónoch nebol systematicky meraný; počet volaní na kvalite Low je z prehliadača na počítači, nie z telefónu.</li>
-  <li>Automatická kontrola blikania (<code>check.mjs flicker</code>, limit 1 % pixelov) hlási na štyroch z piatich parciel 1,0 až 1,7 %. Kreslí obraz 320 × 180 bez vyhladzovania
+  <li>Automatická kontrola blikania (<code>check.mjs flicker</code>, limit 1 % pixelov) hlási v niektorých pohľadoch hodnoty nad limitom: na High najviac 1,72 %, na Medium a Low najviac 1,34 %. Kreslí obraz 320 × 180 bez vyhladzovania
       a započítava aj obyčajné obrysy predmetov (v preverených pohľadoch 60 až 88 % nájdených pixelov). Limit sa nezvýšil a kontrola zostáva neúspešná.</li>
   <li>Doprava sa na rušných parcelách občas zdrží: na parcelách Business centre a Južná trieda stálo v 8 a v 5 zo 120 desaťminútových simulácií niektoré vozidlo 120 s alebo dlhšie.
       Test <code>tests/core/road-transit.test.ts</code> preto beží s pevnými semenami 1 až 10 a dovolí to najviac v dvoch z nich.</li>
@@ -670,6 +682,7 @@ sú overené automatickými testami bez prehliadača a vykresľovanie sa dalo me
   <li>Koridor mesta pokrýva iba územie medzi parcelami príbehu; mimo neho sú budovy zjednodušené.</li>
   <li>Údaje OSM nie sú všade úplné ani presné. Väčšina medzier medzi plochami ulíc je zakrytá záplatami, meranie však na parcelách stále nachádza
       drobné nerovnosti (úlomky plôch, ostré rohy); testy strážia iba to, aby ich nepribúdalo. V dlaždiciach koridoru sa 74 chodníkov stále končí na trávniku, časť z nich na hraniciach dlaždíc, kde sa konce nemenia.</li>
+  <li>Na kvalite Low nemajú chodníky v dlaždiciach koridoru vzor dlažby a v zime na nich nie je sneh, takže na hranici parcely je vidieť zmenu.</li>
   <li>Mimo parcely nie sú chodci, idúce vozidlá, vysoká tráva ani tiene mobiliára a semafory tam nesvietia.</li>
 </ul>
 <h2>6.2. Možnosti ďalšieho vývoja</h2>

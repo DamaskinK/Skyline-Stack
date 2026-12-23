@@ -323,7 +323,7 @@ Since S0009 02 every plot has the same distance, height and pitch; only the yaw 
 | File | What it does | Main exports | Used by |
 | --- | --- | --- | --- |
 | `near-ring.ts` | The near ring: real streets, footprints, parks, water from the plot's OSM JSON, with kit props. | `buildNearRing`, `fillPoly`, `ribbon`, `pitchedRoof` ... | level-scene, corridor, debug |
-| `core/placement.ts` | Where things may stand. One `Site` holds every obstacle by real size. Builds the plan and audits it. Largest core file (1537 lines). | `makeSite`, `planNearRing`, `auditPlan`, `auditObjects`, `towerCircles`, `newtownSite` | near-ring, level-scene, many core files |
+| `core/placement.ts` | Where things may stand. One `Site` holds every obstacle by real size. Builds the plan and audits it. Largest core file (1576 lines). | `makeSite`, `planNearRing`, `auditPlan`, `auditObjects`, `towerCircles`, `newtownSite` | near-ring, level-scene, many core files |
 | `core/geometry2d.ts` | Plain 2D geometry: polygons, lines with width, circles, boxes, offsets. | `pointInRing`, `ringRing`, `offsetLine`, `overlapArea`, `roadLine` ... | about 20 files |
 | `core/geometry-audit.ts` | Geometry sweep of a finished ring: kerbs, overlaps, layers, markings. | `geometryAudit`, `auditKerbs`, `auditLayers` ... | placement-audit, tests |
 | `placement-audit.ts` | Scene side of the audit: reads placed objects back from the scene and compares with the plan. | `auditScene`, `auditMiddle`, `auditGround` | debug |
@@ -452,7 +452,7 @@ Sky stars are not a separate file (the sky shader draws them). Do not confuse wi
 
 | File | What it does | Main exports | Used by |
 | --- | --- | --- | --- |
-| `ui.ts` | All menus, HUD, settings, scores, keyboard and pointer input (classes `body.ptr` for hover and `body.kbd` for the focus mark, S0039), game start (`startGame`), flight, loader. Big file (744 lines). | `createUI`, `WX_ICONS` | main |
+| `ui.ts` | All menus, HUD, settings, scores, keyboard and pointer input (classes `body.ptr` for hover and `body.kbd` for the focus mark, S0039), game start (`startGame`), flight, loader. Big file (816 lines). | `createUI`, `WX_ICONS` | main |
 | `story-ui.ts` | Story with Fero: prologue, briefing, flight subtitles, end-of-plot card, epilogue, sunset finale with credits. | `createStory`, `storyAllowed` | ui |
 | `core/story.ts` | Story rules: which line when, what was seen, when the finale runs. | `startLine`, `endLine`, `epilogueDue`, `finaleDue`, `PLOT_ORDER`, `markSeen` | story-ui, settings |
 | `dialogue-ui.ts` | Fero as a live 3D figure with moods, pointing, lip sync and typing. | `createDialogue`, `Dialogue` | story-ui, tutorial-ui |
@@ -491,7 +491,7 @@ Play money only, nothing can be bought. In the free camera on Juzna trieda, near
 | `traffic-debug.ts` | See 4.6. | `makeTrafficDebug` | world |
 | `placement-audit.ts` | See 4.5. | `auditScene` | debug |
 
-Count: the tables cover all 174 `.ts` files under `js/` (73 directly in `js/`, 86 in `js/core/`, 13 in `js/landmarks/`, 2 in `js/people/`; about 36 000 lines).
+Count: the tables cover all 196 `.ts` files under `js/` (81 directly in `js/`, 95 in `js/core/`, 13 in `js/landmarks/`, 5 in `js/lang/`, 2 in `js/people/`; about 39 000 lines).
 
 ---
 
@@ -686,7 +686,7 @@ The two fonts of the UI, Press Start 2P (headings, numbers) and VT323 (text), ar
 
 - Run with `npm test` (type check first, then `vitest run`). Config: `vitest.config.mjs`. It includes `tests/core/**/*.test.{js,ts}`.
   A small plugin maps `.js` import endings to the `.ts` files.
-- 88 test files with 1010 tests, all passing (run 2026-12-22 for S0031; about 5 minutes with two workers on a busy Mac).
+- 97 test files with 1133 tests, all passing (run 2026-12-23 for S0034; about 4 minutes).
 - They test the pure core in Node, with no browser:
 
 | Test file | What it proves |
@@ -751,7 +751,7 @@ Other scripts (by file header; one-off or topic checks, many named after tickets
 
 Soak = a long run (simulated minutes) that counts errors; here mostly of traffic.
 
-Screenshots go to `tests/browser/out*` (git-ignored). The 115 scripts there are a mix of checks and tools; I did not read all of them.
+Screenshots go to `tests/browser/out*` (git-ignored). The 125 scripts there are a mix of checks and tools; I did not read all of them.
 
 ---
 
@@ -770,10 +770,10 @@ Screenshots go to `tests/browser/out*` (git-ignored). The 115 scripts there are 
 7. **Rules** (`CLAUDE.md`): deterministic physics; every external asset in `CREDITS.md`; original work only (no copied name, art, music, levels, rules);
    quality presets stay (Low must run on a phone); UI text English, in one place.
 
-### 8.2 Tasks S0001 to S0031
+### 8.2 Tasks S0001 to S0041
 
 Plans are in `work/plans/`, tickets in `work/tasks/`. Later tasks are small and have tickets only; S0015, S0016 (plan only), S0019, S0021 and S0022
-have no ticket folder, their record is the commits. Everything below is merged into `main`, except S0031, which is this refresh of the documents.
+have no ticket folder, their record is the commits. Everything below is merged into `main`, except S0034, which is this refresh of the documents.
 
 | ID | One line |
 | --- | --- |
@@ -801,16 +801,22 @@ have no ticket folder, their record is the commits. Everything below is merged i
 | S0022 | One snow system: calm festive snow and a gusting blizzard. |
 | S0023 | Review of the hand-made landmarks against photos (9 tickets). |
 | S0024 | The pause asks before it throws a run away. |
-| S0025 | The course documentation brought up to date (the retake of some screenshots is still open). |
+| S0025 | The course documentation brought up to date (the screenshots were taken again in S0034). |
 | S0026 | Less flicker in the distance (depth for the temporal anti-aliasing, near plane by height); Aupark's shops at night. |
 | S0027 | Loading screens and trees of the right season. |
 | S0028 | Tram rails visible from far away, haze on the cathedral, longer draw distance on flights and in the finale. |
 | S0029 | Even streets: one street surface for the plots and the city tiles, measured by tests. |
 | S0030 | Crane cables on High; texts of the plot loader. |
 | S0031 | Course documentation and this guide after S0026 to S0030. |
+| S0033 | At most 265 draw calls on Low: people, bicycles, floors and particles are drawn together; walkers keep off the asphalt; no loose pavement ends. |
+| S0034 | Course documentation and this guide after S0033 to S0041: texts, all screenshots, counts, PDFs. |
+| S0035 | The Anchor and Steady buttons are as wide as the bars above them. |
 | S0036 | Every weather reviewed: air, ground and light answer to the wind; a sound for every weather. |
 | S0037 | Slovak and Russian in the settings and in the whole game. |
+| S0038 | A browser without Web Audio plays without sound instead of failing. |
+| S0039 | Settings: hover for the mouse, a whole focus mark for the keyboard, filled sliders. |
 | S0040 | The places at Terasa: straight crossings, one owner for the ground of Galeria and the Magistrat, longer draw distances and street furniture beyond the plot. |
+| S0041 | The finale on High draws people and bicycles together; no house in the yard of a landmark; no line and no other green along the tile borders. |
 
 ---
 
@@ -822,7 +828,7 @@ full control: custom shaders, instancing, post-processing. A big engine would be
 The version is pinned (r160) and vendored in `vendor/`, so the build does not change under me.
 
 **2. Why TypeScript?**
-The code grew to about 36 000 lines. Strict types catch mistakes when I change shared data (`types.ts`, `levels.ts`).
+The code grew to about 39 000 lines. Strict types catch mistakes when I change shared data (`types.ts`, `levels.ts`).
 `npm test` runs the type check before the unit tests. The migration was task S0003 (5 tickets).
 
 **3. Why a deterministic core?**
@@ -853,7 +859,7 @@ Models are my own work built by Blender scripts. The brief says the project must
 from existing tower-stacking games. That is why City mode was removed (ADR 0002). The old working title is still in a few places (the repository folder, the old storage keys `tb3d_*`, a made-up brand on a billboard in `textures.ts`).
 
 **8. How do you test?**
-Unit tests (Vitest, 88 files) on the pure core, plus the type check, with `npm test`.
+Unit tests (Vitest, 97 files) on the pure core, plus the type check, with `npm test`.
 Browser checks (Playwright) on the real game: audit of object placement, z-fighting (flicker) test, frame-time budget, traffic soaks, screenshot reviews.
 The audits fail the check if a house stands on a bike lane or surfaces overlap. I cannot claim that every check passes today, because I did not run them for this guide.
 
