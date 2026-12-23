@@ -53,7 +53,7 @@ export function buildKulturpark(assets: LevelAssets | undefined, model: Model): 
   return g;
 }
 
-// ── placements, from the satellite (ref/kulturpark-satellite) registered on the OSM main building; see work/tasks/S0006-living-kosice-and-story/44-kulturpark-rebuild.md ──
+// ── placements, from the satellite view, registered on the OSM main building ──
 interface At { x: number; z: number; rot: number }
 const deg = (d: number): number => d * Math.PI / 180;
 export const CANOPY: At = KULTURPARK_CANOPY;

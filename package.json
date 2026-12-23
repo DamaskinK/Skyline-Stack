@@ -11,8 +11,7 @@
     "test": "tsc --noEmit && vitest run",
     "preview": "node scripts/serve.mjs dist 8001",
     "check": "node tests/browser/check.mjs",
-    "deploy": "node scripts/deploy.mjs",
-    "docs": "node scripts/docs-listings.mjs && node scripts/build-docs.mjs"
+    "deploy": "node scripts/deploy.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.20.5",

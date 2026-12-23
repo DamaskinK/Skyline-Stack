@@ -6,7 +6,7 @@ writes <out_dir>/duettcsob.glb. Footprints (OpenStreetMap, data (c) OpenStreetMa
 (Duett II., 11 levels), both on the garage way 580124594 (layer -1: its roof is the plaza round the towers), and way 50000824 (Namestie osloboditelov 5,
 commercial, 4 levels: the white CSOB Leasing building). Origin ORIGIN in the city frame of js/landmarks (x east, z south, metres from the Kosice site
 48.72100 N, 21.25755 E), no rotation; y = 0 is the ground there. Each building is designed in its own frame turned with FB.at.
-References (looked at, not stored; list in the ticket's Comments): the developer's satellite view and street views (work/tasks/S0020-juzna-offices/ref):
+References (looked at, not stored): the developer's satellite view and street views:
   DUETT: two slate grey towers of ten storeys: a lobby cell and four cells of two storeys each, framed by pilasters and bands; in each cell a dark spandrel and one
       wide copper panel that parts a narrow pane from a wide one, its place changing from bay to bay; DUETT I has 8 bays to the street and 6 on its short side,
       DUETT II has 4 to the street; an open two-storey entrance hall in the corner toward the gap between the towers, the name on a band hung across it; a thin

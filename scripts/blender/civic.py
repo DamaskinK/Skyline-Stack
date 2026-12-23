@@ -14,7 +14,7 @@ The whole civic block is laid out on a grid turned 13.4 degrees from north (the 
 in a frame (u, w) along those walls (u ~ east, w ~ south) and turned with FB.at; the plan numbers below are OSM vertices in that frame, metres
 from the GLB origin. The Magistrat masses (heights, which wing is a tall slab, the octagonal hall, the raised terrace) follow an aerial view
 and the photos; OSM has one outline only.
-References (looked at, not stored; list in the ticket's Comments): the developer's photos (ticket ref/), Wikimedia Commons
+References (looked at, not stored): the developer's photos, Wikimedia Commons
 "Magistrat mesta Kosice (1).jpg", "(2).jpg", "(3).jpg", "Magistrat mesta Kosice - panoramio (1).jpg", "Magistrat mesta Kosice - panoramio.jpg",
 "Magistrat mesta Kosice.jpg"; Esri World Imagery for the roof plan. Signs: plain lettering "SIEMENS" and "TRADE CENTER KOSICE" as on the
 building (no logo artwork), "POLICIA" on a plain box; the Kosice coat of arms is our own simplified drawing (shield, chief with three lilies,

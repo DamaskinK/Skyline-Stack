@@ -1,11 +1,11 @@
 // S0014 01: browser check of the hidden "Thunder of Zeus" slot. Types the word in the menu and in a run, checks the pause and the key lock, plays spins and takes shots.
-//   node tests/browser/s14-01-zeus.mjs [--app http://localhost:8561] [--quality high|low] [--out work/tasks/S0014-zeus-slot/shots]
+//   node tests/browser/s14-01-zeus.mjs [--app http://localhost:8561] [--quality high|low] [--out tests/browser/out]
 import { chromium } from 'playwright';
 import { mkdirSync, existsSync } from 'node:fs';
 
 const args = process.argv.slice(2);
 const opt = (k, d) => { const i = args.indexOf(`--${k}`); return i >= 0 ? args[i + 1] : d; };
-const app = opt('app', 'http://localhost:8000'), quality = opt('quality', 'high'), out = opt('out', 'work/tasks/S0014-zeus-slot/shots'), tag = opt('tag', quality);
+const app = opt('app', 'http://localhost:8000'), quality = opt('quality', 'high'), out = opt('out', 'tests/browser/out'), tag = opt('tag', quality);
 mkdirSync(out, { recursive: true });
 const chrome = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const browser = await chromium.launch({ headless: true, executablePath: process.env.PW_PATH || (existsSync(chrome) ? chrome : undefined), args: ['--ignore-gpu-blocklist', '--enable-gpu-rasterization'] });

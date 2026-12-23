@@ -9,7 +9,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 const args = process.argv.slice(2), opt = (k, d) => { const i = args.indexOf(`--${k}`); return i >= 0 ? args[i + 1] : d; };
 const app = opt('app', 'http://localhost:8054'), quality = opt('quality', 'high'), xmas = opt('xmas', '0') === '1', tag = opt('tag', 'run');
-const out = opt('out', 'work/tasks/S0017-terasa-tower-and-xmas/shots'), [hopFrom, hopTo] = opt('hop', 'terasa:kulturpark').split(':');
+const out = opt('out', 'tests/browser/out'), [hopFrom, hopTo] = opt('hop', 'terasa:kulturpark').split(':');
 const parts = opt('parts', 'menu,enter,hop').split(',');
 const story = ['terasa', 'hlavna-south', 'kulturpark', 'juzna', 'cathedral'];
 mkdirSync(out, { recursive: true });

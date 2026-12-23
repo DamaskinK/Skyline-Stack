@@ -22,7 +22,7 @@ Pieces (each node in its own origin, game frame: x east, y up, z south, metres; 
   crane_xmas     Christmas: a small fir with a star on the tower head and warm bulbs along the pendants and the jib's top chord; same origin and
                  rotation as crane_top (a separate node, shown only in Christmas mode)
 
-References (looked at, not stored; URLs in the ticket's Comments): Wikimedia Commons photos of top-slewing tower cranes in Slovakia, Hungary,
+References (looked at, not stored): Wikimedia Commons photos of top-slewing tower cranes in Slovakia, Hungary,
 Ukraine and Belgium: yellow lattice mast with a ladder inside and zigzag bracing, slewing unit with a railed platform, cab hung beside the
 pedestal under the jib heel with a forward-leaning front window, triangular jib, tower head with pendants to jib and counter-jib, concrete
 counterweight slabs hanging at the counter-jib end, winch on the counter-jib walkway, underslung trolley with two sheaves, hook block with

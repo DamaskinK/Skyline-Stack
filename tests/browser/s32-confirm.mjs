@@ -5,7 +5,7 @@ import { chromium } from 'playwright';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 const args = process.argv.slice(2), opt = (k, d) => { const i = args.indexOf(`--${k}`); return i >= 0 ? args[i + 1] : d; };
-const app = opt('app', 'http://localhost:8070'), quality = opt('quality', 'high'), out = opt('out', 'work/tasks/S0032-last-gaps/shots');
+const app = opt('app', 'http://localhost:8070'), quality = opt('quality', 'high'), out = opt('out', 'tests/browser/out');
 mkdirSync(out, { recursive: true });
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--ignore-gpu-blocklist', '--enable-gpu-rasterization'] });
 const fails = [], errors = [], ok = (c, m, info = '') => { console.log(`${c ? 'PASS' : 'FAIL'} ${m}${c ? '' : ' ' + info}`); if (!c) fails.push(m); };

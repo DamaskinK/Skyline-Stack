@@ -5,7 +5,7 @@
 writes <out_dir>/dargov.glb. Footprint: OpenStreetMap way 48286789 ("OD Dargov", building=yes, 5 levels, roof flat, start_date 1987), data (c) OpenStreetMap
 contributors, ODbL. Origin ORIGIN in the city frame of js/landmarks (x east, z south, metres from the Kosice site 48.72100 N, 21.25755 E), no rotation; y = 0 is
 the ground there. The building is designed in its own frame turned 21 degrees (FB.at): x along the north edge toward the east-north-east, z toward Stúrova.
-References (looked at, not stored; list in the ticket's Comments), Wikimedia Commons "Category:Dargov Kosice": "Dargov Kosice.JPG" (2004, from the tram junction),
+References (looked at, not stored), Wikimedia Commons "Category:Dargov Kosice": "Dargov Kosice.JPG" (2004, from the tram junction),
 "Obchodny dom Dargov - panoramio.jpg" (2012, from the square), "Fontana pri obchodnom dome Dargov - panoramio.jpg" (the arcade), "Bicycle Parking - Dargov" (a tower foot):
   blocks: one big box of four storeys, a front box on Stúrova that stands out over an arcade (round dark columns, shops set back), two taller closed towers with
       rounded corners (one at the south-west corner, one beside the front box) and a lower block of three storeys toward the square and Hlavna;

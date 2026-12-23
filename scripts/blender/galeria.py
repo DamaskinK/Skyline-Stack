@@ -8,7 +8,7 @@ rotation; the game puts each part on the terrain at its own height. Footprint: O
 name Galeria; data (c) OpenStreetMap contributors, ODbL), the parking house 1528161997 and the roof deck 834301986 inside it, entrances, the plaza
 fountain 576434098 and the parking aisles 295475595-295475658 of the car park. The building grid is turned 13.2 degrees (the long walls run
 WNW-ESE), so everything is designed in a frame (u, w) along those walls and turned with FB.at.
-References (Wikimedia Commons, looked at, not stored; list in the ticket's Comments):
+References (Wikimedia Commons, looked at, not stored):
   "OC Galeria Kosice.jpg" (2019, from the car park): the main block with tenant boards in a row under a sloping top storey that carries the
       big sign, the tall entrance frame with stacked boards, the glass hall on the left with its raking roof; trees in the car park.
   "OC Galeria - panoramio.jpg": the south-west corner from Toryska: the leaning prow (light bluish ribbed cladding, big red letters), the white

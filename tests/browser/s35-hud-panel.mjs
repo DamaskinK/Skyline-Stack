@@ -4,7 +4,7 @@ import { chromium } from 'playwright';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 const args = process.argv.slice(2), opt = (k, d) => { const i = args.indexOf(`--${k}`); return i >= 0 ? args[i + 1] : d; };
-const app = opt('app', 'http://localhost:8074'), out = opt('out', 'work/tasks/S0035-hud-panel/shots'), langs = opt('lang', 'en').split(',');
+const app = opt('app', 'http://localhost:8074'), out = opt('out', 'tests/browser/out'), langs = opt('lang', 'en').split(',');
 mkdirSync(out, { recursive: true });
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-gl=angle', '--use-angle=metal', '--ignore-gpu-blocklist'] });
 const fails = [], ok = (c, m) => { console.log(`${c ? 'PASS' : 'FAIL'} ${m}`); if (!c) fails.push(m); };

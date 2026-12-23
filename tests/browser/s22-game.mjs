@@ -5,7 +5,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 const args = process.argv.slice(2), opt = (k, d) => { const i = args.indexOf(`--${k}`); return i >= 0 ? args[i + 1] : d; };
 const app = opt('app', 'http://localhost:8060'), quality = opt('quality', 'high'), location = opt('location', 'juzna'), target = Number(opt('target', 20)), xmas = opt('xmas', '0'), limit = Number(opt('limit', 240));
-const out = opt('out', 'work/tasks/S0022-blizzard/shots'), cap = quality === 'low' ? 265 : 1143; mkdirSync(out, { recursive: true });
+const out = opt('out', 'tests/browser/out'), cap = quality === 'low' ? 265 : 1143; mkdirSync(out, { recursive: true });
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-gl=angle', '--use-angle=metal', '--ignore-gpu-blocklist', '--disable-renderer-backgrounding', '--disable-background-timer-throttling'] });
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } }), errors = [];
 page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => { if (m.type() === 'error' && !/fonts|ERR_|net::/.test(m.text())) errors.push(m.text().slice(0, 300)); });

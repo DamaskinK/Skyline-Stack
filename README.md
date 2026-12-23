@@ -2,7 +2,7 @@
 
 A tower-stacking game in Three.js with an arcade look. Drop swinging floors from a crane and build towers on five real plots of Kosice, while wind, weather and sway physics make each floor harder than the last. The interface is in English, Slovak and Russian (Settings, first row; English is the default).
 
-A map of the code is in `docs/CODEBASE.md`; the course documentation in Slovak is in `docs/dokumentacia/`.
+The course documentation in Slovak (user manual, system manual, source listings) is in `docs/dokumentacia/`.
 
 ## Run it
 
@@ -16,7 +16,6 @@ npm test            # typecheck (tsc) + simulation core tests (Vitest)
 npm run build       # static site in dist/ (bundled code, page, styles, assets)
 npm run preview     # serve dist/ at http://localhost:8001
 npm run check       # browser checks with Chrome (the game must be served)
-npm run docs        # rebuild the course documentation (Word and PDF; needs Microsoft Word for Mac)
 ```
 
 `dist/` can be put on any static host (for example GitHub Pages).
@@ -81,10 +80,10 @@ js/core/            the rules and all pure logic, no Three.js; unit-tested
 js/landmarks/       the hand-made buildings of Kosice and Newtown
 js/people/          the low-poly walkers
 assets/             models, map data, textures, sounds
-scripts/            data and model builders, dev server, deploy, documentation
+scripts/            data and model builders, dev server, deploy
 tests/core/         unit tests (Vitest)
 tests/browser/      browser checks (Playwright)
-docs/, work/        decisions and documentation; plans and tickets
+docs/dokumentacia/  course documentation (Word, PDF)
 vendor/three.module.js   Three.js r160
 build.mjs           bundles everything into dist/
 ```

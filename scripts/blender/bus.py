@@ -2,7 +2,7 @@
 
     Blender -b --factory-startup -P scripts/blender/bus.py -- assets/levels/kosice/buses.glb [--size 2048] [--previews <dir>] [--compare <photo.png>]
 
-References (see the ticket's Comments): the developer's photo `work/tasks/S0005-menu-and-kosice-world/ref/photo-dpmk-bus.png` (a SOR NS 18 of DPMK),
+References: the developer's photo (a SOR NS 18 of DPMK),
 Wikimedia Commons Category:Buses of Dopravny podnik mesta Kosice (SOR NB 12, SOR EBN 11, Solaris Urbino 12 / 18 in older liveries: proportions, doors, axles).
 The new livery from the photo: azure blue lower body and roof, a black glazing band with flush windows, a dark navy band above the windows, a thin white line at
 the belt, a white sweep up the front corners framing the black front mask, a blue front apron with a silver "smile" trim between the headlight clusters,

@@ -3,7 +3,7 @@
 export interface TrackInfo { bpm: number; root: number }
 export const TRACKS: Record<string, TrackInfo> = {
   menu: { bpm: 73, root: 5 }, newtown: { bpm: 168, root: 5 },
-  // Kosice, one track per plot (S0006 15). bpm = onset autocorrelation, root = chroma key profile; method in docs/research/music-and-sfx.md.
+  // Kosice, one track per plot (S0006 15). bpm = onset autocorrelation, root = chroma key profile.
   terasa: { bpm: 60, root: 0 }, juzna: { bpm: 101, root: 5 }, kulturpark: { bpm: 130, root: 4 },
   'hlavna-south': { bpm: 115, root: 3 }, cathedral: { bpm: 87, root: 8 }, finale: { bpm: 110, root: 4 },
   // Holiday tracks (S0012 05, festive set of S0017 04): CC0 / Public Domain from Wikimedia Commons, lazy-loaded only when the Christmas theme or campaign is on.

@@ -1,10 +1,10 @@
 // S0008 02: Aupark from all four sides, above, close under the walls and from the game camera of its plot (Juzna trieda), by day, dusk and night, every LOD.
-// Usage: node tests/browser/s8-02-aupark.mjs [--app http://localhost:8052] [--out work/tasks/S0008-buildings-and-places/shots/02] [--tag after] [--quality high] [--hours 13,23] [--only name,name] [--lods 0,1,2] [--holes]
+// Usage: node tests/browser/s8-02-aupark.mjs [--app http://localhost:8052] [--out tests/browser/out] [--tag after] [--quality high] [--hours 13,23] [--only name,name] [--lods 0,1,2] [--holes]
 import { chromium } from 'playwright';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 const args = process.argv.slice(2), opt = (k, d) => { const i = args.indexOf(`--${k}`); return i >= 0 ? args[i + 1] : d; };
-const out = opt('out', 'work/tasks/S0008-buildings-and-places/shots/02'), tag = opt('tag', 'after'), quality = opt('quality', 'high'), only = opt('only', null)?.split(',');
+const out = opt('out', 'tests/browser/out'), tag = opt('tag', 'after'), quality = opt('quality', 'high'), only = opt('only', null)?.split(',');
 const hours = opt('hours', '13,23').split(',').map(Number), lods = opt('lods', '0,1,2').split(',').map(Number), PLOT = 1, [W, H] = [1280, 720];
 mkdirSync(out, { recursive: true });
 const browser = await chromium.launch({ headless: true, executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', args: ['--ignore-gpu-blocklist', '--enable-gpu-rasterization'] });
