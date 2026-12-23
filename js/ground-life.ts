@@ -27,6 +27,18 @@ const GLSL_NOISE = `
 float lh21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float lvn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(lh21(i), lh21(i + vec2(1.0, 0.0)), f.x), mix(lh21(i + vec2(0.0, 1.0)), lh21(i + vec2(1.0, 1.0)), f.x), f.y); }
 `;
+// the colour of a lawn at the world point w: `c` the grass texture there, `lum` the brightness of a second look at it at a wide scale, `mow` how short it is kept (0..1)
+const GLSL_LAWN = `
+vec3 lawnColour(vec3 c, float lum, vec2 w, float mow) {
+  float n1 = lvn(w * 0.045), n2 = lvn(w * 0.17 + 7.1), n3 = lvn(w * 0.9 + 3.3);
+  vec3 lush = vec3(0.70, 0.95, 0.66), dry = vec3(1.08, 1.04, 0.80);
+  c *= mix(lush, dry, smoothstep(0.28, 0.72, n1)) * (0.82 + 0.36 * n2) * (0.92 + 0.16 * n3) * (0.8 + 0.4 * smoothstep(0.2, 0.62, lum)) * 1.32;
+  float ph = dot(w + vec2(lvn(w * 0.03) * 9.0), vec2(0.906, 0.423)) * 3.14159 / 2.2, aa = fwidth(ph);
+  float band = smoothstep(-0.3 - aa, 0.3 + aa, sin(ph)) * 2.0 - 1.0;
+  c *= 1.0 + mow * 0.15 * band * (1.0 - smoothstep(0.7, 1.8, aa));
+  return mix(c, c * vec3(1.06, 0.98, 0.8), (1.0 - mow) * smoothstep(0.45, 0.8, n1) * 0.5);
+}
+`;
 /** Lawn material: the grass texture and its normal map, patches of lusher and drier colour from world-space noise, a second look at the texture at a wide scale
  *  (no visible tiling), mowed strips where the park is kept short. `bias` is the polygon offset of the park layer. */
 export function lawnMaterial(bias: number): THREE.MeshStandardMaterial {
@@ -36,16 +48,9 @@ export function lawnMaterial(bias: number): THREE.MeshStandardMaterial {
   m.onBeforeCompile = (sh) => {
     sh.vertexShader = 'attribute float aMow;\nvarying float vMow;\nvarying vec2 vLw;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       vMow = aMow; vLw = (modelMatrix * vec4(position, 1.0)).xz;`);
-    sh.fragmentShader = 'varying float vMow;\nvarying vec2 vLw;\n' + GLSL_NOISE + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+    sh.fragmentShader = 'varying float vMow;\nvarying vec2 vLw;\n' + GLSL_NOISE + GLSL_LAWN + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
       {
-        float n1 = lvn(vLw * 0.045), n2 = lvn(vLw * 0.17 + 7.1), n3 = lvn(vLw * 0.9 + 3.3);
-        float lum = dot(texture2D(map, vMapUv * 0.23 + vec2(0.37, 0.11)).rgb, vec3(0.3, 0.5, 0.2));
-        vec3 lush = vec3(0.70, 0.95, 0.66), dry = vec3(1.08, 1.04, 0.80);
-        diffuseColor.rgb *= mix(lush, dry, smoothstep(0.28, 0.72, n1)) * (0.82 + 0.36 * n2) * (0.92 + 0.16 * n3) * (0.8 + 0.4 * smoothstep(0.2, 0.62, lum)) * 1.32;
-        float ph = dot(vLw + vec2(lvn(vLw * 0.03) * 9.0), vec2(0.906, 0.423)) * 3.14159 / 2.2, aa = fwidth(ph);
-        float band = smoothstep(-0.3 - aa, 0.3 + aa, sin(ph)) * 2.0 - 1.0;
-        diffuseColor.rgb *= 1.0 + vMow * 0.15 * band * (1.0 - smoothstep(0.7, 1.8, aa));
-        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.06, 0.98, 0.8), (1.0 - vMow) * smoothstep(0.45, 0.8, n1) * 0.5);
+        diffuseColor.rgb = lawnColour(diffuseColor.rgb, dot(texture2D(map, vMapUv * 0.23 + vec2(0.37, 0.11)).rgb, vec3(0.3, 0.5, 0.2)), vLw, vMow);
       }`);
   };
   return m;
@@ -70,6 +75,23 @@ export function earthMaterial<M extends THREE.MeshStandardMaterial>(m: M, paved?
         vec3 earth = diffuseColor.rgb * tint * (0.92 + 0.16 * g);
         ${paved ? `float pv = texture2D(uPaved, vEw / (2.0 * uPavedHalf) + 0.5).r;
         diffuseColor.rgb = mix(earth, texture2D(uCobble, vEw / 3.0).rgb * uPavedTint, pv);` : 'diffuseColor.rgb = earth;'}
+      }`);
+  };
+  return m;
+}
+
+/** On Low the lawns of the city tiles are a tint in the vertex colours of the bare ground (js/city-tiles.ts): where the tint is `tint`, the ground of `m` (an `earthMaterial`) takes the
+ *  colour of the near ring's lawn at that place, so a lawn that runs over the border of the near ring keeps its tone. Mutates and returns the material. */
+export function lawnOnEarth<M extends THREE.MeshStandardMaterial>(m: M, tint: THREE.Color, mow: number): M {
+  const prev = m.onBeforeCompile, grass = { value: grassMaps().map }, full = (tint.g - Math.max(tint.r, tint.b)).toFixed(3);
+  m.onBeforeCompile = (sh, r) => {
+    prev?.call(m, sh, r);
+    sh.uniforms.uGrass = grass;
+    sh.fragmentShader = sh.fragmentShader.replace('void main() {', `uniform sampler2D uGrass;\n${GLSL_LAWN}void main() {`).replace('#include <color_fragment>', `#include <color_fragment>
+      {
+        float lawn = clamp((vColor.g - max(vColor.r, vColor.b)) / ${full}, 0.0, 1.0); vec2 gu = vEw / ${TILE.toFixed(1)};
+        vec3 grass = lawnColour(texture2D(uGrass, gu).rgb, dot(texture2D(uGrass, gu * 0.23 + vec2(0.37, 0.11)).rgb, vec3(0.3, 0.5, 0.2)), vEw, ${mow.toFixed(2)});
+        diffuseColor.rgb = mix(diffuseColor.rgb, grass, lawn);
       }`);
   };
   return m;

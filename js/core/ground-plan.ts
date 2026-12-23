@@ -23,7 +23,7 @@ export function vnoise(x: number, z: number, s = 0): number {
   return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
 }
 /** Mowing 0 (wild) to 1 (kept short, striped) by the kind of park. */
-const MOW: Record<string, number> = { park: 0.75, wood: 0, dogpark: 0.3, pitch: 1 };
+export const MOW: Record<string, number> = { park: 0.75, wood: 0, dogpark: 0.3, pitch: 1 };
 
 // squared-distance transform (Felzenszwalb): cells to the nearest seed.
 // Pass 1 scans rows linearly (no parabola hull needed for a 0/1 seed). Pass 2 runs inlined Felzenszwalb per column.
