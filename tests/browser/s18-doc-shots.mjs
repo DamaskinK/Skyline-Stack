@@ -10,7 +10,7 @@ const args = process.argv.slice(2), opt = (k, d) => { const i = args.indexOf(`--
 const scene = args[0] && !args[0].startsWith('--') ? args[0] : 'all';
 const app = opt('app', 'http://localhost:8056'), out = opt('out', 'docs/dokumentacia/img');
 mkdirSync(out, { recursive: true });
-const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-gl=angle', '--use-angle=metal', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] });
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-gl=angle', '--use-angle=metal', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required', '--mute-audio'] });
 const fails = [];
 const ok = (c, m) => { console.log(`${c ? 'PASS' : 'FAIL'} ${m}`); if (!c) fails.push(m); };
 
@@ -27,7 +27,7 @@ async function open(seed, query = '', { wait = true, vp = { width: 1280, height:
   await page.addInitScript((s) => {
     if (sessionStorage.getItem('s18')) return; sessionStorage.setItem('s18', '1');
     localStorage.clear();
-    localStorage.setItem('skyline_settings_v2', JSON.stringify({ quality: 'high', hints: true, difficulty: 'normal', music: 0, sfx: 0, xmas: 'off', ...(s.settings || {}) }));
+    localStorage.setItem('skyline_settings_v2', JSON.stringify({ quality: 'high', hints: true, difficulty: 'normal', music: 0.35, sfx: 0.7, xmas: 'off', ...(s.settings || {}) }));
     for (const [k, v] of Object.entries(s.store || {})) localStorage.setItem(k, JSON.stringify(v));
   }, seed);
   if (seed.abort) await page.route(seed.abort, (r) => r.abort());   // files that fail on purpose (error messages)
@@ -42,8 +42,9 @@ const botOn = (page, tol = 0.15, bad = false) => page.evaluate(([tol, bad]) => {
   clearInterval(window.__bot);
   window.__bot = setInterval(() => {
     const g = window.__game, b = g.block, T = g.tower; if (!b || b.state !== 'hang' || g.state !== 'play' || g.paused || g.intro) return;
-    const now = performance.now(), last = window.__botLast; window.__botLast = { x: b.x, z: b.z, t: now };
-    const dt = last ? (now - last.t) / 1000 : 0, vx = dt > 0 ? (b.x - last.x) / dt : 0, vz = dt > 0 ? (b.z - last.z) / dt : 0;
+    const now = performance.now(), last = window.__botLast; if (last && last.b === b && last.x === b.x && last.z === b.z) return;   // the block moves once per frame
+    window.__botLast = { b, x: b.x, z: b.z, t: now }; if (!last || last.b !== b) return;
+    const dt = (now - last.t) / 1000, vx = (b.x - last.x) / dt, vz = (b.z - last.z) / dt;
     const top = T.n ? T.top() : { x: T.bx, z: T.bz }, lead = bad ? 0 : 0.35 * 0.48;
     const d = Math.max(Math.abs(b.x + vx * lead - top.x), Math.abs(b.z + vz * lead - top.z));
     if (bad ? d > 2.3 : d < tol) g.drop();   // over half a block off slides down (2 m)
@@ -71,8 +72,8 @@ const SCENES = {
     const o = await open({ store: { skyline_district_v1: { v: 2, cities: { kosice: { plots: plotsDone(['terasa', 'hlavna-south']), opened: true, goalReached: false } } }, skyline_progress_v3: SCORES, skyline_story_v1: { v: 1, seen: ['prologue', 'start:terasa', 'start:hlavna-south'] } } }, '', { wait: false, vp: { width: 1440, height: 900 } });
     const { page } = o;
     await page.waitForSelector('#boot.fonts', { timeout: 10000 }).catch(() => {});
-    await page.waitForFunction(() => parseFloat(document.querySelector('#boot .bar i')?.style.width || '0') >= 20, null, { timeout: 120000 }).catch(() => {});
-    await shot(page, 'u01-boot', 200);
+    await page.waitForFunction(() => parseFloat(document.querySelector('#boot .bar i')?.style.width || '0') >= 20, null, { timeout: 120000, polling: 'raf' }).catch(() => {});
+    ok(!(await page.evaluate(() => document.getElementById('boot').classList.contains('done'))), 'the boot loader is on show'); await shot(page, 'u01-boot', 0);
     await page.waitForFunction(() => window.__game && document.getElementById('boot')?.hidden, null, { timeout: 180000 });
     await shot(page, 'u02-title', 2500);
     await page.click('#sTitle [data-go="sNew"]'); await page.waitForSelector('#sNew:not([hidden])'); await shot(page, 'u03-new');
@@ -81,7 +82,7 @@ const SCENES = {
     for (const [go, n] of [['sSettings', 'u06-settings'], ['sScores', 'u07-scores'], ['sHelp', 'u08-help']]) {
       await page.click(`#sTitle [data-go="${go}"]`); await page.waitForSelector(`#${go}:not([hidden])`); await shot(page, n);
       if (go === 'sHelp') {
-        await page.evaluate(() => document.querySelector('#sHelp .help-about').scrollIntoView({ block: 'end' }));
+        await page.evaluate(() => { const s = document.getElementById('sHelp'); s.scrollTop = s.scrollHeight; document.querySelector('#sHelp .help-about').scrollIntoView({ block: 'center' }); });
         await shot(page, 'u09-about', 400);
         ok(/Department of Computers and Informatics/.test(await page.textContent('#sHelp .help-about')), 'About block shows the department');
       }
@@ -272,9 +273,9 @@ const SCENES = {
       await page.waitForFunction(() => window.__game.finale, null, { timeout: 180000 });
       const dur = await page.evaluate(() => window.__game.finale.dur);
       const setT = async (t) => { await page.evaluate((tt) => { window.__game.finale.t = tt; }, t); await frames(page, 3); };
-      if (xm) { await setT(72); await shot(page, 'u25-finale-xmas', 1500); }
+      if (xm) { await setT(70); await shot(page, 'u25-finale-xmas', 1500); }
       else {
-        await setT(72); await shot(page, 'u24-finale', 1500);   // low over a tower the player built, long shadows
+        await setT(61); await shot(page, 'u24-finale', 1500);   // low over a tower the player built, long shadows
         // the credits block with the About lines
         let found = false;
         for (let t = 10; t < dur && !found; t += 2) {
