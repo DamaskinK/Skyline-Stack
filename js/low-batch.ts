@@ -4,20 +4,22 @@
  * Author:  Kostiantyn Damaskin
  * Version: 2.0.0
  * Date:    2026-12-22
- * Purpose: Low preset: many small moving meshes of one material drawn as one mesh.
+ * Purpose: Many small moving meshes of one material drawn as one mesh: on Low, and in the finale.
  */
 // S0033 (Low draw calls): a phone pays for every draw call, and the people, the parts of the bicycles, the umbrellas, the floors of the tower and the dust were one call each.
 // A `LiveBatch` keeps the vertices of all its meshes in one buffer (each vertex carries the number of its mesh) and reads their matrices, and for people the swing of
 // the limbs, from a small float texture written once a frame. The meshes themselves stay in the scene with their place, parents and `visible`, so nothing else in the
 // game knows about it: they only leave the camera's layer. A mesh outside the view, hidden or not in the scene costs nothing: the index holds the shown ones only.
-// `SpriteBatch` does the same for the particles of js/fx.ts. On Medium and High (and with settings of the player's own) nothing here is used and every mesh draws itself.
+// `SpriteBatch` does the same for the particles of js/fx.ts. On Medium and High (and with settings of the player's own) every mesh draws itself, but for one time:
+// S0041: the finale shows the whole district and its people at once, and there the batches of `finale` (people, bicycles) work on every quality. They look as their meshes do: a batch
+// takes no shadow when its meshes take none, and casts for those of its meshes that cast (they stand first in the index, the shadow pass draws only them, js/csm.ts skips it like them).
 import * as THREE from 'three';
 import { settings } from './settings.js';
 
 const TEXELS = 4;                      // per mesh: three rows of the matrix, then the live values (phase, swing, raised arm, opacity)
 type Live = { uPhase: { value: number }; uAmp: { value: number }; uRaise: { value: number } };
 interface Item { /** weak: the batch never keeps a mesh alive, so nobody has to sign it off */ ref: WeakRef<THREE.Mesh>; geo: THREE.BufferGeometry | null; from: THREE.BufferGeometry | null; slot: number; at: number; size: number; live: Live | null }
-interface Options { name: string; /** the attributes every mesh has, with their sizes */ keys: Record<string, number>; /** people: the limbs swing, the opacity is dithered */ limbs?: boolean; /** `src` is a material of the game: what the game changes on it while it runs (glow, colour, light from the sky) is copied every frame */ follow?: boolean }
+interface Options { name: string; /** the attributes every mesh has, with their sizes */ keys: Record<string, number>; /** people: the limbs swing, the opacity is dithered */ limbs?: boolean; /** S0041: also in the finale, on every quality */ finale?: boolean; /** `src` is a material of the game: what the game changes on it while it runs (glow, colour, light from the sky) is copied every frame */ follow?: boolean }
 
 const READ = /* glsl */`
 attribute float aLbSlot; uniform highp sampler2D uLbTex; mat4 lbM;
@@ -31,6 +33,10 @@ void lbRead(out vec4 live) {
 type Attr = THREE.BufferAttribute | THREE.InterleavedBufferAttribute;
 const AXIS: ((a: Attr, v: number) => number)[] = [(a, v) => a.getX(v), (a, v) => a.getY(v), (a, v) => a.getZ(v), (a, v) => a.getW(v)];
 const batches: { update(on: boolean, cam: THREE.Camera): void }[] = [];
+const SHADOW_M = 30;                   // m: the shadow of a person in the low sun of the finale is shorter; a caster this near to the picture is drawn into the shadow map
+let finale = false;
+/** The finale starts or ends (js/city-tiles.ts). */
+export function setFinaleBatches(on: boolean): void { finale = on; }
 let sceneOf: THREE.Scene | null = null;
 const _sphere = new THREE.Sphere(), _frustum = new THREE.Frustum(), _vp = new THREE.Matrix4();
 
@@ -48,6 +54,7 @@ export class LiveBatch {
   private shownKey = '';
   private on = false;
   private listed = false;
+  private casters = 0;                 // indices of the meshes that cast, at the start of the index (only where the batch casts for them)
 
   /** `src`: the material the meshes share, or one that looks like theirs. */
   constructor(private src: THREE.MeshStandardMaterial, private o: Options) {
@@ -68,6 +75,17 @@ export class LiveBatch {
     mat.customProgramCacheKey = () => `${key()}|live-batch${limbs ? '-limbs' : ''}`;
     this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat);
     this.mesh.name = `low-batch-${o.name}`; this.mesh.frustumCulled = false; this.mesh.matrixAutoUpdate = false; this.mesh.castShadow = false; this.mesh.receiveShadow = true; this.mesh.userData.noAo = true; this.mesh.visible = false;
+    if (!o.finale) return;
+    const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+    depth.onBeforeCompile = (sh) => {
+      sh.uniforms.uLbTex = this.uTex;
+      sh.vertexShader = sh.vertexShader.replace('void main() {', `${READ}\nvoid main() {\n  vec4 lbLive; lbRead(lbLive);`).replace('#include <project_vertex>', 'transformed = (lbM * vec4(transformed, 1.0)).xyz;\n#include <project_vertex>');
+    };
+    depth.customProgramCacheKey = () => 'live-batch-depth';
+    this.mesh.customDepthMaterial = depth; this.mesh.userData.smallShadow = true;
+    let all = Infinity;
+    this.mesh.onBeforeShadow = () => { const g = this.mesh.geometry; all = g.drawRange.count; g.setDrawRange(0, this.casters); };
+    this.mesh.onAfterShadow = () => { this.mesh.geometry.setDrawRange(0, all); };
   }
 
   /** From now on the batch draws `mesh` on Low, whenever it is in the scene and shown. `geo`: drawn instead of the mesh's own geometry; `live`: the limbs of a person. */
@@ -77,7 +95,8 @@ export class LiveBatch {
     if (this.on) mesh.layers.mask = 0;
   }
 
-  update(on: boolean): void {
+  update(low: boolean): void {
+    const casts = !low && finale && !!this.o.finale, on = low || casts;
     if (on !== this.on) {
       this.on = on; for (const it of this.items) { const m = it.ref.deref(); if (m) m.layers.mask = on ? 0 : 1; }
       if (!on) { this.mesh.visible = false; for (const it of this.items) this.release(it); }
@@ -91,13 +110,21 @@ export class LiveBatch {
       if (!state) { this.release(it); continue; }
       if (state < 2) continue;
       const g = it.geo ?? m.geometry; if (!g.boundingSphere) g.computeBoundingSphere();
-      if (!_frustum.intersectsSphere(_sphere.copy(g.boundingSphere as THREE.Sphere).applyMatrix4(m.matrixWorld))) continue;
+      _sphere.copy(g.boundingSphere as THREE.Sphere).applyMatrix4(m.matrixWorld); if (casts && m.castShadow) _sphere.radius += SHADOW_M;
+      if (!_frustum.intersectsSphere(_sphere)) continue;
       if (it.from !== g) this.load(it, g);
       shown.push(it); meshes.push(m);
+    }
+    if (casts) {
+      const at = shown.map((_, i) => i).sort((a, b) => Number(meshes[b].castShadow) - Number(meshes[a].castShadow)), s = at.map((i) => shown[i]), m = at.map((i) => meshes[i]);
+      shown.splice(0, shown.length, ...s); meshes.splice(0, meshes.length, ...m);
     }
     if (!this.items.size) { this.listed = false; batches.splice(batches.indexOf(this), 1); this.mesh.removeFromParent(); this.mesh.geometry.dispose(); this.tex.dispose(); this.used = 0; this.slotOf = new Float32Array(0); this.slots = 0; this.freeSlots.length = 0; return; }   // its meshes are gone (a plot that was left)
     if (!on) return;
     this.mesh.visible = shown.length > 0; if (!shown.length) return;
+    this.mesh.receiveShadow = casts ? meshes[0].receiveShadow : true;
+    this.casters = 0; if (casts) for (let i = 0; i < shown.length && meshes[i].castShadow; i++) this.casters += sizeOf(shown[i]);
+    this.mesh.castShadow = this.casters > 0;
     let key = ''; for (const it of shown) key += `${it.slot}:${it.at},`;
     if (key !== this.shownKey) { this.shownKey = key; this.writeIndex(shown); }
     const d = this.tex.image.data as unknown as Float32Array;
@@ -153,7 +180,7 @@ export class LiveBatch {
     for (const it of keep) { it.size = (it.from as THREE.BufferGeometry).attributes.position.count; it.at = this.used; this.used += it.size; this.copy(it); }
   }
   private writeIndex(shown: Item[]): void {
-    let n = 0; for (const it of shown) { const g = it.from as THREE.BufferGeometry; n += g.index ? g.index.count : g.attributes.position.count; }
+    let n = 0; for (const it of shown) n += sizeOf(it);
     const g = this.mesh.geometry;
     if (!g.index || g.index.count < n) g.setIndex(new THREE.BufferAttribute(new Uint32Array(Math.ceil(n * 1.5)), 1).setUsage(THREE.DynamicDrawUsage));
     const ix = g.index as THREE.BufferAttribute, a = ix.array as Uint32Array; let w = 0;
@@ -165,13 +192,15 @@ export class LiveBatch {
   }
 }
 
+const sizeOf = (it: Item): number => { const g = it.from as THREE.BufferGeometry; return g.index ? g.index.count : g.attributes.position.count; };
+
 const byMaterial = new WeakMap<THREE.Material, Map<string, LiveBatch>>();
-/** Meshes that share a material (and the attributes of their geometry) are drawn together on Low. */
-export function drawTogether(mesh: THREE.Mesh): void {
+/** Meshes that share a material (and the attributes of their geometry) are drawn together on Low, and with `inFinale` in the finale. */
+export function drawTogether(mesh: THREE.Mesh, inFinale = false): void {
   const m = mesh.material as THREE.MeshStandardMaterial; if (Array.isArray(m) || !m.isMeshStandardMaterial) return;
   const keys: Record<string, number> = {}; for (const [k, a] of Object.entries(mesh.geometry.attributes)) keys[k] = a.itemSize;
   const sig = JSON.stringify(Object.entries(keys).sort()), of = byMaterial.get(m) ?? new Map<string, LiveBatch>(); byMaterial.set(m, of);
-  let b = of.get(sig); if (!b) { b = new LiveBatch(m, { name: m.name || 'parts', keys, follow: true }); of.set(sig, b); }
+  let b = of.get(sig); if (!b) { b = new LiveBatch(m, { name: m.name || 'parts', keys, follow: true, finale: inFinale }); of.set(sig, b); }
   b.put(mesh);
 }
 

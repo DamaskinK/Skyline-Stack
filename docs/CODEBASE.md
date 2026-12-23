@@ -314,7 +314,7 @@ Since S0009 02 every plot has the same distance, height and pitch; only the yaw 
 | `core/fade.ts` | A value moves to its goal at a fixed pace. | `fadeStep`, `fadeRate` | post, core/blizzard |
 | `core/gfx.ts` | Graphics presets and rules (pure data). | `PRESETS`, `sanitizeGfx`, `effectiveGfx`, `flightShadowDist` | settings, world, post, ui |
 | `core/layers.ts` | Heights of flat ground layers (road, bike lane, paint ...) so surfaces never fight. | `LAYER_Y` | near-ring |
-| `ground-life.ts` | The living lawn: grass relief, tall grass, flowers, shrubs, worn earth, leaves. All instanced. | `LivingGround`, `addLivingGround`, `lawnMaterial` | near-ring, corridor |
+| `ground-life.ts` | The living lawn: grass relief, tall grass, flowers, shrubs, worn earth, leaves. All instanced. The colour of a lawn is one rule for the near ring and the tiles (on Low a tint of the tiles' ground, `lawnOnEarth`). | `LivingGround`, `addLivingGround`, `lawnMaterial`, `lawnOnEarth` | near-ring, corridor, city-tiles |
 | `core/ground-plan.ts` | Seeded plan for the living ground (no `Math.random`). | `planGround`, `pavedField`, `vnoise` | ground-life, near-ring |
 | `vegetation.ts` | Trees, hedges, flower beds with wind sway in the vertex shader; winter tree swap. | `addTrees`, `addHedges`, `addFlowerBeds`, `updateWinterTrees`, `tickWind` | near-ring, far-land, main |
 
@@ -401,7 +401,7 @@ Since S0009 02 every plot has the same distance, height and pitch; only the yaw 
 | File | What it does | Main exports | Used by |
 | --- | --- | --- | --- |
 | `fx.ts` | Particles (`FX`), the lightning that hits the tower, people who move into each new floor, and `People`: walkers, cyclists, dogs, crossing walkers, parked cars. | `FX`, `People`, `strikeBolt`, `makePerson`, `lifeCount` | main, game, level-scene, ui |
-| `low-batch.ts` | Low preset only: many small moving meshes of one material (people, dogs, bicycles, umbrellas, floors, finished towers, machines) and the particles drawn as one mesh each. The meshes stay in the scene; matrices go through a float texture. | `LiveBatch`, `drawTogether`, `SpriteBatch`, `installLowBatches` | fx, entities, construction-site, district-towers |
+| `low-batch.ts` | Many small moving meshes of one material drawn as one: on Low people, dogs, bicycles, umbrellas, floors, finished towers and machines, and the particles; on High only in the finale, and only the people, dogs and bicycles (with their shadows). The meshes stay in the scene; matrices go through a float texture. | `LiveBatch`, `drawTogether`, `setFinaleBatches`, `SpriteBatch`, `installLowBatches` | fx, entities, construction-site, district-towers |
 | `people/figure.ts` | A low-poly person as one merged mesh; limbs swing in the vertex shader. | `buildFigure`, `makeFigureMaterial` | fx, passengers, landmarks/kulturpark |
 | `people/styles.ts` | Clothing styles per city (pure data). | `STYLES`, `styleFor`, `skinFor`, `dressForCold` | fx, passengers, figure |
 | `core/walker-steer.ts` | Steering of walkers: keep right, overtake, personal space. | `SteerNeighbor`, `SteerResult`, `LANE_OFFSET` | fx |
